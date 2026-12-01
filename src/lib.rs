@@ -5,6 +5,7 @@
 pub mod art;
 pub mod i18n;
 pub mod islands;
+pub mod play;
 pub mod routes;
 pub mod style;
 

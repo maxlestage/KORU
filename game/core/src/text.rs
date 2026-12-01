@@ -1,0 +1,459 @@
+//! Every text of the game in French, English and Spanish: names, moves, items, places,
+//! quests, button labels and the messages of every event. The engine only displays them.
+
+use serde::{Deserialize, Serialize};
+
+use crate::data::{Effect, Element, ItemId, MoveId, PlaceId, SpeciesId};
+use crate::game::{Command, Event, Game, Side};
+use crate::quest::QuestId;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lang {
+    Fr,
+    En,
+    Es,
+}
+
+impl Lang {
+    pub const ALL: [Lang; 3] = [Lang::Fr, Lang::En, Lang::Es];
+
+    pub fn parse(code: &str) -> Option<Lang> {
+        match code {
+            "fr" => Some(Lang::Fr),
+            "en" => Some(Lang::En),
+            "es" => Some(Lang::Es),
+            _ => None,
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::Fr => "fr",
+            Lang::En => "en",
+            Lang::Es => "es",
+        }
+    }
+}
+
+type T3 = [&'static str; 3];
+
+fn pick(lang: Lang, t: T3) -> &'static str {
+    t[lang as usize]
+}
+
+/// The name of a creature at a stage of evolution (the same in every language).
+pub fn species(id: SpeciesId, stage: u8) -> &'static str {
+    let names: [&str; 3] = match id {
+        SpeciesId::Fernu => ["Fernu", "Fernel", "Fernaro"],
+        SpeciesId::Pebbo => ["Pebbo", "Pebbrok", "Pebbalith"],
+        SpeciesId::Lumi => ["Lumi", "Lumina", "Luminor"],
+        SpeciesId::Ondo => ["Ondo", "Ondalis", "Ondoran"],
+        SpeciesId::Braiso => ["Braiso", "Braisel", "Braisaro"],
+        SpeciesId::Plumo => ["Plumo", "Plumeo", "Plumaris"],
+    };
+    names[usize::from(stage.min(2))]
+}
+
+pub fn element(e: Element, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match e {
+            Element::Plant => ["Végétal", "Plant", "Planta"],
+            Element::Stone => ["Pierre", "Stone", "Piedra"],
+            Element::Light => ["Lumière", "Light", "Luz"],
+            Element::Water => ["Eau", "Water", "Agua"],
+            Element::Fire => ["Feu", "Fire", "Fuego"],
+            Element::Air => ["Air", "Air", "Aire"],
+        },
+    )
+}
+
+pub fn move_name(m: MoveId, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match m {
+            MoveId::Bump => ["Petit coup", "Bump", "Empujoncito"],
+            MoveId::Guard => ["Carapace", "Guard", "Escudo"],
+            MoveId::Cheer => ["Courage", "Cheer", "Ánimo"],
+            MoveId::LeafGust => ["Rafale de feuilles", "Leaf Gust", "Ráfaga de hojas"],
+            MoveId::Pebble => ["Galet roulé", "Rolling Pebble", "Guijarro"],
+            MoveId::Glow => ["Éclat", "Glow", "Destello"],
+            MoveId::Splash => ["Éclaboussure", "Splash", "Salpicadura"],
+            MoveId::Spark => ["Étincelle", "Spark", "Chispa"],
+            MoveId::Breeze => ["Brise", "Breeze", "Brisa"],
+            MoveId::FernStorm => ["Tempête de fougères", "Fern Storm", "Tormenta de helechos"],
+            MoveId::Landslide => ["Éboulis", "Landslide", "Desprendimiento"],
+            MoveId::Prism => ["Prisme", "Prism", "Prisma"],
+            MoveId::Wave => ["Vague", "Wave", "Ola"],
+            MoveId::Blaze => ["Flambée", "Blaze", "Llamarada"],
+            MoveId::Gale => ["Bourrasque", "Gale", "Vendaval"],
+        },
+    )
+}
+
+pub fn item(i: ItemId, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match i {
+            ItemId::SweetBerry => ["Baie douce", "Sweet berry", "Baya dulce"],
+            ItemId::SourBerry => ["Baie acidulée", "Sour berry", "Baya ácida"],
+            ItemId::SpicyBerry => ["Baie épicée", "Spicy berry", "Baya picante"],
+            ItemId::Tea => ["Tisane", "Herbal tea", "Infusión"],
+            ItemId::GreatTea => ["Grande tisane", "Great tea", "Gran infusión"],
+        },
+    )
+}
+
+pub fn place(p: PlaceId, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match p {
+            PlaceId::Camp => ["Le campement", "The camp", "El campamento"],
+            PlaceId::Meadow => ["La prairie", "The meadow", "La pradera"],
+            PlaceId::River => ["La rivière", "The river", "El río"],
+            PlaceId::Grove => ["La clairière", "The grove", "El claro"],
+            PlaceId::Cave => ["La grotte", "The cave", "La cueva"],
+        },
+    )
+}
+
+pub fn place_story(p: PlaceId, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match p {
+            PlaceId::Camp => [
+                "Un feu doux, des couvertures : ici, tout le monde se repose.",
+                "A gentle fire and blankets: here, everyone rests.",
+                "Un fuego suave y mantas: aquí todos descansan.",
+            ],
+            PlaceId::Meadow => [
+                "De hautes herbes dansent. Quelque chose crépite plus loin…",
+                "Tall grass sways. Something crackles further on…",
+                "La hierba alta se mece. Algo chisporrotea más allá…",
+            ],
+            PlaceId::River => [
+                "L'eau chante sur les pierres. Des bulles remontent.",
+                "Water sings over the stones. Bubbles rise.",
+                "El agua canta sobre las piedras. Suben burbujas.",
+            ],
+            PlaceId::Grove => [
+                "Des fougères se déroulent dans la lumière.",
+                "Ferns unfurl in the light.",
+                "Los helechos se despliegan en la luz.",
+            ],
+            PlaceId::Cave => [
+                "Il fait frais. Des yeux brillent dans l'ombre.",
+                "It is cool. Eyes glow in the shadows.",
+                "Hace fresco. Unos ojos brillan en la sombra.",
+            ],
+        },
+    )
+}
+
+pub fn quest_title(q: QuestId, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match q {
+            QuestId::FirstSteps => ["Premiers pas", "First steps", "Primeros pasos"],
+            QuestId::NewFriend => ["Un nouvel ami", "A new friend", "Un nuevo amigo"],
+            QuestId::RiverSong => [
+                "Le chant de la rivière",
+                "The river's song",
+                "La canción del río",
+            ],
+            QuestId::GrowTogether => ["Grandir ensemble", "Growing together", "Crecer juntos"],
+            QuestId::DeepCave => [
+                "Le cœur de la grotte",
+                "The heart of the cave",
+                "El corazón de la cueva",
+            ],
+        },
+    )
+}
+
+pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match q {
+            QuestId::FirstSteps => [
+                "Va jusqu'à la prairie.",
+                "Walk to the meadow.",
+                "Ve hasta la pradera.",
+            ],
+            QuestId::NewFriend => [
+                "Gagne la confiance d'une créature sauvage.",
+                "Earn the trust of a wild creature.",
+                "Gánate la confianza de una criatura salvaje.",
+            ],
+            QuestId::RiverSong => [
+                "Lie-toi d'amitié avec Ondo, à la rivière.",
+                "Befriend Ondo, by the river.",
+                "Hazte amigo de Ondo, en el río.",
+            ],
+            QuestId::GrowTogether => [
+                "Fais évoluer une de tes créatures.",
+                "Help one of your creatures evolve.",
+                "Haz evolucionar a una de tus criaturas.",
+            ],
+            QuestId::DeepCave => [
+                "Apaise 10 créatures sauvages.",
+                "Calm 10 wild creatures.",
+                "Calma a 10 criaturas salvajes.",
+            ],
+        },
+    )
+}
+
+/// The label of a button.
+pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
+    let creature = |slot: usize| {
+        game.team
+            .get(slot)
+            .map(|c| species(c.species, c.stage))
+            .unwrap_or("?")
+    };
+    match command {
+        Command::Go { to } => format!(
+            "{} {}",
+            pick(lang, ["Aller à", "Go to", "Ir a"]),
+            lower_first(place(*to, lang))
+        ),
+        Command::Explore => pick(lang, ["Explorer", "Explore", "Explorar"]).into(),
+        Command::Rest => pick(lang, ["Se reposer", "Rest", "Descansar"]).into(),
+        Command::Pet { slot } => format!(
+            "{} {}",
+            pick(lang, ["Caresser", "Pet", "Acariciar"]),
+            creature(*slot)
+        ),
+        Command::Evolve { slot } => format!(
+            "{} {}",
+            pick(lang, ["Faire évoluer", "Evolve", "Evolucionar a"]),
+            creature(*slot)
+        ),
+        Command::UseItem { item: i, slot } => format!("{} → {}", item(*i, lang), creature(*slot)),
+        Command::Fight { slot } => {
+            let lead = game.lead().and_then(|l| game.team.get(l));
+            lead.and_then(|c| c.moves.get(*slot))
+                .map(|m| move_name(*m, lang).to_owned())
+                .unwrap_or_default()
+        }
+        Command::Befriend { item: None } => {
+            pick(lang, ["Tendre la main", "Reach out", "Tender la mano"]).into()
+        }
+        Command::Befriend { item: Some(i) } => format!(
+            "{} : {}",
+            pick(lang, ["Offrir", "Offer", "Ofrecer"]),
+            lower_first(item(*i, lang))
+        ),
+        Command::Switch { slot } => format!(
+            "{} {}",
+            pick(lang, ["Envoyer", "Send", "Enviar a"]),
+            creature(*slot)
+        ),
+        Command::Leave => pick(lang, ["S'éloigner", "Walk away", "Alejarse"]).into(),
+        Command::Lead { slot } => format!(
+            "{} {}",
+            pick(lang, ["En tête :", "Lead:", "Al frente:"]),
+            creature(*slot)
+        ),
+        Command::Settings { .. } => pick(lang, ["Réglages", "Settings", "Ajustes"]).into(),
+    }
+}
+
+fn lower_first(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) => c.to_lowercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// The sentence telling an event.
+pub fn describe(event: &Event, lang: Lang) -> String {
+    let name = |s: SpeciesId, stage: u8| species(s, stage);
+    let who = |side: Side, s: SpeciesId, stage: u8| match side {
+        Side::Ally => name(s, stage).to_owned(),
+        Side::Wild => format!(
+            "{} {}",
+            name(s, stage),
+            pick(lang, ["sauvage", "(wild)", "salvaje"])
+        ),
+    };
+    match event {
+        Event::Arrived { place: p, first_time } => {
+            let base = format!("{}. {}", place(*p, lang), place_story(*p, lang));
+            if *first_time {
+                format!("✨ {base}")
+            } else {
+                base
+            }
+        }
+        Event::Found { item: i, count } => match lang {
+            Lang::Fr => format!("Tu trouves {count} × {}.", lower_first(item(*i, lang))),
+            Lang::En => format!("You find {count} × {}.", lower_first(item(*i, lang))),
+            Lang::Es => format!("Encuentras {count} × {}.", lower_first(item(*i, lang))),
+        },
+        Event::Encounter { species: s, level } => match lang {
+            Lang::Fr => format!("{} (niv. {level}) s'approche, curieux !", name(*s, 0)),
+            Lang::En => format!("{} (lv. {level}) comes closer, curious!", name(*s, 0)),
+            Lang::Es => format!("¡{} (nv. {level}) se acerca, curioso!", name(*s, 0)),
+        },
+        Event::Moved { side, species: s, stage, mv, damage, effect, guarded } => {
+            let mut text = match lang {
+                Lang::Fr => format!("{} utilise {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                Lang::En => format!("{} uses {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                Lang::Es => format!("{} usa {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+            };
+            match effect {
+                Effect::Strong => text.push_str(pick(lang, [" C'est très efficace !", " It's very effective!", " ¡Es muy eficaz!"])),
+                Effect::Weak => text.push_str(pick(lang, [" Peu efficace.", " Not very effective.", " Poco eficaz."])),
+                Effect::Normal => {}
+            }
+            if *guarded {
+                text.push_str(pick(lang, [" (protégé)", " (guarded)", " (protegido)"]));
+            }
+            text
+        }
+        Event::Healed { side, species: s, stage, amount } => match lang {
+            Lang::Fr => format!("{} reprend courage (+{amount}).", who(*side, *s, *stage)),
+            Lang::En => format!("{} takes heart (+{amount}).", who(*side, *s, *stage)),
+            Lang::Es => format!("{} recobra el ánimo (+{amount}).", who(*side, *s, *stage)),
+        },
+        Event::Guarding { side, species: s, stage } => match lang {
+            Lang::Fr => format!("{} se met à l'abri.", who(*side, *s, *stage)),
+            Lang::En => format!("{} takes cover.", who(*side, *s, *stage)),
+            Lang::Es => format!("{} se pone a cubierto.", who(*side, *s, *stage)),
+        },
+        Event::Tired { side, species: s, stage } => match (side, lang) {
+            (Side::Wild, Lang::Fr) => format!("{} est fatigué et se pose. Tends-lui la main !", name(*s, *stage)),
+            (Side::Wild, Lang::En) => format!("{} is tired and settles down. Reach out to it!", name(*s, *stage)),
+            (Side::Wild, Lang::Es) => format!("{} está cansado y se sienta. ¡Tiéndele la mano!", name(*s, *stage)),
+            (Side::Ally, Lang::Fr) => format!("{} a besoin de repos.", name(*s, *stage)),
+            (Side::Ally, Lang::En) => format!("{} needs a rest.", name(*s, *stage)),
+            (Side::Ally, Lang::Es) => format!("{} necesita descansar.", name(*s, *stage)),
+        },
+        Event::Trust { gain, value, favorite } => {
+            let mut text = match lang {
+                Lang::Fr => format!("Confiance +{gain} ({value}/100)."),
+                Lang::En => format!("Trust +{gain} ({value}/100)."),
+                Lang::Es => format!("Confianza +{gain} ({value}/100)."),
+            };
+            if *favorite {
+                text.push_str(pick(lang, [" C'est sa baie préférée !", " It's its favourite berry!", " ¡Es su baya favorita!"]));
+            }
+            text
+        }
+        Event::Befriended { species: s, to_refuge } => {
+            let mut text = match lang {
+                Lang::Fr => format!("💚 {} choisit de te suivre !", name(*s, 0)),
+                Lang::En => format!("💚 {} chooses to follow you!", name(*s, 0)),
+                Lang::Es => format!("💚 ¡{} decide seguirte!", name(*s, 0)),
+            };
+            if *to_refuge {
+                text.push_str(pick(lang, [" Il t'attend au refuge.", " It waits for you at the refuge.", " Te espera en el refugio."]));
+            }
+            text
+        }
+        Event::Calmed { xp } => match lang {
+            Lang::Fr => format!("Bien joué ! +{xp} d'expérience."),
+            Lang::En => format!("Well played! +{xp} experience."),
+            Lang::Es => format!("¡Bien jugado! +{xp} de experiencia."),
+        },
+        Event::LevelUp { species: s, stage, level } => match lang {
+            Lang::Fr => format!("⭐ {} passe au niveau {level} !", name(*s, *stage)),
+            Lang::En => format!("⭐ {} reaches level {level}!", name(*s, *stage)),
+            Lang::Es => format!("⭐ ¡{} sube al nivel {level}!", name(*s, *stage)),
+        },
+        Event::Learned { species: s, stage, mv } => match lang {
+            Lang::Fr => format!("{} apprend {} !", name(*s, *stage), move_name(*mv, lang)),
+            Lang::En => format!("{} learns {}!", name(*s, *stage), move_name(*mv, lang)),
+            Lang::Es => format!("¡{} aprende {}!", name(*s, *stage), move_name(*mv, lang)),
+        },
+        Event::EvolutionReady { species: s, stage, .. } => match lang {
+            Lang::Fr => format!("🌱 {} est prêt à évoluer, quand tu veux.", name(*s, *stage)),
+            Lang::En => format!("🌱 {} is ready to evolve, whenever you like.", name(*s, *stage)),
+            Lang::Es => format!("🌱 {} está listo para evolucionar, cuando quieras.", name(*s, *stage)),
+        },
+        Event::Evolved { species: s, from, to } => match lang {
+            Lang::Fr => format!("🌟 {} devient {} !", name(*s, *from), name(*s, *to)),
+            Lang::En => format!("🌟 {} becomes {}!", name(*s, *from), name(*s, *to)),
+            Lang::Es => format!("🌟 ¡{} se convierte en {}!", name(*s, *from), name(*s, *to)),
+        },
+        Event::ItemUsed { item: i, species: s, stage, healed } => match lang {
+            Lang::Fr => format!("{} boit {} (+{healed}).", name(*s, *stage), lower_first(item(*i, lang))),
+            Lang::En => format!("{} drinks the {} (+{healed}).", name(*s, *stage), lower_first(item(*i, lang))),
+            Lang::Es => format!("{} bebe {} (+{healed}).", name(*s, *stage), lower_first(item(*i, lang))),
+        },
+        Event::Gained { item: i, count } => match lang {
+            Lang::Fr => format!("🎁 Tu reçois {count} × {}.", lower_first(item(*i, lang))),
+            Lang::En => format!("🎁 You receive {count} × {}.", lower_first(item(*i, lang))),
+            Lang::Es => format!("🎁 Recibes {count} × {}.", lower_first(item(*i, lang))),
+        },
+        Event::Switched { species: s, stage } => match lang {
+            Lang::Fr => format!("À toi, {} !", name(*s, *stage)),
+            Lang::En => format!("Your turn, {}!", name(*s, *stage)),
+            Lang::Es => format!("¡Te toca, {}!", name(*s, *stage)),
+        },
+        Event::Left => pick(lang, [
+            "Vous vous éloignez tranquillement.",
+            "You quietly walk away.",
+            "Os alejáis tranquilamente.",
+        ])
+        .into(),
+        Event::AllTired => pick(lang, [
+            "Toute l'équipe est fatiguée : retour au campement pour se reposer. Rien n'est perdu.",
+            "The whole team is tired: back to camp for a rest. Nothing is lost.",
+            "Todo el equipo está cansado: de vuelta al campamento a descansar. No se pierde nada.",
+        ])
+        .into(),
+        Event::Rested => pick(lang, [
+            "Toute l'équipe est en pleine forme.",
+            "The whole team feels great.",
+            "Todo el equipo está en plena forma.",
+        ])
+        .into(),
+        Event::Petted { species: s, stage, bond } => match lang {
+            Lang::Fr => format!("💛 {} se blottit contre toi. Lien : {bond}/100.", name(*s, *stage)),
+            Lang::En => format!("💛 {} snuggles up to you. Bond: {bond}/100.", name(*s, *stage)),
+            Lang::Es => format!("💛 {} se acurruca contigo. Vínculo: {bond}/100.", name(*s, *stage)),
+        },
+        Event::QuestStarted { quest } => format!(
+            "📜 {} : {}",
+            quest_title(*quest, lang),
+            quest_goal(*quest, lang)
+        ),
+        Event::QuestCompleted { quest } => match lang {
+            Lang::Fr => format!("🏅 Quête accomplie : {} !", quest_title(*quest, lang)),
+            Lang::En => format!("🏅 Quest complete: {}!", quest_title(*quest, lang)),
+            Lang::Es => format!("🏅 Misión cumplida: ¡{}!", quest_title(*quest, lang)),
+        },
+        Event::SettingsChanged => pick(lang, ["Réglages enregistrés.", "Settings saved.", "Ajustes guardados."]).into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::Game;
+
+    #[test]
+    fn every_action_and_event_has_a_text() {
+        let mut game = Game::new(11);
+        let mut rng = crate::rng::Rng::new(11);
+        for _ in 0..300 {
+            let actions = game.actions();
+            for a in &actions {
+                for lang in Lang::ALL {
+                    assert!(!action(a, &game, lang).trim().is_empty(), "{a:?}");
+                }
+            }
+            let command = rng.pick(&actions).unwrap().clone();
+            for event in game.apply(command).unwrap() {
+                for lang in Lang::ALL {
+                    assert!(!describe(&event, lang).trim().is_empty(), "{event:?}");
+                }
+            }
+        }
+    }
+}

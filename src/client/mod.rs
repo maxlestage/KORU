@@ -48,6 +48,27 @@ pub fn calm_stored() -> bool {
         .is_some_and(|v| v == "1")
 }
 
+/// A value kept by the browser (`None` when storage is unavailable).
+pub fn stored(key: &str) -> Option<String> {
+    window()
+        .local_storage()
+        .ok()
+        .flatten()?
+        .get_item(key)
+        .ok()
+        .flatten()
+}
+
+/// Keeps a value in the browser, or forgets it with `None`.
+pub fn store(key: &str, value: Option<&str>) {
+    if let Some(storage) = window().local_storage().ok().flatten() {
+        let _ = match value {
+            Some(v) => storage.set_item(key, v),
+            None => storage.remove_item(key),
+        };
+    }
+}
+
 /// Pauses or plays every animation, and remembers it.
 pub fn set_calm(calm: bool) {
     if let Some(storage) = window().local_storage().ok().flatten() {

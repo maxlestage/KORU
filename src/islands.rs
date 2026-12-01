@@ -7,8 +7,11 @@ use crate::art::{CREATURES, creature, icon};
 use crate::i18n::Lang;
 
 /// Every island, by the name given to [`island`].
-pub const ISLANDS: [(&str, paquets::active::IslandFn); 2] =
-    [("calm", calm), ("companion", companion)];
+pub const ISLANDS: [(&str, paquets::active::IslandFn); 3] = [
+    ("calm", calm),
+    ("companion", companion),
+    ("play", crate::play::play),
+];
 
 fn lang(props: &str) -> Lang {
     Lang::parse(props).unwrap_or(Lang::Fr)

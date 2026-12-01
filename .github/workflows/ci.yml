@@ -1,6 +1,10 @@
 # Checks every push, then merges the branch into master automatically.
 #
-# - check: format, clippy (server and browser), tests, browser bundle, static export;
+# - check: the website: format, clippy (server and browser), tests, browser bundle,
+#   static export;
+# - game: the game logic (game/): format, clippy, tests, balance simulation;
+# - ios: the Rust bridge for iPhone, the XCFramework and the Swift layer (KoruKit) tests;
+# - android: the Rust bridge for Android (arm64-v8a, armeabi-v7a, x86_64);
 # - merge: when everything is green, the branch is merged into master (except master
 #   itself and branches named wip/...). A push made with the workflow token starts no
 #   other workflow, so GitHub Pages and Heroku are then started explicitly.
@@ -43,9 +47,69 @@ jobs:
       - name: Static export (GitHub Pages)
         run: BASE_PATH=/KORU cargo run --locked --release -- export dist
 
+  game:
+    name: Game logic (fmt, clippy, tests, balance)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: game
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: game
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - name: Balance (400 taps, 300 games)
+        run: cargo run --locked --release -p koru-core --example balance
+
+  ios:
+    name: iOS (Rust bridge, XCFramework, Swift)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: game
+      - name: XCFramework
+        run: game/ios/build-xcframework.sh
+      - name: Swift tests (KoruKit)
+        working-directory: game/ios
+        run: swift test
+      - name: Swift build for iPhone
+        working-directory: game/ios
+        run: xcodebuild build -scheme KoruKit -destination 'generic/platform=iOS' -quiet
+      - uses: actions/upload-artifact@v7
+        with:
+          name: KoruFFI-xcframework
+          path: game/ios/KoruFFI.xcframework
+
+  android:
+    name: Android (Rust bridge)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: game
+      - name: cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" game/android/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: koru-android-jniLibs
+          path: game/android/jniLibs
+
   merge:
     name: Merge into master
-    needs: check
+    needs: [check, game, ios, android]
     if: >-
       github.event_name == 'push' &&
       github.ref != 'refs/heads/master' &&

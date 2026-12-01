@@ -585,10 +585,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "koru-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "koru-site"
 version = "0.1.0"
 dependencies = [
  "js-sys",
+ "koru-core",
  "paquets",
  "resvg",
  "tokio",
