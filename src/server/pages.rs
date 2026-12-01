@@ -1,0 +1,1138 @@
+//! The pages of the site, built with active views: the layout (header, bottom bar for
+//! one thumb, menu sheet, footer), the home page and the long pages.
+
+use paquets::active::Prefetch;
+use paquets::prelude::*;
+
+use super::{REPO, Site};
+use crate::art::{self, CREATURES, Seeded, icon, logo_mark};
+use crate::i18n::{Lang, LongPage, Texts};
+use crate::routes::{Page as PageKind, Route, base, link};
+
+/// Everything a page needs to render.
+pub struct Ctx<'a> {
+    pub site: &'a Site,
+    pub route: Route,
+    /// The public address of the site, with the base path.
+    pub origin: String,
+}
+
+impl<'a> Ctx<'a> {
+    pub fn new(site: &'a Site, route: Route, origin: String) -> Ctx<'a> {
+        Ctx {
+            site,
+            route,
+            origin,
+        }
+    }
+
+    fn lang(&self) -> Lang {
+        self.route.lang
+    }
+
+    fn t(&self) -> &'static Texts {
+        self.route.lang.texts()
+    }
+
+    /// A section of the home page, from any page.
+    fn section(&self, id: &str) -> String {
+        if self.route.page == PageKind::Home {
+            format!("#{id}")
+        } else {
+            format!("{}#{id}", Route::new(self.lang(), PageKind::Home).href())
+        }
+    }
+
+    fn page(&self, page: PageKind) -> String {
+        Route::new(self.lang(), page).href()
+    }
+}
+
+/// The ids of the home sections, in the order of [`Texts::nav`].
+const SECTIONS: [&str; 7] = [
+    "game",
+    "creatures",
+    "access",
+    "systems",
+    "tech",
+    "roadmap",
+    "faq",
+];
+const SECTION_ICONS: [&str; 7] = [
+    "compass", "paw", "access", "layers", "code", "flag", "alert",
+];
+
+fn raw(class: &'static str, html: String) -> Element {
+    span().class(class).attr("aria-hidden", "true").html(html)
+}
+
+fn eyebrow(num: usize, text: &str) -> Element {
+    p().class("eyebrow")
+        .child(el("b").text(num.to_string()))
+        .child(span().text(text.to_owned()))
+}
+
+fn head(num: usize, label: &str, title: &str, lead: &str, center: bool) -> Element {
+    div()
+        .class(if center { "head head--center" } else { "head" })
+        .attr("data-reveal", "")
+        .child(eyebrow(num, label))
+        .child(h2().class("h2 grad").text(title.to_owned()))
+        .child(p().class("lead").text(lead.to_owned()))
+}
+
+fn delay(i: usize) -> String {
+    format!("--d:{}ms", (i % 4) * 90)
+}
+
+// ----- Layout ------------------------------------------------------------------------
+
+fn lang_links(ctx: &Ctx<'_>, class: &'static str) -> Element {
+    div()
+        .class(class)
+        .attr("role", "group")
+        .attr("aria-label", ctx.t().language)
+        .children(Lang::ALL.map(|l| {
+            let mut a = a()
+                .href(ctx.route.with_lang(l).href())
+                .attr("hreflang", l.code())
+                .attr("lang", l.code())
+                .attr("aria-label", l.name())
+                .text(l.code());
+            if l == ctx.lang() {
+                a = a.attr("aria-current", "true");
+            }
+            a
+        }))
+}
+
+fn topbar(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    header().class("top").child(
+        div()
+            .class("wrap top__in")
+            .child(
+                a().class("brand")
+                    .href(ctx.page(PageKind::Home))
+                    .attr("aria-label", format!("KORU — {}", t.home))
+                    .child(raw("", logo_mark("logo")))
+                    .child(span().text("KORU")),
+            )
+            .child(
+                nav().class("nav").attr("aria-label", t.menu).children(
+                    t.nav
+                        .iter()
+                        .zip(SECTIONS)
+                        .take(6)
+                        .map(|(label, id)| a().href(ctx.section(id)).text(label.to_owned())),
+                ),
+            )
+            .child(
+                span()
+                    .class("pill soon")
+                    .child(span().class("pill__dot"))
+                    .text(t.soon),
+            )
+            .child(lang_links(ctx, "langs"))
+            .child(island("calm", ctx.lang().code(), crate::islands::calm)),
+    )
+}
+
+/// The navigation of phones: at the bottom of the screen, within reach of one thumb.
+fn bottom_bar(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    let mut bar = nav().class("bar").attr("aria-label", t.menu);
+    for i in [0, 1, 2] {
+        bar = bar.child(
+            a().href(ctx.section(SECTIONS[i]))
+                .child(raw("", icon(SECTION_ICONS[i])))
+                .child(span().text(t.nav[i].to_owned())),
+        );
+    }
+    bar.child(
+        button()
+            .class("bar__menu")
+            .attr("type", "button")
+            .attr("popovertarget", "menu")
+            .attr("aria-haspopup", "dialog")
+            .child(raw("", icon("menu")))
+            .child(span().text(t.menu)),
+    )
+}
+
+fn menu_sheet(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    let mut links: Vec<(String, &str, &str)> = vec![(ctx.page(PageKind::Home), t.home, "home")];
+    for (i, id) in SECTIONS.iter().enumerate() {
+        links.push((ctx.section(id), t.nav[i], SECTION_ICONS[i]));
+    }
+    links.push((
+        ctx.page(PageKind::Accessibility),
+        t.accessibility.title,
+        "access",
+    ));
+    div()
+        .id("menu")
+        .class("sheet")
+        .attr("popover", "")
+        .attr("role", "dialog")
+        .attr("aria-label", t.menu)
+        .child(
+            div()
+                .class("sheet__head")
+                .child(strong().text(t.menu))
+                .child(
+                    button()
+                        .class("sheet__close")
+                        .attr("type", "button")
+                        .attr("popovertarget", "menu")
+                        .attr("popovertargetaction", "hide")
+                        .attr("aria-label", t.close)
+                        .html(icon("close")),
+                ),
+        )
+        .child(nav().attr("aria-label", t.menu).child(ul().children(
+            links.into_iter().enumerate().map(|(i, (href, label, ic))| {
+                li().style(format!("--i:{i}")).child(
+                    a().href(href)
+                        .attr("data-close-menu", "")
+                        .child(raw("", icon(ic)))
+                        .child(span().text(label.to_owned())),
+                )
+            }),
+        )))
+        .child(lang_links(ctx, "sheet__langs"))
+}
+
+fn fireflies(count: usize, seed: u64) -> Element {
+    let mut r = Seeded::new(seed);
+    div()
+        .class("fireflies")
+        .attr("aria-hidden", "true")
+        .children((0..count).map(|_| {
+            span().class("firefly").style(format!(
+                "left:{:.1}%;top:{:.1}%;--d:-{:.1}s;--t:{:.1}s;--x:{:.0}px;--y:{:.0}px",
+                r.range(3.0, 95.0),
+                r.range(8.0, 90.0),
+                r.range(0.0, 8.0),
+                r.range(5.0, 10.0),
+                r.range(-40.0, 40.0),
+                r.range(-50.0, 10.0)
+            ))
+        }))
+}
+
+fn footer_link(href: String, label: &str, current: bool, external: bool) -> Element {
+    let mut link = a().href(href).text(label.to_owned());
+    if current {
+        link = link.attr("aria-current", "page");
+    }
+    if external {
+        link = link.attr("rel", "noopener");
+    }
+    li().child(link)
+}
+
+fn site_footer(ctx: &Ctx<'_>) -> Node {
+    let t = ctx.t();
+    let page = ctx.route.page;
+    let col = |title: &str, items: Vec<Element>| {
+        div()
+            .attr("data-reveal", "")
+            .child(h2().text(title.to_owned()))
+            .child(ul().children(items))
+    };
+    let game = (0..6)
+        .map(|i| footer_link(ctx.section(SECTIONS[i]), t.nav[i], false, false))
+        .collect();
+    let access = vec![
+        footer_link(ctx.section("access"), t.access_title, false, false),
+        footer_link(
+            ctx.page(PageKind::Accessibility),
+            t.accessibility.title,
+            page == PageKind::Accessibility,
+            false,
+        ),
+        footer_link(ctx.section("faq"), t.nav[6], false, false),
+    ];
+    let project = vec![
+        footer_link(ctx.section("roadmap"), t.nav[5], false, false),
+        footer_link(ctx.section("tech"), t.nav[4], false, false),
+        footer_link(REPO.to_owned(), t.footer_source, false, true),
+        footer_link(format!("{REPO}/issues"), t.footer_issues, false, true),
+    ];
+    let legal = vec![
+        footer_link(
+            ctx.page(PageKind::Legal),
+            t.legal.title,
+            page == PageKind::Legal,
+            false,
+        ),
+        footer_link(
+            ctx.page(PageKind::Privacy),
+            t.privacy.title,
+            page == PageKind::Privacy,
+            false,
+        ),
+        footer_link(
+            ctx.page(PageKind::Accessibility),
+            t.accessibility.title,
+            page == PageKind::Accessibility,
+            false,
+        ),
+    ];
+    let langs = Lang::ALL
+        .iter()
+        .map(|l| {
+            let mut link = a()
+                .href(ctx.route.with_lang(*l).href())
+                .attr("hreflang", l.code())
+                .attr("lang", l.code())
+                .text(l.name());
+            if *l == ctx.lang() {
+                link = link.attr("aria-current", "true");
+            }
+            li().child(link)
+        })
+        .collect();
+    let values = ["shield", "leaf", "pause", "phone"];
+    let store = |ic: &str, top: &str, name: &str| {
+        div().class("store").child(raw("", icon(ic))).child(
+            span()
+                .child(strong().text(name.to_owned()))
+                .text(top.to_owned()),
+        )
+    };
+    let year = 2026;
+    fragment([
+        Node::from(raw("", art::wave(""))),
+        footer()
+            .class("footer")
+            .child(fireflies(10, 99))
+            .child(
+                div()
+                    .class("wrap")
+                    .child(
+                        div()
+                            .class("footer__brand")
+                            .child(
+                                div()
+                                    .child(
+                                        a().class("brand")
+                                            .href(ctx.page(PageKind::Home))
+                                            .child(raw("", logo_mark("logo")))
+                                            .child(span().text("KORU")),
+                                    )
+                                    .child(p().class("footer__tag").text(t.footer_tagline))
+                                    .child(p().text(t.footer_about)),
+                            )
+                            .child(ul().class("footer__values").children(
+                                t.footer_values.iter().zip(values).map(|(v, ic)| {
+                                    li().child(raw("", icon(ic))).text(v.to_owned())
+                                }),
+                            )),
+                    )
+                    .child(
+                        div()
+                            .class("footer__cols")
+                            .child(col(t.footer_cols[0], game))
+                            .child(col(t.footer_cols[1], access))
+                            .child(col(t.footer_cols[2], project))
+                            .child(col(t.footer_cols[3], legal))
+                            .child(col(t.footer_cols[4], langs)),
+                    )
+                    .child(
+                        div()
+                            .class("footer__platforms")
+                            .attr("aria-label", t.footer_platforms)
+                            .child(store("phone", t.coming, "App Store"))
+                            .child(store("tablet", t.coming, "Google Play"))
+                            .child(store("offline", t.footer_offline, "Web · PWA")),
+                    )
+                    .child(
+                        div()
+                            .class("footer__bottom")
+                            .child(
+                                div()
+                                    .child(p().text(format!(
+                                        "© {year} KORU · Maxime Nathan Lestage. {}",
+                                        t.footer_rights
+                                    )))
+                                    .child(p().text(t.footer_made))
+                                    .child(
+                                        p().class("footer__meta")
+                                            .child(
+                                                span()
+                                                    .child(raw("", icon("code")))
+                                                    .text(t.footer_built),
+                                            )
+                                            .child(
+                                                span()
+                                                    .child(raw("", icon("layers")))
+                                                    .text(t.footer_stack),
+                                            )
+                                            .child(
+                                                span()
+                                                    .child(raw("", icon("sparkles")))
+                                                    .text(t.footer_status),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                a().class("totop")
+                                    .href("#top")
+                                    .child(raw("", icon("up")))
+                                    .child(span().text(t.totop)),
+                            ),
+                    ),
+            )
+            .child(raw("footer__crew", art::creature(&CREATURES[0], 1, "")))
+            .into(),
+    ])
+}
+
+/// The page around `content`: SEO tags, styles, header, menus and footer.
+fn layout(ctx: &Ctx<'_>, title: &str, description: &str, content: Element) -> Page {
+    let lang = ctx.lang();
+    let route = ctx.route;
+    let mut seo = Seo::new()
+        .site_name("KORU")
+        .base_url(ctx.origin.clone())
+        .image("/assets/og.png")
+        .meta_property("og:image:width", "1200")
+        .meta_property("og:image:height", "630")
+        .meta_property("og:image:alt", "KORU")
+        .og_type("website")
+        .locale(lang.locale())
+        .meta_name("author", "Maxime Nathan Lestage");
+    if route.page == PageKind::NotFound {
+        seo = seo.noindex(true);
+    } else {
+        seo = seo.canonical(route.path());
+        for l in Lang::ALL {
+            seo = seo.alternate(l.code(), route.with_lang(l).path());
+        }
+        seo = seo.alternate("x-default", route.with_lang(Lang::Fr).path());
+    }
+    if route.page == PageKind::Home {
+        seo = seo.json_ld(format!(
+            r#"{{"@context":"https://schema.org","@type":"VideoGame","name":"KORU","description":{},"genre":["Adventure","RPG"],"gamePlatform":["iOS","Android"],"inLanguage":["fr","en","es"],"url":"{}{}","author":{{"@type":"Person","name":"Maxime Nathan Lestage"}}}}"#,
+            json_string(ctx.t().meta_description),
+            ctx.origin,
+            route.path()
+        ));
+    }
+    let head_html = format!(
+        r##"<meta name="color-scheme" content="dark"/><link rel="icon" href="{}" type="image/svg+xml"/><link rel="apple-touch-icon" href="{}"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/><meta name="apple-mobile-web-app-title" content="KORU"/>"##,
+        link("/assets/logo.svg"),
+        link("/icons/apple-touch-icon.png")
+    );
+    let root = div()
+        .class("site")
+        .id("top")
+        .attr("data-base", base())
+        .child(a().class("skip").href("#main").text(ctx.t().skip))
+        .child(div().class("progress").attr("aria-hidden", "true"))
+        .child(topbar(ctx))
+        .child(content.id("main"))
+        .child(site_footer(ctx))
+        .child(bottom_bar(ctx))
+        .child(menu_sheet(ctx));
+    Page::new(title)
+        .lang(lang.code())
+        .description(description)
+        .seo(seo)
+        .plain()
+        .stylesheet(format!(
+            "{}?v={}",
+            link("/assets/koru.css"),
+            ctx.site.css_version
+        ))
+        .head(head_html)
+        .prefetch(Prefetch::Hover)
+        .body(root)
+}
+
+/// A JSON string literal.
+fn json_string(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '<' => out.push_str("\\u003c"),
+            '\n' => out.push_str("\\n"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+// ----- Home ----------------------------------------------------------------------------
+
+fn hero(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    let mut r = Seeded::new(3);
+    let clouds = div()
+        .class("clouds")
+        .attr("aria-hidden", "true")
+        .children((0..5).map(|i| {
+            div().class("cloud").style(format!(
+                "top:{:.0}%;--w:{:.1}rem;--t:{:.0}s;--d:-{:.0}s;opacity:{:.2}",
+                r.range(4.0, 40.0),
+                r.range(5.0, 11.0),
+                r.range(35.0, 70.0),
+                r.range(0.0, 60.0) + i as f64 * 7.0,
+                r.range(0.6, 1.0)
+            ))
+        }));
+    let letters = "KORU".chars().enumerate().map(|(i, c)| {
+        span()
+            .attr("aria-hidden", "true")
+            .style(format!("--i:{i}"))
+            .text(c.to_string())
+    });
+    let buddies = [
+        (0usize, "buddy", "0s"),
+        (2, "buddy buddy--lumi", "0s"),
+        (4, "buddy", "-.9s"),
+        (3, "buddy", "-1.7s"),
+    ];
+    section()
+        .class("hero")
+        .attr("aria-labelledby", "hero-title")
+        .child(div().class("sun").attr("aria-hidden", "true"))
+        .child(clouds)
+        .child(raw("", art::hero_scene()))
+        .child(fireflies(18, 7))
+        .child(
+            div()
+                .class("wrap hero__in")
+                .child(
+                    p().class("pill")
+                        .child(span().class("pill__dot"))
+                        .text(t.hero_kicker),
+                )
+                .child(
+                    h1().class("title")
+                        .id("hero-title")
+                        .child(span().class("sr-only").text("KORU"))
+                        .children(letters),
+                )
+                .child(p().class("tagline").text(t.hero_tagline))
+                .child(p().class("hero__text").text(t.hero_text))
+                .child(
+                    div()
+                        .class("hero__cta")
+                        .child(
+                            a().class("btn btn--fern")
+                                .href("#game")
+                                .child(span().text(t.hero_cta))
+                                .child(raw("", icon("right"))),
+                        )
+                        .child(
+                            a().class("btn btn--ghost")
+                                .href("#access")
+                                .child(raw("", icon("hand")))
+                                .child(span().text(t.hero_cta2)),
+                        ),
+                ),
+        )
+        .child(
+            div()
+                .class("buddies")
+                .attr("aria-hidden", "true")
+                .children(buddies.map(|(i, class, d)| {
+                    span()
+                        .style(format!("--d:{d}"))
+                        .class(class)
+                        .html(art::creature(&CREATURES[i], 0, ""))
+                })),
+        )
+        .child(
+            a().class("scroll-cue")
+                .href("#stats")
+                .child(span().text(t.scroll))
+                .child(raw("", icon("down"))),
+        )
+}
+
+fn stats(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    section()
+        .class("stats")
+        .id("stats")
+        .attr("aria-label", t.hero_kicker)
+        .child(
+            div().class("wrap").child(
+                div()
+                    .class("stats__grid")
+                    .children(
+                        t.stats
+                            .iter()
+                            .enumerate()
+                            .map(|(i, (value, suffix, label))| {
+                                div()
+                                    .class("stat")
+                                    .attr("data-reveal", "zoom")
+                                    .style(delay(i))
+                                    .child(
+                                        strong()
+                                            .class("stat__value")
+                                            .attr("data-count", value.to_owned())
+                                            .text(format!("{value}{suffix}")),
+                                    )
+                                    .child(span().class("stat__label").text(label.to_owned()))
+                            }),
+                    ),
+            ),
+        )
+}
+
+fn marquee(ctx: &Ctx<'_>) -> Element {
+    let words = ctx.t().marquee;
+    let run = |hidden: bool| {
+        let mut d = div();
+        if hidden {
+            d = d.attr("aria-hidden", "true");
+        }
+        d.style("display:flex")
+            .children(words.iter().map(|w| span().text(w.to_owned())))
+    };
+    div().class("marquee").child(
+        div()
+            .class("marquee__track")
+            .child(run(false))
+            .child(run(true)),
+    )
+}
+
+fn game(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    let icons = ["compass", "eye", "heart", "sparkles"];
+    let bubbles = [
+        "bubble",
+        "bubble bubble--sky",
+        "bubble bubble--sun",
+        "bubble bubble--lilac",
+    ];
+    section().class("section").id("game").child(
+        div()
+            .class("wrap")
+            .child(head(1, t.game_eyebrow, t.game_title, t.game_lead, false))
+            .child(
+                div()
+                    .class("grid grid--2 grid--4")
+                    .children(t.pillars.iter().enumerate().map(|(i, (title, text))| {
+                        article()
+                            .class("card")
+                            .attr("data-reveal", "")
+                            .style(delay(i))
+                            .child(raw(bubbles[i], icon(icons[i])))
+                            .child(h3().text(title.to_owned()))
+                            .child(p().text(text.to_owned()))
+                    })),
+            )
+            .child(
+                figure()
+                    .class("quote")
+                    .attr("data-reveal", "tilt")
+                    .child(raw("", logo_mark("logo")))
+                    .child(blockquote().child(p().text(t.koru_quote))),
+            ),
+    )
+}
+
+fn creatures(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    section()
+        .class("section section--alt")
+        .id("creatures")
+        .child(
+            div()
+                .class("wrap")
+                .child(head(
+                    2,
+                    t.creatures_eyebrow,
+                    t.creatures_title,
+                    t.creatures_lead,
+                    false,
+                ))
+                .child(
+                    ul().class("creatures").children(
+                        CREATURES.iter().zip(t.creatures).enumerate().map(
+                            |(i, (c, (kind, text)))| {
+                                li().class("creature")
+                                    .attr("data-reveal", "zoom")
+                                    .style(format!("--c:{};{}", c.colors.0, delay(i)))
+                                    .html(format!(
+                                        r#"{}<h3>{}</h3><span class="chip">{}</span><p>{}</p>"#,
+                                        art::creature(c, 0, ""),
+                                        c.name,
+                                        escape(kind),
+                                        escape(text)
+                                    ))
+                            },
+                        ),
+                    ),
+                )
+                .child(
+                    div()
+                        .attr("data-reveal", "")
+                        .child(
+                            div()
+                                .class("head")
+                                .style("margin:3rem 0 0")
+                                .child(
+                                    h3().class("h2")
+                                        .style("font-size:clamp(1.5rem,6vw,2.2rem)")
+                                        .text(t.companion_title),
+                                )
+                                .child(p().class("lead").text(t.companion_text)),
+                        )
+                        .child(island(
+                            "companion",
+                            ctx.lang().code(),
+                            crate::islands::companion,
+                        )),
+                ),
+        )
+}
+
+fn access(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    let icons = [
+        "hand", "mirror", "clock", "tap", "target", "speed", "vibrate", "save",
+    ];
+    let bubbles = [
+        "bubble",
+        "bubble bubble--sky",
+        "bubble bubble--sun",
+        "bubble bubble--lilac",
+    ];
+    let phone = figure()
+        .class("hands")
+        .attr("data-reveal", "")
+        .child(
+            div().class("phone").attr("aria-hidden", "true").child(
+                div()
+                    .class("phone__screen")
+                    .child(
+                        div()
+                            .class("phone__label")
+                            .child(span().text(t.hand_left))
+                            .child(span().text(t.hand_right)),
+                    )
+                    .child(raw("phone__creature", art::creature(&CREATURES[0], 1, "")))
+                    .child(div().class("phone__pad").children((0..4).map(|_| el("i"))))
+                    .child(div().class("phone__thumb")),
+            ),
+        )
+        .child(
+            figcaption()
+                .child(
+                    p().style("font-size:1.2rem;font-weight:800;color:var(--text)")
+                        .text(t.access[1].0),
+                )
+                .child(p().text(t.hand_caption)),
+        );
+    section().class("section access").id("access").child(
+        div()
+            .class("wrap")
+            .child(head(
+                3,
+                t.access_eyebrow,
+                t.access_title,
+                t.access_lead,
+                false,
+            ))
+            .child(phone)
+            .child(
+                div()
+                    .class("grid grid--2 grid--4")
+                    .children(t.access.iter().enumerate().map(|(i, (title, text))| {
+                        article()
+                            .class("card")
+                            .attr("data-reveal", "")
+                            .style(delay(i))
+                            .child(raw(bubbles[i % 4], icon(icons[i])))
+                            .child(h3().text(title.to_owned()))
+                            .child(p().text(text.to_owned()))
+                    })),
+            )
+            .child(
+                a().class("more")
+                    .href(ctx.page(PageKind::Accessibility))
+                    .child(span().text(t.access_more))
+                    .child(raw("", icon("right"))),
+            ),
+    )
+}
+
+fn systems(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    let icons = [
+        "swords", "paw", "heart", "sparkles", "flag", "bag", "chart", "save", "access", "star",
+        "bell", "pointer",
+    ];
+    section().class("section section--alt").id("systems").child(
+        div()
+            .class("wrap")
+            .child(head(
+                4,
+                t.systems_eyebrow,
+                t.systems_title,
+                t.systems_lead,
+                true,
+            ))
+            .child(
+                ul().class("systems")
+                    .children(t.systems.iter().enumerate().map(|(i, (title, text))| {
+                        li().class("system")
+                            .attr("data-reveal", "zoom")
+                            .style(format!("--d:{}ms", (i % 6) * 60))
+                            .child(raw("", icon(icons[i])))
+                            .child(strong().text(title.to_owned()))
+                            .child(span().text(text.to_owned()))
+                    })),
+            ),
+    )
+}
+
+fn tech(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    let colors = ["#7cc7ff", "#c4b2ff", "#ff8a72", "#ffcf6e", "#6fe09a"];
+    let badges = ["U", "⇅", "R", "S", "A"];
+    let layer = |i: usize| {
+        let (name, role, text) = t.layers[i];
+        let class = if i == 2 { "layer layer--rust" } else { "layer" };
+        div()
+            .class(class)
+            .attr("data-reveal", "")
+            .style(format!("--c:{}", colors[i]))
+            .child(
+                span()
+                    .class("layer__badge")
+                    .attr("aria-hidden", "true")
+                    .text(badges[i]),
+            )
+            .child(
+                div()
+                    .child(small().text(role.to_owned()))
+                    .child(h3().text(name.to_owned()))
+                    .child(p().text(text.to_owned())),
+            )
+    };
+    let flow = || div().class("flow").attr("aria-hidden", "true");
+    section().class("section").id("tech").child(
+        div()
+            .class("wrap")
+            .child(head(5, t.tech_eyebrow, t.tech_title, t.tech_lead, true))
+            .child(
+                div()
+                    .class("stack")
+                    .child(layer(0))
+                    .child(flow())
+                    .child(layer(1))
+                    .child(flow())
+                    .child(layer(2))
+                    .child(div().class("split").child(flow()).child(flow()))
+                    .child(div().class("grid grid--2").child(layer(3)).child(layer(4))),
+            )
+            .child(div().class("rules").attr("data-reveal", "").children(
+                t.rules.iter().enumerate().map(|(i, (name, rule))| {
+                    let class = if i == 2 { "rule rule--yes" } else { "rule" };
+                    let mark = if i == 2 { "✓" } else { "✕" };
+                    span()
+                        .class(class)
+                        .child(span().attr("aria-hidden", "true").text(mark))
+                        .child(el("b").text(name.to_owned()))
+                        .text(format!(" · {rule}"))
+                }),
+            ))
+            .child(
+                aside()
+                    .class("note")
+                    .attr("data-reveal", "")
+                    .child(raw("", icon("alert")))
+                    .child(
+                        div()
+                            .child(h3().text(t.tech_note_title))
+                            .child(p().text(t.tech_note)),
+                    ),
+            ),
+    )
+}
+
+fn roadmap(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    section().class("section section--alt").id("roadmap").child(
+        div()
+            .class("wrap")
+            .child(head(
+                6,
+                t.roadmap_eyebrow,
+                t.roadmap_title,
+                t.roadmap_lead,
+                true,
+            ))
+            .child(ol().class("road").attr("data-reveal", "").children(
+                t.phases.iter().enumerate().map(|(i, (title, text))| {
+                    let (class, status) = match i {
+                        0 => ("step step--now", t.now),
+                        1 => ("step step--next", t.next),
+                        _ => ("step", t.later),
+                    };
+                    li().class(class)
+                        .attr("data-reveal", "")
+                        .style(format!("--d:{}ms", i * 120))
+                        .child(span().class("step__status").text(status))
+                        .child(h3().text(title.to_owned()))
+                        .child(p().text(text.to_owned()))
+                }),
+            )),
+    )
+}
+
+fn faq(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    section().class("section").id("faq").child(
+        div()
+            .class("wrap")
+            .child(head(7, t.faq_eyebrow, t.faq_title, t.cta_text, true))
+            .child(
+                div()
+                    .class("faq")
+                    .children(t.faq.iter().enumerate().map(|(i, (q, answer))| {
+                        details()
+                            .attr("data-reveal", "")
+                            .style(delay(i))
+                            .child(
+                                summary()
+                                    .child(span().text(q.to_owned()))
+                                    .child(raw("", icon("down"))),
+                            )
+                            .child(p().text(answer.to_owned()))
+                    })),
+            )
+            .child(
+                div()
+                    .class("install")
+                    .attr("data-reveal", "")
+                    .style("margin-top:3rem")
+                    .child(raw("install__icon", logo_mark("logo")))
+                    .child(
+                        div()
+                            .child(h2().text(t.install_title))
+                            .child(p().text(t.install_text))
+                            .child(
+                                ul().child(
+                                    li().child(raw("", icon("phone")))
+                                        .child(span().text(t.install_ios)),
+                                )
+                                .child(
+                                    li().child(raw("", icon("download")))
+                                        .child(span().text(t.install_android)),
+                                ),
+                            ),
+                    ),
+            ),
+    )
+}
+
+fn cta(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    section().class("section").style("padding-top:0").child(
+        div().class("wrap").child(
+            div()
+                .class("cta")
+                .attr("data-reveal", "zoom")
+                .child(
+                    div()
+                        .class("cta__crew")
+                        .attr("aria-hidden", "true")
+                        .children(CREATURES.iter().enumerate().map(|(i, c)| {
+                            span()
+                                .style(format!("--i:{i}"))
+                                .html(art::creature(c, 0, ""))
+                        })),
+                )
+                .child(h2().text(t.cta_title))
+                .child(p().text(t.cta_text))
+                .child(
+                    a().class("btn btn--sun")
+                        .href(REPO)
+                        .attr("rel", "noopener")
+                        .child(raw("", icon("star")))
+                        .child(span().text(t.cta_follow)),
+                )
+                .child(
+                    div()
+                        .class("cta__badges")
+                        .child(
+                            div()
+                                .class("store")
+                                .child(raw("", icon("phone")))
+                                .child(span().child(strong().text("iOS")).text(t.coming)),
+                        )
+                        .child(
+                            div()
+                                .class("store")
+                                .child(raw("", icon("tablet")))
+                                .child(span().child(strong().text("Android")).text(t.coming)),
+                        ),
+                ),
+        ),
+    )
+}
+
+pub fn home(ctx: &Ctx<'_>) -> Page {
+    let t = ctx.t();
+    let content = main()
+        .child(hero(ctx))
+        .child(stats(ctx))
+        .child(marquee(ctx))
+        .child(game(ctx))
+        .child(creatures(ctx))
+        .child(access(ctx))
+        .child(systems(ctx))
+        .child(tech(ctx))
+        .child(roadmap(ctx))
+        .child(faq(ctx))
+        .child(cta(ctx));
+    layout(ctx, t.meta_title, t.meta_description, content)
+}
+
+// ----- Long pages ----------------------------------------------------------------------
+
+fn long_page(ctx: &Ctx<'_>, page: &LongPage, creature: usize) -> Page {
+    let content = main()
+        .child(
+            section().class("page-hero").child(fireflies(10, 21)).child(
+                div()
+                    .class("wrap")
+                    .child(raw("", art::creature(&CREATURES[creature], 1, "")))
+                    .child(h1().class("grad").text(page.title))
+                    .child(p().text(page.intro)),
+            ),
+        )
+        .child(
+            div().class("wrap").child(div().class("long").children(
+                page.sections.iter().enumerate().map(|(i, (title, text))| {
+                    let bubble = [
+                        "bubble",
+                        "bubble bubble--sky",
+                        "bubble bubble--sun",
+                        "bubble bubble--lilac",
+                    ][i % 4];
+                    article()
+                        .class("card")
+                        .attr("data-reveal", "")
+                        .style(delay(i))
+                        .child(
+                            span()
+                                .class(bubble)
+                                .attr("aria-hidden", "true")
+                                .text((i + 1).to_string()),
+                        )
+                        .child(h2().text(title.to_owned()))
+                        .child(p().text(text.to_owned()))
+                }),
+            )),
+        );
+    layout(
+        ctx,
+        &format!("{} — KORU", page.title),
+        page.description,
+        content,
+    )
+}
+
+pub fn not_found(ctx: &Ctx<'_>) -> Page {
+    let t = ctx.t();
+    let content = main().child(
+        div()
+            .class("wrap nf")
+            .child(raw("", art::creature(&CREATURES[0], 0, "")))
+            .child(h1().class("grad").text(t.nf_title))
+            .child(p().text(t.nf_text))
+            .child(
+                a().class("btn btn--fern")
+                    .href(ctx.page(PageKind::Home))
+                    .child(raw("", icon("home")))
+                    .child(span().text(t.nf_back)),
+            ),
+    );
+    layout(ctx, &format!("{} — KORU", t.nf_title), t.nf_text, content).status(404)
+}
+
+/// The page of a route.
+pub fn render(ctx: &Ctx<'_>) -> Page {
+    let t = ctx.t();
+    match ctx.route.page {
+        PageKind::Home => home(ctx),
+        PageKind::Accessibility => long_page(ctx, &t.accessibility, 2),
+        PageKind::Privacy => long_page(ctx, &t.privacy, 1),
+        PageKind::Legal => long_page(ctx, &t.legal, 5),
+        PageKind::NotFound => not_found(ctx),
+    }
+}
+
+/// HTML text, escaped.
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// The script of the pages a static host serves without knowing the visitor's language:
+/// goes to `/{lang}/{target}` for the language of the address, else the browser's, else
+/// French. Without JavaScript, a `<meta>` sends to French.
+fn language_redirect(target: &str) -> String {
+    let codes: Vec<String> = Lang::ALL.iter().map(|l| json_string(l.code())).collect();
+    format!(
+        concat!(
+            "<script>(function(){{var b={base},L=[{codes}],c=null;",
+            "var s=location.pathname.slice(b.length).split('/').filter(Boolean)[0];",
+            "if(L.indexOf(s)>=0)c=s;",
+            "var l=navigator.languages||[navigator.language||''];",
+            "for(var i=0;i<l.length&&!c;i++){{var x=String(l[i]).slice(0,2).toLowerCase();",
+            "if(L.indexOf(x)>=0)c=x}}",
+            "location.replace(b+'/'+(c||'fr')+'/'+{target}+location.search+location.hash)}})()</script>",
+            r#"<noscript><meta http-equiv="refresh" content="0; url={fallback}"/></noscript>"#,
+        ),
+        base = json_string(&base()),
+        codes = codes.join(","),
+        target = json_string(target),
+        fallback = link(&format!("/fr/{target}")),
+    )
+}
+
+/// The page a static host serves at the root (`target` empty) or for an unknown address
+/// (`target` = `404/`): it goes to the visitor's language by itself and links every
+/// language for the others.
+pub fn language_picker(site: &Site, origin: &str, target: &str) -> Page {
+    let ctx = Ctx::new(
+        site,
+        Route::new(Lang::Fr, PageKind::NotFound),
+        origin.to_owned(),
+    );
+    let content = main().child(
+        div()
+            .class("wrap nf")
+            .child(raw("", art::creature(&CREATURES[0], 0, "")))
+            .child(h1().class("grad").text("KORU"))
+            .child(p().text(Lang::ALL.map(|l| l.texts().choose_language).join(" · ")))
+            .child(div().class("nf__langs").children(Lang::ALL.map(|l| {
+                a().class("btn btn--ghost")
+                    .href(link(&format!("/{}/{target}", l.code())))
+                    .attr("hreflang", l.code())
+                    .attr("lang", l.code())
+                    .child(raw("", icon("globe")))
+                    .child(span().text(l.name()))
+            }))),
+    );
+    layout(&ctx, "KORU", Lang::Fr.texts().meta_description, content).head(language_redirect(target))
+}

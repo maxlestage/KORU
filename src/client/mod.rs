@@ -1,0 +1,132 @@
+//! The browser bundle (WebAssembly): hydrates the islands and starts the page motion.
+//! Without it, the site stays complete and readable, only calmer.
+
+mod motion;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
+
+const CALM_KEY: &str = "koru-calm";
+
+#[wasm_bindgen(start)]
+pub fn start() {
+    if let Some(base) = document()
+        .query_selector("[data-base]")
+        .ok()
+        .flatten()
+        .and_then(|el| el.get_attribute("data-base"))
+    {
+        crate::routes::set_base(&base);
+    }
+    apply_calm(calm_stored());
+    paquets::hydrate(&crate::islands::ISLANDS);
+    motion::init();
+}
+
+pub fn window() -> web_sys::Window {
+    web_sys::window().expect("window")
+}
+
+pub fn document() -> web_sys::Document {
+    window().document().expect("document")
+}
+
+fn root() -> web_sys::Element {
+    document().document_element().expect("html")
+}
+
+/// Whether the visitor paused the animations (remembered by the browser).
+pub fn calm_stored() -> bool {
+    window()
+        .local_storage()
+        .ok()
+        .flatten()
+        .and_then(|s| s.get_item(CALM_KEY).ok().flatten())
+        .is_some_and(|v| v == "1")
+}
+
+/// Pauses or plays every animation, and remembers it.
+pub fn set_calm(calm: bool) {
+    if let Some(storage) = window().local_storage().ok().flatten() {
+        let _ = if calm {
+            storage.set_item(CALM_KEY, "1")
+        } else {
+            storage.remove_item(CALM_KEY)
+        };
+    }
+    apply_calm(calm);
+}
+
+fn apply_calm(calm: bool) {
+    let _ = root().class_list().toggle_with_force("calm", calm);
+    if calm {
+        motion::reveal_all();
+    }
+}
+
+/// No motion: the system setting or the Animations switch.
+pub fn still() -> bool {
+    root().class_list().contains("calm") || matches("(prefers-reduced-motion: reduce)")
+}
+
+pub fn matches(query: &str) -> bool {
+    window()
+        .match_media(query)
+        .ok()
+        .flatten()
+        .is_some_and(|m| m.matches())
+}
+
+/// Adds an event listener for the page's lifetime.
+pub fn on<E: JsCast + 'static>(
+    target: &web_sys::EventTarget,
+    event: &str,
+    passive: bool,
+    f: impl FnMut(E) + 'static,
+) {
+    let mut f = f;
+    let closure =
+        Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| f(e.unchecked_into()));
+    let options = web_sys::AddEventListenerOptions::new();
+    options.set_passive(passive);
+    let _ = target.add_event_listener_with_callback_and_add_event_listener_options(
+        event,
+        closure.as_ref().unchecked_ref(),
+        &options,
+    );
+    closure.forget();
+}
+
+type FrameCallback = Closure<dyn FnMut(f64)>;
+
+/// Calls `f(timestamp)` on every animation frame while it returns `true`.
+pub fn request_frame(f: impl FnMut(f64) -> bool + 'static) {
+    let f = Rc::new(RefCell::new(f));
+    let slot: Rc<RefCell<Option<FrameCallback>>> = Rc::new(RefCell::new(None));
+    let again = slot.clone();
+    *slot.borrow_mut() = Some(Closure::new(move |now: f64| {
+        if (f.borrow_mut())(now) {
+            if let Some(cb) = again.borrow().as_ref() {
+                let _ = window().request_animation_frame(cb.as_ref().unchecked_ref());
+            }
+        } else {
+            again.borrow_mut().take();
+        }
+    }));
+    if let Some(cb) = slot.borrow().as_ref() {
+        let _ = window().request_animation_frame(cb.as_ref().unchecked_ref());
+    }
+}
+
+/// Every element matching `selector`.
+pub fn all(selector: &str) -> Vec<web_sys::HtmlElement> {
+    let Ok(list) = document().query_selector_all(selector) else {
+        return Vec::new();
+    };
+    (0..list.length())
+        .filter_map(|i| list.item(i)?.dyn_into().ok())
+        .collect()
+}

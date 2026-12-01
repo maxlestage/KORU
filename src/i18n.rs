@@ -1,0 +1,1410 @@
+//! Every text of the site, in French, English and Spanish.
+//!
+//! [`Texts`] is a struct: a translation that forgets a field does not compile.
+
+/// A language of the site.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Lang {
+    Fr,
+    En,
+    Es,
+}
+
+impl Lang {
+    pub const ALL: [Lang; 3] = [Lang::Fr, Lang::En, Lang::Es];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::Fr => "fr",
+            Lang::En => "en",
+            Lang::Es => "es",
+        }
+    }
+
+    /// The name of the language, in that language.
+    pub fn name(self) -> &'static str {
+        match self {
+            Lang::Fr => "Français",
+            Lang::En => "English",
+            Lang::Es => "Español",
+        }
+    }
+
+    /// The Open Graph locale.
+    pub fn locale(self) -> &'static str {
+        match self {
+            Lang::Fr => "fr_FR",
+            Lang::En => "en_US",
+            Lang::Es => "es_ES",
+        }
+    }
+
+    pub fn parse(code: &str) -> Option<Lang> {
+        Lang::ALL.into_iter().find(|l| l.code() == code)
+    }
+
+    pub fn texts(self) -> &'static Texts {
+        match self {
+            Lang::Fr => &FR,
+            Lang::En => &EN,
+            Lang::Es => &ES,
+        }
+    }
+}
+
+/// The preferred language of an `Accept-Language` header; French when none matches.
+pub fn pick_lang(header: &str) -> Lang {
+    let mut best: Option<(f32, Lang)> = None;
+    for part in header.split(',') {
+        let mut pieces = part.trim().split(';');
+        let tag = pieces.next().unwrap_or("").trim().to_ascii_lowercase();
+        let quality = pieces
+            .find_map(|p| p.trim().strip_prefix("q=").and_then(|q| q.parse().ok()))
+            .unwrap_or(1.0_f32);
+        let primary = tag.split('-').next().unwrap_or("");
+        if let Some(lang) = Lang::parse(primary)
+            && best.is_none_or(|(q, _)| quality > q)
+        {
+            best = Some((quality, lang));
+        }
+    }
+    best.map_or(Lang::Fr, |(_, lang)| lang)
+}
+
+type S = &'static str;
+
+/// A long page (accessibility statement, privacy, legal notice): a title, an
+/// introduction and its sections.
+pub struct LongPage {
+    pub title: S,
+    pub description: S,
+    pub intro: S,
+    pub sections: [(S, S); 5],
+}
+
+pub struct Texts {
+    pub meta_title: S,
+    pub meta_description: S,
+    pub skip: S,
+    /// Game, creatures, accessibility, systems, technology, roadmap, FAQ.
+    pub nav: [S; 7],
+    pub menu: S,
+    pub close: S,
+    pub home: S,
+    pub language: S,
+    pub calm: S,
+    pub calm_on: S,
+    pub calm_off: S,
+    pub soon: S,
+    pub coming: S,
+
+    pub hero_kicker: S,
+    pub hero_tagline: S,
+    pub hero_text: S,
+    pub hero_cta: S,
+    pub hero_cta2: S,
+    pub scroll: S,
+    /// Value, suffix, label.
+    pub stats: [(S, S, S); 4],
+    pub marquee: [S; 8],
+
+    pub game_eyebrow: S,
+    pub game_title: S,
+    pub game_lead: S,
+    pub pillars: [(S, S); 4],
+    pub koru_quote: S,
+
+    pub creatures_eyebrow: S,
+    pub creatures_title: S,
+    pub creatures_lead: S,
+    /// Element, description, one per creature of [`crate::art::CREATURES`].
+    pub creatures: [(S, S); 6],
+    pub companion_title: S,
+    pub companion_text: S,
+    pub pet: S,
+    pub evolve: S,
+    pub bond: S,
+    pub stage: S,
+    pub companion_moods: [S; 4],
+
+    pub access_eyebrow: S,
+    pub access_title: S,
+    pub access_lead: S,
+    pub access: [(S, S); 8],
+    pub access_more: S,
+    pub hand_left: S,
+    pub hand_right: S,
+    pub hand_caption: S,
+
+    pub systems_eyebrow: S,
+    pub systems_title: S,
+    pub systems_lead: S,
+    pub systems: [(S, S); 12],
+
+    pub tech_eyebrow: S,
+    pub tech_title: S,
+    pub tech_lead: S,
+    /// Name, role, details: Unity, the bridge, Rust, Swift (iOS), Android.
+    pub layers: [(S, S, S); 5],
+    pub tech_note_title: S,
+    pub tech_note: S,
+    pub rules: [(S, S); 3],
+
+    pub roadmap_eyebrow: S,
+    pub roadmap_title: S,
+    pub roadmap_lead: S,
+    pub now: S,
+    pub next: S,
+    pub later: S,
+    pub phases: [(S, S); 5],
+
+    pub faq_eyebrow: S,
+    pub faq_title: S,
+    pub faq: [(S, S); 7],
+
+    pub install_title: S,
+    pub install_text: S,
+    pub install_ios: S,
+    pub install_android: S,
+
+    pub cta_title: S,
+    pub cta_text: S,
+    pub cta_follow: S,
+
+    pub footer_tagline: S,
+    pub footer_about: S,
+    /// The game, accessibility, the project, legal, languages.
+    pub footer_cols: [S; 5],
+    pub footer_source: S,
+    pub footer_issues: S,
+    pub footer_built: S,
+    pub footer_stack: S,
+    pub footer_offline: S,
+    pub footer_status: S,
+    pub footer_rights: S,
+    pub footer_made: S,
+    pub footer_platforms: S,
+    pub footer_values: [S; 4],
+    pub totop: S,
+
+    pub accessibility: LongPage,
+    pub privacy: LongPage,
+    pub legal: LongPage,
+
+    pub nf_title: S,
+    pub nf_text: S,
+    pub nf_back: S,
+    pub choose_language: S,
+}
+
+pub static FR: Texts = Texts {
+    meta_title: "KORU — l'aventure de créatures qui se joue d'une seule main",
+    meta_description: "KORU est un jeu mobile d'aventure et de créatures pour iOS et Android, pensé dès le premier jour pour les personnes hémiplégiques : tout se joue d'une seule main, sans chrono.",
+    skip: "Aller au contenu",
+    nav: [
+        "Le jeu",
+        "Créatures",
+        "Accessibilité",
+        "Systèmes",
+        "Technologie",
+        "Feuille de route",
+        "FAQ",
+    ],
+    menu: "Menu",
+    close: "Fermer",
+    home: "Accueil",
+    language: "Langue",
+    calm: "Animations",
+    calm_on: "Mettre les animations en pause",
+    calm_off: "Relancer les animations",
+    soon: "Bientôt sur iOS et Android",
+    coming: "Bientôt disponible",
+
+    hero_kicker: "Aventure · Créatures · Accessibilité",
+    hero_tagline: "Une grande aventure qui se joue d'une seule main.",
+    hero_text: "Explore un monde dessiné à la main, lie-toi d'amitié avec des créatures qui grandissent avec toi, et avance à ton rythme. KORU est pensé dès le premier jour pour les personnes hémiplégiques.",
+    hero_cta: "Découvrir le jeu",
+    hero_cta2: "Voir l'accessibilité",
+    scroll: "Défiler",
+    stats: [
+        ("1", "", "main suffit pour tout jouer"),
+        ("0", "", "chrono imposé"),
+        ("2", "", "plateformes : iOS et Android"),
+        ("3", "", "langues dès le lancement"),
+    ],
+    marquee: [
+        "Une seule main",
+        "Sans chrono",
+        "Gauche ou droite",
+        "Créatures",
+        "Évolution",
+        "Quêtes",
+        "Tour par tour",
+        "À ton rythme",
+    ],
+
+    game_eyebrow: "Le jeu",
+    game_title: "Un monde qui se déroule comme une jeune fougère",
+    game_lead: "KORU est un RPG d'aventure en 3D et en 2D : tu explores des îles vivantes, tu rencontres des créatures et tu construis des liens qui les font évoluer.",
+    pillars: [
+        (
+            "Explorer",
+            "Des forêts, des rivages et des îles suspendues à parcourir d'un simple glissement du pouce.",
+        ),
+        (
+            "Rencontrer",
+            "Chaque créature a son caractère, ses habitudes et ses moments préférés de la journée.",
+        ),
+        (
+            "Se lier",
+            "Pas de capture brutale : on gagne la confiance d'une créature, et elle choisit de te suivre.",
+        ),
+        (
+            "Évoluer",
+            "Tes créatures grandissent avec toi et se transforment au fil de vos aventures communes.",
+        ),
+    ],
+    koru_quote: "Le koru, c'est la spirale de la fougère qui se déroule : un symbole de croissance et de renouveau. Exactement ce que l'on veut que le jeu fasse ressentir.",
+
+    creatures_eyebrow: "Créatures",
+    creatures_title: "Des compagnons qui grandissent avec toi",
+    creatures_lead: "Un aperçu des premières créatures du prototype. Les designs évolueront, leur douceur restera.",
+    creatures: [
+        (
+            "Végétal",
+            "Sa queue est une petite fougère enroulée qui se déploie quand il est heureux.",
+        ),
+        (
+            "Pierre",
+            "Il dort beaucoup, roule partout et ne lâche jamais un ami.",
+        ),
+        (
+            "Lumière",
+            "Elle éclaire les chemins de nuit et clignote quand un secret est proche.",
+        ),
+        (
+            "Eau",
+            "Il surfe sur les vagues des rivages et adore les éclaboussures.",
+        ),
+        (
+            "Feu",
+            "Une petite flamme curieuse, toujours la première partie en exploration.",
+        ),
+        (
+            "Air",
+            "Il plane au-dessus des îles et repère les passages cachés.",
+        ),
+    ],
+    companion_title: "Essaie avec Fernu",
+    companion_text: "Une seule main suffit : touche les boutons pour gagner sa confiance et le faire évoluer.",
+    pet: "Caresser",
+    evolve: "Faire évoluer",
+    bond: "Lien",
+    stage: "Stade",
+    companion_moods: ["Curieux", "Content", "Ravi", "Inséparable"],
+
+    access_eyebrow: "Accessibilité",
+    access_title: "Pensé avec et pour les personnes hémiplégiques",
+    access_lead: "L'accessibilité n'est pas une option cachée dans un menu : c'est la manière dont tout le jeu est construit.",
+    access: [
+        (
+            "Une seule main",
+            "Chaque action se fait avec un seul pouce, de la main gauche comme de la main droite.",
+        ),
+        (
+            "Interface miroir",
+            "Les commandes passent du côté de ta main valide, en un geste, à tout moment.",
+        ),
+        (
+            "Sans chrono",
+            "Combats au tour par tour, aucune action limitée dans le temps, aucune pression.",
+        ),
+        (
+            "Gestes simples",
+            "Toucher et glisser, c'est tout : pas de pincement ni de geste à plusieurs doigts.",
+        ),
+        (
+            "Grandes cibles",
+            "Des boutons larges et espacés, dont la taille se règle selon tes besoins.",
+        ),
+        (
+            "Ton rythme",
+            "Vitesse des textes et des animations réglable, pause possible partout.",
+        ),
+        (
+            "Retours multisensoriels",
+            "Vibrations, sons et repères visuels confirment chaque action.",
+        ),
+        (
+            "Sauvegarde continue",
+            "Le jeu enregistre chaque étape : des sessions courtes, sans rien perdre.",
+        ),
+    ],
+    access_more: "Lire la déclaration d'accessibilité du site",
+    hand_left: "Main gauche",
+    hand_right: "Main droite",
+    hand_caption: "Les commandes se placent du côté de la main qui joue.",
+
+    systems_eyebrow: "Systèmes de jeu",
+    systems_title: "Toute la logique du jeu, écrite en Rust",
+    systems_lead: "Les règles vivent dans un cœur Rust unique, testé et partagé par iOS et Android.",
+    systems: [
+        (
+            "Combat",
+            "Tour par tour, lisible, pensé pour un seul pouce.",
+        ),
+        ("Créatures", "Caractères, affinités et comportements."),
+        ("Lien", "Gagner la confiance plutôt que capturer de force."),
+        ("Évolution", "Des transformations nées de vos aventures."),
+        ("Quêtes", "Des histoires courtes à finir à ton rythme."),
+        ("Inventaire", "Clair, trié, utilisable d'une main."),
+        ("Progression", "On avance sans jamais être bloqué."),
+        ("Sauvegarde", "Automatique, à chaque étape."),
+        ("Accessibilité", "Réglages au cœur des règles du jeu."),
+        ("Récompenses", "Encourager, jamais punir."),
+        ("Événements", "Le monde vit et réagit à tes choix."),
+        ("Interactions", "Chaque geste a une réponse claire."),
+    ],
+
+    tech_eyebrow: "Technologie",
+    tech_title: "Unity pour les yeux, Rust pour le cœur",
+    tech_lead: "Chacun fait ce qu'il fait le mieux : Unity affiche le monde, Rust décide de tout ce qui s'y passe.",
+    layers: [
+        (
+            "Unity",
+            "Moteur de rendu",
+            "Rendu 3D, modèles, animations, environnements, caméra, effets visuels, audio et interface visuelle.",
+        ),
+        (
+            "Pont natif",
+            "Couche d'interopérabilité",
+            "Une interface native et stable entre le moteur et le cœur Rust, sans C# pour le code de jeu.",
+        ),
+        (
+            "Rust",
+            "Toute la logique",
+            "Combat, créatures, lien, évolution, quêtes, inventaire, progression, sauvegarde, accessibilité.",
+        ),
+        (
+            "Swift",
+            "Couche iOS",
+            "La partie iOS est écrite en Swift : intégration au système, retours haptiques et build iOS.",
+        ),
+        (
+            "Android",
+            "Build Android",
+            "Le même cœur Rust, compilé pour Android, testé et distribué sur le Play Store.",
+        ),
+    ],
+    tech_note_title: "Validé par un prototype d'abord",
+    tech_note: "Unity est pensé autour de C#. Utiliser Rust à la place passe par une intégration native : elle sera validée tôt sur iOS et Android (cycle de vie, performances, débogage, compilation) avant d'aller plus loin.",
+    rules: [
+        ("C++", "Interdit"),
+        ("C#", "Interdit pour le code de jeu"),
+        ("Rust", "Exclusivement pour la logique"),
+    ],
+
+    roadmap_eyebrow: "Feuille de route",
+    roadmap_title: "Petit d'abord, solide ensuite",
+    roadmap_lead: "Pas de centaines de créatures d'un coup : un prototype jouable minimal, puis on grandit.",
+    now: "En cours",
+    next: "Ensuite",
+    later: "Plus tard",
+    phases: [
+        (
+            "Prototype technique",
+            "Unity et Rust qui se parlent sur iOS et Android : cycle de vie, performances, débogage.",
+        ),
+        (
+            "Prototype jouable minimal",
+            "Une zone, trois créatures, un combat, un lien, une sauvegarde.",
+        ),
+        (
+            "Tests d'accessibilité",
+            "Des sessions de jeu avec des personnes hémiplégiques pour ajuster chaque geste.",
+        ),
+        (
+            "Le monde grandit",
+            "Nouvelles îles, nouvelles créatures, quêtes et évolutions.",
+        ),
+        (
+            "Lancement",
+            "Sortie sur l'App Store et le Google Play Store.",
+        ),
+    ],
+
+    faq_eyebrow: "FAQ",
+    faq_title: "Questions fréquentes",
+    faq: [
+        (
+            "Quand sort KORU ?",
+            "KORU est en développement. Le prototype passe d'abord, la date de sortie sera annoncée ici.",
+        ),
+        (
+            "Sur quels appareils ?",
+            "Sur iPhone et iPad (iOS) et sur les téléphones et tablettes Android.",
+        ),
+        (
+            "Faut-il les deux mains pour jouer ?",
+            "Non. Tout le jeu se joue avec une seule main, gauche ou droite, et l'interface s'adapte à ton côté.",
+        ),
+        (
+            "Y a-t-il des actions chronométrées ?",
+            "Aucune. Les combats sont au tour par tour et tu peux mettre le jeu en pause à tout moment.",
+        ),
+        (
+            "Le jeu sera-t-il gratuit ?",
+            "Le modèle économique n'est pas encore décidé. Il sera annoncé clairement avant le lancement.",
+        ),
+        (
+            "En quelles langues ?",
+            "En français, en anglais et en espagnol dès le lancement.",
+        ),
+        (
+            "Comment suivre le projet ?",
+            "Installe ce site sur ton écran d'accueil : il fonctionne hors ligne et affiche les nouveautés à chaque ouverture.",
+        ),
+    ],
+
+    install_title: "Garde KORU dans ta poche",
+    install_text: "Ce site s'installe comme une application et reste disponible hors ligne.",
+    install_ios: "Sur iPhone : bouton Partager, puis « Sur l'écran d'accueil ».",
+    install_android: "Sur Android : menu ⋮, puis « Installer l'application ».",
+
+    cta_title: "L'aventure commence bientôt",
+    cta_text: "KORU arrive sur iOS et Android. Une seule main, ton rythme, tes créatures.",
+    cta_follow: "Suivre le projet",
+
+    footer_tagline: "L'aventure de créatures qui se joue d'une seule main.",
+    footer_about: "KORU est un jeu mobile d'aventure et de créatures en 3D et en 2D, conçu pour être entièrement jouable par les personnes hémiplégiques.",
+    footer_cols: [
+        "Le jeu",
+        "Accessibilité",
+        "Projet",
+        "Informations légales",
+        "Langues",
+    ],
+    footer_source: "Code source du site",
+    footer_issues: "Signaler un problème",
+    footer_built: "Site écrit en Rust avec Paquets",
+    footer_stack: "Jeu : Unity + Rust · iOS : Swift",
+    footer_offline: "Disponible hors ligne",
+    footer_status: "Projet en développement",
+    footer_rights: "Tous droits réservés.",
+    footer_made: "Fait avec soin, pour toutes les mains.",
+    footer_platforms: "Plateformes",
+    footer_values: [
+        "Aucun traceur",
+        "Aucun cookie",
+        "Mouvements réduits respectés",
+        "Mobile d'abord",
+    ],
+    totop: "Haut de page",
+
+    accessibility: LongPage {
+        title: "Déclaration d'accessibilité",
+        description: "Comment le site de KORU est rendu accessible, et comment nous signaler un problème.",
+        intro: "Le jeu KORU est conçu pour les personnes hémiplégiques. Son site suit la même exigence : il doit pouvoir être lu et utilisé d'une seule main, au clavier, avec un lecteur d'écran et sans animation.",
+        sections: [
+            (
+                "Notre objectif",
+                "Le site vise le niveau AA des règles WCAG 2.2 : contrastes élevés, textes redimensionnables, structure claire de titres et de repères, liens et boutons explicites.",
+            ),
+            (
+                "Une seule main",
+                "Sur téléphone, la navigation principale est en bas de l'écran, à portée de pouce. Toutes les cibles tactiles mesurent au moins 48 pixels et rien ne demande de geste à plusieurs doigts.",
+            ),
+            (
+                "Animations",
+                "Le site est très animé, mais il respecte le réglage « réduire les animations » de ton appareil. Un bouton Animations permet aussi de tout mettre en pause, et ce choix est retenu.",
+            ),
+            (
+                "Clavier et lecteurs d'écran",
+                "Un lien d'évitement mène directement au contenu, le focus est toujours visible, les illustrations décoratives sont ignorées par les lecteurs d'écran et chaque page indique sa langue.",
+            ),
+            (
+                "Nous signaler un problème",
+                "Si une partie du site te pose problème, ouvre un ticket sur le dépôt GitHub du projet : nous corrigerons au plus vite.",
+            ),
+        ],
+    },
+    privacy: LongPage {
+        title: "Confidentialité",
+        description: "Le site de KORU ne collecte aucune donnée personnelle : aucun cookie, aucun traceur, aucune mesure d'audience.",
+        intro: "Ce site n'a besoin de rien savoir de toi. Il ne collecte aucune donnée personnelle et ne contient aucun outil de suivi.",
+        sections: [
+            (
+                "Aucun cookie, aucun traceur",
+                "Pas de cookie publicitaire, pas de mesure d'audience, pas de bouton de réseau social qui te suit, pas de police ni de script chargés depuis un autre site.",
+            ),
+            (
+                "Ce qui reste sur ton appareil",
+                "Le site enregistre localement ton choix pour les animations, et son service worker garde une copie des pages pour fonctionner hors ligne. Rien de tout cela n'est envoyé.",
+            ),
+            (
+                "Hébergement",
+                "Les pages sont servies par Heroku et par GitHub Pages. Comme tout serveur web, ils peuvent conserver temporairement des journaux techniques (adresse IP, page demandée) pour la sécurité du service.",
+            ),
+            (
+                "Le jeu",
+                "Le jeu KORU aura sa propre politique de confidentialité, publiée avant le lancement sur les stores.",
+            ),
+            (
+                "Contact",
+                "Pour toute question sur la confidentialité, ouvre un ticket sur le dépôt GitHub du projet.",
+            ),
+        ],
+    },
+    legal: LongPage {
+        title: "Mentions légales",
+        description: "Éditeur, hébergement et propriété intellectuelle du site de KORU.",
+        intro: "Informations sur l'édition et l'hébergement du site de présentation de KORU.",
+        sections: [
+            (
+                "Éditeur",
+                "Le site et le jeu KORU sont créés par Maxime Nathan Lestage.",
+            ),
+            (
+                "Hébergement",
+                "Application : Heroku (Salesforce, Inc.), San Francisco, États-Unis. Version statique : GitHub Pages (GitHub, Inc.), San Francisco, États-Unis.",
+            ),
+            (
+                "Propriété intellectuelle",
+                "Le nom KORU, ses créatures, ses illustrations et ses textes sont protégés. Toute reproduction sans autorisation écrite est interdite.",
+            ),
+            (
+                "Technologie",
+                "Le site est entièrement écrit en Rust avec le framework Paquets. Il ne charge aucune ressource externe.",
+            ),
+            (
+                "Projet en développement",
+                "Les informations présentées décrivent un jeu en cours de création : fonctionnalités, visuels et calendrier peuvent évoluer.",
+            ),
+        ],
+    },
+
+    nf_title: "Cette page s'est perdue dans la forêt",
+    nf_text: "Fernu a cherché partout, mais cette adresse n'existe pas.",
+    nf_back: "Retour à l'accueil",
+    choose_language: "Choisis ta langue",
+};
+
+pub static EN: Texts = Texts {
+    meta_title: "KORU — the creature adventure you play with one hand",
+    meta_description: "KORU is a mobile adventure and creature game for iOS and Android, designed from day one for people living with hemiplegia: everything is played with one hand, with no timers.",
+    skip: "Skip to content",
+    nav: [
+        "The game",
+        "Creatures",
+        "Accessibility",
+        "Systems",
+        "Technology",
+        "Roadmap",
+        "FAQ",
+    ],
+    menu: "Menu",
+    close: "Close",
+    home: "Home",
+    language: "Language",
+    calm: "Animations",
+    calm_on: "Pause the animations",
+    calm_off: "Play the animations",
+    soon: "Coming soon to iOS and Android",
+    coming: "Coming soon",
+
+    hero_kicker: "Adventure · Creatures · Accessibility",
+    hero_tagline: "A grand adventure you play with one hand.",
+    hero_text: "Explore a hand-drawn world, befriend creatures that grow with you, and move forward at your own pace. KORU is designed from day one for people living with hemiplegia.",
+    hero_cta: "Discover the game",
+    hero_cta2: "See accessibility",
+    scroll: "Scroll",
+    stats: [
+        ("1", "", "hand is all you need to play"),
+        ("0", "", "timers, ever"),
+        ("2", "", "platforms: iOS and Android"),
+        ("3", "", "languages at launch"),
+    ],
+    marquee: [
+        "One hand",
+        "No timers",
+        "Left or right",
+        "Creatures",
+        "Evolution",
+        "Quests",
+        "Turn-based",
+        "Your pace",
+    ],
+
+    game_eyebrow: "The game",
+    game_title: "A world that unfurls like a young fern",
+    game_lead: "KORU is a 3D and 2D adventure RPG: you explore living islands, meet creatures and build bonds that make them evolve.",
+    pillars: [
+        (
+            "Explore",
+            "Forests, shores and floating islands, all crossed with a simple swipe of the thumb.",
+        ),
+        (
+            "Meet",
+            "Every creature has its own personality, habits and favourite time of day.",
+        ),
+        (
+            "Bond",
+            "No harsh capture: you earn a creature's trust, and it chooses to follow you.",
+        ),
+        (
+            "Evolve",
+            "Your creatures grow with you and transform through the adventures you share.",
+        ),
+    ],
+    koru_quote: "The koru is the spiral of an unfurling fern frond: a symbol of growth and new beginnings. Exactly what we want the game to make you feel.",
+
+    creatures_eyebrow: "Creatures",
+    creatures_title: "Companions that grow with you",
+    creatures_lead: "A first look at the creatures of the prototype. The designs will change; their gentleness will stay.",
+    creatures: [
+        (
+            "Plant",
+            "Its tail is a tiny curled fern that unfurls when it is happy.",
+        ),
+        (
+            "Stone",
+            "Sleeps a lot, rolls everywhere and never lets a friend down.",
+        ),
+        (
+            "Light",
+            "Lights up paths at night and blinks when a secret is near.",
+        ),
+        (
+            "Water",
+            "Surfs the waves along the shores and loves a good splash.",
+        ),
+        (
+            "Fire",
+            "A curious little flame, always first to set off exploring.",
+        ),
+        ("Air", "Glides above the islands and spots hidden passages."),
+    ],
+    companion_title: "Try it with Fernu",
+    companion_text: "One hand is enough: tap the buttons to earn its trust and help it evolve.",
+    pet: "Pet",
+    evolve: "Evolve",
+    bond: "Bond",
+    stage: "Stage",
+    companion_moods: ["Curious", "Happy", "Delighted", "Inseparable"],
+
+    access_eyebrow: "Accessibility",
+    access_title: "Designed with and for people living with hemiplegia",
+    access_lead: "Accessibility is not an option hidden in a menu: it is how the whole game is built.",
+    access: [
+        (
+            "One hand",
+            "Every action takes a single thumb, with the left hand as well as the right.",
+        ),
+        (
+            "Mirrored interface",
+            "Controls move to the side of your able hand, in one gesture, at any time.",
+        ),
+        (
+            "No timers",
+            "Turn-based battles, no time-limited actions, no pressure.",
+        ),
+        (
+            "Simple gestures",
+            "Tap and swipe, that's all: no pinching and no multi-finger gestures.",
+        ),
+        (
+            "Large targets",
+            "Wide, well-spaced buttons whose size you can adjust to your needs.",
+        ),
+        (
+            "Your pace",
+            "Adjustable text and animation speed, and pause anywhere.",
+        ),
+        (
+            "Multisensory feedback",
+            "Vibrations, sounds and visual cues confirm every action.",
+        ),
+        (
+            "Continuous saving",
+            "The game saves every step: short sessions, nothing lost.",
+        ),
+    ],
+    access_more: "Read the website's accessibility statement",
+    hand_left: "Left hand",
+    hand_right: "Right hand",
+    hand_caption: "Controls sit on the side of the hand that plays.",
+
+    systems_eyebrow: "Game systems",
+    systems_title: "All the game logic, written in Rust",
+    systems_lead: "The rules live in a single Rust core, tested and shared by iOS and Android.",
+    systems: [
+        ("Battles", "Turn-based, readable, made for one thumb."),
+        ("Creatures", "Personalities, affinities and behaviours."),
+        ("Bonding", "Earning trust instead of capturing by force."),
+        ("Evolution", "Transformations born from your adventures."),
+        ("Quests", "Short stories to finish at your own pace."),
+        ("Inventory", "Clear, sorted, usable with one hand."),
+        ("Progression", "Always moving forward, never stuck."),
+        ("Saving", "Automatic, at every step."),
+        ("Accessibility", "Settings at the heart of the rules."),
+        ("Rewards", "Encourage, never punish."),
+        ("Events", "The world lives and reacts to your choices."),
+        ("Interactions", "Every gesture gets a clear answer."),
+    ],
+
+    tech_eyebrow: "Technology",
+    tech_title: "Unity for the eyes, Rust for the heart",
+    tech_lead: "Each does what it does best: Unity shows the world, Rust decides everything that happens in it.",
+    layers: [
+        (
+            "Unity",
+            "Rendering engine",
+            "3D rendering, models, animations, environments, camera, visual effects, audio and visual interface.",
+        ),
+        (
+            "Native bridge",
+            "Interop layer",
+            "A stable native interface between the engine and the Rust core, with no C# for game code.",
+        ),
+        (
+            "Rust",
+            "All the logic",
+            "Battles, creatures, bonding, evolution, quests, inventory, progression, saving, accessibility.",
+        ),
+        (
+            "Swift",
+            "iOS layer",
+            "The iOS part is written in Swift: system integration, haptic feedback and the iOS build.",
+        ),
+        (
+            "Android",
+            "Android build",
+            "The same Rust core, compiled for Android, tested and shipped on the Play Store.",
+        ),
+    ],
+    tech_note_title: "Proven by a prototype first",
+    tech_note: "Unity is built around C#. Using Rust instead goes through a native integration: it will be validated early on iOS and Android (lifecycle, performance, debugging, compilation) before going further.",
+    rules: [
+        ("C++", "Not allowed"),
+        ("C#", "Not allowed for game code"),
+        ("Rust", "Exclusively for the logic"),
+    ],
+
+    roadmap_eyebrow: "Roadmap",
+    roadmap_title: "Small first, solid next",
+    roadmap_lead: "No hundreds of creatures at once: a minimal playable prototype, then we grow.",
+    now: "In progress",
+    next: "Next",
+    later: "Later",
+    phases: [
+        (
+            "Technical prototype",
+            "Unity and Rust talking on iOS and Android: lifecycle, performance, debugging.",
+        ),
+        (
+            "Minimal playable prototype",
+            "One area, three creatures, one battle, one bond, one save.",
+        ),
+        (
+            "Accessibility testing",
+            "Play sessions with people living with hemiplegia to fine-tune every gesture.",
+        ),
+        (
+            "The world grows",
+            "New islands, new creatures, quests and evolutions.",
+        ),
+        (
+            "Launch",
+            "Release on the App Store and the Google Play Store.",
+        ),
+    ],
+
+    faq_eyebrow: "FAQ",
+    faq_title: "Frequently asked questions",
+    faq: [
+        (
+            "When does KORU come out?",
+            "KORU is in development. The prototype comes first; the release date will be announced here.",
+        ),
+        (
+            "On which devices?",
+            "On iPhone and iPad (iOS) and on Android phones and tablets.",
+        ),
+        (
+            "Do I need both hands to play?",
+            "No. The whole game is played with one hand, left or right, and the interface adapts to your side.",
+        ),
+        (
+            "Are there any timed actions?",
+            "None. Battles are turn-based and you can pause the game at any moment.",
+        ),
+        (
+            "Will the game be free?",
+            "The business model has not been decided yet. It will be announced clearly before launch.",
+        ),
+        (
+            "In which languages?",
+            "In French, English and Spanish from launch.",
+        ),
+        (
+            "How can I follow the project?",
+            "Install this website on your home screen: it works offline and shows what's new each time you open it.",
+        ),
+    ],
+
+    install_title: "Keep KORU in your pocket",
+    install_text: "This website installs like an app and stays available offline.",
+    install_ios: "On iPhone: Share button, then “Add to Home Screen”.",
+    install_android: "On Android: ⋮ menu, then “Install app”.",
+
+    cta_title: "The adventure begins soon",
+    cta_text: "KORU is coming to iOS and Android. One hand, your pace, your creatures.",
+    cta_follow: "Follow the project",
+
+    footer_tagline: "The creature adventure you play with one hand.",
+    footer_about: "KORU is a 3D and 2D mobile adventure and creature game, designed to be fully playable by people living with hemiplegia.",
+    footer_cols: ["The game", "Accessibility", "Project", "Legal", "Languages"],
+    footer_source: "Website source code",
+    footer_issues: "Report an issue",
+    footer_built: "Website written in Rust with Paquets",
+    footer_stack: "Game: Unity + Rust · iOS: Swift",
+    footer_offline: "Available offline",
+    footer_status: "In development",
+    footer_rights: "All rights reserved.",
+    footer_made: "Made with care, for every hand.",
+    footer_platforms: "Platforms",
+    footer_values: [
+        "No trackers",
+        "No cookies",
+        "Reduced motion respected",
+        "Mobile first",
+    ],
+    totop: "Back to top",
+
+    accessibility: LongPage {
+        title: "Accessibility statement",
+        description: "How the KORU website is made accessible, and how to report a problem.",
+        intro: "The KORU game is designed for people living with hemiplegia. Its website holds itself to the same standard: it must be readable and usable with one hand, with a keyboard, with a screen reader and without animation.",
+        sections: [
+            (
+                "Our goal",
+                "The website aims for WCAG 2.2 level AA: strong contrast, resizable text, a clear structure of headings and landmarks, explicit links and buttons.",
+            ),
+            (
+                "One hand",
+                "On phones, the main navigation sits at the bottom of the screen, within thumb reach. Every touch target is at least 48 pixels and nothing needs a multi-finger gesture.",
+            ),
+            (
+                "Animations",
+                "The website is full of motion, but it respects your device's “reduce motion” setting. An Animations button can also pause everything, and your choice is remembered.",
+            ),
+            (
+                "Keyboard and screen readers",
+                "A skip link goes straight to the content, focus is always visible, decorative illustrations are hidden from screen readers and every page declares its language.",
+            ),
+            (
+                "Report a problem",
+                "If any part of the website gets in your way, open an issue on the project's GitHub repository: we will fix it as soon as possible.",
+            ),
+        ],
+    },
+    privacy: LongPage {
+        title: "Privacy",
+        description: "The KORU website collects no personal data: no cookies, no trackers, no analytics.",
+        intro: "This website does not need to know anything about you. It collects no personal data and contains no tracking tools.",
+        sections: [
+            (
+                "No cookies, no trackers",
+                "No advertising cookies, no analytics, no social buttons following you, no fonts or scripts loaded from another website.",
+            ),
+            (
+                "What stays on your device",
+                "The website stores your animation choice locally, and its service worker keeps a copy of the pages to work offline. None of it is ever sent.",
+            ),
+            (
+                "Hosting",
+                "Pages are served by Heroku and GitHub Pages. Like any web server, they may briefly keep technical logs (IP address, requested page) for the security of the service.",
+            ),
+            (
+                "The game",
+                "The KORU game will have its own privacy policy, published before launch on the stores.",
+            ),
+            (
+                "Contact",
+                "For any privacy question, open an issue on the project's GitHub repository.",
+            ),
+        ],
+    },
+    legal: LongPage {
+        title: "Legal notice",
+        description: "Publisher, hosting and intellectual property of the KORU website.",
+        intro: "Information about the publishing and hosting of the KORU presentation website.",
+        sections: [
+            (
+                "Publisher",
+                "The KORU website and game are created by Maxime Nathan Lestage.",
+            ),
+            (
+                "Hosting",
+                "Application: Heroku (Salesforce, Inc.), San Francisco, United States. Static version: GitHub Pages (GitHub, Inc.), San Francisco, United States.",
+            ),
+            (
+                "Intellectual property",
+                "The KORU name, its creatures, illustrations and texts are protected. Any reproduction without written permission is prohibited.",
+            ),
+            (
+                "Technology",
+                "The website is written entirely in Rust with the Paquets framework. It loads no external resources.",
+            ),
+            (
+                "Work in progress",
+                "The information shown describes a game being created: features, visuals and schedule may change.",
+            ),
+        ],
+    },
+
+    nf_title: "This page got lost in the forest",
+    nf_text: "Fernu looked everywhere, but this address does not exist.",
+    nf_back: "Back to home",
+    choose_language: "Choose your language",
+};
+
+pub static ES: Texts = Texts {
+    meta_title: "KORU — la aventura de criaturas que se juega con una sola mano",
+    meta_description: "KORU es un juego móvil de aventura y criaturas para iOS y Android, pensado desde el primer día para personas con hemiplejía: todo se juega con una sola mano y sin cronómetro.",
+    skip: "Ir al contenido",
+    nav: [
+        "El juego",
+        "Criaturas",
+        "Accesibilidad",
+        "Sistemas",
+        "Tecnología",
+        "Hoja de ruta",
+        "Preguntas",
+    ],
+    menu: "Menú",
+    close: "Cerrar",
+    home: "Inicio",
+    language: "Idioma",
+    calm: "Animaciones",
+    calm_on: "Pausar las animaciones",
+    calm_off: "Reanudar las animaciones",
+    soon: "Próximamente en iOS y Android",
+    coming: "Próximamente",
+
+    hero_kicker: "Aventura · Criaturas · Accesibilidad",
+    hero_tagline: "Una gran aventura que se juega con una sola mano.",
+    hero_text: "Explora un mundo dibujado a mano, hazte amigo de criaturas que crecen contigo y avanza a tu ritmo. KORU está pensado desde el primer día para personas con hemiplejía.",
+    hero_cta: "Descubrir el juego",
+    hero_cta2: "Ver la accesibilidad",
+    scroll: "Desliza",
+    stats: [
+        ("1", "", "mano basta para jugarlo todo"),
+        ("0", "", "cronómetros impuestos"),
+        ("2", "", "plataformas: iOS y Android"),
+        ("3", "", "idiomas desde el lanzamiento"),
+    ],
+    marquee: [
+        "Una sola mano",
+        "Sin cronómetro",
+        "Izquierda o derecha",
+        "Criaturas",
+        "Evolución",
+        "Misiones",
+        "Por turnos",
+        "A tu ritmo",
+    ],
+
+    game_eyebrow: "El juego",
+    game_title: "Un mundo que se despliega como un helecho joven",
+    game_lead: "KORU es un RPG de aventura en 3D y 2D: exploras islas vivas, conoces criaturas y creas vínculos que las hacen evolucionar.",
+    pillars: [
+        (
+            "Explorar",
+            "Bosques, orillas e islas flotantes que recorres con un simple deslizamiento del pulgar.",
+        ),
+        (
+            "Conocer",
+            "Cada criatura tiene su carácter, sus costumbres y su momento favorito del día.",
+        ),
+        (
+            "Vincularse",
+            "Nada de capturas bruscas: te ganas la confianza de una criatura y ella elige seguirte.",
+        ),
+        (
+            "Evolucionar",
+            "Tus criaturas crecen contigo y se transforman con las aventuras que compartís.",
+        ),
+    ],
+    koru_quote: "El koru es la espiral del helecho que se despliega: un símbolo de crecimiento y renovación. Justo lo que queremos que el juego te haga sentir.",
+
+    creatures_eyebrow: "Criaturas",
+    creatures_title: "Compañeros que crecen contigo",
+    creatures_lead: "Un primer vistazo a las criaturas del prototipo. Los diseños cambiarán; su ternura se quedará.",
+    creatures: [
+        (
+            "Planta",
+            "Su cola es un pequeño helecho enrollado que se despliega cuando está feliz.",
+        ),
+        (
+            "Piedra",
+            "Duerme mucho, rueda por todas partes y nunca abandona a un amigo.",
+        ),
+        (
+            "Luz",
+            "Ilumina los caminos de noche y parpadea cuando hay un secreto cerca.",
+        ),
+        (
+            "Agua",
+            "Surfea las olas de la orilla y le encantan los chapuzones.",
+        ),
+        (
+            "Fuego",
+            "Una llamita curiosa, siempre la primera en salir a explorar.",
+        ),
+        ("Aire", "Planea sobre las islas y descubre pasajes ocultos."),
+    ],
+    companion_title: "Pruébalo con Fernu",
+    companion_text: "Basta una sola mano: toca los botones para ganarte su confianza y hacerlo evolucionar.",
+    pet: "Acariciar",
+    evolve: "Evolucionar",
+    bond: "Vínculo",
+    stage: "Fase",
+    companion_moods: ["Curioso", "Contento", "Encantado", "Inseparable"],
+
+    access_eyebrow: "Accesibilidad",
+    access_title: "Pensado con y para personas con hemiplejía",
+    access_lead: "La accesibilidad no es una opción escondida en un menú: es la forma en que se construye todo el juego.",
+    access: [
+        (
+            "Una sola mano",
+            "Cada acción se hace con un solo pulgar, tanto con la mano izquierda como con la derecha.",
+        ),
+        (
+            "Interfaz espejo",
+            "Los controles pasan al lado de tu mano hábil, con un gesto, en cualquier momento.",
+        ),
+        (
+            "Sin cronómetro",
+            "Combates por turnos, ninguna acción con límite de tiempo, ninguna presión.",
+        ),
+        (
+            "Gestos sencillos",
+            "Tocar y deslizar, nada más: ni pellizcos ni gestos con varios dedos.",
+        ),
+        (
+            "Objetivos grandes",
+            "Botones amplios y espaciados, con un tamaño ajustable a tus necesidades.",
+        ),
+        (
+            "Tu ritmo",
+            "Velocidad de textos y animaciones ajustable, y pausa en cualquier lugar.",
+        ),
+        (
+            "Respuestas multisensoriales",
+            "Vibraciones, sonidos y señales visuales confirman cada acción.",
+        ),
+        (
+            "Guardado continuo",
+            "El juego guarda cada paso: sesiones cortas, sin perder nada.",
+        ),
+    ],
+    access_more: "Leer la declaración de accesibilidad del sitio",
+    hand_left: "Mano izquierda",
+    hand_right: "Mano derecha",
+    hand_caption: "Los controles se colocan del lado de la mano que juega.",
+
+    systems_eyebrow: "Sistemas de juego",
+    systems_title: "Toda la lógica del juego, escrita en Rust",
+    systems_lead: "Las reglas viven en un único núcleo Rust, probado y compartido por iOS y Android.",
+    systems: [
+        ("Combate", "Por turnos, claro, pensado para un solo pulgar."),
+        ("Criaturas", "Caracteres, afinidades y comportamientos."),
+        (
+            "Vínculo",
+            "Ganarse la confianza en lugar de capturar a la fuerza.",
+        ),
+        (
+            "Evolución",
+            "Transformaciones nacidas de vuestras aventuras.",
+        ),
+        ("Misiones", "Historias cortas para terminar a tu ritmo."),
+        ("Inventario", "Claro, ordenado, usable con una mano."),
+        ("Progresión", "Siempre avanzando, nunca bloqueado."),
+        ("Guardado", "Automático, en cada paso."),
+        ("Accesibilidad", "Ajustes en el corazón de las reglas."),
+        ("Recompensas", "Animar, nunca castigar."),
+        ("Eventos", "El mundo vive y reacciona a tus decisiones."),
+        ("Interacciones", "Cada gesto tiene una respuesta clara."),
+    ],
+
+    tech_eyebrow: "Tecnología",
+    tech_title: "Unity para los ojos, Rust para el corazón",
+    tech_lead: "Cada uno hace lo que mejor sabe hacer: Unity muestra el mundo y Rust decide todo lo que ocurre en él.",
+    layers: [
+        (
+            "Unity",
+            "Motor de renderizado",
+            "Renderizado 3D, modelos, animaciones, entornos, cámara, efectos visuales, audio e interfaz visual.",
+        ),
+        (
+            "Puente nativo",
+            "Capa de interoperabilidad",
+            "Una interfaz nativa y estable entre el motor y el núcleo Rust, sin C# para el código del juego.",
+        ),
+        (
+            "Rust",
+            "Toda la lógica",
+            "Combate, criaturas, vínculo, evolución, misiones, inventario, progresión, guardado, accesibilidad.",
+        ),
+        (
+            "Swift",
+            "Capa iOS",
+            "La parte de iOS está escrita en Swift: integración con el sistema, respuesta háptica y compilación iOS.",
+        ),
+        (
+            "Android",
+            "Compilación Android",
+            "El mismo núcleo Rust, compilado para Android, probado y distribuido en Play Store.",
+        ),
+    ],
+    tech_note_title: "Validado primero con un prototipo",
+    tech_note: "Unity está pensado en torno a C#. Usar Rust en su lugar requiere una integración nativa: se validará pronto en iOS y Android (ciclo de vida, rendimiento, depuración, compilación) antes de ir más lejos.",
+    rules: [
+        ("C++", "Prohibido"),
+        ("C#", "Prohibido para el código del juego"),
+        ("Rust", "Exclusivamente para la lógica"),
+    ],
+
+    roadmap_eyebrow: "Hoja de ruta",
+    roadmap_title: "Pequeño primero, sólido después",
+    roadmap_lead: "Nada de cientos de criaturas de golpe: un prototipo jugable mínimo y luego crecemos.",
+    now: "En curso",
+    next: "Después",
+    later: "Más adelante",
+    phases: [
+        (
+            "Prototipo técnico",
+            "Unity y Rust comunicándose en iOS y Android: ciclo de vida, rendimiento, depuración.",
+        ),
+        (
+            "Prototipo jugable mínimo",
+            "Una zona, tres criaturas, un combate, un vínculo, un guardado.",
+        ),
+        (
+            "Pruebas de accesibilidad",
+            "Sesiones de juego con personas con hemiplejía para ajustar cada gesto.",
+        ),
+        (
+            "El mundo crece",
+            "Nuevas islas, nuevas criaturas, misiones y evoluciones.",
+        ),
+        ("Lanzamiento", "Salida en App Store y Google Play Store."),
+    ],
+
+    faq_eyebrow: "Preguntas",
+    faq_title: "Preguntas frecuentes",
+    faq: [
+        (
+            "¿Cuándo sale KORU?",
+            "KORU está en desarrollo. Primero va el prototipo; la fecha de salida se anunciará aquí.",
+        ),
+        (
+            "¿En qué dispositivos?",
+            "En iPhone y iPad (iOS) y en teléfonos y tabletas Android.",
+        ),
+        (
+            "¿Hacen falta las dos manos para jugar?",
+            "No. Todo el juego se juega con una sola mano, izquierda o derecha, y la interfaz se adapta a tu lado.",
+        ),
+        (
+            "¿Hay acciones con tiempo límite?",
+            "Ninguna. Los combates son por turnos y puedes pausar el juego en cualquier momento.",
+        ),
+        (
+            "¿Será gratis?",
+            "El modelo de negocio aún no está decidido. Se anunciará con claridad antes del lanzamiento.",
+        ),
+        (
+            "¿En qué idiomas?",
+            "En francés, inglés y español desde el lanzamiento.",
+        ),
+        (
+            "¿Cómo seguir el proyecto?",
+            "Instala este sitio en tu pantalla de inicio: funciona sin conexión y muestra las novedades cada vez que lo abres.",
+        ),
+    ],
+
+    install_title: "Lleva KORU en tu bolsillo",
+    install_text: "Este sitio se instala como una aplicación y sigue disponible sin conexión.",
+    install_ios: "En iPhone: botón Compartir y luego «Añadir a pantalla de inicio».",
+    install_android: "En Android: menú ⋮ y luego «Instalar aplicación».",
+
+    cta_title: "La aventura empieza pronto",
+    cta_text: "KORU llega a iOS y Android. Una mano, tu ritmo, tus criaturas.",
+    cta_follow: "Seguir el proyecto",
+
+    footer_tagline: "La aventura de criaturas que se juega con una sola mano.",
+    footer_about: "KORU es un juego móvil de aventura y criaturas en 3D y 2D, diseñado para que las personas con hemiplejía puedan jugarlo por completo.",
+    footer_cols: [
+        "El juego",
+        "Accesibilidad",
+        "Proyecto",
+        "Aviso legal",
+        "Idiomas",
+    ],
+    footer_source: "Código fuente del sitio",
+    footer_issues: "Informar de un problema",
+    footer_built: "Sitio escrito en Rust con Paquets",
+    footer_stack: "Juego: Unity + Rust · iOS: Swift",
+    footer_offline: "Disponible sin conexión",
+    footer_status: "Proyecto en desarrollo",
+    footer_rights: "Todos los derechos reservados.",
+    footer_made: "Hecho con cariño, para todas las manos.",
+    footer_platforms: "Plataformas",
+    footer_values: [
+        "Sin rastreadores",
+        "Sin cookies",
+        "Movimiento reducido respetado",
+        "Móvil primero",
+    ],
+    totop: "Volver arriba",
+
+    accessibility: LongPage {
+        title: "Declaración de accesibilidad",
+        description: "Cómo se hace accesible el sitio de KORU y cómo informar de un problema.",
+        intro: "El juego KORU está pensado para personas con hemiplejía. Su sitio sigue la misma exigencia: debe poder leerse y usarse con una sola mano, con teclado, con lector de pantalla y sin animaciones.",
+        sections: [
+            (
+                "Nuestro objetivo",
+                "El sitio aspira al nivel AA de las pautas WCAG 2.2: contraste alto, texto ampliable, una estructura clara de títulos y regiones, enlaces y botones explícitos.",
+            ),
+            (
+                "Una sola mano",
+                "En el móvil, la navegación principal está abajo, al alcance del pulgar. Todos los objetivos táctiles miden al menos 48 píxeles y nada requiere gestos con varios dedos.",
+            ),
+            (
+                "Animaciones",
+                "El sitio está muy animado, pero respeta el ajuste «reducir movimiento» de tu dispositivo. Un botón Animaciones permite además pausarlo todo, y tu elección se recuerda.",
+            ),
+            (
+                "Teclado y lectores de pantalla",
+                "Un enlace de salto lleva directamente al contenido, el foco siempre es visible, las ilustraciones decorativas se ocultan a los lectores de pantalla y cada página indica su idioma.",
+            ),
+            (
+                "Informar de un problema",
+                "Si alguna parte del sitio te causa dificultades, abre una incidencia en el repositorio GitHub del proyecto: lo corregiremos lo antes posible.",
+            ),
+        ],
+    },
+    privacy: LongPage {
+        title: "Privacidad",
+        description: "El sitio de KORU no recoge ningún dato personal: sin cookies, sin rastreadores, sin analítica.",
+        intro: "Este sitio no necesita saber nada de ti. No recoge ningún dato personal y no contiene ninguna herramienta de seguimiento.",
+        sections: [
+            (
+                "Sin cookies ni rastreadores",
+                "Sin cookies publicitarias, sin analítica, sin botones sociales que te sigan, sin fuentes ni scripts cargados desde otro sitio.",
+            ),
+            (
+                "Lo que se queda en tu dispositivo",
+                "El sitio guarda localmente tu elección sobre las animaciones, y su service worker conserva una copia de las páginas para funcionar sin conexión. Nada de esto se envía.",
+            ),
+            (
+                "Alojamiento",
+                "Las páginas las sirven Heroku y GitHub Pages. Como cualquier servidor web, pueden conservar brevemente registros técnicos (dirección IP, página solicitada) por la seguridad del servicio.",
+            ),
+            (
+                "El juego",
+                "El juego KORU tendrá su propia política de privacidad, publicada antes del lanzamiento en las tiendas.",
+            ),
+            (
+                "Contacto",
+                "Para cualquier pregunta sobre privacidad, abre una incidencia en el repositorio GitHub del proyecto.",
+            ),
+        ],
+    },
+    legal: LongPage {
+        title: "Aviso legal",
+        description: "Editor, alojamiento y propiedad intelectual del sitio de KORU.",
+        intro: "Información sobre la edición y el alojamiento del sitio de presentación de KORU.",
+        sections: [
+            (
+                "Editor",
+                "El sitio y el juego KORU son creados por Maxime Nathan Lestage.",
+            ),
+            (
+                "Alojamiento",
+                "Aplicación: Heroku (Salesforce, Inc.), San Francisco, Estados Unidos. Versión estática: GitHub Pages (GitHub, Inc.), San Francisco, Estados Unidos.",
+            ),
+            (
+                "Propiedad intelectual",
+                "El nombre KORU, sus criaturas, ilustraciones y textos están protegidos. Queda prohibida cualquier reproducción sin autorización por escrito.",
+            ),
+            (
+                "Tecnología",
+                "El sitio está escrito íntegramente en Rust con el framework Paquets. No carga ningún recurso externo.",
+            ),
+            (
+                "Proyecto en desarrollo",
+                "La información mostrada describe un juego en creación: funciones, imágenes y calendario pueden cambiar.",
+            ),
+        ],
+    },
+
+    nf_title: "Esta página se perdió en el bosque",
+    nf_text: "Fernu buscó por todas partes, pero esta dirección no existe.",
+    nf_back: "Volver al inicio",
+    choose_language: "Elige tu idioma",
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_the_preferred_language() {
+        assert_eq!(pick_lang("es-ES,es;q=0.9,en;q=0.8"), Lang::Es);
+        assert_eq!(pick_lang("en-US,en;q=0.9"), Lang::En);
+        assert_eq!(pick_lang("de-DE,en;q=0.5,fr;q=0.8"), Lang::Fr);
+        assert_eq!(pick_lang(""), Lang::Fr);
+        assert_eq!(pick_lang("ja"), Lang::Fr);
+    }
+
+    #[test]
+    fn every_text_is_filled_and_translated() {
+        let all = |t: &Texts| {
+            let mut v: Vec<&str> = vec![
+                t.meta_title,
+                t.meta_description,
+                t.hero_tagline,
+                t.hero_text,
+                t.game_title,
+                t.creatures_title,
+                t.access_title,
+                t.systems_title,
+                t.tech_title,
+                t.roadmap_title,
+                t.faq_title,
+                t.footer_about,
+                t.accessibility.intro,
+                t.privacy.intro,
+                t.legal.intro,
+            ];
+            v.extend(t.access.iter().map(|a| a.1));
+            v.extend(t.faq.iter().map(|a| a.1));
+            v
+        };
+        for lang in Lang::ALL {
+            for text in all(lang.texts()) {
+                assert!(!text.trim().is_empty(), "{lang:?}: empty text");
+            }
+        }
+        for (fr, en) in all(&FR).iter().zip(all(&EN)) {
+            assert_ne!(*fr, en, "not translated: {fr}");
+        }
+        for (fr, es) in all(&FR).iter().zip(all(&ES)) {
+            assert_ne!(*fr, es, "not translated: {fr}");
+        }
+    }
+}

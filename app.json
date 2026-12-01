@@ -1,0 +1,10 @@
+{
+  "name": "KORU",
+  "description": "KORU: the presentation website of an accessible adventure and creature game, written in Rust with Paquets.",
+  "repository": "https://github.com/maxlestage/KORU",
+  "logo": "https://maxlestage.github.io/KORU/icons/icon-192.png",
+  "keywords": ["rust", "paquets", "game", "accessibility", "pwa"],
+  "stack": "heroku-26",
+  "buildpacks": [{ "url": "emk/rust" }],
+  "success_url": "/"
+}

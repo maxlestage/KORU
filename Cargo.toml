@@ -1,0 +1,60 @@
+[package]
+name = "koru-site"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+description = "KORU: the presentation website of an accessible adventure and creature game, written in Rust with Paquets."
+authors = ["Maxime Nathan Lestage"]
+
+# The library holds what the server and the browser share (texts, pages, islands) and,
+# compiled to WebAssembly, the browser bundle. The binary is the server and the static
+# export for GitHub Pages.
+[lib]
+name = "koru_site"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "koru"
+path = "src/main.rs"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+paquets = { git = "https://github.com/maxlestage/Paquets", default-features = false }
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread"] }
+resvg = { version = "0.50", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+paquets = { git = "https://github.com/maxlestage/Paquets", default-features = false, features = ["client"] }
+wasm-bindgen = "=0.2.130"
+js-sys = "0.3.107"
+web-sys = { version = "0.3.107", features = [
+  "AddEventListenerOptions",
+  "CssStyleDeclaration",
+  "Document",
+  "DomRect",
+  "DomTokenList",
+  "Element",
+  "EventTarget",
+  "HtmlElement",
+  "IntersectionObserver",
+  "IntersectionObserverEntry",
+  "IntersectionObserverInit",
+  "MediaQueryList",
+  "NodeList",
+  "PointerEvent",
+  "Storage",
+  "Window",
+] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# The browser bundle: `cargo build --lib --target wasm32-unknown-unknown --profile wasm-release`.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = false

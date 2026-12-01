@@ -1,0 +1,68 @@
+# Deploys master to Heroku without the Heroku CLI: everything goes through the Heroku
+# Platform API, so it can be set up and started from a phone. Heroku builds the app
+# with the emk/rust buildpack (RustConfig, heroku-build.sh, Procfile) on heroku-26.
+#
+# Setup (GitHub → Settings → Secrets and variables → Actions):
+#   - secret   HEROKU_API_KEY   Heroku → Account settings → API Key → Reveal
+#   - variable HEROKU_APP_NAME  the app name (koru-site by default)
+# Without the secret, the deployment is skipped.
+
+name: Deploy to Heroku
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: heroku
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    env:
+      HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+      APP: ${{ vars.HEROKU_APP_NAME || 'koru-site' }}
+    steps:
+      - name: Build and release on Heroku
+        run: |
+          set -euo pipefail
+          if [ -z "${HEROKU_API_KEY:-}" ]; then
+            echo "::notice::Heroku is not configured: add the HEROKU_API_KEY secret (Settings → Secrets and variables → Actions)."
+            exit 0
+          fi
+          api() {
+            curl -fsS -H "Accept: application/vnd.heroku+json; version=3" \
+              -H "Authorization: Bearer $HEROKU_API_KEY" \
+              -H "Content-Type: application/json" "$@"
+          }
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Accept: application/vnd.heroku+json; version=3" \
+            -H "Authorization: Bearer $HEROKU_API_KEY" \
+            "https://api.heroku.com/apps/$APP")
+          if [ "$status" = 404 ]; then
+            echo "Creating the app $APP…"
+            api -X POST https://api.heroku.com/apps -d "{\"name\":\"$APP\",\"stack\":\"heroku-26\"}" > /dev/null
+          elif [ "$status" != 200 ]; then
+            echo "::error::Heroku answered $status for the app \"$APP\"."; exit 1
+          fi
+          api -X PUT "https://api.heroku.com/apps/$APP/buildpack-installations" \
+            -d '{"updates":[{"buildpack":"emk/rust"}]}' > /dev/null
+          # The public repository at this commit, as a tarball Heroku downloads itself.
+          tarball="https://github.com/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz"
+          build=$(api -X POST "https://api.heroku.com/apps/$APP/builds" \
+            -d "{\"source_blob\":{\"url\":\"$tarball\",\"version\":\"$GITHUB_SHA\"}}")
+          id=$(echo "$build" | jq -r .id)
+          output=$(echo "$build" | jq -r .output_stream_url)
+          echo "Build $id"
+          curl -sS --max-time 1800 "$output" || true
+          for _ in $(seq 1 120); do
+            state=$(api "https://api.heroku.com/apps/$APP/builds/$id" | jq -r .status)
+            [ "$state" != pending ] && break
+            sleep 10
+          done
+          echo "Build: $state"
+          [ "$state" = succeeded ] || exit 1
+          api "https://api.heroku.com/apps/$APP" | jq -r '"Live at " + .web_url'

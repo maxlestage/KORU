@@ -1,0 +1,75 @@
+# Checks every push, then merges the branch into master automatically.
+#
+# - check: format, clippy (server and browser), tests, browser bundle, static export;
+# - merge: when everything is green, the branch is merged into master (except master
+#   itself and branches named wip/...). A push made with the workflow token starts no
+#   other workflow, so GitHub Pages and Heroku are then started explicitly.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check (fmt, clippy, tests, WebAssembly, export)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - name: Clippy (server)
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Clippy (browser, wasm32)
+        run: cargo clippy --locked --lib --target wasm32-unknown-unknown -- -D warnings
+      - name: Browser bundle (WebAssembly)
+        run: |
+          cargo build --locked --lib --target wasm32-unknown-unknown --profile wasm-release
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          curl -sSfL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz --strip-components=1 -C "$HOME/.cargo/bin"
+          wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section \
+            --out-dir pkg target/wasm32-unknown-unknown/wasm-release/koru_site.wasm
+      - run: cargo test --locked
+      - name: Static export (GitHub Pages)
+        run: BASE_PATH=/KORU cargo run --locked --release -- export dist
+
+  merge:
+    name: Merge into master
+    needs: check
+    if: >-
+      github.event_name == 'push' &&
+      github.ref != 'refs/heads/master' &&
+      !startsWith(github.ref, 'refs/heads/wip/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Merge
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="${GITHUB_REF#refs/heads/}"
+          git checkout master
+          git merge --no-ff --no-edit "origin/$branch" -m "Merge branch '$branch' into master (auto-merge)"
+          git push origin master
+      - name: Deploy (GitHub Pages and Heroku)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run pages.yml --ref master --repo "$GITHUB_REPOSITORY"
+          gh workflow run heroku.yml --ref master --repo "$GITHUB_REPOSITORY"
