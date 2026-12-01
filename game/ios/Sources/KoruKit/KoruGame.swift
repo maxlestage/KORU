@@ -1,0 +1,182 @@
+// The game logic of KORU (Rust, koru-ffi), seen from Swift: typed state, the buttons to
+// show, one command per tap, events to animate, and the save to keep on the device.
+
+import Foundation
+import KoruFFI
+
+/// Any JSON value: the commands are sent back to the game exactly as it offered them.
+public enum JSONValue: Codable, Equatable, Sendable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case object([String: JSONValue])
+    case array([JSONValue])
+    case null
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { self = .null }
+        else if let b = try? c.decode(Bool.self) { self = .bool(b) }
+        else if let n = try? c.decode(Double.self) { self = .number(n) }
+        else if let s = try? c.decode(String.self) { self = .string(s) }
+        else if let a = try? c.decode([JSONValue].self) { self = .array(a) }
+        else { self = .object(try c.decode([String: JSONValue].self)) }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .string(let s): try c.encode(s)
+        case .number(let n): try c.encode(n)
+        case .bool(let b): try c.encode(b)
+        case .object(let o): try c.encode(o)
+        case .array(let a): try c.encode(a)
+        case .null: try c.encodeNil()
+        }
+    }
+
+    /// `type` of a command or an event (`"go"`, `"befriended"`…).
+    public var type: String? {
+        if case .object(let o) = self, case .string(let t)? = o["type"] { return t }
+        return nil
+    }
+}
+
+public struct KoruCreature: Decodable, Equatable, Sendable {
+    public let key: String
+    public let name: String
+    public let stage: Int
+    public let level: Int
+    public let hp: Int
+    public let maxHp: Int
+    public let bond: Int
+    public let canEvolve: Bool
+}
+
+public struct KoruWild: Decodable, Equatable, Sendable {
+    public let key: String
+    public let name: String
+    public let level: Int
+    public let hp: Int
+    public let maxHp: Int
+    public let trust: Int
+    public let resting: Bool
+}
+
+public struct KoruAction: Decodable, Equatable, Sendable {
+    /// The localized label of the button.
+    public let label: String
+    public let command: JSONValue
+}
+
+public struct KoruQuest: Decodable, Equatable, Sendable {
+    public let title: String
+    public let goal: String
+}
+
+public struct KoruItem: Decodable, Equatable, Sendable {
+    public let name: String
+    public let count: Int
+}
+
+public struct KoruSettings: Codable, Equatable, Sendable {
+    public var hand: String
+    public var textSpeed: String
+    public var targetScale: Int
+    public var haptics: Bool
+    public var reduceMotion: Bool
+    public var highContrast: Bool
+    public var gentle: Bool
+}
+
+/// What the screen shows.
+public struct KoruState: Decodable, Equatable, Sendable {
+    public let place: String
+    public let placeName: String
+    public let team: [KoruCreature]
+    public let battle: KoruWild?
+    public let inventory: [KoruItem]
+    public let quest: KoruQuest?
+    public let settings: KoruSettings
+    public let actions: [KoruAction]
+}
+
+/// Something that happened, with its localized sentence.
+public struct KoruEvent: Decodable, Equatable, Sendable {
+    public let event: JSONValue
+    public let text: String
+}
+
+public enum KoruError: Error, Equatable {
+    case unreadableSave
+    case refused(String)
+}
+
+/// A game in progress. Not thread-safe: use it from one actor (the main one).
+public final class KoruGame {
+    private let handle: OpaquePointer
+
+    /// A new game, or the one in `save`. `language` is `fr`, `en` or `es`.
+    public init(seed: UInt64 = UInt64(Date().timeIntervalSince1970), save: String? = nil, language: String = "fr") throws {
+        let made: OpaquePointer? = language.withCString { lang in
+            if let save {
+                return save.withCString { koru_game_new(seed, $0, lang) }
+            }
+            return koru_game_new(seed, nil, lang)
+        }
+        guard let made else { throw KoruError.unreadableSave }
+        handle = made
+    }
+
+    deinit {
+        koru_game_free(handle)
+    }
+
+    private static var decoder: JSONDecoder {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        return d
+    }
+
+    /// Takes a string returned by the library and frees it.
+    private static func take(_ pointer: UnsafeMutablePointer<CChar>?) -> String {
+        guard let pointer else { return "" }
+        defer { koru_string_free(pointer) }
+        return String(cString: pointer)
+    }
+
+    public func state() throws -> KoruState {
+        let json = Self.take(koru_game_state(handle))
+        return try Self.decoder.decode(KoruState.self, from: Data(json.utf8))
+    }
+
+    private struct Result: Decodable {
+        let ok: Bool
+        let error: String?
+        let events: [KoruEvent]?
+        let state: KoruState?
+    }
+
+    /// Plays one of the commands offered by `state().actions`.
+    @discardableResult
+    public func play(_ command: JSONValue) throws -> (events: [KoruEvent], state: KoruState) {
+        let data = try JSONEncoder().encode(command)
+        let json = String(decoding: data, as: UTF8.self)
+        let answer = json.withCString { Self.take(koru_game_apply(handle, $0)) }
+        let result = try Self.decoder.decode(Result.self, from: Data(answer.utf8))
+        guard result.ok, let events = result.events, let state = result.state else {
+            throw KoruError.refused(result.error ?? "unknown")
+        }
+        return (events, state)
+    }
+
+    /// The whole game, to keep on the device (for example in a file of the app).
+    public func save() -> String {
+        Self.take(koru_game_save(handle))
+    }
+
+    @discardableResult
+    public func setLanguage(_ code: String) -> Bool {
+        code.withCString { koru_game_set_lang(handle, $0) }
+    }
+}

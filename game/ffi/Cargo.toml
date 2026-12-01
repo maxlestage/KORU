@@ -1,0 +1,16 @@
+[package]
+name = "koru-ffi"
+description = "The native bridge of KORU's game logic: a C ABI for the engine (Unity) and the iOS layer (Swift)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "koru"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+koru-core = { path = "../core" }
+serde_json.workspace = true

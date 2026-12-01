@@ -39,6 +39,7 @@ pub fn link(path: &str) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Home,
+    Play,
     Accessibility,
     Privacy,
     Legal,
@@ -47,12 +48,19 @@ pub enum Page {
 
 impl Page {
     /// The pages that exist in every language (not the "not found" page).
-    pub const ALL: [Page; 4] = [Page::Home, Page::Accessibility, Page::Privacy, Page::Legal];
+    pub const ALL: [Page; 5] = [
+        Page::Home,
+        Page::Play,
+        Page::Accessibility,
+        Page::Privacy,
+        Page::Legal,
+    ];
 
     /// The part of the address after the language (`""`, `accessibility/`…).
     pub fn slug(self) -> &'static str {
         match self {
             Page::Home => "",
+            Page::Play => "play/",
             Page::Accessibility => "accessibility/",
             Page::Privacy => "privacy/",
             Page::Legal => "legal/",
@@ -136,6 +144,6 @@ mod tests {
             Some(Route::new(Lang::Fr, Page::NotFound))
         );
         assert_eq!(Route::parse("/de/"), None);
-        assert_eq!(Route::all().len(), 12);
+        assert_eq!(Route::all().len(), 15);
     }
 }

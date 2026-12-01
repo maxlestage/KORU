@@ -119,13 +119,22 @@ fn topbar(ctx: &Ctx<'_>) -> Element {
                     .child(span().text("KORU")),
             )
             .child(
-                nav().class("nav").attr("aria-label", t.menu).children(
-                    t.nav
-                        .iter()
-                        .zip(SECTIONS)
-                        .take(6)
-                        .map(|(label, id)| a().href(ctx.section(id)).text(label.to_owned())),
-                ),
+                nav()
+                    .class("nav")
+                    .attr("aria-label", t.menu)
+                    .children(
+                        t.nav
+                            .iter()
+                            .zip(SECTIONS)
+                            .take(5)
+                            .map(|(label, id)| a().href(ctx.section(id)).text(label.to_owned())),
+                    )
+                    .child(
+                        a().class("nav__play")
+                            .href(ctx.page(PageKind::Play))
+                            .child(raw("", icon("play")))
+                            .child(span().text(t.play_nav)),
+                    ),
             )
             .child(
                 span()
@@ -142,12 +151,23 @@ fn topbar(ctx: &Ctx<'_>) -> Element {
 fn bottom_bar(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
     let mut bar = nav().class("bar").attr("aria-label", t.menu);
-    for i in [0, 1, 2] {
-        bar = bar.child(
-            a().href(ctx.section(SECTIONS[i]))
-                .child(raw("", icon(SECTION_ICONS[i])))
-                .child(span().text(t.nav[i].to_owned())),
-        );
+    let items = [
+        (ctx.section(SECTIONS[0]), SECTION_ICONS[0], t.nav[0], ""),
+        (ctx.page(PageKind::Play), "play", t.play_nav, "bar__play"),
+        (ctx.section(SECTIONS[2]), SECTION_ICONS[2], t.nav[2], ""),
+    ];
+    for (href, ic, label, class) in items {
+        let mut link = a()
+            .href(href)
+            .child(raw("", icon(ic)))
+            .child(span().text(label.to_owned()));
+        if !class.is_empty() {
+            link = link.class(class);
+        }
+        if class == "bar__play" && ctx.route.page == PageKind::Play {
+            link = link.attr("aria-current", "page");
+        }
+        bar = bar.child(link);
     }
     bar.child(
         button()
@@ -162,7 +182,10 @@ fn bottom_bar(ctx: &Ctx<'_>) -> Element {
 
 fn menu_sheet(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
-    let mut links: Vec<(String, &str, &str)> = vec![(ctx.page(PageKind::Home), t.home, "home")];
+    let mut links: Vec<(String, &str, &str)> = vec![
+        (ctx.page(PageKind::Home), t.home, "home"),
+        (ctx.page(PageKind::Play), t.play_cta, "play"),
+    ];
     for (i, id) in SECTIONS.iter().enumerate() {
         links.push((ctx.section(id), t.nav[i], SECTION_ICONS[i]));
     }
@@ -242,9 +265,13 @@ fn site_footer(ctx: &Ctx<'_>) -> Node {
             .child(h2().text(title.to_owned()))
             .child(ul().children(items))
     };
-    let game = (0..6)
-        .map(|i| footer_link(ctx.section(SECTIONS[i]), t.nav[i], false, false))
-        .collect();
+    let mut game: Vec<Element> = vec![footer_link(
+        ctx.page(PageKind::Play),
+        t.play_title,
+        page == PageKind::Play,
+        false,
+    )];
+    game.extend((0..6).map(|i| footer_link(ctx.section(SECTIONS[i]), t.nav[i], false, false)));
     let access = vec![
         footer_link(ctx.section("access"), t.access_title, false, false),
         footer_link(
@@ -527,15 +554,15 @@ fn hero(ctx: &Ctx<'_>) -> Element {
                         .class("hero__cta")
                         .child(
                             a().class("btn btn--fern")
-                                .href("#game")
-                                .child(span().text(t.hero_cta))
-                                .child(raw("", icon("right"))),
+                                .href(ctx.page(PageKind::Play))
+                                .child(raw("", icon("play")))
+                                .child(span().text(t.play_cta)),
                         )
                         .child(
                             a().class("btn btn--ghost")
-                                .href("#access")
-                                .child(raw("", icon("hand")))
-                                .child(span().text(t.hero_cta2)),
+                                .href("#game")
+                                .child(span().text(t.hero_cta))
+                                .child(raw("", icon("right"))),
                         ),
                 ),
         )
@@ -881,7 +908,8 @@ fn roadmap(ctx: &Ctx<'_>) -> Element {
                 t.phases.iter().enumerate().map(|(i, (title, text))| {
                     let (class, status) = match i {
                         0 => ("step step--now", t.now),
-                        1 => ("step step--next", t.next),
+                        1 => ("step step--now", t.now),
+                        2 => ("step step--next", t.next),
                         _ => ("step", t.later),
                     };
                     li().class(class)
@@ -960,6 +988,13 @@ fn cta(ctx: &Ctx<'_>) -> Element {
                 )
                 .child(h2().text(t.cta_title))
                 .child(p().text(t.cta_text))
+                .child(
+                    a().class("btn btn--fern")
+                        .href(ctx.page(PageKind::Play))
+                        .style("margin:0 .5rem .75rem")
+                        .child(raw("", icon("play")))
+                        .child(span().text(t.play_cta)),
+                )
                 .child(
                     a().class("btn btn--sun")
                         .href(REPO)
@@ -1049,6 +1084,41 @@ fn long_page(ctx: &Ctx<'_>, page: &LongPage, creature: usize) -> Page {
     )
 }
 
+/// The playable prototype: the real game logic, compiled to WebAssembly.
+fn play_page(ctx: &Ctx<'_>) -> Page {
+    let t = ctx.t();
+    let content = main()
+        .class("play")
+        .child(
+            section()
+                .class("page-hero page-hero--play")
+                .child(fireflies(8, 31))
+                .child(
+                    div()
+                        .class("wrap")
+                        .child(
+                            p().class("pill")
+                                .child(span().class("pill__dot"))
+                                .text(t.play_note),
+                        )
+                        .child(h1().class("grad").text(t.play_title))
+                        .child(p().text(t.play_intro)),
+                ),
+        )
+        .child(
+            div()
+                .class("wrap")
+                .style("padding-bottom:4rem")
+                .child(island("play", ctx.lang().code(), crate::play::play)),
+        );
+    layout(
+        ctx,
+        &format!("{} — KORU", t.play_title),
+        t.play_description,
+        content,
+    )
+}
+
 pub fn not_found(ctx: &Ctx<'_>) -> Page {
     let t = ctx.t();
     let content = main().child(
@@ -1072,6 +1142,7 @@ pub fn render(ctx: &Ctx<'_>) -> Page {
     let t = ctx.t();
     match ctx.route.page {
         PageKind::Home => home(ctx),
+        PageKind::Play => play_page(ctx),
         PageKind::Accessibility => long_page(ctx, &t.accessibility, 2),
         PageKind::Privacy => long_page(ctx, &t.privacy, 1),
         PageKind::Legal => long_page(ctx, &t.legal, 5),

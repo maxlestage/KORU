@@ -1,0 +1,1112 @@
+//! A game in progress. The engine sends [`Command`]s (one per tap), receives
+//! [`Event`]s to animate, and asks [`Game::actions`] which buttons to show: all the rules
+//! live here, the engine only draws.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::creature::Creature;
+use crate::data::{
+    Effect, ItemId, MoveId, MoveKind, PlaceId, SpeciesId, effectiveness, move_def, place,
+};
+use crate::quest::{Goal, QuestId, Quests};
+use crate::rng::Rng;
+use crate::settings::Settings;
+
+/// At most four creatures travel together; the others wait at the refuge.
+pub const TEAM_SIZE: usize = 4;
+
+/// Trust needed for a wild creature to join.
+pub const TRUST_NEEDED: u8 = 100;
+
+/// One tap of the player.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Command {
+    /// Walk to a neighbouring place.
+    Go {
+        to: PlaceId,
+    },
+    /// Look around: a creature to meet, or something to find.
+    Explore,
+    /// At the camp: the whole team is restored.
+    Rest,
+    /// Pet a creature of the team (once per exploration): the bond grows.
+    Pet {
+        slot: usize,
+    },
+    /// Evolve a creature that is ready.
+    Evolve {
+        slot: usize,
+    },
+    /// Give an item to a creature of the team (a tea).
+    UseItem {
+        item: ItemId,
+        slot: usize,
+    },
+    /// Battle: use the move in this slot.
+    Fight {
+        slot: usize,
+    },
+    /// Battle: reach out to the wild creature, with a berry or empty-handed.
+    Befriend {
+        item: Option<ItemId>,
+    },
+    /// Battle: send another creature of the team.
+    Switch {
+        slot: usize,
+    },
+    /// Battle: walk away. Always works, never costs anything.
+    Leave,
+    /// Put a creature of the team first.
+    Lead {
+        slot: usize,
+    },
+    Settings {
+        settings: Settings,
+    },
+}
+
+/// Which side of a battle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Ally,
+    Wild,
+}
+
+/// Something that happened, for the engine to animate and the player to read.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    Arrived {
+        place: PlaceId,
+        first_time: bool,
+    },
+    Found {
+        item: ItemId,
+        count: u16,
+    },
+    Encounter {
+        species: SpeciesId,
+        level: u8,
+    },
+    Moved {
+        side: Side,
+        species: SpeciesId,
+        stage: u8,
+        mv: MoveId,
+        damage: u16,
+        effect: Effect,
+        guarded: bool,
+    },
+    Healed {
+        side: Side,
+        species: SpeciesId,
+        stage: u8,
+        amount: u16,
+    },
+    Guarding {
+        side: Side,
+        species: SpeciesId,
+        stage: u8,
+    },
+    Tired {
+        side: Side,
+        species: SpeciesId,
+        stage: u8,
+    },
+    Trust {
+        gain: u8,
+        value: u8,
+        favorite: bool,
+    },
+    Befriended {
+        species: SpeciesId,
+        to_refuge: bool,
+    },
+    Calmed {
+        xp: u32,
+    },
+    LevelUp {
+        species: SpeciesId,
+        stage: u8,
+        level: u8,
+    },
+    Learned {
+        species: SpeciesId,
+        stage: u8,
+        mv: MoveId,
+    },
+    EvolutionReady {
+        slot: usize,
+        species: SpeciesId,
+        stage: u8,
+    },
+    Evolved {
+        species: SpeciesId,
+        from: u8,
+        to: u8,
+    },
+    ItemUsed {
+        item: ItemId,
+        species: SpeciesId,
+        stage: u8,
+        healed: u16,
+    },
+    Gained {
+        item: ItemId,
+        count: u16,
+    },
+    Switched {
+        species: SpeciesId,
+        stage: u8,
+    },
+    Left,
+    AllTired,
+    Rested,
+    Petted {
+        species: SpeciesId,
+        stage: u8,
+        bond: u8,
+    },
+    QuestStarted {
+        quest: QuestId,
+    },
+    QuestCompleted {
+        quest: QuestId,
+    },
+    SettingsChanged,
+}
+
+/// Why a command could not be played. The engine only offers [`Game::actions`], so these
+/// mean a bug or an outdated button.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GameError {
+    NotNow,
+    NotNeighbor,
+    NoSuchSlot,
+    NoItem,
+    CannotEvolve,
+    Tired,
+    AlreadyPetted,
+}
+
+impl std::fmt::Display for GameError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for GameError {}
+
+/// A battle with a wild creature, which can end with a new friend.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Battle {
+    pub wild: Creature,
+    /// 0 to [`TRUST_NEEDED`].
+    pub trust: u8,
+    /// The wild creature is tired and resting: it no longer acts, and trusts twice as
+    /// fast.
+    pub resting: bool,
+    pub turn: u32,
+    /// The wild creature heals itself at most once per battle: no endless battles.
+    #[serde(default)]
+    pub healed: bool,
+}
+
+/// What the player has met and done.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Journal {
+    pub seen: BTreeSet<SpeciesId>,
+    pub befriended: BTreeSet<SpeciesId>,
+    pub visited: BTreeSet<PlaceId>,
+    pub calmed: u32,
+    pub explorations: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Game {
+    rng: Rng,
+    pub place: PlaceId,
+    pub team: Vec<Creature>,
+    pub refuge: Vec<Creature>,
+    pub inventory: BTreeMap<ItemId, u16>,
+    pub quests: Quests,
+    pub journal: Journal,
+    pub settings: Settings,
+    pub battle: Option<Battle>,
+    /// A creature was petted since the last exploration.
+    pub petted: bool,
+}
+
+impl Game {
+    /// A new game: Fernu, a few berries and teas, at the camp.
+    pub fn new(seed: u64) -> Game {
+        let mut journal = Journal::default();
+        journal.visited.insert(PlaceId::Camp);
+        journal.seen.insert(SpeciesId::Fernu);
+        journal.befriended.insert(SpeciesId::Fernu);
+        Game {
+            rng: Rng::new(seed),
+            place: PlaceId::Camp,
+            team: vec![Creature::new(SpeciesId::Fernu, 4)],
+            refuge: Vec::new(),
+            inventory: BTreeMap::from([(ItemId::SweetBerry, 3), (ItemId::Tea, 2)]),
+            quests: Quests::default(),
+            journal,
+            settings: Settings::default(),
+            battle: None,
+            petted: false,
+        }
+    }
+
+    pub fn count(&self, item: ItemId) -> u16 {
+        self.inventory.get(&item).copied().unwrap_or(0)
+    }
+
+    fn add_item(&mut self, item: ItemId, count: u16) {
+        *self.inventory.entry(item).or_insert(0) += count;
+    }
+
+    fn take_item(&mut self, item: ItemId) -> Result<(), GameError> {
+        match self.inventory.get_mut(&item) {
+            Some(n) if *n > 0 => {
+                *n -= 1;
+                if *n == 0 {
+                    self.inventory.remove(&item);
+                }
+                Ok(())
+            }
+            _ => Err(GameError::NoItem),
+        }
+    }
+
+    /// The creature in front: the first one of the team that is not tired.
+    pub fn lead(&self) -> Option<usize> {
+        self.team.iter().position(|c| !c.is_tired())
+    }
+
+    /// Plays one command.
+    pub fn apply(&mut self, command: Command) -> Result<Vec<Event>, GameError> {
+        let mut events = Vec::new();
+        match command {
+            Command::Settings { settings } => {
+                self.settings = settings.sanitized();
+                events.push(Event::SettingsChanged);
+                return Ok(events);
+            }
+            Command::Lead { slot } => {
+                if slot >= self.team.len() {
+                    return Err(GameError::NoSuchSlot);
+                }
+                if self.battle.is_some() {
+                    return Err(GameError::NotNow);
+                }
+                let c = self.team.remove(slot);
+                self.team.insert(0, c);
+                return Ok(events);
+            }
+            _ => {}
+        }
+        if self.battle.is_some() {
+            self.battle_command(command, &mut events)?;
+        } else {
+            self.explore_command(command, &mut events)?;
+        }
+        self.check_quests(&mut events);
+        Ok(events)
+    }
+
+    fn explore_command(
+        &mut self,
+        command: Command,
+        events: &mut Vec<Event>,
+    ) -> Result<(), GameError> {
+        match command {
+            Command::Go { to } => {
+                if !place(self.place).neighbors.contains(&to) {
+                    return Err(GameError::NotNeighbor);
+                }
+                self.place = to;
+                let first_time = self.journal.visited.insert(to);
+                events.push(Event::Arrived {
+                    place: to,
+                    first_time,
+                });
+            }
+            Command::Explore => {
+                let here = place(self.place);
+                if here.wild.is_empty() && here.items.is_empty() {
+                    return Err(GameError::NotNow);
+                }
+                if self.lead().is_none() {
+                    return Err(GameError::Tired);
+                }
+                self.petted = false;
+                self.journal.explorations += 1;
+                // Mostly creatures; sometimes something on the ground.
+                let meet = !here.wild.is_empty() && (here.items.is_empty() || self.rng.chance(0.7));
+                if meet {
+                    let (species, min, max) = *self.rng.pick(here.wild).expect("not empty");
+                    let level = self.rng.range(u32::from(min), u32::from(max)) as u8;
+                    self.journal.seen.insert(species);
+                    self.battle = Some(Battle {
+                        wild: Creature::new(species, level),
+                        trust: 0,
+                        resting: false,
+                        turn: 0,
+                        healed: false,
+                    });
+                    events.push(Event::Encounter { species, level });
+                } else {
+                    let item = *self.rng.pick(here.items).expect("not empty");
+                    let count = if item.is_berry() {
+                        self.rng.range(1, 2) as u16
+                    } else {
+                        1
+                    };
+                    self.add_item(item, count);
+                    events.push(Event::Found { item, count });
+                }
+            }
+            Command::Rest => {
+                if !place(self.place).camp {
+                    return Err(GameError::NotNow);
+                }
+                for c in &mut self.team {
+                    c.restore();
+                }
+                events.push(Event::Rested);
+            }
+            Command::Pet { slot } => {
+                if self.petted {
+                    return Err(GameError::AlreadyPetted);
+                }
+                let c = self.team.get_mut(slot).ok_or(GameError::NoSuchSlot)?;
+                let was_ready = c.can_evolve();
+                c.add_bond(5);
+                self.petted = true;
+                events.push(Event::Petted {
+                    species: c.species,
+                    stage: c.stage,
+                    bond: c.bond,
+                });
+                if !was_ready && c.can_evolve() {
+                    events.push(Event::EvolutionReady {
+                        slot,
+                        species: c.species,
+                        stage: c.stage,
+                    });
+                }
+            }
+            Command::Evolve { slot } => {
+                let c = self.team.get_mut(slot).ok_or(GameError::NoSuchSlot)?;
+                let from = c.stage;
+                if !c.evolve() {
+                    return Err(GameError::CannotEvolve);
+                }
+                events.push(Event::Evolved {
+                    species: c.species,
+                    from,
+                    to: c.stage,
+                });
+            }
+            Command::UseItem { item, slot } => self.give_tea(item, slot, events)?,
+            _ => return Err(GameError::NotNow),
+        }
+        Ok(())
+    }
+
+    fn give_tea(
+        &mut self,
+        item: ItemId,
+        slot: usize,
+        events: &mut Vec<Event>,
+    ) -> Result<(), GameError> {
+        let amount = item.heal().ok_or(GameError::NotNow)?;
+        if slot >= self.team.len() {
+            return Err(GameError::NoSuchSlot);
+        }
+        self.take_item(item)?;
+        let c = &mut self.team[slot];
+        // A great tea also wakes a tired creature.
+        let healed = c.heal(amount);
+        c.add_bond(2);
+        events.push(Event::ItemUsed {
+            item,
+            species: c.species,
+            stage: c.stage,
+            healed,
+        });
+        Ok(())
+    }
+
+    fn battle_command(
+        &mut self,
+        command: Command,
+        events: &mut Vec<Event>,
+    ) -> Result<(), GameError> {
+        let ally = self.lead().ok_or(GameError::Tired)?;
+        let resting = self.battle.as_ref().is_some_and(|b| b.resting);
+        let mut ally_move = None;
+        match command {
+            Command::Fight { slot } => {
+                if resting {
+                    return Err(GameError::NotNow);
+                }
+                ally_move = Some(
+                    *self.team[ally]
+                        .moves
+                        .get(slot)
+                        .ok_or(GameError::NoSuchSlot)?,
+                );
+            }
+            Command::Befriend { item } => {
+                if let Some(item) = item {
+                    if !item.is_berry() {
+                        return Err(GameError::NotNow);
+                    }
+                    self.take_item(item)?;
+                }
+                let battle = self.battle.as_mut().expect("in battle");
+                let wild = &battle.wild;
+                let favorite = item == Some(wild.species.def().favorite);
+                let mut gain = 12.0
+                    + if item.is_some() { 12.0 } else { 0.0 }
+                    + if favorite { 12.0 } else { 0.0 };
+                // A creature that has played enough is easier to approach.
+                let missing = 1.0 - f64::from(wild.hp) / f64::from(wild.max_hp());
+                gain *= 1.0 + missing;
+                if battle.resting {
+                    gain *= 1.5;
+                }
+                let gain = gain.round().min(255.0) as u8;
+                battle.trust = battle.trust.saturating_add(gain).min(TRUST_NEEDED);
+                events.push(Event::Trust {
+                    gain,
+                    value: battle.trust,
+                    favorite,
+                });
+                if battle.trust >= TRUST_NEEDED {
+                    let mut friend = battle.wild.clone();
+                    friend.restore();
+                    friend.add_bond(10);
+                    let species = friend.species;
+                    self.journal.befriended.insert(species);
+                    let to_refuge = self.team.len() >= TEAM_SIZE;
+                    if to_refuge {
+                        self.refuge.push(friend);
+                    } else {
+                        self.team.push(friend);
+                    }
+                    events.push(Event::Befriended { species, to_refuge });
+                    // Befriended without calming it first: the experience is earned now.
+                    let battle = self.battle.take().expect("in battle");
+                    if !battle.resting {
+                        self.reward(ally, battle.wild.level, events);
+                    }
+                    return Ok(());
+                }
+            }
+            Command::UseItem { item, slot } => self.give_tea(item, slot, events)?,
+            Command::Switch { slot } => {
+                if slot == ally || slot >= self.team.len() {
+                    return Err(GameError::NoSuchSlot);
+                }
+                if self.team[slot].is_tired() {
+                    return Err(GameError::Tired);
+                }
+                let c = self.team.remove(slot);
+                self.team.insert(0, c);
+                let c = &self.team[0];
+                events.push(Event::Switched {
+                    species: c.species,
+                    stage: c.stage,
+                });
+            }
+            Command::Leave => {
+                self.battle = None;
+                events.push(Event::Left);
+                return Ok(());
+            }
+            _ => return Err(GameError::NotNow),
+        }
+        self.play_turn(ally_move, events);
+        Ok(())
+    }
+
+    /// The moves of a turn: guarding first, then by speed. A wild creature that rests
+    /// does not act.
+    fn play_turn(&mut self, ally_move: Option<MoveId>, events: &mut Vec<Event>) {
+        let Some(ally) = self.lead() else { return };
+        let battle = self.battle.as_mut().expect("in battle");
+        battle.turn += 1;
+        let wild_move = if battle.resting {
+            None
+        } else {
+            Some(choose_move(
+                &battle.wild,
+                &self.team[ally],
+                battle.healed,
+                &mut self.rng,
+            ))
+        };
+        if wild_move.is_some_and(|m| matches!(move_def(m).kind, MoveKind::Heal { .. })) {
+            battle.healed = true;
+        }
+        let priority =
+            |m: Option<MoveId>| matches!(m.map(|m| move_def(m).kind), Some(MoveKind::Guard));
+        let ally_first = priority(ally_move)
+            || (!priority(wild_move) && self.team[ally].stats().speed >= battle.wild.stats().speed);
+        let mut guard = [false, false];
+        let order = if ally_first {
+            [Side::Ally, Side::Wild]
+        } else {
+            [Side::Wild, Side::Ally]
+        };
+        for side in order {
+            let mv = match side {
+                Side::Ally => ally_move,
+                Side::Wild => wild_move,
+            };
+            let Some(mv) = mv else { continue };
+            let battle = self.battle.as_mut().expect("in battle");
+            let gentle = self.settings.gentle;
+            let (user, target) = match side {
+                Side::Ally => (&mut self.team[ally], &mut battle.wild),
+                Side::Wild => (&mut battle.wild, &mut self.team[ally]),
+            };
+            if user.is_tired() {
+                continue;
+            }
+            match move_def(mv).kind {
+                MoveKind::Guard => {
+                    guard[side as usize] = true;
+                    events.push(Event::Guarding {
+                        side,
+                        species: user.species,
+                        stage: user.stage,
+                    });
+                }
+                MoveKind::Heal { percent } => {
+                    let amount = user.heal(user.max_hp() * percent / 100);
+                    events.push(Event::Healed {
+                        side,
+                        species: user.species,
+                        stage: user.stage,
+                        amount,
+                    });
+                }
+                MoveKind::Damage { power } => {
+                    let other = match side {
+                        Side::Ally => Side::Wild,
+                        Side::Wild => Side::Ally,
+                    };
+                    let guarded = guard[other as usize];
+                    let effect = effectiveness(move_def(mv).element, target.element());
+                    let mut damage = damage(user, target, mv, power, effect, &mut self.rng);
+                    if guarded {
+                        damage *= 0.5;
+                    }
+                    // Wild creatures play, they do not fight: their hits are softer, and
+                    // even softer in gentle mode.
+                    if side == Side::Wild {
+                        damage *= if gentle { 0.4 } else { 0.8 };
+                    }
+                    let damage = (damage.round() as u16).max(1).min(target.hp);
+                    target.hp -= damage;
+                    events.push(Event::Moved {
+                        side,
+                        species: user.species,
+                        stage: user.stage,
+                        mv,
+                        damage,
+                        effect,
+                        guarded,
+                    });
+                    if target.is_tired() {
+                        events.push(Event::Tired {
+                            side: other,
+                            species: target.species,
+                            stage: target.stage,
+                        });
+                    }
+                }
+            }
+        }
+        let battle = self.battle.as_mut().expect("in battle");
+        if battle.wild.is_tired() && !battle.resting {
+            // Calmed, not defeated: it rests, and can now be befriended easily.
+            battle.resting = true;
+            let level = battle.wild.level;
+            self.journal.calmed += 1;
+            self.reward(ally, level, events);
+        }
+        if self.lead().is_none() {
+            // Nothing is lost: back to the camp, everyone restored.
+            self.battle = None;
+            self.place = PlaceId::Camp;
+            for c in &mut self.team {
+                c.restore();
+            }
+            events.push(Event::AllTired);
+            events.push(Event::Arrived {
+                place: PlaceId::Camp,
+                first_time: false,
+            });
+        }
+    }
+
+    /// Experience and bond for the creature that played.
+    fn reward(&mut self, slot: usize, wild_level: u8, events: &mut Vec<Event>) {
+        let xp = 4 + u32::from(wild_level) * 3;
+        events.push(Event::Calmed { xp });
+        let c = &mut self.team[slot];
+        let was_ready = c.can_evolve();
+        c.add_bond(3);
+        let growth = c.gain_xp(xp);
+        for level in growth.levels {
+            events.push(Event::LevelUp {
+                species: c.species,
+                stage: c.stage,
+                level,
+            });
+        }
+        for mv in growth.learned {
+            events.push(Event::Learned {
+                species: c.species,
+                stage: c.stage,
+                mv,
+            });
+        }
+        if !was_ready && c.can_evolve() {
+            events.push(Event::EvolutionReady {
+                slot,
+                species: c.species,
+                stage: c.stage,
+            });
+        }
+    }
+
+    fn check_quests(&mut self, events: &mut Vec<Event>) {
+        while let Some(quest) = self.quests.active() {
+            let done = match quest.def().goal {
+                Goal::Visit(p) => self.journal.visited.contains(&p),
+                Goal::Befriend(None) => {
+                    self.journal.befriended.len() > 1
+                        || !self.refuge.is_empty()
+                        || self.team.len() > 1
+                }
+                Goal::Befriend(Some(s)) => self.journal.befriended.contains(&s),
+                Goal::Evolve => self.team.iter().chain(&self.refuge).any(|c| c.stage > 0),
+                Goal::Calm(n) => self.journal.calmed >= n,
+            };
+            if !done {
+                break;
+            }
+            self.quests.done += 1;
+            events.push(Event::QuestCompleted { quest });
+            for (item, count) in quest.def().reward {
+                self.add_item(*item, *count);
+                events.push(Event::Gained {
+                    item: *item,
+                    count: *count,
+                });
+            }
+            if let Some(next) = self.quests.active() {
+                events.push(Event::QuestStarted { quest: next });
+            }
+        }
+    }
+
+    /// Every command that makes sense now: the buttons the engine shows.
+    pub fn actions(&self) -> Vec<Command> {
+        let mut out = Vec::new();
+        let teas = ItemId::ALL
+            .into_iter()
+            .filter(|i| i.heal().is_some() && self.count(*i) > 0);
+        if let Some(battle) = &self.battle {
+            let Some(ally) = self.lead() else { return out };
+            if !battle.resting {
+                out.extend((0..self.team[ally].moves.len()).map(|slot| Command::Fight { slot }));
+            }
+            out.push(Command::Befriend { item: None });
+            for berry in ItemId::ALL
+                .into_iter()
+                .filter(|i| i.is_berry() && self.count(*i) > 0)
+            {
+                out.push(Command::Befriend { item: Some(berry) });
+            }
+            if self.team[ally].hp < self.team[ally].max_hp() {
+                for tea in teas {
+                    out.push(Command::UseItem {
+                        item: tea,
+                        slot: ally,
+                    });
+                }
+            }
+            for (slot, c) in self.team.iter().enumerate() {
+                if slot != ally && !c.is_tired() {
+                    out.push(Command::Switch { slot });
+                }
+            }
+            out.push(Command::Leave);
+            return out;
+        }
+        let here = place(self.place);
+        if (!here.wild.is_empty() || !here.items.is_empty()) && self.lead().is_some() {
+            out.push(Command::Explore);
+        }
+        if here.camp {
+            out.push(Command::Rest);
+        }
+        out.extend(here.neighbors.iter().map(|to| Command::Go { to: *to }));
+        for (slot, c) in self.team.iter().enumerate() {
+            if c.can_evolve() {
+                out.push(Command::Evolve { slot });
+            }
+        }
+        if !self.petted && !self.team.is_empty() {
+            out.push(Command::Pet { slot: 0 });
+        }
+        let teas: Vec<ItemId> = teas.collect();
+        for (slot, c) in self.team.iter().enumerate() {
+            if c.hp < c.max_hp() {
+                for tea in &teas {
+                    out.push(Command::UseItem { item: *tea, slot });
+                }
+            }
+        }
+        out
+    }
+
+    /// The whole game as JSON, to keep on the device.
+    pub fn save(&self) -> String {
+        serde_json::to_string(&SaveFile {
+            version: SAVE_VERSION,
+            game: self.clone(),
+        })
+        .expect("a game always serializes")
+    }
+
+    /// A game saved by [`Game::save`].
+    pub fn load(json: &str) -> Result<Game, LoadError> {
+        let file: SaveFile =
+            serde_json::from_str(json).map_err(|e| LoadError::Invalid(e.to_string()))?;
+        if file.version > SAVE_VERSION {
+            return Err(LoadError::TooNew(file.version));
+        }
+        let mut game = file.game;
+        game.settings = game.settings.sanitized();
+        if game.team.is_empty() {
+            return Err(LoadError::Invalid("no creature in the team".into()));
+        }
+        Ok(game)
+    }
+}
+
+pub const SAVE_VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize)]
+struct SaveFile {
+    version: u32,
+    game: Game,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadError {
+    Invalid(String),
+    TooNew(u32),
+}
+
+impl std::fmt::Display for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LoadError::Invalid(e) => write!(f, "invalid save: {e}"),
+            LoadError::TooNew(v) => write!(f, "save version {v} is newer than this game"),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+/// The energy a move takes away, before guarding.
+fn damage(
+    user: &Creature,
+    target: &Creature,
+    mv: MoveId,
+    power: u16,
+    effect: Effect,
+    rng: &mut Rng,
+) -> f64 {
+    let attack = f64::from(user.stats().attack);
+    let defense = f64::from(target.stats().defense).max(1.0);
+    let level = f64::from(user.level);
+    let base = ((2.0 * level / 5.0 + 2.0) * f64::from(power) * attack / defense) / 50.0 + 2.0;
+    // A move of the creature's own element is a little stronger.
+    let same = if move_def(mv).element == Some(user.element()) {
+        1.2
+    } else {
+        1.0
+    };
+    base * same * effect.multiplier() * (0.9 + rng.unit() * 0.1)
+}
+
+/// The wild creature's choice: its best move most of the time, a heal when tired.
+fn choose_move(wild: &Creature, target: &Creature, healed: bool, rng: &mut Rng) -> MoveId {
+    let low = !healed && wild.hp * 3 < wild.max_hp();
+    if low
+        && rng.chance(0.5)
+        && let Some(heal) = wild
+            .moves
+            .iter()
+            .find(|m| matches!(move_def(**m).kind, MoveKind::Heal { .. }))
+    {
+        return *heal;
+    }
+    let attacks: Vec<MoveId> = wild
+        .moves
+        .iter()
+        .copied()
+        .filter(|m| !matches!(move_def(*m).kind, MoveKind::Heal { .. }) || !healed)
+        .collect();
+    if rng.chance(0.25) {
+        return *rng.pick(&attacks).expect("a creature can always bump");
+    }
+    *wild
+        .moves
+        .iter()
+        .max_by_key(|m| match move_def(**m).kind {
+            MoveKind::Damage { power } => {
+                (f64::from(power)
+                    * effectiveness(move_def(**m).element, target.element()).multiplier())
+                    as u32
+            }
+            _ => 0,
+        })
+        .expect("a creature has moves")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Plays until the battle ends, always with the first move, then befriends.
+    fn calm_and_befriend(game: &mut Game) -> Vec<Event> {
+        let mut all = Vec::new();
+        for _ in 0..60 {
+            let Some(battle) = &game.battle else { break };
+            let command = if battle.resting {
+                Command::Befriend { item: None }
+            } else {
+                Command::Fight { slot: 0 }
+            };
+            all.extend(game.apply(command).unwrap());
+        }
+        all
+    }
+
+    #[test]
+    fn a_whole_adventure_is_playable() {
+        let mut game = Game::new(42);
+        assert_eq!(
+            game.actions(),
+            vec![
+                Command::Rest,
+                Command::Go {
+                    to: PlaceId::Meadow
+                },
+                Command::Pet { slot: 0 }
+            ]
+        );
+        let events = game
+            .apply(Command::Go {
+                to: PlaceId::Meadow,
+            })
+            .unwrap();
+        assert!(events.contains(&Event::QuestCompleted {
+            quest: QuestId::FirstSteps
+        }));
+        assert_eq!(game.quests.active(), Some(QuestId::NewFriend));
+        assert_eq!(game.count(ItemId::SweetBerry), 5);
+        assert!(game.actions().contains(&Command::Explore));
+
+        let mut befriended = false;
+        for _ in 0..40 {
+            if game.battle.is_none() {
+                if game.lead().is_none() || game.place == PlaceId::Camp {
+                    game.apply(Command::Rest).ok();
+                    game.apply(Command::Go {
+                        to: PlaceId::Meadow,
+                    })
+                    .ok();
+                }
+                game.apply(Command::Explore).unwrap();
+            }
+            let events = calm_and_befriend(&mut game);
+            if events.iter().any(|e| matches!(e, Event::Befriended { .. })) {
+                befriended = true;
+                break;
+            }
+        }
+        assert!(befriended);
+        assert_eq!(game.team.len(), 2);
+        assert!(game.quests.done >= 2);
+    }
+
+    #[test]
+    fn befriending_is_deterministic_and_never_fails() {
+        let mut game = Game::new(1);
+        game.apply(Command::Go {
+            to: PlaceId::Meadow,
+        })
+        .unwrap();
+        game.battle = Some(Battle {
+            wild: Creature::new(SpeciesId::Braiso, 3),
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+        });
+        game.add_item(ItemId::SpicyBerry, 1);
+        let events = game
+            .apply(Command::Befriend {
+                item: Some(ItemId::SpicyBerry),
+            })
+            .unwrap();
+        assert!(events.contains(&Event::Trust {
+            gain: 36,
+            value: 36,
+            favorite: true
+        }));
+        assert_eq!(game.count(ItemId::SpicyBerry), 0);
+    }
+
+    #[test]
+    fn leaving_and_tiredness_cost_nothing() {
+        let mut game = Game::new(5);
+        game.apply(Command::Go {
+            to: PlaceId::Meadow,
+        })
+        .unwrap();
+        game.battle = Some(Battle {
+            wild: Creature::new(SpeciesId::Braiso, 25),
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+        });
+        let items = game.inventory.clone();
+        let mut tired = false;
+        for _ in 0..20 {
+            let events = game.apply(Command::Fight { slot: 0 }).unwrap();
+            if events.contains(&Event::AllTired) {
+                tired = true;
+                break;
+            }
+        }
+        assert!(tired);
+        assert_eq!(game.place, PlaceId::Camp);
+        assert_eq!(game.inventory, items);
+        assert!(game.team.iter().all(|c| c.hp == c.max_hp()));
+
+        game.apply(Command::Go {
+            to: PlaceId::Meadow,
+        })
+        .unwrap();
+        game.battle = Some(Battle {
+            wild: Creature::new(SpeciesId::Braiso, 2),
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+        });
+        assert_eq!(game.apply(Command::Leave).unwrap(), vec![Event::Left]);
+        assert!(game.battle.is_none());
+    }
+
+    #[test]
+    fn gentle_mode_softens_wild_hits() {
+        let hits = |gentle: bool| {
+            let mut game = Game::new(9);
+            game.settings.gentle = gentle;
+            game.battle = Some(Battle {
+                wild: Creature::new(SpeciesId::Braiso, 8),
+                trust: 0,
+                resting: false,
+                turn: 0,
+                healed: false,
+            });
+            let before = game.team[0].hp;
+            game.apply(Command::Befriend { item: None }).unwrap();
+            before - game.team[0].hp
+        };
+        assert!(hits(true) < hits(false));
+    }
+
+    #[test]
+    fn pets_evolves_and_saves() {
+        let mut game = Game::new(3);
+        game.team[0].gain_xp(200);
+        game.team[0].bond = 20;
+        let events = game.apply(Command::Pet { slot: 0 }).unwrap();
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::EvolutionReady { .. }))
+        );
+        assert_eq!(
+            game.apply(Command::Pet { slot: 0 }),
+            Err(GameError::AlreadyPetted)
+        );
+        assert!(game.actions().contains(&Command::Evolve { slot: 0 }));
+        game.apply(Command::Evolve { slot: 0 }).unwrap();
+        assert_eq!(game.team[0].stage, 1);
+
+        let json = game.save();
+        let loaded = Game::load(&json).unwrap();
+        assert_eq!(loaded, game);
+        assert!(Game::load("{}").is_err());
+        assert!(matches!(
+            Game::load(&json.replacen("\"version\":1", "\"version\":99", 1)),
+            Err(LoadError::TooNew(99))
+        ));
+    }
+
+    #[test]
+    fn same_seed_same_game() {
+        let play = || {
+            let mut game = Game::new(77);
+            let mut log = Vec::new();
+            for to in [PlaceId::Meadow, PlaceId::River, PlaceId::Cave] {
+                log.extend(game.apply(Command::Go { to }).unwrap());
+                log.extend(game.apply(Command::Explore).unwrap());
+                if game.battle.is_some() {
+                    log.extend(game.apply(Command::Leave).unwrap());
+                }
+            }
+            log
+        };
+        assert_eq!(play(), play());
+    }
+
+    #[test]
+    fn every_offered_action_is_playable() {
+        for seed in 0..30 {
+            let mut game = Game::new(seed);
+            let mut rng = Rng::new(seed);
+            for _ in 0..200 {
+                let actions = game.actions();
+                assert!(!actions.is_empty());
+                let command = rng.pick(&actions).unwrap().clone();
+                assert!(
+                    game.apply(command.clone()).is_ok(),
+                    "seed {seed}: {command:?} refused"
+                );
+            }
+        }
+    }
+}

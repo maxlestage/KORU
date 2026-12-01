@@ -1,0 +1,42 @@
+//! # KORU — the game logic
+//!
+//! Everything that decides what happens in KORU, in Rust: creatures, battles, bonds
+//! (befriending instead of capturing), evolution, quests, inventory, progression, saving,
+//! accessibility settings, rewards and events. The engine (Unity) only draws, plays
+//! sounds and sends the player's taps; the iOS layer (Swift) and Android use the same
+//! core through `koru-ffi`.
+//!
+//! ```
+//! use koru_core::{Command, Game, text::{self, Lang}};
+//!
+//! let mut game = Game::new(42);
+//! for action in game.actions() {
+//!     println!("[{}]", text::action(&action, &game, Lang::Fr));
+//! }
+//! let events = game.apply(Command::Explore).unwrap_or_default();
+//! for event in &events {
+//!     println!("{}", text::describe(event, Lang::Fr));
+//! }
+//! let save = game.save();
+//! assert_eq!(Game::load(&save).unwrap(), game);
+//! ```
+//!
+//! Design rules, from the accessibility goals of the game:
+//! - one command per tap, never more than a handful of buttons at once;
+//! - no timers anywhere: battles are turn-based and wait for the player;
+//! - nothing is ever lost: tired creatures rest, leaving a battle always works;
+//! - befriending is deterministic: the same gesture always earns the same trust;
+//! - evolution is never automatic: the player chooses the moment.
+
+pub mod creature;
+pub mod data;
+pub mod game;
+pub mod quest;
+pub mod rng;
+pub mod settings;
+pub mod text;
+
+pub use creature::Creature;
+pub use data::{Element, ItemId, MoveId, PlaceId, SpeciesId};
+pub use game::{Command, Event, Game, GameError, LoadError, Side};
+pub use settings::{Hand, Settings, TextSpeed};

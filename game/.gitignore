@@ -1,0 +1,5 @@
+/target
+/ios/KoruFFI.xcframework
+/ios/.build
+/ios/.build-headers
+/android/jniLibs

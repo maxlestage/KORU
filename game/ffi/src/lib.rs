@@ -1,0 +1,257 @@
+//! The native bridge of KORU's game logic: a small C ABI that the engine (Unity, as a
+//! native plugin) and the iOS layer (Swift) call. Everything crosses as UTF-8 JSON, so
+//! the interface stays at seven functions while the game grows.
+//!
+//! Strings returned by the library belong to it: give them back with
+//! [`koru_string_free`]. A game is freed with [`koru_game_free`].
+
+use std::ffi::{CStr, CString, c_char};
+use std::ptr;
+
+use koru_core::text::{self, Lang};
+use koru_core::{Command, Game};
+
+/// The header of this library, for Swift (module map) and C consumers.
+pub const HEADER: &str = include_str!("../include/koru.h");
+
+/// An opaque game.
+pub struct KoruGame {
+    game: Game,
+    lang: Lang,
+}
+
+fn to_c(s: String) -> *mut c_char {
+    CString::new(s).map_or(ptr::null_mut(), CString::into_raw)
+}
+
+/// # Safety
+/// `s` is null or a valid NUL-terminated string.
+unsafe fn from_c<'a>(s: *const c_char) -> Option<&'a str> {
+    if s.is_null() {
+        return None;
+    }
+    unsafe { CStr::from_ptr(s) }.to_str().ok()
+}
+
+fn error(message: &str) -> String {
+    serde_json::json!({ "ok": false, "error": message }).to_string()
+}
+
+/// What the screen shows: the state, the localized buttons and the current quest.
+fn snapshot(g: &KoruGame) -> serde_json::Value {
+    let game = &g.game;
+    let actions: Vec<serde_json::Value> = game
+        .actions()
+        .into_iter()
+        .map(|a| serde_json::json!({ "label": text::action(&a, game, g.lang), "command": a }))
+        .collect();
+    let quest = game.quests.active().map(|q| {
+        serde_json::json!({ "id": q, "title": text::quest_title(q, g.lang), "goal": text::quest_goal(q, g.lang) })
+    });
+    serde_json::json!({
+        "place": game.place,
+        "place_name": text::place(game.place, g.lang),
+        "team": game.team.iter().map(|c| serde_json::json!({
+            "species": c.species, "key": c.species.key(), "name": text::species(c.species, c.stage),
+            "stage": c.stage, "level": c.level, "hp": c.hp, "max_hp": c.max_hp(), "bond": c.bond,
+            "can_evolve": c.can_evolve(),
+        })).collect::<Vec<_>>(),
+        "battle": game.battle.as_ref().map(|b| serde_json::json!({
+            "species": b.wild.species, "key": b.wild.species.key(),
+            "name": text::species(b.wild.species, b.wild.stage), "level": b.wild.level,
+            "hp": b.wild.hp, "max_hp": b.wild.max_hp(), "trust": b.trust, "resting": b.resting,
+        })),
+        "inventory": game.inventory.iter().map(|(i, n)| serde_json::json!({
+            "item": i, "name": text::item(*i, g.lang), "count": n,
+        })).collect::<Vec<_>>(),
+        "quest": quest,
+        "settings": game.settings,
+        "actions": actions,
+    })
+}
+
+/// A new game (`save` null or empty) or a saved one. `lang` is `fr`, `en` or `es`.
+/// Returns null when the save cannot be read.
+///
+/// # Safety
+/// `save` and `lang` are null or valid NUL-terminated UTF-8 strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_game_new(
+    seed: u64,
+    save: *const c_char,
+    lang: *const c_char,
+) -> *mut KoruGame {
+    let lang = unsafe { from_c(lang) }
+        .and_then(Lang::parse)
+        .unwrap_or(Lang::En);
+    let game = match unsafe { from_c(save) }.filter(|s| !s.trim().is_empty()) {
+        Some(json) => match Game::load(json) {
+            Ok(game) => game,
+            Err(_) => return ptr::null_mut(),
+        },
+        None => Game::new(seed),
+    };
+    Box::into_raw(Box::new(KoruGame { game, lang }))
+}
+
+/// Plays one command (JSON, as listed in the `actions` of the state). Returns
+/// `{"ok":true,"events":[{"event":…,"text":"…"}],"state":…}` or `{"ok":false,"error":…}`.
+///
+/// # Safety
+/// `game` comes from [`koru_game_new`]; `command` is a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_game_apply(
+    game: *mut KoruGame,
+    command: *const c_char,
+) -> *mut c_char {
+    let Some(g) = (unsafe { game.as_mut() }) else {
+        return to_c(error("null game"));
+    };
+    let Some(json) = (unsafe { from_c(command) }) else {
+        return to_c(error("invalid command string"));
+    };
+    let command: Command = match serde_json::from_str(json) {
+        Ok(c) => c,
+        Err(e) => return to_c(error(&e.to_string())),
+    };
+    match g.game.apply(command) {
+        Ok(events) => {
+            let events: Vec<serde_json::Value> = events
+                .iter()
+                .map(|e| serde_json::json!({ "event": e, "text": text::describe(e, g.lang) }))
+                .collect();
+            to_c(
+                serde_json::json!({ "ok": true, "events": events, "state": snapshot(g) })
+                    .to_string(),
+            )
+        }
+        Err(e) => to_c(error(&e.to_string())),
+    }
+}
+
+/// The current state, with the localized buttons (JSON).
+///
+/// # Safety
+/// `game` comes from [`koru_game_new`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_game_state(game: *const KoruGame) -> *mut c_char {
+    match unsafe { game.as_ref() } {
+        Some(g) => to_c(snapshot(g).to_string()),
+        None => to_c(error("null game")),
+    }
+}
+
+/// The save (JSON), to keep on the device.
+///
+/// # Safety
+/// `game` comes from [`koru_game_new`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_game_save(game: *const KoruGame) -> *mut c_char {
+    match unsafe { game.as_ref() } {
+        Some(g) => to_c(g.game.save()),
+        None => ptr::null_mut(),
+    }
+}
+
+/// Changes the language of texts (`fr`, `en`, `es`). Returns false for an unknown code.
+///
+/// # Safety
+/// `game` comes from [`koru_game_new`]; `lang` is a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_game_set_lang(game: *mut KoruGame, lang: *const c_char) -> bool {
+    let (Some(g), Some(lang)) = (
+        unsafe { game.as_mut() },
+        unsafe { from_c(lang) }.and_then(Lang::parse),
+    ) else {
+        return false;
+    };
+    g.lang = lang;
+    true
+}
+
+/// # Safety
+/// `game` comes from [`koru_game_new`] and is not used afterwards.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_game_free(game: *mut KoruGame) {
+    if !game.is_null() {
+        drop(unsafe { Box::from_raw(game) });
+    }
+}
+
+/// # Safety
+/// `s` was returned by this library and is not used afterwards.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_string_free(s: *mut c_char) {
+    if !s.is_null() {
+        drop(unsafe { CString::from_raw(s) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn take(s: *mut c_char) -> serde_json::Value {
+        assert!(!s.is_null());
+        let text = unsafe { CStr::from_ptr(s) }.to_str().unwrap().to_owned();
+        unsafe { koru_string_free(s) };
+        serde_json::from_str(&text).unwrap()
+    }
+
+    #[test]
+    fn plays_through_the_c_interface() {
+        unsafe {
+            let lang = CString::new("fr").unwrap();
+            let game = koru_game_new(7, ptr::null(), lang.as_ptr());
+            let state = take(koru_game_state(game));
+            assert_eq!(state["place_name"], "Le campement");
+            let go = state["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["command"]["type"] == "go")
+                .unwrap()["command"]
+                .to_string();
+            let go = CString::new(go).unwrap();
+            let result = take(koru_game_apply(game, go.as_ptr()));
+            assert_eq!(result["ok"], true);
+            assert!(
+                result["events"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("✨ La prairie")
+            );
+
+            let bad = CString::new("{\"type\":\"fight\",\"slot\":0}").unwrap();
+            assert_eq!(take(koru_game_apply(game, bad.as_ptr()))["ok"], false);
+
+            let save = koru_game_save(game);
+            let again = koru_game_new(0, save, lang.as_ptr());
+            koru_string_free(save);
+            assert_eq!(take(koru_game_state(again))["place"], "Meadow");
+            let es = CString::new("es").unwrap();
+            assert!(koru_game_set_lang(again, es.as_ptr()));
+            assert_eq!(take(koru_game_state(again))["place_name"], "La pradera");
+            koru_game_free(again);
+            koru_game_free(game);
+
+            let broken = CString::new("{oops").unwrap();
+            assert!(koru_game_new(0, broken.as_ptr(), lang.as_ptr()).is_null());
+        }
+    }
+
+    #[test]
+    fn the_header_declares_every_function() {
+        for f in [
+            "koru_game_new",
+            "koru_game_apply",
+            "koru_game_state",
+            "koru_game_save",
+            "koru_game_set_lang",
+            "koru_game_free",
+            "koru_string_free",
+        ] {
+            assert!(HEADER.contains(&format!("{f}(")), "{f} missing from koru.h");
+        }
+    }
+}

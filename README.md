@@ -40,6 +40,8 @@ pensé dès le premier jour pour les personnes hémiplégiques.
 | [`src/client/`](src/client) | le module WebAssembly : révélations, parallaxe, compteurs, menu |
 | [`src/server/`](src/server) | le serveur Paquets, les icônes PNG, l'export statique pour GitHub Pages |
 | [`tests/`](tests) | chaque page dans chaque langue, les fichiers de la PWA, l'export sous `/KORU` |
+| [`src/play.rs`](src/play.rs) | le prototype jouable, branché sur le cœur du jeu |
+| [`game/`](game) | le jeu : cœur Rust, pont natif, couche Swift iOS, build Android |
 
 ## Tout faire depuis un téléphone
 
@@ -96,10 +98,57 @@ cargo test
 | | |
 |---|---|
 | Moteur | Unity (rendu, scènes, animations, audio, physique) |
-| Logique de jeu | Rust exclusivement (combat, créatures, lien, évolution, quêtes, inventaire, progression, sauvegarde, accessibilité…) |
-| iOS | Swift |
-| Plateformes | iOS et Android |
+| Logique de jeu | Rust exclusivement : [`game/core`](game/core) |
+| Pont natif | C ABI en Rust : [`game/ffi`](game/ffi), en-tête [`koru.h`](game/ffi/include/koru.h) |
+| iOS | Swift : [`game/ios`](game/ios) (paquet `KoruKit`, retours haptiques) |
+| Android | le même cœur Rust, compilé avec cargo-ndk : [`game/android`](game/android) |
 | Interdits | C++ ; C# pour le code de jeu |
+
+### Le cœur du jeu (`game/core`)
+
+Toutes les règles de KORU, en Rust, sans dépendance au moteur :
+
+| Système | Fichier |
+|---|---|
+| Créatures, éléments, techniques, objets, lieux | [`data.rs`](game/core/src/data.rs) |
+| Niveaux, expérience, évolution, lien | [`creature.rs`](game/core/src/creature.rs) |
+| Combat au tour par tour, lien (au lieu de la capture), inventaire, progression, récompenses, événements, sauvegarde | [`game.rs`](game/core/src/game.rs) |
+| Quêtes | [`quest.rs`](game/core/src/quest.rs) |
+| Accessibilité (main qui joue, vitesse des textes, taille des cibles, vibrations, mode doux) | [`settings.rs`](game/core/src/settings.rs) |
+| Tous les textes en français, anglais et espagnol | [`text.rs`](game/core/src/text.rs) |
+
+Règles de conception, vérifiées par les tests :
+
+- une commande par geste, jamais plus que quelques boutons à la fois ;
+- aucun chrono : les combats attendent le joueur ;
+- rien ne se perd : une créature fatiguée se repose, s'éloigner d'un combat marche toujours ;
+- se lier est déterministe : le même geste rapporte toujours la même confiance ;
+- l'évolution n'est jamais automatique : le joueur choisit le moment ;
+- la même graine et les mêmes gestes donnent toujours la même partie.
+
+Le moteur n'a qu'à afficher : `Game::actions()` donne les boutons à montrer,
+`Game::apply(commande)` renvoie les événements à animer, `text::describe` leur phrase.
+`cargo run -p koru-core --example balance` simule 300 parties pour régler la difficulté.
+
+### Le prototype jouable
+
+Le cœur du jeu tourne déjà dans le navigateur, compilé en WebAssembly, sur la page
+**Jouer** du site (`/fr/play/`) : explorer, apaiser, se lier, évoluer, quêtes et sauvegarde
+automatique, d'une seule main (commandes à gauche ou à droite).
+
+### iOS et Android
+
+La CI compile le pont Rust pour iPhone (XCFramework, sur macOS), lance les tests du paquet
+Swift `KoruKit`, et compile les bibliothèques Android (`arm64-v8a`, `armeabi-v7a`,
+`x86_64`). Les fichiers produits se téléchargent depuis *Actions → (exécution) → Artifacts*.
+
+### Unity : la question du C#
+
+Unity appelle une bibliothèque native depuis des scripts C# (`[DllImport]`) : sans aucune
+ligne de C#, Unity ne peut pas appeler Rust. Le pont est donc réduit à sept fonctions en
+JSON, pour que la seule couche C# nécessaire soit une liaison minuscule, sans aucune
+logique de jeu, et qu'elle puisse être générée automatiquement. C'est à valider avec le
+prototype technique (phase 0).
 
 ---
 

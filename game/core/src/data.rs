@@ -1,0 +1,507 @@
+//! The data of the game: elements, species, moves, items and places. Everything is a
+//! plain Rust value, checked at compile time; the engine only receives identifiers.
+
+use serde::{Deserialize, Serialize};
+
+/// The six elements. Each one is strong against two others (see [`effectiveness`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Element {
+    Plant,
+    Stone,
+    Light,
+    Water,
+    Fire,
+    Air,
+}
+
+impl Element {
+    pub const ALL: [Element; 6] = [
+        Element::Plant,
+        Element::Stone,
+        Element::Light,
+        Element::Water,
+        Element::Fire,
+        Element::Air,
+    ];
+}
+
+/// How well a move works against a creature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Effect {
+    Strong,
+    Normal,
+    Weak,
+}
+
+impl Effect {
+    pub fn multiplier(self) -> f64 {
+        match self {
+            Effect::Strong => 1.5,
+            Effect::Normal => 1.0,
+            Effect::Weak => 0.67,
+        }
+    }
+}
+
+/// Who beats whom: a circle (plant → water → fire → plant) and a second one
+/// (stone → fire, air → plant, light → air, stone → light…). A pair that is strong one
+/// way is weak the other way.
+const STRONG: [(Element, Element); 9] = [
+    (Element::Plant, Element::Water),
+    (Element::Water, Element::Fire),
+    (Element::Fire, Element::Plant),
+    (Element::Plant, Element::Stone),
+    (Element::Stone, Element::Fire),
+    (Element::Stone, Element::Light),
+    (Element::Light, Element::Air),
+    (Element::Air, Element::Plant),
+    (Element::Fire, Element::Air),
+];
+
+pub fn effectiveness(attack: Option<Element>, defense: Element) -> Effect {
+    let Some(attack) = attack else {
+        return Effect::Normal;
+    };
+    if STRONG.contains(&(attack, defense)) {
+        Effect::Strong
+    } else if STRONG.contains(&(defense, attack)) {
+        Effect::Weak
+    } else {
+        Effect::Normal
+    }
+}
+
+/// The four statistics of a creature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stats {
+    pub hp: u16,
+    pub attack: u16,
+    pub defense: u16,
+    pub speed: u16,
+}
+
+// ----- Moves ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MoveId {
+    Bump,
+    Guard,
+    Cheer,
+    LeafGust,
+    Pebble,
+    Glow,
+    Splash,
+    Spark,
+    Breeze,
+    FernStorm,
+    Landslide,
+    Prism,
+    Wave,
+    Blaze,
+    Gale,
+}
+
+/// What a move does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MoveKind {
+    /// Lowers the other creature's energy.
+    Damage { power: u16 },
+    /// Gives back a share (in %) of the user's energy.
+    Heal { percent: u16 },
+    /// Halves the next hit taken this turn. Always acts first.
+    Guard,
+}
+
+pub struct MoveDef {
+    pub id: MoveId,
+    pub element: Option<Element>,
+    pub kind: MoveKind,
+}
+
+pub const MOVES: [MoveDef; 15] = [
+    MoveDef {
+        id: MoveId::Bump,
+        element: None,
+        kind: MoveKind::Damage { power: 35 },
+    },
+    MoveDef {
+        id: MoveId::Guard,
+        element: None,
+        kind: MoveKind::Guard,
+    },
+    MoveDef {
+        id: MoveId::Cheer,
+        element: None,
+        kind: MoveKind::Heal { percent: 30 },
+    },
+    MoveDef {
+        id: MoveId::LeafGust,
+        element: Some(Element::Plant),
+        kind: MoveKind::Damage { power: 45 },
+    },
+    MoveDef {
+        id: MoveId::Pebble,
+        element: Some(Element::Stone),
+        kind: MoveKind::Damage { power: 45 },
+    },
+    MoveDef {
+        id: MoveId::Glow,
+        element: Some(Element::Light),
+        kind: MoveKind::Damage { power: 45 },
+    },
+    MoveDef {
+        id: MoveId::Splash,
+        element: Some(Element::Water),
+        kind: MoveKind::Damage { power: 45 },
+    },
+    MoveDef {
+        id: MoveId::Spark,
+        element: Some(Element::Fire),
+        kind: MoveKind::Damage { power: 45 },
+    },
+    MoveDef {
+        id: MoveId::Breeze,
+        element: Some(Element::Air),
+        kind: MoveKind::Damage { power: 45 },
+    },
+    MoveDef {
+        id: MoveId::FernStorm,
+        element: Some(Element::Plant),
+        kind: MoveKind::Damage { power: 75 },
+    },
+    MoveDef {
+        id: MoveId::Landslide,
+        element: Some(Element::Stone),
+        kind: MoveKind::Damage { power: 75 },
+    },
+    MoveDef {
+        id: MoveId::Prism,
+        element: Some(Element::Light),
+        kind: MoveKind::Damage { power: 75 },
+    },
+    MoveDef {
+        id: MoveId::Wave,
+        element: Some(Element::Water),
+        kind: MoveKind::Damage { power: 75 },
+    },
+    MoveDef {
+        id: MoveId::Blaze,
+        element: Some(Element::Fire),
+        kind: MoveKind::Damage { power: 75 },
+    },
+    MoveDef {
+        id: MoveId::Gale,
+        element: Some(Element::Air),
+        kind: MoveKind::Damage { power: 75 },
+    },
+];
+
+pub fn move_def(id: MoveId) -> &'static MoveDef {
+    MOVES
+        .iter()
+        .find(|m| m.id == id)
+        .expect("every move is defined")
+}
+
+// ----- Items ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum ItemId {
+    SweetBerry,
+    SourBerry,
+    SpicyBerry,
+    Tea,
+    GreatTea,
+}
+
+impl ItemId {
+    pub const ALL: [ItemId; 5] = [
+        ItemId::SweetBerry,
+        ItemId::SourBerry,
+        ItemId::SpicyBerry,
+        ItemId::Tea,
+        ItemId::GreatTea,
+    ];
+
+    /// Berries are offered to wild creatures to earn their trust.
+    pub fn is_berry(self) -> bool {
+        matches!(
+            self,
+            ItemId::SweetBerry | ItemId::SourBerry | ItemId::SpicyBerry
+        )
+    }
+
+    /// The energy a tea gives back: `None` for berries, `Some(u16::MAX)` for all of it.
+    pub fn heal(self) -> Option<u16> {
+        match self {
+            ItemId::Tea => Some(30),
+            ItemId::GreatTea => Some(u16::MAX),
+            _ => None,
+        }
+    }
+}
+
+// ----- Species -------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum SpeciesId {
+    Fernu,
+    Pebbo,
+    Lumi,
+    Ondo,
+    Braiso,
+    Plumo,
+}
+
+impl SpeciesId {
+    pub const ALL: [SpeciesId; 6] = [
+        SpeciesId::Fernu,
+        SpeciesId::Pebbo,
+        SpeciesId::Lumi,
+        SpeciesId::Ondo,
+        SpeciesId::Braiso,
+        SpeciesId::Plumo,
+    ];
+
+    pub fn def(self) -> &'static Species {
+        SPECIES
+            .iter()
+            .find(|s| s.id == self)
+            .expect("every species is defined")
+    }
+
+    /// A stable key for the engine's assets (`fernu`, `ondo`…).
+    pub fn key(self) -> &'static str {
+        self.def().key
+    }
+}
+
+pub struct Species {
+    pub id: SpeciesId,
+    pub key: &'static str,
+    pub element: Element,
+    /// At level 1.
+    pub base: Stats,
+    /// Added at each level.
+    pub growth: Stats,
+    /// The moves learned, and at which level.
+    pub learnset: &'static [(u8, MoveId)],
+    /// The berry it likes best: worth more trust.
+    pub favorite: ItemId,
+}
+
+const fn stats(hp: u16, attack: u16, defense: u16, speed: u16) -> Stats {
+    Stats {
+        hp,
+        attack,
+        defense,
+        speed,
+    }
+}
+
+pub const SPECIES: [Species; 6] = [
+    Species {
+        id: SpeciesId::Fernu,
+        key: "fernu",
+        element: Element::Plant,
+        base: stats(24, 11, 11, 10),
+        growth: stats(4, 2, 2, 2),
+        learnset: &[
+            (1, MoveId::Bump),
+            (1, MoveId::LeafGust),
+            (5, MoveId::Cheer),
+            (12, MoveId::FernStorm),
+        ],
+        favorite: ItemId::SweetBerry,
+    },
+    Species {
+        id: SpeciesId::Pebbo,
+        key: "pebbo",
+        element: Element::Stone,
+        base: stats(28, 10, 14, 6),
+        growth: stats(5, 2, 3, 1),
+        learnset: &[
+            (1, MoveId::Bump),
+            (1, MoveId::Pebble),
+            (5, MoveId::Guard),
+            (12, MoveId::Landslide),
+        ],
+        favorite: ItemId::SourBerry,
+    },
+    Species {
+        id: SpeciesId::Lumi,
+        key: "lumi",
+        element: Element::Light,
+        base: stats(20, 12, 9, 13),
+        growth: stats(3, 3, 2, 3),
+        learnset: &[
+            (1, MoveId::Bump),
+            (1, MoveId::Glow),
+            (5, MoveId::Cheer),
+            (12, MoveId::Prism),
+        ],
+        favorite: ItemId::SweetBerry,
+    },
+    Species {
+        id: SpeciesId::Ondo,
+        key: "ondo",
+        element: Element::Water,
+        base: stats(26, 11, 12, 8),
+        growth: stats(4, 2, 2, 2),
+        learnset: &[
+            (1, MoveId::Bump),
+            (1, MoveId::Splash),
+            (5, MoveId::Guard),
+            (12, MoveId::Wave),
+        ],
+        favorite: ItemId::SourBerry,
+    },
+    Species {
+        id: SpeciesId::Braiso,
+        key: "braiso",
+        element: Element::Fire,
+        base: stats(22, 13, 9, 11),
+        growth: stats(3, 3, 2, 2),
+        learnset: &[
+            (1, MoveId::Bump),
+            (1, MoveId::Spark),
+            (5, MoveId::Cheer),
+            (12, MoveId::Blaze),
+        ],
+        favorite: ItemId::SpicyBerry,
+    },
+    Species {
+        id: SpeciesId::Plumo,
+        key: "plumo",
+        element: Element::Air,
+        base: stats(21, 11, 10, 14),
+        growth: stats(3, 2, 2, 3),
+        learnset: &[
+            (1, MoveId::Bump),
+            (1, MoveId::Breeze),
+            (5, MoveId::Guard),
+            (12, MoveId::Gale),
+        ],
+        favorite: ItemId::SweetBerry,
+    },
+];
+
+/// The level and the bond needed to reach stage 1, then stage 2.
+pub const EVOLUTION: [(u8, u8); 2] = [(6, 25), (14, 60)];
+
+/// The highest level.
+pub const MAX_LEVEL: u8 = 30;
+
+// ----- Places --------------------------------------------------------------------------
+
+/// The places of the first zone, the Fern Glade.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum PlaceId {
+    Camp,
+    Meadow,
+    River,
+    Grove,
+    Cave,
+}
+
+pub struct Place {
+    pub id: PlaceId,
+    pub neighbors: &'static [PlaceId],
+    /// The creatures met here, with their levels.
+    pub wild: &'static [(SpeciesId, u8, u8)],
+    /// What can be found here.
+    pub items: &'static [ItemId],
+    /// Where the team can rest and be fully restored.
+    pub camp: bool,
+}
+
+pub const PLACES: [Place; 5] = [
+    Place {
+        id: PlaceId::Camp,
+        neighbors: &[PlaceId::Meadow],
+        wild: &[],
+        items: &[],
+        camp: true,
+    },
+    Place {
+        id: PlaceId::Meadow,
+        neighbors: &[PlaceId::Camp, PlaceId::River, PlaceId::Grove],
+        wild: &[(SpeciesId::Pebbo, 2, 3), (SpeciesId::Lumi, 2, 3)],
+        items: &[ItemId::SweetBerry, ItemId::SpicyBerry],
+        camp: false,
+    },
+    Place {
+        id: PlaceId::River,
+        neighbors: &[PlaceId::Meadow, PlaceId::Cave],
+        wild: &[(SpeciesId::Ondo, 3, 5)],
+        items: &[ItemId::SourBerry, ItemId::Tea],
+        camp: false,
+    },
+    Place {
+        id: PlaceId::Grove,
+        neighbors: &[PlaceId::Meadow, PlaceId::Cave],
+        wild: &[(SpeciesId::Braiso, 4, 6), (SpeciesId::Plumo, 4, 6)],
+        items: &[ItemId::SweetBerry, ItemId::Tea],
+        camp: false,
+    },
+    Place {
+        id: PlaceId::Cave,
+        neighbors: &[PlaceId::River, PlaceId::Grove],
+        wild: &[
+            (SpeciesId::Ondo, 6, 9),
+            (SpeciesId::Braiso, 6, 9),
+            (SpeciesId::Pebbo, 6, 9),
+        ],
+        items: &[ItemId::Tea, ItemId::GreatTea, ItemId::SpicyBerry],
+        camp: false,
+    },
+];
+
+pub fn place(id: PlaceId) -> &'static Place {
+    PLACES
+        .iter()
+        .find(|p| p.id == id)
+        .expect("every place is defined")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_element_has_strengths_and_weaknesses() {
+        for e in Element::ALL {
+            assert!(
+                Element::ALL
+                    .iter()
+                    .any(|d| effectiveness(Some(e), *d) == Effect::Strong)
+            );
+            assert!(
+                Element::ALL
+                    .iter()
+                    .any(|d| effectiveness(Some(*d), e) == Effect::Strong)
+            );
+        }
+        assert_eq!(
+            effectiveness(Some(Element::Water), Element::Fire),
+            Effect::Strong
+        );
+        assert_eq!(
+            effectiveness(Some(Element::Fire), Element::Water),
+            Effect::Weak
+        );
+        assert_eq!(effectiveness(None, Element::Fire), Effect::Normal);
+    }
+
+    #[test]
+    fn places_are_connected_both_ways() {
+        for p in &PLACES {
+            for n in p.neighbors {
+                assert!(place(*n).neighbors.contains(&p.id), "{:?} ↔ {:?}", p.id, n);
+            }
+        }
+        for s in SpeciesId::ALL {
+            assert_eq!(s.def().learnset[0].0, 1);
+        }
+    }
+}
