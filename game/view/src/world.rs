@@ -190,7 +190,10 @@ pub(crate) fn bare(place: PlaceId, x: f32, z: f32) -> bool {
     let near = |cx: f32, cz: f32, r: f32| (x - cx).powi(2) + (z - cz).powi(2) < r * r;
     wet(place, x, z)
         || (place == PlaceId::Camp
-            && (near(-2.4, 3.4, 1.8) || near(1.8, 2.4, 0.75) || near(2.75, 2.6, 0.7)))
+            && (near(-2.4, 3.4, 1.8)
+                || near(1.8, 2.4, 0.75)
+                || near(2.75, 2.6, 0.7)
+                || near(-0.6, 5.0, 0.7)))
 }
 
 /// Whether `(x, z)` (around the clearing at `(0, 1)`) is on the bank of the water: where
@@ -465,6 +468,10 @@ pub(crate) fn decorate(
             statics.add(
                 &crate::nature::tent(),
                 Place::at(tent_at).rot([0.0, 25.0, 0.0]),
+            );
+            statics.add(
+                &crate::nature::barrel_and_crate(),
+                Place::at([-0.9, ground(-0.9, 4.9), 4.9]).rot([0.0, -15.0, 0.0]),
             );
             let fire_at = [1.8, ground(1.8, 2.4) + 0.02, 2.4];
             let (ring, flames) = crate::nature::campfire(noise);

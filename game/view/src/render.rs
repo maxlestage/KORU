@@ -273,6 +273,18 @@ pub fn open_image(
         owned.push((crate::open::item_model(l.item), Place::at(l.at)));
     }
     let p = s.player;
+    // The animals around.
+    for c in crate::life::critters() {
+        let at = crate::life::spot(&c, time, [p[0], p[2]]);
+        let near = (at.at[0] - p[0]).powi(2) + (at.at[2] - p[2]).powi(2) < 45.0 * 45.0;
+        if near && !at.hidden {
+            let size = c.kind.size();
+            owned.push((
+                crate::life::model(c.kind),
+                Place::at(at.at).rot([at.tilt, at.yaw, 0.0]).uniform(size),
+            ));
+        }
+    }
     let (eye, target) = crate::open::follow_camera(p);
     let grass = Model {
         parts: vec![crate::model::Part::fixed(

@@ -612,6 +612,139 @@ pub fn fern_clump(size: f32, noise: &mut Noise) -> Mesh {
     volume(m, 0.0, size * 0.5, 0.65, 1.1)
 }
 
+/// A wooden signpost with two arrow boards (facing −Z).
+pub fn signpost() -> Mesh {
+    let wood = hex("#8a5a38");
+    let board = hex("#c8945a");
+    let mut m = Mesh::frustum(0.05, 0.045, 1.5, wood, hex("#9a6a44"), 6);
+    for (y, yaw, dx) in [(1.25f32, 0.0f32, 0.22f32), (1.0, 180.0, -0.2)] {
+        let mut b = Mesh::frustum(0.07, 0.07, 0.5, board, mix(board, hex("#ffffff"), 0.15), 4);
+        b = Mesh::default().with(&b, Place::at([0.0, -0.25, 0.0]).scale([1.0, 1.0, 0.35]));
+        m.add(&b, Place::at([dx, y, -0.06]).rot([0.0, yaw, 90.0]));
+        m.add(
+            &Mesh::cone(0.1, 0.12, board, board, 3),
+            Place::at([dx + if yaw == 0.0 { 0.25 } else { -0.25 }, y, -0.06])
+                .rot([0.0, 0.0, if yaw == 0.0 { -90.0 } else { 90.0 }])
+                .scale([1.0, 1.0, 0.25]),
+        );
+    }
+    m.add(
+        &Mesh::cone(0.08, 0.1, wood, wood, 4),
+        Place::at([0.0, 1.5, 0.0]),
+    );
+    m
+}
+
+/// A length of rustic fence along +X: posts and two rails.
+pub fn fence(length: f32, noise: &mut Noise) -> Mesh {
+    let wood = hex("#9a6e48");
+    let mut m = Mesh::default();
+    let posts = (length / 1.4).ceil().max(1.0) as usize;
+    for i in 0..=posts {
+        let x = i as f32 * length / posts as f32;
+        m.add(
+            &Mesh::frustum(
+                0.05,
+                0.045,
+                0.85 + noise.range(-0.05, 0.05),
+                wood,
+                hex("#b08058"),
+                5,
+            ),
+            Place::at([x, -0.05, 0.0]).rot([0.0, 0.0, noise.range(-4.0, 4.0)]),
+        );
+    }
+    for y in [0.35f32, 0.68] {
+        m.add(
+            &Mesh::frustum(0.03, 0.03, length + 0.1, wood, wood, 5),
+            Place::at([-0.05, y, 0.0]).rot([0.0, 0.0, -90.0]),
+        );
+    }
+    m
+}
+
+/// A lantern on a wooden post, its light glowing.
+pub fn lantern_post() -> Mesh {
+    let wood = hex("#6b4a3a");
+    let mut m = Mesh::frustum(0.05, 0.04, 1.6, wood, hex("#8a6a4a"), 6);
+    m.add(
+        &Mesh::frustum(0.025, 0.025, 0.35, wood, wood, 4),
+        Place::at([0.0, 1.55, 0.0]).rot([0.0, 0.0, -90.0]),
+    );
+    m.add(
+        &Mesh::frustum(
+            0.09,
+            0.07,
+            0.2,
+            glow(hex("#ffd27a")),
+            glow(hex("#fff0c0")),
+            6,
+        ),
+        Place::at([0.32, 1.28, 0.0]),
+    );
+    m.add(
+        &Mesh::cone(0.11, 0.08, hex("#3a3434"), hex("#3a3434"), 6),
+        Place::at([0.32, 1.48, 0.0]),
+    );
+    m
+}
+
+/// A tree stump with its pale rings on top.
+pub fn stump(size: f32) -> Mesh {
+    Mesh::frustum(
+        size * 0.3,
+        size * 0.24,
+        size * 0.35,
+        hex("#6b4a3a"),
+        hex("#7a5a40"),
+        9,
+    )
+    .paint(move |p, c| {
+        if p[1] > size * 0.34 {
+            hex("#e0c08a")
+        } else {
+            c
+        }
+    })
+}
+
+/// A fallen trunk, mossy on top, lying along +X.
+pub fn fallen_log(length: f32) -> Mesh {
+    let m = Mesh::frustum(0.2, 0.17, length, hex("#6b4a3a"), hex("#7a5a40"), 9).paint(|p, c| {
+        if p[0] > 0.1 {
+            mix(c, hex("#5fae5a"), 0.7)
+        } else {
+            c
+        }
+    });
+    Mesh::default().with(&m, Place::at([0.0, 0.17, 0.0]).rot([0.0, 0.0, -90.0]))
+}
+
+/// A wooden barrel and a crate, by the tent.
+pub fn barrel_and_crate() -> Mesh {
+    let staves = hex("#9a6a44");
+    let mut m = Mesh::frustum(
+        0.26,
+        0.26,
+        0.7,
+        staves,
+        mix(staves, hex("#ffffff"), 0.1),
+        12,
+    )
+    .paint(|p, c| {
+        if (p[1] - 0.12).abs() < 0.03 || (p[1] - 0.58).abs() < 0.03 {
+            hex("#4a4a52")
+        } else {
+            c
+        }
+    });
+    m.add(
+        &Mesh::frustum(0.32, 0.32, 0.5, hex("#c8945a"), hex("#d8a46a"), 4),
+        Place::at([0.62, 0.0, 0.1]).rot([0.0, 20.0, 0.0]),
+    );
+    m
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -634,6 +767,12 @@ mod tests {
             campfire(&mut n).0,
             campfire(&mut n).1,
             log_seat(),
+            signpost(),
+            fence(4.0, &mut n),
+            lantern_post(),
+            stump(0.8),
+            fallen_log(2.0),
+            barrel_and_crate(),
             birch(3.0, &mut n),
             blossom(2.5, &mut n, true),
             blossom(2.5, &mut n, false),

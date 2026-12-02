@@ -87,7 +87,7 @@ pub const STREAM_HALF: f32 = 1.7;
 
 /// The stream as a smooth line, with the height of its water at each point: never higher
 /// downstream than upstream.
-fn stream() -> &'static [([f32; 2], f32)] {
+pub(crate) fn stream() -> &'static [([f32; 2], f32)] {
     static LINE: std::sync::OnceLock<Vec<([f32; 2], f32)>> = std::sync::OnceLock::new();
     LINE.get_or_init(|| {
         let mut points = Vec::new();
@@ -510,6 +510,92 @@ impl Chunks {
     }
 }
 
+/// The small things people left and the paths' furniture: a signpost where each path
+/// leaves a region's heart, lanterns along the paths (they glow at night), a fence along
+/// the way from the camp to the meadow, stepping stones across the stream.
+fn details(props: &mut Chunks) {
+    use crate::nature::*;
+    let mut noise = Noise(4711);
+    let yaw_to = |dx: f32, dz: f32| (-dx).atan2(-dz).to_degrees();
+    for p in &koru_core::data::PLACES {
+        let a = centre(region(p.id));
+        for n in p.neighbors {
+            let b = centre(region(*n));
+            let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+            let len = (dx * dx + dz * dz).sqrt();
+            let (ux, uz) = (dx / len, dz / len);
+            let (sx, sz) = (-uz, ux);
+            // The signpost, beside the path, facing it.
+            let at = [a[0] + ux * 5.0 + sx * 1.8, a[1] + uz * 5.0 + sz * 1.8];
+            props.add(
+                &signpost(),
+                Place::at([at[0], ground_height(at[0], at[1]) - 0.05, at[1]]).rot([
+                    0.0,
+                    yaw_to(-sx, -sz),
+                    0.0,
+                ]),
+            );
+            // Lanterns from this end to the middle, one side then the other.
+            let mut d = 9.0;
+            let mut side = 1.0;
+            while d < len / 2.0 {
+                let at = [
+                    a[0] + ux * d + sx * 2.2 * side,
+                    a[1] + uz * d + sz * 2.2 * side,
+                ];
+                // Its arm reaches over the path.
+                let (tx, tz) = (-sx * side, -sz * side);
+                props.add(
+                    &lantern_post(),
+                    Place::at([at[0], ground_height(at[0], at[1]) - 0.05, at[1]]).rot([
+                        0.0,
+                        (-tz).atan2(tx).to_degrees(),
+                        0.0,
+                    ]),
+                );
+                d += 11.0;
+                side = -side;
+            }
+        }
+    }
+    // The fence along the way from the camp to the meadow, with gaps.
+    let (camp, meadow) = (
+        centre(region(PlaceId::Camp)),
+        centre(region(PlaceId::Meadow)),
+    );
+    let mut z = camp[1] + 7.0;
+    while z < meadow[1] - 8.0 {
+        for side in [-1.0f32, 1.0] {
+            if noise.rand() < 0.75 {
+                let x = camp[0] + side * 2.9;
+                props.add(
+                    &fence(3.4, &mut noise),
+                    Place::at([x, ground_height(x, z), z]).rot([0.0, -90.0, 0.0]),
+                );
+            }
+        }
+        z += 3.6;
+    }
+    // Stepping stones across the stream.
+    let line = stream();
+    for i in [14usize, 33, 47] {
+        let (p, level) = line[i.min(line.len() - 1)];
+        let q = line[(i + 1).min(line.len() - 1)].0;
+        let (dx, dz) = (q[0] - p[0], q[1] - p[1]);
+        let len = (dx * dx + dz * dz).sqrt().max(1e-3);
+        let (sx, sz) = (-dz / len, dx / len);
+        for k in [-1.5f32, -0.5, 0.5, 1.5] {
+            let stone = mix(hex("#8a95a5"), hex("#b0b8c0"), noise.rand());
+            props.add(
+                &mossy_rock(0.3, stone),
+                Place::at([p[0] + sx * k, level - 0.04, p[1] + sz * k])
+                    .rot([0.0, noise.range(0.0, 360.0), 0.0])
+                    .scale([1.0, 0.45, 1.0]),
+            );
+        }
+    }
+}
+
 /// The vegetation of the whole land, away from the paths and the water: grass everywhere,
 /// forests where a slow noise says so (broadleaf trees, birches, pines, trees in bloom or
 /// bearing fruit, with bushes, ferns and mushrooms underneath), flowers along the paths
@@ -571,6 +657,14 @@ fn cover() -> (Chunks, Chunks, Vec<Part>) {
                 _ => {}
             }
             if path < 1.6 || bare(px, pz) {
+                // Pebbles lining the paths.
+                if (1.2..1.6).contains(&path) && noise.rand() < 0.3 && place != PlaceId::Cave {
+                    let stone = mix(hex("#9a958c"), hex("#c8c2b4"), noise.rand());
+                    props.add(
+                        &mossy_rock(noise.range(0.05, 0.11), stone),
+                        Place::at(at).rot([0.0, noise.range(0.0, 360.0), 0.0]),
+                    );
+                }
                 continue;
             }
             let l = look(place);
@@ -671,6 +765,10 @@ fn cover() -> (Chunks, Chunks, Vec<Part>) {
                     } else {
                         props.add(&mossy_rock(noise.range(0.15, 0.4), hex("#8a95a5")), spin);
                     }
+                } else if roll < 0.295 {
+                    props.add(&stump(noise.range(0.7, 1.1)), spin);
+                } else if roll < 0.305 {
+                    props.add(&fallen_log(noise.range(1.6, 2.8)), spin);
                 }
                 continue;
             }
@@ -812,7 +910,8 @@ pub fn open_world() -> Model {
             parts.push(p);
         }
     }
-    let (grass, props, butterflies) = cover();
+    let (grass, mut props, butterflies) = cover();
+    details(&mut props);
     parts.extend(butterflies);
     let heights = Heights::new();
     let casting: Vec<&Mesh> = regions.iter().chain(props.map.values()).collect();

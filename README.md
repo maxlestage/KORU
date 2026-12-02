@@ -262,6 +262,22 @@ fleuries d'une couleur dominante, roseaux sur les berges et nénuphars sur le la
 partout. Les décors sont rangés par blocs de 24 m : le moteur ne dessine que ceux qui
 sont proches et devant la caméra.
 
+**La faune** ([`life.rs`](game/view/src/life.rs)) anime le monde sans être des
+créatures du jeu : vols d'oiseaux qui tournent haut dans le ciel, lapins qui sautillent
+autour de leur terrier, cerfs et renards qui se promènent et s'arrêtent, canards sur le
+lac et les bassins, poissons qui sautent hors de l'eau, grenouilles sur les berges,
+libellules au ras de l'eau, abeilles au-dessus des fleurs. Leur place à chaque instant ne
+dépend que du temps et de la position du joueur : lapins, cerfs et renards s'écartent
+quand il approche. Avec « réduire les animations », tout reste immobile.
+
+**Les détails** : un panneau indicateur là où chaque chemin quitte le cœur d'une région,
+des lanternes le long des chemins (elles brillent la nuit, au lac), une clôture sur le
+chemin du campement à la prairie, des cailloux en bordure des chemins, des pierres de
+gué dans le ruisseau, des souches et des troncs moussus en forêt, un tonneau et une
+caisse près de la tente.
+
+![La prairie, dans le navigateur](game/view/previews/web-meadow.png)
+
 **Le ruisseau** traverse l'est du monde : il naît sous les falaises, longe le cœur de
 la rivière sans couper aucun chemin et finit dans un étang au sud. Son lit et ses berges
 sont creusés dans le relief, l'eau descend toujours, des roseaux poussent sur les rives
