@@ -43,6 +43,9 @@ pub enum Command {
     Go {
         to: PlaceId,
     },
+    /// Walk one stretch towards the next person of the story (or the place a chapter asks
+    /// to see), without steering: for playing with one hand.
+    Follow,
     /// Look around: a creature to meet, or something to find.
     Explore,
     /// At the camp: the whole team is restored.
@@ -719,6 +722,24 @@ impl Game {
         }
     }
 
+    /// Where the story leads now: the person to see (or the place a chapter asks to visit
+    /// first), and who it is. None once the story is over.
+    pub fn story_target(&self) -> Option<(Point, Option<crate::story::Speaker>)> {
+        use crate::story::{Need, Speaker, rival_at, speaker_at};
+        let ch = self.story.current()?;
+        if let Need::Visited(p) = ch.need
+            && !self.need_met(ch.need)
+        {
+            return Some((world::region(p).center, None));
+        }
+        let at = if ch.speaker == Speaker::Kai {
+            rival_at(self.story.chapter)
+        } else {
+            speaker_at(ch.speaker)
+        };
+        Some((at, Some(ch.speaker)))
+    }
+
     /// The people within reach, nearest first.
     pub fn nearby_people(&self) -> Vec<crate::story::Npc> {
         crate::story::people_near(self.position, world::REACH, self.story.chapter)
@@ -1041,6 +1062,26 @@ impl Game {
                 self.walk_to(to, events);
             }
             Command::Approach { id } => self.meet(id, events)?,
+            Command::Follow => {
+                let Some((target, _)) = self.story_target() else {
+                    return Err(GameError::NotNow);
+                };
+                // Stop a few steps before the person, at most one stretch at a time.
+                let d = world::distance(self.position, target);
+                if d <= FOLLOW_STOP {
+                    return Err(GameError::NotNow);
+                }
+                let to = if d - FOLLOW_STOP <= STEP {
+                    self.before(target, FOLLOW_STOP)
+                } else {
+                    let [x, z] = self.position;
+                    [
+                        x + (target[0] - x) * STEP / d,
+                        z + (target[1] - z) * STEP / d,
+                    ]
+                };
+                self.walk_to(to, events);
+            }
             Command::Talk { id } => self.talk(id, events)?,
             Command::Dive => self.dive(events)?,
             Command::PickUp { id } => self.pick_up(id, events)?,
@@ -1724,6 +1765,12 @@ impl Game {
         if here.camp {
             out.push(Command::Rest);
         }
+        // The story is far: one tap walks towards it.
+        if let Some((target, _)) = self.story_target()
+            && world::distance(self.position, target) > world::REACH
+        {
+            out.push(Command::Follow);
+        }
         out.extend(
             here.neighbors
                 .iter()
@@ -1815,6 +1862,9 @@ pub const SAVE_VERSION: u32 = 1;
 
 /// The longest walk of one command (decimetres).
 pub const STEP: i32 = 800;
+
+/// How far before the person of the story [`Command::Follow`] stops (decimetres).
+pub const FOLLOW_STOP: i32 = 60;
 
 #[derive(Serialize, Deserialize)]
 struct SaveFile {
@@ -2386,6 +2436,57 @@ mod tests {
             game.apply(Command::ToRefuge { slot: 1 }),
             Err(GameError::NotNow)
         );
+    }
+
+    #[test]
+    fn one_tap_at_a_time_leads_to_the_next_person_of_the_story() {
+        use crate::story::{Role, Speaker};
+        let mut game = Game::new(4);
+        // Chapter 3: Tama, far away in Brumeval.
+        game.story.chapter = 2;
+        let tama = crate::story::speaker_at(Speaker::Tama);
+        let mut taps = 0;
+        while game.actions().contains(&Command::Follow) {
+            let before = world::distance(game.position, tama);
+            game.apply(Command::Follow).unwrap();
+            assert!(world::distance(game.position, tama) < before);
+            taps += 1;
+            assert!(taps < 20, "it gets there");
+        }
+        assert!(taps >= 2, "Brumeval is a few stretches away: {taps}");
+        let near = game
+            .nearby_people()
+            .into_iter()
+            .find(|n| n.role == Role::Story(Speaker::Tama))
+            .expect("Tama within reach");
+        assert!(game.actions().contains(&Command::Talk { id: near.id }));
+        assert!(
+            crate::text::action(&Command::Talk { id: near.id }, &game, crate::text::Lang::Fr)
+                .contains("Tama")
+        );
+        // A place to see first: the lake.
+        game.story.chapter = 3;
+        assert_eq!(
+            game.story_target().map(|t| t.1),
+            Some(None),
+            "the lake, not Lila, while it is not seen"
+        );
+        game.position = [0, 0];
+        let label = crate::text::action(&Command::Follow, &game, crate::text::Lang::Fr);
+        assert!(
+            label.starts_with("➜ Vers ") && label.contains(" m"),
+            "{label}"
+        );
+        // Kaï waits where his chapter has him.
+        game.story.chapter = 4;
+        assert_eq!(
+            game.story_target(),
+            Some((crate::story::rival_at(4), Some(Speaker::Kai)))
+        );
+        // Nothing to follow once the story is over.
+        game.story.chapter = 11;
+        assert!(!game.actions().contains(&Command::Follow));
+        assert_eq!(game.apply(Command::Follow), Err(GameError::NotNow));
     }
 
     #[test]

@@ -175,7 +175,7 @@ fn primary(command: &Command) -> bool {
 
 fn command_icon(command: &Command) -> &'static str {
     match command {
-        Command::Go { .. } => "right",
+        Command::Go { .. } | Command::Follow => "right",
         Command::Explore => "compass",
         Command::Rest => "home",
         Command::Pet { .. } => "heart",

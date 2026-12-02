@@ -762,6 +762,29 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         ),
         Command::Leave => pick(lang, ["S'éloigner", "Walk away", "Alejarse"]).into(),
         Command::Dive => pick(lang, ["Plonger", "Dive", "Bucear"]).into(),
+        Command::Follow => {
+            let (target, who) = game.story_target().unwrap_or(([0, 0], None));
+            let name = match who {
+                Some(sp) => crate::tales::speaker(sp, lang).to_owned(),
+                None => place(crate::world::region_at(target), lang).to_owned(),
+            };
+            // Distances in metres, rounded to ten (the world counts in decimetres).
+            let m = crate::world::distance(game.position, target) / 10;
+            let far = if m >= 1000 {
+                format!("{:.1} km", m as f32 / 1000.0)
+            } else {
+                format!("{} m", (m / 10).max(1) * 10)
+            };
+            let far = if lang == Lang::En {
+                far
+            } else {
+                far.replace('.', ",")
+            };
+            format!(
+                "➜ {} {name} ({far})",
+                pick(lang, ["Vers", "Towards", "Hacia"])
+            )
+        }
         Command::Talk { id } => {
             let npc = game.nearby_people().into_iter().find(|n| n.id == *id);
             let who = npc.map_or("?", |n| crate::tales::who(n.role, lang));
