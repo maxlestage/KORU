@@ -3,10 +3,10 @@
 //! for the software renderer.
 
 /// Changes with the textures, so that browsers fetch them again (`?v=`).
-pub const VERSION: &str = "3";
+pub const VERSION: &str = "4";
 
 /// Every texture, by name.
-pub const NAMES: [&str; 20] = [
+pub const NAMES: [&str; 21] = [
     "eye",
     "hair_1",
     "hair_2",
@@ -26,6 +26,7 @@ pub const NAMES: [&str; 20] = [
     "joggers_f",
     "shorts_m",
     "shorts_f",
+    "skirt_f",
     "white",
 ];
 
@@ -60,6 +61,7 @@ pub fn bytes(name: &str) -> Option<&'static [u8]> {
         "joggers_f",
         "shorts_m",
         "shorts_f",
+        "skirt_f",
         "white"
     )
 }

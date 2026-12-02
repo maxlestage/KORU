@@ -68,14 +68,14 @@ pub struct Person {
     /// 0: a T-shirt, 1: long sleeves, 2: a hoodie; then its colour.
     pub top: u8,
     pub top_colour: u8,
-    /// 0: jeans, 1: joggers, 2: shorts; then their colour.
+    /// 0: jeans, 1: joggers, 2: shorts, 3: a skirt (women); then their colour.
     pub bottom: u8,
     pub bottom_colour: u8,
     pub sneakers: u8,
 }
 
 const TOPS: [&str; 3] = ["tee", "long", "hoodie"];
-const BOTTOMS: [&str; 3] = ["jeans", "joggers", "shorts"];
+const BOTTOMS: [&str; 4] = ["jeans", "joggers", "shorts", "skirt"];
 const TOP_COLOURS: [&str; 12] = [
     "#f4f4f0", "#2a2a2e", "#a3a5ab", "#2c3e66", "#3f6b4e", "#b8343a", "#d8a335", "#8ec5ea",
     "#b49ad8", "#e2753a", "#efe3c8", "#2f8f8a",
@@ -83,6 +83,9 @@ const TOP_COLOURS: [&str; 12] = [
 const JEANS: [&str; 5] = ["#4a6a9c", "#2c3856", "#8eaad0", "#2a2a2e", "#8a8d94"];
 const FLEECE: [&str; 6] = [
     "#2a2a2e", "#8a8d94", "#2c3e66", "#3f6b4e", "#c9b48a", "#efe3c8",
+];
+const SKIRTS: [&str; 7] = [
+    "#2a2a2e", "#2c3e66", "#b8343a", "#d9a7c7", "#efe3c8", "#3f6b4e", "#8a6cc8",
 ];
 
 const HAIR_COLOURS: [&str; 8] = [
@@ -125,7 +128,11 @@ pub fn everyone() -> &'static [Person] {
             let pick = |shift: u32, n: u64| ((r >> shift) % n) as u8;
             let hair = pick(0, 3);
             let top = [0u8, 0, 0, 0, 1, 1, 1, 2, 2, 2][pick(18, 10) as usize];
-            let bottom = [0u8, 0, 0, 0, 0, 1, 1, 1, 2, 2][pick(34, 10) as usize];
+            let bottom = if female {
+                [0u8, 0, 0, 1, 1, 2, 2, 3, 3, 3][pick(34, 10) as usize]
+            } else {
+                [0u8, 0, 0, 0, 0, 1, 1, 1, 2, 2][pick(34, 10) as usize]
+            };
             let p = Person {
                 female,
                 skin: pick(4, 4),
@@ -137,10 +144,10 @@ pub fn everyone() -> &'static [Person] {
                 bottom,
                 bottom_colour: pick(
                     26,
-                    if bottom == 0 {
-                        JEANS.len()
-                    } else {
-                        FLEECE.len()
+                    match bottom {
+                        0 => JEANS.len(),
+                        3 => SKIRTS.len(),
+                        _ => FLEECE.len(),
                     } as u64,
                 ),
                 sneakers: pick(30, SNEAKERS.len() as u64),
@@ -412,17 +419,17 @@ pub fn model(n: u16, pose: Pose) -> Option<Model> {
     let hair = match (who.female, who.hair) {
         (false, 0) => "m_hair_buzzed",
         (false, _) => "m_hair_parted",
-        (true, 0) => "f_hair_long",
+        // Long hair, or a bun.
         (true, 1) => "f_hair_buns",
         (true, _) => "f_hair_long",
     };
     let top = TOPS[usize::from(who.top) % TOPS.len()];
     let bottom = BOTTOMS[usize::from(who.bottom) % BOTTOMS.len()];
     let top_colour = hex(TOP_COLOURS[usize::from(who.top_colour) % TOP_COLOURS.len()]);
-    let bottom_colour = hex(if who.bottom == 0 {
-        JEANS[usize::from(who.bottom_colour) % JEANS.len()]
-    } else {
-        FLEECE[usize::from(who.bottom_colour) % FLEECE.len()]
+    let bottom_colour = hex(match who.bottom {
+        0 => JEANS[usize::from(who.bottom_colour) % JEANS.len()],
+        3 => SKIRTS[usize::from(who.bottom_colour) % SKIRTS.len()],
+        _ => FLEECE[usize::from(who.bottom_colour) % FLEECE.len()],
     });
     let mut wanted: Vec<(String, &'static str, Rgba)> = vec![
         (
@@ -471,6 +478,16 @@ pub fn model(n: u16, pose: Pose) -> Option<Model> {
             mesh.indices = piece.indices.clone();
             parts.push(Part::textured("person", tex, mesh));
         }
+    }
+    if who.female && hair == "f_hair_long" {
+        // Long hair: locks falling down the back and over the shoulders.
+        let mut locks = long_hair(kit, sex, bones, hair_tint);
+        locks.uvs = locks
+            .positions
+            .iter()
+            .map(|p| [p[0] * 3.0, p[1] * 2.0])
+            .collect();
+        parts.push(Part::textured("person", texture("hair_2"), locks));
     }
     let mut shoe = sneakers(kit, sex, bones, who.sneakers);
     if who.top == 2 {
@@ -743,6 +760,48 @@ pub fn sneaker(colourway: u8) -> Mesh {
         &Mesh::ellipsoid([0.016, 0.02, 0.006], upper, 8),
         Place::at([0.0, 0.1, half - 0.004]),
     );
+    m
+}
+
+/// Long hair falling from the back of the head down between the shoulder blades and over
+/// the shoulders: tapered locks, side by side, carried by the head.
+fn long_hair(kit: &Kit, sex: &Sex, bones: &[Bone], colour: Rgba) -> Mesh {
+    let find = |b: &str| kit.bones.iter().position(|x| x == b).unwrap_or(0);
+    let head = sex.rest[find("Head")];
+    let mut m = Mesh::default();
+    let count = 13;
+    for i in 0..count {
+        // Around the back of the head, from one ear to the other.
+        let a = (i as f32 / (count - 1) as f32 - 0.5) * 3.3;
+        let (sx, sz) = (a.sin(), a.cos());
+        let start = [head[0] + sx * 0.085, head[1] + 0.07, head[2] + sz * 0.08];
+        let side = sx.abs();
+        let length = 0.3 - side * 0.08;
+        let path: Vec<V3> = (0..=8)
+            .map(|k| {
+                let t = k as f32 / 8.0;
+                // Out over the head and the neck, then straight down the back.
+                let bulge = (std::f32::consts::PI * t.min(0.5) * 2.0).sin() * 0.035;
+                [
+                    start[0] + sx * (bulge + t * 0.03 * side),
+                    start[1] - t * length,
+                    start[2] + sz * (bulge + t * 0.05) + t * 0.035,
+                ]
+            })
+            .collect();
+        let shade = mix(colour, hex("#000000"), (i % 3) as f32 * 0.06);
+        m.add(
+            &Mesh::tube(&path, |t| 0.034 * (1.0 - t * 0.55), |_| shade, 6),
+            Place::at([0.0; 3]),
+        );
+    }
+    let b = &bones[find("Head")];
+    for p in &mut m.positions {
+        *p = apply(b, *p);
+    }
+    for n in &mut m.normals {
+        *n = normalize(turn(b, *n));
+    }
     m
 }
 
