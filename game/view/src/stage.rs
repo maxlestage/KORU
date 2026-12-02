@@ -77,21 +77,26 @@ pub fn stage(game: &Game) -> Stage {
             fov: 50.0,
         };
     } else {
-        // The first one in front, the others behind it, like a small family walking.
-        const SLOTS: [V3; 4] = [
+        // The first one in front, the others behind it in rows, like a small family
+        // walking: up to seven.
+        const SLOTS: [V3; 7] = [
             [0.0, 0.0, 0.4],
             [-0.72, 0.0, 1.4],
             [0.72, 0.0, 1.4],
-            [0.0, 0.0, 2.3],
+            [-1.15, 0.0, 2.45],
+            [0.0, 0.0, 2.35],
+            [1.15, 0.0, 2.45],
+            [0.0, 0.0, 3.4],
         ];
-        const YAWS: [f32; 4] = [0.0, 18.0, -18.0, 0.0];
-        for (i, c) in game.team.iter().enumerate().take(4) {
+        const YAWS: [f32; 7] = [0.0, 18.0, -18.0, 25.0, 0.0, -25.0, 0.0];
+        for (i, c) in game.team.iter().enumerate().take(SLOTS.len()) {
             let role = if i == 0 { Role::Ally } else { Role::Team };
             actors.push(actor(role, c, SLOTS[i], YAWS[i]));
         }
+        let far = if game.team.len() > 3 { 1.25 } else { 1.0 };
         camera = Camera {
-            position: [0.0, 1.6, -3.9],
-            target: [0.0, 0.55, 1.4],
+            position: [0.0, 1.6 * far, -3.9 * far],
+            target: [0.0, 0.55, 1.4 + (far - 1.0) * 2.0],
             fov: 50.0,
         };
     }
@@ -246,6 +251,18 @@ mod tests {
         assert_eq!(s.place, PlaceId::Camp);
         assert_eq!(s.actors.len(), 1);
         assert_eq!(s.actors[0].species, "fernu");
+        for species in [
+            koru_core::SpeciesId::Ondo,
+            koru_core::SpeciesId::Lumi,
+            koru_core::SpeciesId::Plumo,
+            koru_core::SpeciesId::Pebbo,
+            koru_core::SpeciesId::Braiso,
+            koru_core::SpeciesId::Ondo,
+        ] {
+            game.team.push(koru_core::Creature::new(species, 3));
+        }
+        assert_eq!(stage(&game).actors.len(), 7);
+        game.team.truncate(1);
 
         game.apply(Command::Go {
             to: PlaceId::Meadow,

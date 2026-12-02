@@ -270,6 +270,65 @@ pub fn play(props: &str) -> Node {
             })
         }))
         .child(
+            section()
+                .class("groster")
+                .attr("aria-label", t.play_creatures)
+                .child(h2().class("groster__title").text_dyn(move || {
+                    game.with(|g| format!("{} · {}/{}", t.play_creatures, g.team.len(), koru_core::game::TEAM_SIZE))
+                }))
+                .child(ol().class("groster__team").children_dyn(move || {
+                    let cards: Vec<(usize, koru_core::Creature, Buttons)> = game.with(|g| {
+                        g.team
+                            .iter()
+                            .enumerate()
+                            .map(|(i, c)| {
+                                let buttons = g.team_actions(i).into_iter().map(|a| {
+                                    let label = text::action(&a, g, gl);
+                                    (a, label)
+                                });
+                                (i, c.clone(), buttons.collect())
+                            })
+                            .collect()
+                    });
+                    cards
+                        .into_iter()
+                        .map(|(i, c, buttons)| card(&c, Some(i), buttons, play, t, gl).into())
+                        .collect()
+                }))
+                .child(h3().class("groster__sub").text_dyn(move || {
+                    game.with(|g| format!("{} ({})", t.play_refuge, g.refuge.len()))
+                }))
+                .child(ul().class("groster__refuge").children_dyn(move || {
+                    let cards: Vec<(koru_core::Creature, Buttons)> = game.with(|g| {
+                        g.refuge
+                            .iter()
+                            .enumerate()
+                            .map(|(i, c)| {
+                                let buttons = g.refuge_actions(i).into_iter().map(|a| {
+                                    let label = text::action(&a, g, gl);
+                                    (a, label)
+                                });
+                                (c.clone(), buttons.collect())
+                            })
+                            .collect()
+                    });
+                    if cards.is_empty() {
+                        return vec![li().class("gempty").text(t.play_refuge_empty).into()];
+                    }
+                    cards
+                        .into_iter()
+                        .map(|(c, buttons)| card(&c, None, buttons, play, t, gl).into())
+                        .collect()
+                }))
+                .child(h3().class("groster__sub").text_dyn(move || {
+                    game.with(|g| {
+                        let known = g.bestiary().iter().filter(|e| e.befriended).count();
+                        format!("{} ({known}/{})", t.play_bestiary, koru_core::SpeciesId::ALL.len())
+                    })
+                }))
+                .child(ul().class("gbest").html_dyn(move || game.with(|g| bestiary(g, t, gl)))),
+        )
+        .child(
             div()
                 .class("gsettings")
                 .child(
@@ -324,6 +383,127 @@ pub fn play(props: &str) -> Node {
                 ),
         )
         .into()
+}
+
+/// Buttons: a command and its label.
+type Buttons = Vec<(Command, String)>;
+
+/// A creature of the team (`slot`) or of the refuge, with its buttons.
+fn card<F: Fn(Command) + Copy + 'static>(
+    c: &koru_core::Creature,
+    slot: Option<usize>,
+    buttons: Buttons,
+    play: F,
+    t: &'static crate::i18n::Texts,
+    gl: GameLang,
+) -> Element {
+    let mut li = li().class(if slot == Some(0) {
+        "gcard is-lead"
+    } else {
+        "gcard"
+    });
+    if let Some(slot) = slot {
+        li = li.child(span().class("gcard__pos").text((slot + 1).to_string()));
+    }
+    li.child(
+        span()
+            .class("gcard__art")
+            .attr("aria-hidden", "true")
+            .html(art(c.species, c.stage, "")),
+    )
+    .child(
+        div()
+            .class("gcard__info")
+            .child(
+                p().class("gname")
+                    .child(strong().text(text::species(c.species, c.stage)))
+                    .child(span().text(format!(
+                        "{} {} · {}",
+                        t.play_level,
+                        c.level,
+                        text::element(c.species.def().element, gl)
+                    ))),
+            )
+            .child(div().class("gcard__bars").html(format!(
+                "{}{}",
+                bar(
+                    "gbar--hp",
+                    u32::from(c.hp),
+                    u32::from(c.max_hp()),
+                    t.play_energy
+                ),
+                bar("gbar--bond", u32::from(c.bond), 100, t.bond)
+            ))),
+    )
+    .child(
+        div()
+            .class("gcard__actions")
+            .children(buttons.into_iter().map(|(command, label)| {
+                let short = label.split(" · ").next().unwrap_or(&label).to_owned();
+                let ic = match &command {
+                    Command::Reorder { to: 0, .. } => "up",
+                    Command::Reorder { from, to } if to < from => "up",
+                    Command::Reorder { .. } => "down",
+                    Command::ToRefuge { .. } => "home",
+                    _ => "right",
+                };
+                button()
+                    .class("gmini")
+                    .attr("type", "button")
+                    .attr("aria-label", label)
+                    .on_click(move |_e| play(command.clone()))
+                    .child(span().attr("aria-hidden", "true").html(icon(ic)))
+                    .child(span().text(short))
+            })),
+    )
+}
+
+/// Every species: drawn when met, a silhouette otherwise.
+fn bestiary(g: &Game, t: &crate::i18n::Texts, gl: GameLang) -> String {
+    let mut html = String::new();
+    for e in g.bestiary() {
+        let class = match (e.seen, e.befriended) {
+            (_, true) => "gbeast is-friend",
+            (true, false) => "gbeast is-seen",
+            _ => "gbeast is-unknown",
+        };
+        let name = if e.seen {
+            text::species(e.species, e.best_stage)
+        } else {
+            text::unknown(gl)
+        };
+        let mut badges = String::new();
+        if e.seen {
+            badges.push_str(&format!(
+                r#"<span class="gchip">{}</span>"#,
+                text::element(e.species.def().element, gl)
+            ));
+        }
+        if e.befriended {
+            badges.push_str(&format!(
+                r#"<span class="gchip gchip--friend">{}</span>"#,
+                t.play_friend
+            ));
+        } else if e.seen {
+            badges.push_str(&format!(r#"<span class="gchip">{}</span>"#, t.play_seen));
+        }
+        if e.owned > 0 {
+            badges.push_str(&format!(
+                r#"<span class="gchip">{} {}</span>"#,
+                e.owned, t.play_owned
+            ));
+        }
+        let story = if e.seen {
+            text::species_story(e.species, gl)
+        } else {
+            ""
+        };
+        html.push_str(&format!(
+            r#"<li class="{class}"><span class="gbeast__art" aria-hidden="true">{}</span><p class="gname"><strong>{name}</strong></p><p class="gbeast__badges">{badges}</p><p class="gbeast__story">{story}</p></li>"#,
+            art(e.species, e.best_stage, "")
+        ));
+    }
+    html
 }
 
 /// A seed for a new game: the clock in the browser, fixed on the server.

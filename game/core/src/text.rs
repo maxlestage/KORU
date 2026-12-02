@@ -173,6 +173,94 @@ pub fn place_story(p: PlaceId, lang: Lang) -> &'static str {
     )
 }
 
+/// The description of a species, for the bestiary.
+pub fn species_story(s: SpeciesId, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match s {
+            SpeciesId::Fernu => [
+                "Sa queue est une petite fougère enroulée qui se déploie quand il est heureux.",
+                "Its tail is a tiny curled fern that unfurls when it is happy.",
+                "Su cola es un pequeño helecho enrollado que se despliega cuando está feliz.",
+            ],
+            SpeciesId::Pebbo => [
+                "Il dort beaucoup, roule partout et ne lâche jamais un ami.",
+                "Sleeps a lot, rolls everywhere and never lets a friend down.",
+                "Duerme mucho, rueda por todas partes y nunca abandona a un amigo.",
+            ],
+            SpeciesId::Lumi => [
+                "Elle éclaire les chemins de nuit et clignote quand un secret est proche.",
+                "Lights up paths at night and blinks when a secret is near.",
+                "Ilumina los caminos de noche y parpadea cuando hay un secreto cerca.",
+            ],
+            SpeciesId::Ondo => [
+                "Il surfe sur les vagues des rivages et adore les éclaboussures.",
+                "Surfs the waves along the shores and loves a good splash.",
+                "Surfea las olas de la orilla y le encantan los chapuzones.",
+            ],
+            SpeciesId::Braiso => [
+                "Une petite flamme curieuse, toujours la première partie en exploration.",
+                "A curious little flame, always first to set off exploring.",
+                "Una llamita curiosa, siempre la primera en salir a explorar.",
+            ],
+            SpeciesId::Plumo => [
+                "Il plane au-dessus des îles et repère les passages cachés.",
+                "Glides above the islands and spots hidden passages.",
+                "Planea sobre las islas y descubre pasajes ocultos.",
+            ],
+        },
+    )
+}
+
+/// The labels of the interface screens (`creatures`, `team`, `refuge`, `bestiary`,
+/// `close`, `seen`, `friend`, `with_you`, `refuge_empty`).
+pub fn ui(key: &str, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match key {
+            "creatures" => ["Créatures", "Creatures", "Criaturas"],
+            "team" => ["Équipe", "Team", "Equipo"],
+            "refuge" => ["Refuge", "Refuge", "Refugio"],
+            "bestiary" => ["Bestiaire", "Bestiary", "Bestiario"],
+            "close" => ["Fermer", "Close", "Cerrar"],
+            "seen" => ["Vue", "Seen", "Vista"],
+            "friend" => ["Amie", "Friend", "Amiga"],
+            "with_you" => ["avec toi", "with you", "contigo"],
+            "refuge_empty" => [
+                "Le refuge est vide.",
+                "The refuge is empty.",
+                "El refugio está vacío.",
+            ],
+            _ => ["", "", ""],
+        },
+    )
+}
+
+/// The keys of [`ui`].
+pub const UI_KEYS: [&str; 9] = [
+    "creatures",
+    "team",
+    "refuge",
+    "bestiary",
+    "close",
+    "seen",
+    "friend",
+    "with_you",
+    "refuge_empty",
+];
+
+/// The name shown for a species never met.
+pub fn unknown(lang: Lang) -> &'static str {
+    pick(
+        lang,
+        [
+            "Créature inconnue",
+            "Unknown creature",
+            "Criatura desconocida",
+        ],
+    )
+}
+
 pub fn zone(z: Zone, lang: Lang) -> &'static str {
     pick(
         lang,
@@ -320,6 +408,29 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             creature(*slot)
         ),
         Command::Settings { .. } => pick(lang, ["Réglages", "Settings", "Ajustes"]).into(),
+        Command::Reorder { from, to } => {
+            let verb = if *to == 0 {
+                pick(lang, ["En tête", "To the front", "Al frente"])
+            } else if to < from {
+                pick(lang, ["Monter", "Move up", "Subir"])
+            } else {
+                pick(lang, ["Descendre", "Move down", "Bajar"])
+            };
+            format!("{verb} · {}", creature(*from))
+        }
+        Command::ToRefuge { slot } => format!(
+            "{} · {}",
+            pick(lang, ["Au refuge", "To the refuge", "Al refugio"]),
+            creature(*slot)
+        ),
+        Command::FromRefuge { index } => format!(
+            "{} · {}",
+            pick(lang, ["Dans l'équipe", "Join the team", "Al equipo"]),
+            game.refuge
+                .get(*index)
+                .map(|c| species(c.species, c.stage))
+                .unwrap_or("?")
+        ),
     }
 }
 
@@ -491,6 +602,21 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Es => format!("🏅 Misión cumplida: ¡{}!", quest_title(*quest, lang)),
         },
         Event::SettingsChanged => pick(lang, ["Réglages enregistrés.", "Settings saved.", "Ajustes guardados."]).into(),
+        Event::Reordered { species: s, stage, position } => match lang {
+            Lang::Fr => format!("{} passe en place {}.", name(*s, *stage), position + 1),
+            Lang::En => format!("{} moves to place {}.", name(*s, *stage), position + 1),
+            Lang::Es => format!("{} pasa al puesto {}.", name(*s, *stage), position + 1),
+        },
+        Event::WentToRefuge { species: s, stage } => match lang {
+            Lang::Fr => format!("{} va se reposer au refuge.", name(*s, *stage)),
+            Lang::En => format!("{} goes to rest at the refuge.", name(*s, *stage)),
+            Lang::Es => format!("{} va a descansar al refugio.", name(*s, *stage)),
+        },
+        Event::JoinedTeam { species: s, stage } => match lang {
+            Lang::Fr => format!("{} rejoint l'équipe !", name(*s, *stage)),
+            Lang::En => format!("{} joins the team!", name(*s, *stage)),
+            Lang::Es => format!("¡{} se une al equipo!", name(*s, *stage)),
+        },
         Event::PathOpened { zone: z } => match lang {
             Lang::Fr => format!("🗺️ Un nouveau chemin s'ouvre : {} !", zone(*z, lang)),
             Lang::En => format!("🗺️ A new path opens: {}!", zone(*z, lang)),
@@ -505,11 +631,23 @@ mod tests {
     use crate::game::Game;
 
     #[test]
+    fn every_interface_label_is_translated() {
+        for key in UI_KEYS {
+            for lang in Lang::ALL {
+                assert!(!ui(key, lang).is_empty(), "{key}");
+            }
+        }
+    }
+
+    #[test]
     fn every_action_and_event_has_a_text() {
         let mut game = Game::new(11);
         let mut rng = crate::rng::Rng::new(11);
         for _ in 0..300 {
-            let actions = game.actions();
+            let mut actions = game.actions();
+            for slot in 0..game.team.len() {
+                actions.extend(game.team_actions(slot));
+            }
             for a in &actions {
                 for lang in Lang::ALL {
                     assert!(!action(a, &game, lang).trim().is_empty(), "{a:?}");

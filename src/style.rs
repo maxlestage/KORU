@@ -430,6 +430,32 @@ button{font:inherit;color:inherit}
   .gteam{grid-template-columns:repeat(4,minmax(0,1fr))}
   .gfoe__art{width:9rem;height:9rem}
 }
+/* Creatures: the team in order, the refuge, the bestiary */
+.groster{display:grid;gap:.6rem;padding-top:.75rem;border-top:1px solid var(--line)}
+.groster__title{font-size:1.35rem}
+.groster__sub{font-size:1.05rem;margin-top:.6rem;color:var(--sun)}
+.groster__team,.groster__refuge{display:grid;gap:.5rem}
+.gcard{position:relative;display:grid;grid-template-columns:auto 1fr;gap:.35rem .75rem;align-items:center;padding:.6rem .7rem;border-radius:1rem;background:var(--surface);border:1px solid var(--line);animation:rise .4s var(--ease)}
+.gcard.is-lead{border-color:rgba(111,224,154,.55);background:rgba(111,224,154,.1)}
+.gcard__pos{position:absolute;top:.35rem;left:.35rem;display:grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--fern);color:#06231a;font-size:.8rem;font-weight:900}
+.gcard__art .cr{width:3.6rem;height:3.6rem;display:block}
+.gcard__info{min-width:0}
+.gcard__actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.4rem}
+.game[data-hand="right"] .gcard__actions{justify-content:flex-end}
+.gmini{display:inline-flex;align-items:center;gap:.35rem;min-height:2.9rem;padding:.35rem .8rem;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);font-weight:800;font-size:.85rem;cursor:pointer;transition:transform .2s var(--spring)}
+.gmini:active{transform:scale(.94)}
+.gmini .icon{width:1.1rem;height:1.1rem;color:var(--fern)}
+.gempty{color:var(--muted);font-size:.9rem;list-style:none}
+.gbest{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.gbeast{display:grid;justify-items:center;text-align:center;gap:.2rem;padding:.7rem .5rem;border-radius:1rem;background:var(--surface);border:1px solid var(--line)}
+.gbeast__art .cr{width:4.2rem;height:4.2rem;display:block}
+.gbeast.is-unknown .gbeast__art{filter:brightness(0) opacity(.35)}
+.gbeast.is-friend{border-color:rgba(255,138,156,.45)}
+.gbeast__badges{display:flex;flex-wrap:wrap;justify-content:center;gap:.25rem}
+.gbeast__badges .gchip{font-size:.72rem;padding:.1rem .5rem}
+.gchip--friend{background:rgba(255,138,156,.2)!important;border-color:rgba(255,138,156,.5)!important}
+.gbeast__story{font-size:.8rem;color:var(--muted);line-height:1.35}
+@media (min-width:40rem){.gbest{grid-template-columns:repeat(3,minmax(0,1fr))}.groster__team,.groster__refuge{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* What follows each tap */
 .fx-meet .gfoe__art{animation:meet .7s var(--spring) both}
 .fx-hit .gfoe__art{animation:hit .5s ease both}

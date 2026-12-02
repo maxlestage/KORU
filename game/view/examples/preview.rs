@@ -57,6 +57,18 @@ fn main() {
     game.team.push(koru_core::Creature::new(SpeciesId::Ondo, 5));
     game.team
         .push(koru_core::Creature::new(SpeciesId::Braiso, 5));
+    // A full team of seven, in the meadow.
+    let mut seven = game.clone();
+    for species in [
+        SpeciesId::Lumi,
+        SpeciesId::Plumo,
+        SpeciesId::Pebbo,
+        SpeciesId::Fernu,
+    ] {
+        seven.team.push(koru_core::Creature::new(species, 6));
+    }
+    seven.place = PlaceId::Meadow;
+    shot(&seven, &dir, "team-of-seven", None);
     game.quests.done = 4;
     for place in [
         PlaceId::Camp,

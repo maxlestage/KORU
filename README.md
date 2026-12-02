@@ -208,6 +208,22 @@ téléchargeables depuis chaque exécution de la CI) :
 
 Huit quêtes, de « Premiers pas » au « Journal complet » (se lier aux six espèces).
 
+### Les créatures du joueur
+
+- **Une équipe de 7 créatures**, dans l'ordre que le joueur veut, **à tout moment** :
+  en tête, monter, descendre. En combat, changer la créature de tête compte comme un
+  remplacement (la créature sauvage joue son tour), déplacer les autres est libre.
+- **Le refuge** accueille les autres ; hors combat, une créature y va ou en revient d'un
+  geste.
+- **Le bestiaire** liste les six espèces : inconnue (silhouette), vue ou amie, avec sa
+  description, son élément et combien voyagent avec le joueur.
+
+Dans le prototype web, la section « Mes créatures » de la page Jouer ; dans Unity, le
+bouton `n/7` ouvre le même écran. Les boutons viennent du cœur du jeu (`Game::team_actions`,
+`Game::refuge_actions`, `Game::bestiary`).
+
+![Une équipe de sept](game/view/previews/team-of-seven.png)
+
 ---
 
 ## English

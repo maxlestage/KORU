@@ -130,13 +130,15 @@ namespace Koru
 {
     // The shape of the JSON sent by the game and its presentation (koru-ffi), for JsonUtility.
 
-    [Serializable] public class KoruCreatureDto { public string key; public string name; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; }
+    [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; }
+    [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; }
     [Serializable] public class KoruActionDto { public string label; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; }
-    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruSettingsDto settings; public KoruActionDto[] actions; }
+    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
     [Serializable] public class KoruResultDto { public bool ok; public string error; public KoruEventDto[] events; public KoruEffectDto[] effects; public KoruStateDto state; }
@@ -167,6 +169,8 @@ namespace Koru
         string savePath;
         GUIStyle text, small, title, button, main, panel;
         float unit;
+        bool roster;
+        Vector2 rosterScroll;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -322,6 +326,12 @@ namespace Koru
             Styles(u);
             float pad = u * 0.35f;
             bool left = state.settings != null && state.settings.hand == "Left";
+            var labels = state.labels ?? new KoruLabelsDto();
+            if (roster)
+            {
+                Roster(safe, u, pad, left, labels);
+                return;
+            }
 
             // Top: the quest, and the hand switch on the side of the other hand.
             var top = new Rect(safe.x + pad, safe.y + pad, safe.width - pad * 3 - u * 1.8f, u * 2.1f);
@@ -335,6 +345,8 @@ namespace Koru
             }
             var handRect = new Rect(left ? safe.x + pad : safe.xMax - pad - u * 1.8f, safe.y + pad, u * 1.8f, u * 2.1f);
             if (GUI.Button(handRect, left ? "◀" : "▶", button)) ToggleHand();
+            var rosterRect = new Rect(handRect.x, handRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
+            if (GUI.Button(rosterRect, (state.team != null ? state.team.Length : 0) + "/" + state.team_size, button)) roster = true;
 
             float y = top.yMax + pad;
             GUI.Label(new Rect(safe.x + pad * 2, y, safe.width - pad * 4, u * 0.8f), state.zone_name + " · " + state.place_name, small);
@@ -394,6 +406,87 @@ namespace Koru
                 Bar(new Rect(r.x + u * 1.45f, r.y + u * 1.15f, r.width - u * 1.7f, u * 0.2f), c.bond, 100, "bar_bond");
                 if (state.in_battle) break;
             }
+        }
+
+        /// The creatures: the team in order (with the buttons to move them), the refuge and
+        /// the bestiary. Every button comes from the game.
+        void Roster(Rect safe, float u, float pad, bool left, KoruLabelsDto labels)
+        {
+            var area = new Rect(safe.x + pad, safe.y + pad, safe.width - pad * 2, safe.height - pad * 2);
+            GUI.Box(area, GUIContent.none, panel);
+            float bw = Mathf.Min(area.width * 0.4f, u * 5f);
+            var close = new Rect(left ? area.x + pad : area.xMax - pad - bw, area.y + pad, bw, u * 1.4f);
+            if (GUI.Button(close, labels.close ?? "×", main)) { roster = false; return; }
+            GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.creatures + " · " + (state.team != null ? state.team.Length : 0) + "/" + state.team_size, title);
+
+            var team = state.team ?? new KoruCreatureDto[0];
+            var refuge = state.refuge ?? new KoruCreatureDto[0];
+            var beasts = state.bestiary ?? new KoruBeastDto[0];
+            float row = u * 2.9f;
+            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + beasts.Length * u * 2.6f;
+            var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
+            float w = view.width - u * 0.6f;
+            rosterScroll = GUI.BeginScrollView(view, rosterScroll, new Rect(0, 0, w, height));
+            float y = 0f;
+            GUI.Label(new Rect(0, y, w, u), labels.team, title);
+            y += u * 1.2f;
+            for (int i = 0; i < team.Length; i++)
+            {
+                if (Creature(team[i], i + 1, new Rect(0, y, w, row - pad * 0.5f), u, pad, left)) { GUI.EndScrollView(); return; }
+                y += row;
+            }
+            GUI.Label(new Rect(0, y, w, u), labels.refuge + " (" + refuge.Length + ")", title);
+            y += u * 1.2f;
+            if (refuge.Length == 0) { GUI.Label(new Rect(0, y, w, u), labels.refuge_empty, small); y += row; }
+            for (int i = 0; i < refuge.Length; i++)
+            {
+                if (Creature(refuge[i], 0, new Rect(0, y, w, row - pad * 0.5f), u, pad, left)) { GUI.EndScrollView(); return; }
+                y += row;
+            }
+            int friends = 0;
+            foreach (var b in beasts) if (b.befriended) friends++;
+            GUI.Label(new Rect(0, y, w, u), labels.bestiary + " (" + friends + "/" + beasts.Length + ")", title);
+            y += u * 1.2f;
+            foreach (var b in beasts)
+            {
+                var r = new Rect(0, y, w, u * 2.4f);
+                GUI.Box(r, GUIContent.none, panel);
+                if (b.seen) Portrait(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), b.key, b.stage);
+                else GUI.Label(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), "?", title);
+                string badge = b.befriended ? labels.friend : (b.seen ? labels.seen : "");
+                if (b.owned > 0) badge += " · " + b.owned + " " + labels.with_you;
+                GUI.Label(new Rect(r.x + u * 2.3f, r.y + pad * 0.5f, r.width - u * 2.5f, u * 0.8f), b.name + (b.seen ? "  ·  " + b.element : ""), text);
+                GUI.Label(new Rect(r.x + u * 2.3f, r.y + u * 0.8f, r.width - u * 2.5f, u * 1.5f), (badge.Length > 0 ? badge + " — " : "") + b.story, small);
+                y += u * 2.6f;
+            }
+            GUI.EndScrollView();
+        }
+
+        /// A creature of the list; true when one of its buttons was tapped.
+        bool Creature(KoruCreatureDto c, int position, Rect r, float u, float pad, bool left)
+        {
+            GUI.Box(r, GUIContent.none, panel);
+            Portrait(new Rect(r.x + pad, r.y + pad, u * 1.5f, u * 1.5f), c.key, c.stage);
+            string head = (position > 0 ? position + ". " : "") + c.name + "  " + c.level + "  ·  " + c.element;
+            GUI.Label(new Rect(r.x + u * 2f, r.y + pad * 0.5f, r.width - u * 2.2f, u * 0.8f), head, text);
+            Bar(new Rect(r.x + u * 2f, r.y + u * 0.95f, r.width - u * 2.4f, u * 0.28f), c.hp, c.max_hp, "bar_energy");
+            Bar(new Rect(r.x + u * 2f, r.y + u * 1.3f, r.width - u * 2.4f, u * 0.2f), c.bond, 100, "bar_bond");
+            var actions = c.actions ?? new KoruActionDto[0];
+            float bw = u * 3.2f;
+            float bx = left ? r.x + pad : r.xMax - pad - bw;
+            for (int i = 0; i < actions.Length; i++)
+            {
+                var label = actions[i].label;
+                int cut = label.IndexOf(" · ");
+                if (cut > 0) label = label.Substring(0, cut);
+                if (GUI.Button(new Rect(bx, r.y + u * 1.65f, bw, u * 1.05f), label, button))
+                {
+                    Play(actions[i].command_json);
+                    return true;
+                }
+                bx += left ? bw + pad * 0.4f : -(bw + pad * 0.4f);
+            }
+            return false;
         }
 
         void OnDestroy()
