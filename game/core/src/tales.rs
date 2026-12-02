@@ -510,6 +510,42 @@ pub fn goal(chapter: u8, lang: Lang) -> &'static str {
     }
 }
 
+/// Where the player is in the story: "Chapitre 3 / 11", or the epilogue once it is over.
+pub fn chapter_label(chapter: u8, lang: Lang) -> String {
+    let total = crate::story::CHAPTERS.len();
+    if usize::from(chapter) >= total {
+        return pick(lang, ["Épilogue", "Epilogue", "Epílogo"]).into();
+    }
+    let n = usize::from(chapter) + 1;
+    match lang {
+        Lang::Fr => format!("Chapitre {n} / {total}"),
+        Lang::En => format!("Chapter {n} / {total}"),
+        Lang::Es => format!("Capítulo {n} / {total}"),
+    }
+}
+
+/// The story so far, to read again: what each person said at the end of each chapter done.
+pub fn recap(chapter: u8, lang: Lang) -> Vec<String> {
+    crate::story::CHAPTERS
+        .iter()
+        .take(usize::from(chapter))
+        .enumerate()
+        .map(|(c, ch)| line(Role::Story(ch.speaker), Line::Thanks(c as u8), lang))
+        .collect()
+}
+
+/// The words of the button that opens the story so far.
+pub fn recap_title(lang: Lang) -> &'static str {
+    pick(
+        lang,
+        [
+            "Relire l'histoire",
+            "Read the story again",
+            "Releer la historia",
+        ],
+    )
+}
+
 /// The title of the story.
 pub fn title(lang: Lang) -> &'static str {
     pick(

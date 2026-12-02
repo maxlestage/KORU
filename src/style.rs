@@ -375,6 +375,11 @@ button{font:inherit;color:inherit}
 .gquest--story{border-color:rgba(255,212,92,.45);background:linear-gradient(135deg,rgba(255,212,92,.12),transparent)}
 .gquest strong{color:var(--sun)}
 .gquest__icon{font-size:1.5rem;line-height:1}
+.gquest__chapter{opacity:.8;font-weight:600;white-space:nowrap}
+.grecap{border-radius:var(--radius-sm);border:1px solid rgba(255,212,92,.3);padding:.2rem .9rem;overflow-wrap:anywhere}
+.grecap:has(.grecap__list:empty){display:none}
+.grecap summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--sun)}
+.grecap__list{margin:.3rem 0 .8rem;padding-left:1.3rem;display:grid;gap:.6rem;line-height:1.45;max-height:60vh;overflow-y:auto}
 .gstage{border-radius:var(--radius);overflow:hidden;border:1px solid var(--line)}
 .gscene{position:relative;min-height:17rem;padding:1rem;background:linear-gradient(180deg,#0f3a46,#1d5c4b 65%,#134236);display:grid;gap:.75rem;align-content:space-between}
 .gname{display:flex;flex-wrap:wrap;gap:.35rem;align-items:baseline;line-height:1.2}

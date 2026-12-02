@@ -358,6 +358,10 @@ campement, Kaï attend). Kaï grandit avec l'histoire, de la rivalité à l'amit
 dénouement il reste près de sa grand-mère. Les parties sauvegardées avant Kaï reprennent
 au même endroit de l'histoire (`Story::upgraded`).
 
+Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
+tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
+si un message passe trop vite.
+
 Chaque chapitre a sa récompense ; rien ne peut être raté. Un **« ! » doré** flotte au-dessus
 de la personne à aller voir, le bandeau du haut dit où aller, et toucher quelqu'un fait
 marcher jusqu'à lui puis lui parler (`Command::Talk`).

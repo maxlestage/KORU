@@ -715,6 +715,20 @@ mod tests {
     }
 
     #[test]
+    fn the_story_so_far_can_be_read_again() {
+        use crate::tales::{chapter_label, recap};
+        use crate::text::Lang;
+        assert!(recap(0, Lang::Fr).is_empty());
+        assert_eq!(chapter_label(0, Lang::Fr), "Chapitre 1 / 11");
+        assert_eq!(chapter_label(2, Lang::Es), "Capítulo 3 / 11");
+        assert_eq!(chapter_label(11, Lang::En), "Epilogue");
+        let all = recap(11, Lang::En);
+        assert_eq!(all.len(), CHAPTERS.len());
+        assert!(all[0].starts_with("Grandma Aroha") && all[1].starts_with("Kaï"));
+        assert!(all.iter().all(|l| l.len() > 60));
+    }
+
+    #[test]
     fn a_story_saved_before_kai_goes_on_where_it_was() {
         let old = |chapter: u8| -> Story {
             serde_json::from_str(&format!("{{\"chapter\":{chapter},\"chats\":3}}")).unwrap()
