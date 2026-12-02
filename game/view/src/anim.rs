@@ -37,6 +37,8 @@ pub enum Anim {
     Rise = 13,
     /// Twinkles.
     Twinkle = 14,
+    /// Effect: an attack: a spring forward, then back.
+    Lunge = 15,
 }
 
 impl Anim {
@@ -44,7 +46,7 @@ impl Anim {
         use Anim::*;
         [
             None, Breathe, Blink, Wag, Flap, Sway, Flicker, Float, Spin, Ripple, Shake, Hop, Pop,
-            Rise, Twinkle,
+            Rise, Twinkle, Lunge,
         ]
         .get(n as usize)
         .copied()
@@ -146,6 +148,14 @@ pub fn pose(anim: Anim, phase: f32, amount: f32, time: f32) -> Pose {
             p[7] = s;
             p[8] = s;
         }
+        Anim::Lunge => {
+            // Forward is −Z for a creature facing the camera.
+            let k = (time / 0.5).min(1.0);
+            let push = (k * std::f32::consts::PI).sin();
+            p[2] = -push * 0.7 * amount;
+            p[1] = push * 0.12;
+            p[3] = -push * 12.0;
+        }
         Anim::Twinkle => {
             let s = 1.0 + (t * tau / 1.8).sin() * 0.2 * amount;
             p[6] = s;
@@ -162,7 +172,7 @@ mod tests {
 
     #[test]
     fn poses_are_finite_and_effects_end_at_rest() {
-        for n in 0..16 {
+        for n in 0..17 {
             let a = Anim::from_u32(n);
             for i in 0..100 {
                 assert!(

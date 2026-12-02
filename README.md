@@ -208,6 +208,32 @@ téléchargeables depuis chaque exécution de la CI) :
 
 Huit quêtes, de « Premiers pas » au « Journal complet » (se lier aux six espèces).
 
+### Le monde ouvert
+
+Les huit lieux sont les régions d'**un seul monde continu** ([`world.rs`](game/core/src/world.rs)
+pour les règles, [`open.rs`](game/view/src/open.rs) pour la 3D) : des chemins relient les
+régions voisines, les créatures sauvages s'y promènent et des objets traînent au sol. Les
+positions sont en décimètres entiers : les mêmes gestes donnent toujours la même partie.
+
+- **Toucher le sol** pour marcher, **toucher une créature** pour aller la rencontrer,
+  **toucher un objet** pour le ramasser (`Command::Walk`, `Approach`, `PickUp`).
+- Les boutons restent disponibles (aller à une région voisine, rencontrer, ramasser), ainsi
+  que le balayage : le monde se joue aussi sans viser.
+- Les Hauts Vents restent fermés tant qu'aucune créature n'a évolué.
+
+**Les attaques se voient** : l'attaquant s'élance, des projectiles de son élément volent
+en arc jusqu'à la cible (feuilles, gouttes, étincelles, galets, orbes de lumière,
+tourbillons), puis éclatent à l'impact pendant que la cible est secouée. La chorégraphie
+est décidée en Rust ([`stage.rs`](game/view/src/stage.rs)).
+
+Dans le navigateur, la page **Jouer** affiche ce monde en 3D avec un moteur WebGL 2 écrit
+en Rust ([`src/client/gl.rs`](src/client/gl.rs), [`world3d.rs`](src/client/world3d.rs)) : les
+mêmes modèles, animations et éclairage que pour Unity. Sans WebGL 2, la scène 2D reste.
+Côté Unity, l'écran actuel montre encore un lieu à la fois ; le passage au monde ouvert
+et aux projectiles y est la prochaine étape.
+
+![Le monde ouvert](game/view/previews/open-meadow.png)
+
 ### Les créatures du joueur
 
 - **Une équipe de 7 créatures**, dans l'ordre que le joueur veut, **à tout moment** :

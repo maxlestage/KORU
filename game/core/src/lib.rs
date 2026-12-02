@@ -35,6 +35,7 @@ pub mod quest;
 pub mod rng;
 pub mod settings;
 pub mod text;
+pub mod world;
 
 pub use creature::Creature;
 pub use data::{Element, ItemId, MoveId, PlaceId, SpeciesId};

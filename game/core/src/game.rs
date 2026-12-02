@@ -14,6 +14,7 @@ use crate::data::{
 use crate::quest::{Goal, QuestId, Quests};
 use crate::rng::Rng;
 use crate::settings::Settings;
+use crate::world::{self, Loot, Point, Wild};
 
 /// At most seven creatures travel together; the others wait at the refuge.
 pub const TEAM_SIZE: usize = 7;
@@ -25,6 +26,19 @@ pub const TRUST_NEEDED: u8 = 100;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
+    /// Walk to a point of the open world (decimetres), with a tap on the ground.
+    Walk {
+        x: i32,
+        z: i32,
+    },
+    /// Walk to a wild creature seen in the world, and meet it.
+    Approach {
+        id: u32,
+    },
+    /// Walk to something lying on the ground, and pick it up.
+    PickUp {
+        id: u32,
+    },
     /// Walk to a neighbouring place.
     Go {
         to: PlaceId,
@@ -193,6 +207,11 @@ pub enum Event {
         quest: QuestId,
     },
     SettingsChanged,
+    /// The player walked to a point of the open world (decimetres).
+    Walked {
+        x: i32,
+        z: i32,
+    },
     /// A creature changed place in the order of the team (`position` from 0).
     Reordered {
         species: SpeciesId,
@@ -251,6 +270,12 @@ pub struct Battle {
     /// The wild creature heals itself at most once per battle: no endless battles.
     #[serde(default)]
     pub healed: bool,
+    /// Where the battle takes place in the open world, and which creature of the world
+    /// it is (it goes back roaming if the player walks away).
+    #[serde(default)]
+    pub at: Point,
+    #[serde(default)]
+    pub wild_id: u32,
 }
 
 /// A species in the bestiary.
@@ -288,6 +313,16 @@ pub struct Game {
     pub battle: Option<Battle>,
     /// A creature was petted since the last exploration.
     pub petted: bool,
+    /// Where the player stands in the open world.
+    #[serde(default)]
+    pub position: Point,
+    /// The wild creatures roaming the world, and what lies on the ground.
+    #[serde(default)]
+    pub wilds: Vec<Wild>,
+    #[serde(default)]
+    pub loot: Vec<Loot>,
+    #[serde(default)]
+    pub next_id: u32,
 }
 
 impl Game {
@@ -297,7 +332,7 @@ impl Game {
         journal.visited.insert(PlaceId::Camp);
         journal.seen.insert(SpeciesId::Fernu);
         journal.befriended.insert(SpeciesId::Fernu);
-        Game {
+        let mut game = Game {
             rng: Rng::new(seed),
             place: PlaceId::Camp,
             team: vec![Creature::new(SpeciesId::Fernu, 4)],
@@ -308,7 +343,177 @@ impl Game {
             settings: Settings::default(),
             battle: None,
             petted: false,
+            position: world::region(PlaceId::Camp).center,
+            wilds: Vec::new(),
+            loot: Vec::new(),
+            next_id: 1,
+        };
+        game.populate();
+        game
+    }
+
+    /// Keeps the world alive: three wild creatures and up to two things on the ground in
+    /// every open region.
+    fn populate(&mut self) {
+        for region in &world::REGIONS {
+            if !self.is_open(region.place) {
+                continue;
+            }
+            let here = place(region.place);
+            let spot = |rng: &mut Rng| -> Point {
+                let angle = rng.unit() * std::f64::consts::TAU;
+                let d = f64::from(region.radius) * (0.25 + 0.55 * rng.unit());
+                [
+                    region.center[0] + (angle.cos() * d) as i32,
+                    region.center[1] + (angle.sin() * d) as i32,
+                ]
+            };
+            while !here.wild.is_empty()
+                && self
+                    .wilds
+                    .iter()
+                    .filter(|w| w.place == region.place)
+                    .count()
+                    < 3
+            {
+                let (species, min, max) = *self.rng.pick(here.wild).expect("not empty");
+                let level = self.rng.range(u32::from(min), u32::from(max)) as u8;
+                let at = spot(&mut self.rng);
+                self.wilds.push(Wild {
+                    id: self.next_id,
+                    species,
+                    level,
+                    at,
+                    place: region.place,
+                });
+                self.next_id += 1;
+            }
+            while !here.items.is_empty()
+                && self.loot.iter().filter(|l| l.place == region.place).count() < 2
+            {
+                let item = *self.rng.pick(here.items).expect("not empty");
+                let count = if item.is_berry() {
+                    self.rng.range(1, 2) as u16
+                } else {
+                    1
+                };
+                let at = spot(&mut self.rng);
+                self.loot.push(Loot {
+                    id: self.next_id,
+                    item,
+                    count,
+                    at,
+                    place: region.place,
+                });
+                self.next_id += 1;
+            }
         }
+    }
+
+    /// Moves the player, and tells when a new region is reached.
+    fn walk_to(&mut self, to: Point, events: &mut Vec<Event>) {
+        self.position = to;
+        events.push(Event::Walked { x: to[0], z: to[1] });
+        let region = world::region_at(to);
+        if region != self.place {
+            self.place = region;
+            let first_time = self.journal.visited.insert(region);
+            events.push(Event::Arrived {
+                place: region,
+                first_time,
+            });
+        }
+    }
+
+    /// A point on the way to `target`, `gap` decimetres before it.
+    fn before(&self, target: Point, gap: i32) -> Point {
+        let d = world::distance(self.position, target).max(1);
+        if d <= gap {
+            return self.position;
+        }
+        [
+            target[0] - (target[0] - self.position[0]) * gap / d,
+            target[1] - (target[1] - self.position[1]) * gap / d,
+        ]
+    }
+
+    /// Whether something at `at`, in `place`, can be reached from here.
+    fn within_reach(&self, at: Point, place: PlaceId) -> bool {
+        place == self.place || world::distance(self.position, at) <= world::REACH
+    }
+
+    /// Meets a wild creature of the world: the battle starts where it stands.
+    fn meet(&mut self, id: u32, events: &mut Vec<Event>) -> Result<(), GameError> {
+        let index = self
+            .wilds
+            .iter()
+            .position(|w| w.id == id)
+            .ok_or(GameError::NoSuchSlot)?;
+        let w = self.wilds[index].clone();
+        if !self.within_reach(w.at, w.place) {
+            return Err(GameError::NotNeighbor);
+        }
+        if self.lead().is_none() {
+            return Err(GameError::Tired);
+        }
+        self.wilds.remove(index);
+        let stand = self.before(w.at, 25);
+        self.walk_to(stand, events);
+        self.petted = false;
+        self.journal.explorations += 1;
+        self.journal.seen.insert(w.species);
+        self.battle = Some(Battle {
+            wild: Creature::new(w.species, w.level),
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+            at: w.at,
+            wild_id: w.id,
+        });
+        events.push(Event::Encounter {
+            species: w.species,
+            level: w.level,
+        });
+        Ok(())
+    }
+
+    fn pick_up(&mut self, id: u32, events: &mut Vec<Event>) -> Result<(), GameError> {
+        let index = self
+            .loot
+            .iter()
+            .position(|l| l.id == id)
+            .ok_or(GameError::NoSuchSlot)?;
+        let l = self.loot[index].clone();
+        if !self.within_reach(l.at, l.place) {
+            return Err(GameError::NotNeighbor);
+        }
+        self.loot.remove(index);
+        self.walk_to(l.at, events);
+        self.add_item(l.item, l.count);
+        events.push(Event::Found {
+            item: l.item,
+            count: l.count,
+        });
+        Ok(())
+    }
+
+    /// The wild creatures of the current region, nearest first.
+    pub fn nearby_wilds(&self) -> Vec<&Wild> {
+        let mut list: Vec<&Wild> = self
+            .wilds
+            .iter()
+            .filter(|w| w.place == self.place)
+            .collect();
+        list.sort_by_key(|w| world::distance(self.position, w.at));
+        list
+    }
+
+    /// What lies on the ground in the current region, nearest first.
+    pub fn nearby_loot(&self) -> Vec<&Loot> {
+        let mut list: Vec<&Loot> = self.loot.iter().filter(|l| l.place == self.place).collect();
+        list.sort_by_key(|l| world::distance(self.position, l.at));
+        list
     }
 
     pub fn count(&self, item: ItemId) -> u16 {
@@ -445,6 +650,7 @@ impl Game {
             self.explore_command(command, &mut events)?;
         }
         self.check_quests(&mut events);
+        self.populate();
         Ok(events)
     }
 
@@ -461,46 +667,38 @@ impl Game {
                 if !self.is_open(to) {
                     return Err(GameError::Locked);
                 }
-                self.place = to;
-                let first_time = self.journal.visited.insert(to);
-                events.push(Event::Arrived {
-                    place: to,
-                    first_time,
-                });
+                self.walk_to(world::region(to).center, events);
             }
-            Command::Explore => {
-                let here = place(self.place);
-                if here.wild.is_empty() && here.items.is_empty() {
+            Command::Walk { x, z } => {
+                let to = [x, z];
+                if !world::inside(to) {
                     return Err(GameError::NotNow);
                 }
+                if !self.is_open(world::region_at(to)) {
+                    return Err(GameError::Locked);
+                }
+                self.walk_to(to, events);
+            }
+            Command::Approach { id } => self.meet(id, events)?,
+            Command::PickUp { id } => self.pick_up(id, events)?,
+            Command::Explore => {
                 if self.lead().is_none() {
                     return Err(GameError::Tired);
                 }
-                self.petted = false;
-                self.journal.explorations += 1;
-                // Mostly creatures; sometimes something on the ground.
-                let meet = !here.wild.is_empty() && (here.items.is_empty() || self.rng.chance(0.7));
-                if meet {
-                    let (species, min, max) = *self.rng.pick(here.wild).expect("not empty");
-                    let level = self.rng.range(u32::from(min), u32::from(max)) as u8;
-                    self.journal.seen.insert(species);
-                    self.battle = Some(Battle {
-                        wild: Creature::new(species, level),
-                        trust: 0,
-                        resting: false,
-                        turn: 0,
-                        healed: false,
-                    });
-                    events.push(Event::Encounter { species, level });
-                } else {
-                    let item = *self.rng.pick(here.items).expect("not empty");
-                    let count = if item.is_berry() {
-                        self.rng.range(1, 2) as u16
-                    } else {
-                        1
-                    };
-                    self.add_item(item, count);
-                    events.push(Event::Found { item, count });
+                // The nearest creature of the region, sometimes something on the ground.
+                let wild = self.nearby_wilds().first().map(|w| w.id);
+                let loot = self.nearby_loot().first().map(|l| l.id);
+                match (wild, loot) {
+                    (Some(w), Some(l)) => {
+                        if self.rng.chance(0.7) {
+                            self.meet(w, events)?;
+                        } else {
+                            self.pick_up(l, events)?;
+                        }
+                    }
+                    (Some(w), None) => self.meet(w, events)?,
+                    (None, Some(l)) => self.pick_up(l, events)?,
+                    (None, None) => return Err(GameError::NotNow),
                 }
             }
             Command::Rest => {
@@ -659,7 +857,18 @@ impl Game {
                 });
             }
             Command::Leave => {
-                self.battle = None;
+                if let Some(b) = self.battle.take()
+                    && b.wild_id != 0
+                {
+                    // It stays in the world, where it was.
+                    self.wilds.push(Wild {
+                        id: b.wild_id,
+                        species: b.wild.species,
+                        level: b.wild.level,
+                        at: b.at,
+                        place: world::region_at(b.at),
+                    });
+                }
                 events.push(Event::Left);
                 return Ok(());
             }
@@ -780,6 +989,7 @@ impl Game {
             // Nothing is lost: back to the camp, everyone restored.
             self.battle = None;
             self.place = PlaceId::Camp;
+            self.position = world::region(PlaceId::Camp).center;
             for c in &mut self.team {
                 c.restore();
             }
@@ -964,9 +1174,12 @@ impl Game {
             return out;
         }
         let here = place(self.place);
-        if (!here.wild.is_empty() || !here.items.is_empty()) && self.lead().is_some() {
+        if (!self.nearby_wilds().is_empty() || !self.nearby_loot().is_empty())
+            && self.lead().is_some()
+        {
             out.push(Command::Explore);
         }
+        let _ = here;
         if here.camp {
             out.push(Command::Rest);
         }
@@ -983,6 +1196,14 @@ impl Game {
         }
         if !self.petted && !self.team.is_empty() {
             out.push(Command::Pet { slot: 0 });
+        }
+        if self.lead().is_some() {
+            for w in self.nearby_wilds().into_iter().take(3) {
+                out.push(Command::Approach { id: w.id });
+            }
+        }
+        for l in self.nearby_loot().into_iter().take(2) {
+            out.push(Command::PickUp { id: l.id });
         }
         let teas: Vec<ItemId> = teas.collect();
         for (slot, c) in self.team.iter().enumerate() {
@@ -1182,6 +1403,8 @@ mod tests {
             resting: false,
             turn: 0,
             healed: false,
+            at: [0, 0],
+            wild_id: 0,
         });
         game.add_item(ItemId::SpicyBerry, 1);
         let events = game
@@ -1210,6 +1433,8 @@ mod tests {
             resting: false,
             turn: 0,
             healed: false,
+            at: [0, 0],
+            wild_id: 0,
         });
         let items = game.inventory.clone();
         let mut tired = false;
@@ -1235,6 +1460,8 @@ mod tests {
             resting: false,
             turn: 0,
             healed: false,
+            at: [0, 0],
+            wild_id: 0,
         });
         assert_eq!(game.apply(Command::Leave).unwrap(), vec![Event::Left]);
         assert!(game.battle.is_none());
@@ -1251,6 +1478,8 @@ mod tests {
                 resting: false,
                 turn: 0,
                 healed: false,
+                at: [0, 0],
+                wild_id: 0,
             });
             let before = game.team[0].hp;
             game.apply(Command::Befriend { item: None }).unwrap();
@@ -1353,6 +1582,8 @@ mod tests {
             resting: false,
             turn: 0,
             healed: false,
+            at: [0, 0],
+            wild_id: 0,
         });
         let events = game.apply(Command::Reorder { from: 5, to: 2 }).unwrap();
         assert_eq!(events.len(), 1, "{events:?}");
@@ -1395,6 +1626,66 @@ mod tests {
                 assert!(!game.team.is_empty() && game.team.len() <= TEAM_SIZE);
             }
         }
+    }
+
+    #[test]
+    fn the_open_world_can_be_walked_and_its_creatures_met() {
+        let mut game = Game::new(21);
+        assert!(game.wilds.len() >= 6, "creatures roam the open regions");
+        assert!(game.wilds.iter().all(|w| game.is_open(w.place)));
+        // A tap on the ground of the meadow.
+        let meadow = world::region(PlaceId::Meadow).center;
+        let events = game
+            .apply(Command::Walk {
+                x: meadow[0] + 20,
+                z: meadow[1],
+            })
+            .unwrap();
+        assert!(events.contains(&Event::Walked {
+            x: meadow[0] + 20,
+            z: meadow[1]
+        }));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::Arrived {
+                place: PlaceId::Meadow,
+                ..
+            }
+        )));
+        // The Windy Heights are closed for now.
+        let lake = world::region(PlaceId::Lake).center;
+        assert_eq!(
+            game.apply(Command::Walk {
+                x: lake[0],
+                z: lake[1]
+            }),
+            Err(GameError::Locked)
+        );
+        assert_eq!(
+            game.apply(Command::Walk { x: 99_999, z: 0 }),
+            Err(GameError::NotNow)
+        );
+        // A creature seen in the meadow: walk to it, meet it.
+        let w = game.nearby_wilds()[0].clone();
+        assert!(game.actions().contains(&Command::Approach { id: w.id }));
+        let events = game.apply(Command::Approach { id: w.id }).unwrap();
+        assert!(events.contains(&Event::Encounter {
+            species: w.species,
+            level: w.level
+        }));
+        assert!(world::distance(game.position, w.at) <= 30);
+        assert_eq!(game.battle.as_ref().unwrap().at, w.at);
+        // Walking away: it keeps roaming where it was.
+        game.apply(Command::Leave).unwrap();
+        assert!(game.wilds.iter().any(|x| x.id == w.id && x.at == w.at));
+        // Something on the ground.
+        let l = game.nearby_loot()[0].clone();
+        let before = game.count(l.item);
+        game.apply(Command::PickUp { id: l.id }).unwrap();
+        assert_eq!(game.count(l.item), before + l.count);
+        assert!(game.loot.iter().all(|x| x.id != l.id));
+        // The save keeps the world.
+        assert_eq!(Game::load(&game.save()).unwrap(), game);
     }
 
     #[test]

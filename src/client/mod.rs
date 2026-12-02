@@ -1,7 +1,9 @@
 //! The browser bundle (WebAssembly): hydrates the islands and starts the page motion.
 //! Without it, the site stays complete and readable, only calmer.
 
+pub mod gl;
 mod motion;
+pub mod world3d;
 
 use std::cell::RefCell;
 use std::rc::Rc;

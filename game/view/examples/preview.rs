@@ -62,6 +62,28 @@ fn main() {
     }
     shot(&game, &dir, "battle", Some((Anim::Shake, 0.1)));
 
+    // The open world, from the camp and from the meadow.
+    let world = koru_view::open::open_world();
+    let mut walker = Game::new(5);
+    std::fs::write(
+        dir.join("open-camp.png"),
+        koru_view::render::open_image(&walker, &world, 540, 960, 1.0).to_png(),
+    )
+    .unwrap();
+    let meadow = koru_core::world::region(PlaceId::Meadow).center;
+    walker
+        .apply(Command::Walk {
+            x: meadow[0],
+            z: meadow[1] - 60,
+        })
+        .unwrap();
+    std::fs::write(
+        dir.join("open-meadow.png"),
+        koru_view::render::open_image(&walker, &world, 540, 960, 1.0).to_png(),
+    )
+    .unwrap();
+    println!("open-camp.png\nopen-meadow.png");
+
     // Every creature at every stage, on a plain stage.
     let env = world::place(PlaceId::Meadow).environment.unwrap();
     let camera = Camera {

@@ -606,6 +606,7 @@ dependencies = [
  "koru-view",
  "paquets",
  "resvg",
+ "serde_json",
  "tokio",
  "wasm-bindgen",
  "web-sys",

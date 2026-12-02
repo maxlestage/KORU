@@ -272,11 +272,29 @@ mod tests {
             let go = CString::new(go).unwrap();
             let result = take(koru_game_apply(game, go.as_ptr()));
             assert_eq!(result["ok"], true);
+            assert_eq!(result["events"][0]["kind"], "walked");
+            assert_eq!(result["events"][1]["kind"], "arrived");
             assert!(
-                result["events"][0]["text"]
+                result["events"][1]["text"]
                     .as_str()
                     .unwrap()
                     .starts_with("✨ La prairie")
+            );
+            let state = &result["state"];
+            assert_eq!(state["zone_name"], "La Clairière des fougères");
+            assert_eq!(state["team_size"], 7);
+            assert_eq!(state["bestiary"].as_array().unwrap().len(), 6);
+            assert_eq!(state["bestiary"][1]["name"], "Créature inconnue");
+            let screen = state["settings_screen"].as_array().unwrap();
+            assert_eq!(screen.len(), 9);
+            assert_eq!(screen[0]["name"], "Main qui joue");
+            assert_eq!(screen[1]["name"], "Balayage");
+            assert_eq!(screen[0]["choices"][1]["selected"], true);
+            let first = &state["actions"][0];
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(first["command_json"].as_str().unwrap())
+                    .unwrap(),
+                first["command"]
             );
 
             let bad = CString::new("{\"type\":\"fight\",\"slot\":0}").unwrap();
