@@ -638,7 +638,11 @@ fn card<F: Fn(Command) + Copy + 'static>(
 }
 
 /// Every species: drawn when met, a silhouette otherwise.
-fn bestiary(entries: &[koru_core::game::BestiaryEntry], t: &crate::i18n::Texts, gl: GameLang) -> String {
+fn bestiary(
+    entries: &[koru_core::game::BestiaryEntry],
+    t: &crate::i18n::Texts,
+    gl: GameLang,
+) -> String {
     let mut html = String::new();
     for e in entries {
         let class = match (e.seen, e.befriended) {
