@@ -20,7 +20,7 @@ namespace Koru
         readonly Dictionary<string, List<KoruModelView>> pools = new Dictionary<string, List<KoruModelView>>();
         readonly Dictionary<string, int> used = new Dictionary<string, int>();
         readonly float[] draw = new float[13];
-        readonly float[] lens = new float[7];
+        readonly float[] lens = new float[8];
         readonly float[] light = new float[27];
 
         /// Vibrations (the player's "haptics" setting).
@@ -145,6 +145,8 @@ namespace Koru
             view.transform.position = eye;
             if ((target - eye).sqrMagnitude > 0f) view.transform.rotation = Quaternion.LookRotation(target - eye);
             view.fieldOfView = lens[6];
+            // Nothing beyond the fog: lighter scenery draws less.
+            view.farClipPlane = lens[7];
 
             float t = (float)(now % 100000.0);
             if (world != null) world.Animate(t, calm);

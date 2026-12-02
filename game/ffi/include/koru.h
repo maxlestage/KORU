@@ -80,7 +80,7 @@ void koru_director_free(KoruDirector *director);
 void koru_director_show(KoruDirector *director, KoruGame *game, double now);
 /* Moves everything on, for a screen of this width / height, and lists what to draw. */
 void koru_director_step(KoruDirector *director, double now, float dt, float aspect);
-/* 7 floats: eye (xyz), target (xyz), vertical field of view. */
+/* 8 floats: eye (xyz), target (xyz), vertical field of view, far clipping distance. */
 void koru_director_camera(const KoruDirector *director, float *out);
 /* 27 floats, as koru_view_environment: the light now. */
 void koru_director_environment(const KoruDirector *director, float *out);

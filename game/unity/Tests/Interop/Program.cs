@@ -81,9 +81,9 @@ static class Program
             IntPtr director = KoruNative.koru_director_new();
             KoruNative.koru_director_show(director, game.Handle, 0.0);
             for (int i = 1; i <= 20; i++) KoruNative.koru_director_step(director, i * 0.1, 0.1f, 0.6f);
-            var lens = new float[7];
+            var lens = new float[8];
             KoruNative.koru_director_camera(director, lens);
-            if (lens[6] < 50f) return Fail("camera");
+            if (lens[6] < 50f || lens[7] < 60f) return Fail("camera");
             var light = new float[27];
             KoruNative.koru_director_environment(director, light);
             if (light[10] <= light[9]) return Fail("light");

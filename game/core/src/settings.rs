@@ -18,6 +18,44 @@ pub enum TextSpeed {
     Instant,
 }
 
+/// How much scenery the 3D world shows: rich for strong phones, light for modest ones or
+/// for players whom a busy screen tires.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Detail {
+    Light,
+    Medium,
+    Rich,
+}
+
+impl Detail {
+    /// How far the world is drawn, in metres (the fog closes in at that distance).
+    pub fn reach(self) -> f32 {
+        match self {
+            Detail::Light => 65.0,
+            Detail::Medium => 95.0,
+            Detail::Rich => 130.0,
+        }
+    }
+
+    /// The radius of the thick grass around the player, in metres (0: none).
+    pub fn grass(self) -> f32 {
+        match self {
+            Detail::Light => 0.0,
+            Detail::Medium => 10.0,
+            Detail::Rich => 15.0,
+        }
+    }
+
+    /// How far animals are shown, in metres.
+    pub fn life(self) -> f32 {
+        match self {
+            Detail::Light => 30.0,
+            Detail::Medium => 50.0,
+            Detail::Rich => 70.0,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -35,6 +73,8 @@ pub struct Settings {
     pub scan: bool,
     /// How long each button stays lit while scanning, in milliseconds.
     pub scan_ms: u16,
+    /// How much scenery the 3D world shows.
+    pub detail: Detail,
 }
 
 impl Default for Settings {
@@ -49,6 +89,7 @@ impl Default for Settings {
             gentle: false,
             scan: false,
             scan_ms: 1500,
+            detail: Detail::Rich,
         }
     }
 }
@@ -66,10 +107,11 @@ pub enum SettingKey {
     Gentle,
     Scan,
     ScanSpeed,
+    Detail,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 9] = [
+    pub const ALL: [SettingKey; 10] = [
         SettingKey::Hand,
         SettingKey::Scan,
         SettingKey::ScanSpeed,
@@ -77,6 +119,7 @@ impl SettingKey {
         SettingKey::TextSpeed,
         SettingKey::Haptics,
         SettingKey::ReduceMotion,
+        SettingKey::Detail,
         SettingKey::HighContrast,
         SettingKey::Gentle,
     ];
@@ -142,6 +185,10 @@ impl Settings {
             SettingKey::ScanSpeed => [2500u16, 1500, 1000]
                 .iter()
                 .map(|v| with(&|s| s.scan_ms = *v))
+                .collect(),
+            SettingKey::Detail => [Detail::Light, Detail::Medium, Detail::Rich]
+                .iter()
+                .map(|v| with(&|s| s.detail = *v))
                 .collect(),
         }
     }

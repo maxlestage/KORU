@@ -265,6 +265,7 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
                 "Scanning speed",
                 "Velocidad del barrido",
             ],
+            K::Detail => ["Détails du décor", "Scenery detail", "Detalle del paisaje"],
         },
     )
 }
@@ -275,7 +276,7 @@ pub fn setting_value(
     s: &crate::settings::Settings,
     lang: Lang,
 ) -> String {
-    use crate::settings::{Hand, SettingKey as K, TextSpeed};
+    use crate::settings::{Detail, Hand, SettingKey as K, TextSpeed};
     let on_off = |v: bool| {
         pick(
             lang,
@@ -312,6 +313,15 @@ pub fn setting_value(
         K::HighContrast => on_off(s.high_contrast),
         K::Gentle => on_off(s.gentle),
         K::Scan => on_off(s.scan),
+        K::Detail => pick(
+            lang,
+            match s.detail {
+                Detail::Light => ["Légers", "Light", "Ligero"],
+                Detail::Medium => ["Moyens", "Medium", "Medio"],
+                Detail::Rich => ["Riches", "Rich", "Rico"],
+            },
+        )
+        .into(),
         K::ScanSpeed => {
             let speed = match s.scan_ms {
                 0..=1200 => ["Rapide", "Fast", "Rápido"],
@@ -379,6 +389,11 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Combien de temps chaque bouton reste allumé.",
                 "How long each button stays lit.",
                 "Cuánto tiempo queda iluminado cada botón.",
+            ],
+            K::Detail => [
+                "Moins de décor : un écran plus calme et un téléphone moins sollicité.",
+                "Less scenery: a calmer screen and a lighter load for the phone.",
+                "Menos paisaje: una pantalla más tranquila y menos carga para el teléfono.",
             ],
         },
     )
