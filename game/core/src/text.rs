@@ -70,8 +70,26 @@ pub fn element(e: Element, lang: Lang) -> &'static str {
             Element::Water => ["Eau", "Water", "Agua"],
             Element::Fire => ["Feu", "Fire", "Fuego"],
             Element::Air => ["Air", "Air", "Aire"],
+            Element::Fairy => ["Fée", "Fairy", "Hada"],
+            Element::Ice => ["Glace", "Ice", "Hielo"],
         },
     )
+}
+
+/// The element(s) of a species, and its rarity in stars: « Végétal · Fée ★★ ».
+pub fn kind(species: SpeciesId, lang: Lang) -> String {
+    let d = species.def();
+    let mut out = element(d.element, lang).to_owned();
+    if let Some(second) = d.second {
+        out.push_str(" · ");
+        out.push_str(element(second, lang));
+    }
+    let stars = d.rarity.stars();
+    if !stars.is_empty() {
+        out.push(' ');
+        out.push_str(stars);
+    }
+    out
 }
 
 pub fn move_name(m: MoveId, lang: Lang) -> &'static str {
@@ -93,6 +111,10 @@ pub fn move_name(m: MoveId, lang: Lang) -> &'static str {
             MoveId::Wave => ["Vague", "Wave", "Ola"],
             MoveId::Blaze => ["Flambée", "Blaze", "Llamarada"],
             MoveId::Gale => ["Bourrasque", "Gale", "Vendaval"],
+            MoveId::Twinkle => ["Scintillement", "Twinkle", "Centelleo"],
+            MoveId::Starfall => ["Pluie d'étoiles", "Starfall", "Lluvia de estrellas"],
+            MoveId::Frost => ["Givre", "Frost", "Escarcha"],
+            MoveId::Blizzard => ["Blizzard", "Blizzard", "Ventisca"],
         },
     )
 }
@@ -1067,6 +1089,50 @@ fn kin_story(i: u16, lang: Lang) -> &'static str {
                     PlaceId::Summit => ["au sommet", "at the summit", "en la cima"],
                 };
                 let habits: [T3; 4] = match k.species.element {
+                    Element::Fairy => [
+                        [
+                            "Laisse une traînée d'étincelles roses en marchant.",
+                            "Leaves a trail of pink sparkles as it walks.",
+                            "Deja un rastro de chispas rosas al caminar.",
+                        ],
+                        [
+                            "Exauce les petits vœux, jamais les grands.",
+                            "Grants small wishes, never big ones.",
+                            "Concede deseos pequeños, nunca los grandes.",
+                        ],
+                        [
+                            "Danse en rond dans les cercles de champignons.",
+                            "Dances round and round in mushroom rings.",
+                            "Baila en corro dentro de los círculos de setas.",
+                        ],
+                        [
+                            "Rit comme une clochette quand on la chatouille.",
+                            "Laughs like a little bell when tickled.",
+                            "Ríe como una campanita cuando le hacen cosquillas.",
+                        ],
+                    ],
+                    Element::Ice => [
+                        [
+                            "Dessine des fleurs de givre sur les vitres.",
+                            "Draws frost flowers on window panes.",
+                            "Dibuja flores de escarcha en los cristales.",
+                        ],
+                        [
+                            "Glisse sur les lacs gelés pour le plaisir.",
+                            "Slides on frozen lakes just for fun.",
+                            "Se desliza por los lagos helados por diversión.",
+                        ],
+                        [
+                            "Garde la fraîcheur de l'hiver tout l'été.",
+                            "Keeps winter's chill all summer long.",
+                            "Guarda el frescor del invierno todo el verano.",
+                        ],
+                        [
+                            "Souffle des flocons quand il éternue.",
+                            "Blows snowflakes when it sneezes.",
+                            "Sopla copos de nieve cuando estornuda.",
+                        ],
+                    ],
                     Element::Plant => [
                         [
                             "Fait pousser une fleur là où elle s'endort.",

@@ -8,7 +8,7 @@ final class KoruKitTests: XCTestCase {
         XCTAssertEqual(state.placeName, "Le campement")
         XCTAssertEqual(state.team.first?.name, "Fernu")
         XCTAssertEqual(state.teamSize, 7)
-        XCTAssertEqual(state.bestiary?.count, 150)
+        XCTAssertEqual(state.bestiary?.count, 493)
         XCTAssertTrue(state.bestiary?.allSatisfy { !$0.key.isEmpty } ?? false)
         XCTAssertEqual(state.refuge?.count, 0)
         let go = try XCTUnwrap(state.actions.first { $0.command.type == "go" })

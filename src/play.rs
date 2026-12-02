@@ -733,7 +733,7 @@ fn card<F: Fn(Command) + Copy + 'static>(
                         "{} {} · {}",
                         t.play_level,
                         c.level,
-                        text::element(c.species.def().element, gl)
+                        text::kind(c.species, gl)
                     ))),
             )
             .child(div().class("gcard__bars").html(format!(
@@ -793,7 +793,7 @@ fn bestiary(
         if e.seen {
             badges.push_str(&format!(
                 r#"<span class="gchip">{}</span>"#,
-                text::element(e.species.def().element, gl)
+                text::kind(e.species, gl)
             ));
         }
         if e.befriended {

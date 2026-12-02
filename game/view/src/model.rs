@@ -1348,6 +1348,32 @@ fn projectile(kind: &str) -> Option<Mesh> {
                 Place::at([0.0; 3]),
             );
         }
+        // Fairy: a pink star with a halo of sparkles.
+        "fairy" => {
+            let pink = glow(hex("#ff8ad0"));
+            for k in 0..5 {
+                let a = k as f32 / 5.0 * 360.0;
+                m.add(
+                    &Mesh::cone(0.04, 0.12, pink, glow(hex("#fff0fa")), 6),
+                    Place::at([0.0; 3]).rot([0.0, 0.0, a]),
+                );
+            }
+            m.add(
+                &Mesh::sphere(0.05, glow(hex("#ffffff")), 6),
+                Place::at([0.0; 3]),
+            );
+        }
+        // Ice: a snowflake of six branches.
+        "flake" => {
+            let ice = glow(hex("#c8f0ff"));
+            for k in 0..6 {
+                let a = k as f32 / 6.0 * 360.0;
+                m.add(
+                    &Mesh::ellipsoid([0.018, 0.12, 0.018], ice, 6),
+                    Place::at([0.0; 3]).rot([0.0, 0.0, a]),
+                );
+            }
+        }
         "pebble" => {
             m.add(
                 &Mesh::ellipsoid([0.11, 0.08, 0.1], hex("#8a95a5"), 5).faceted(),
@@ -1415,6 +1441,8 @@ pub fn projectile_of(element: Option<koru_core::Element>) -> &'static str {
         Some(Stone) => "pebble",
         Some(Light) => "orb",
         Some(Air) => "gust",
+        Some(Fairy) => "fairy",
+        Some(Ice) => "flake",
         None => "star",
     }
 }

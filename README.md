@@ -365,11 +365,18 @@ Les habitants sont des personnages parmi les 250, dessinés comme le joueur.
   remplacement (la créature sauvage joue son tour), déplacer les autres est libre.
 - **Le refuge** accueille les autres ; hors combat, une créature y va ou en revient d'un
   geste.
-- **Le bestiaire** liste les 150 espèces : inconnue (silhouette), vue ou amie, avec sa
-  description, son élément et combien voyagent avec le joueur.
-- **150 espèces en tout.** Dix sont dessinées à la main : Fernu, Pebbo, Lumi, Ondo,
+- **Le bestiaire** liste les 493 espèces : inconnue (silhouette), vue ou amie, avec sa
+  description, son ou ses éléments, sa rareté (★ peu commune, ★★ rare, ★★★ légendaire)
+  et combien voyagent avec le joueur.
+- **Huit éléments** : végétal, pierre, lumière, eau, feu, air, **fée** et **glace**,
+  chacun fort contre certains et faible contre d'autres. **Près d'une espèce sur deux a
+  deux éléments** (végétal et fée, eau et glace…) : une attaque compte contre les deux.
+- **La rareté** : la plupart sont communes, certaines peu communes ou rares (et plus
+  fortes) ; les **légendaires** ne se rencontrent qu'en plongeant ou très loin du
+  campement.
+- **493 espèces en tout.** Dix sont dessinées à la main : Fernu, Pebbo, Lumi, Ondo,
   Braiso, Plumo, Glimmi (papillon de nuit lanterne), Ruisso (loutre), Mousso (hérisson
-  moussu) et Ventou (boule de duvet de pissenlit). Les **140 autres** sont construites
+  moussu) et Ventou (boule de duvet de pissenlit). Les **483 autres** sont construites
   par [`kin.rs`](game/core/src/kin.rs) à partir de leur numéro, toujours de la même
   façon : élément (autant d'espèces pour chacun), silhouette (ronde, ovale, rocher,
   flottante, duvet, trapue, oiseau, allongée), oreilles, crête, ailes, dos (piquants,

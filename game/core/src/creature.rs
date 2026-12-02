@@ -114,6 +114,16 @@ impl Creature {
         self.species.def().element
     }
 
+    /// Its second element, for the species that have two.
+    pub fn second(&self) -> Option<Element> {
+        self.species.def().second
+    }
+
+    /// Whether it is of this element (first or second).
+    pub fn is(&self, e: Element) -> bool {
+        self.element() == e || self.second() == Some(e)
+    }
+
     /// The statistics at this level and stage (each stage adds 15 %).
     pub fn stats(&self) -> Stats {
         let def = self.species.def();

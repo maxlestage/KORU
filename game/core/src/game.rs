@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::creature::Creature;
 use crate::data::{
-    Effect, ItemId, MoveId, MoveKind, PLACES, PlaceId, SpeciesId, Zone, effectiveness, move_def,
-    place,
+    Effect, ItemId, MoveId, MoveKind, PLACES, PlaceId, SpeciesId, Zone, effectiveness_both,
+    move_def, place,
 };
 use crate::quest::{Goal, QuestId, Quests};
 use crate::rng::Rng;
@@ -628,12 +628,28 @@ impl Game {
     }
 
     /// A species of this element for the wild lands; `deep`: one found by diving.
-    fn pick_species(&mut self, element: crate::data::Element, _deep: bool) -> Option<SpeciesId> {
-        let kin: Vec<SpeciesId> = SpeciesId::ALL
+    fn pick_species(&mut self, element: crate::data::Element, deep: bool) -> Option<SpeciesId> {
+        // Of that element (first or second), weighted by rarity; legendary ones only deep
+        // under the water, or very far from the camp.
+        let far = world::distance(self.position, world::region(PlaceId::Camp).center) > 25_000;
+        let table: Vec<(SpeciesId, u32)> = SpeciesId::ALL
             .into_iter()
-            .filter(|s| s.def().element == element)
+            .filter(|s| s.def().element == element || s.def().second == Some(element))
+            .map(|s| (s, s.def().rarity.weight(deep || far)))
+            .filter(|(_, w)| *w > 0)
             .collect();
-        self.rng.pick(&kin).copied()
+        let total: u32 = table.iter().map(|(_, w)| w).sum();
+        if total == 0 {
+            return None;
+        }
+        let mut roll = (self.rng.unit() * f64::from(total)) as u32;
+        for (s, w) in &table {
+            if roll < *w {
+                return Some(*s);
+            }
+            roll -= w;
+        }
+        table.last().map(|(s, _)| *s)
     }
 
     /// Diving in the deep water of a lake: what lives under the surface comes to see.
@@ -1278,7 +1294,8 @@ impl Game {
                         Side::Wild => Side::Ally,
                     };
                     let guarded = guard[other as usize];
-                    let effect = effectiveness(move_def(mv).element, target.element());
+                    let effect =
+                        effectiveness_both(move_def(mv).element, target.element(), target.second());
                     let mut damage = damage(user, target, mv, power, effect, &mut self.rng);
                     if guarded {
                         damage *= 0.5;
@@ -1321,7 +1338,11 @@ impl Game {
                 let MoveKind::Damage { power } = move_def(mv).kind else {
                     continue;
                 };
-                let effect = effectiveness(move_def(mv).element, battle.wild.element());
+                let effect = effectiveness_both(
+                    move_def(mv).element,
+                    battle.wild.element(),
+                    battle.wild.second(),
+                );
                 // Helpers play a little more softly than the creature in front.
                 let damage = damage(user, &battle.wild, mv, power, effect, &mut self.rng) * 0.7;
                 let damage = (damage.round() as u16).max(1).min(battle.wild.hp);
@@ -1729,8 +1750,8 @@ fn choose_move(wild: &Creature, target: &Creature, healed: bool, rng: &mut Rng) 
         .max_by_key(|m| match move_def(**m).kind {
             MoveKind::Damage { power } => {
                 (f64::from(power)
-                    * effectiveness(move_def(**m).element, target.element()).multiplier())
-                    as u32
+                    * effectiveness_both(move_def(**m).element, target.element(), target.second())
+                        .multiplier()) as u32
             }
             _ => 0,
         })
@@ -1899,7 +1920,7 @@ mod tests {
         let events = game.apply(Command::Dive).unwrap();
         assert_eq!(events[0], Event::Dived);
         let battle = game.battle.as_ref().unwrap();
-        assert_eq!(battle.wild.element(), crate::data::Element::Water);
+        assert!(battle.wild.is(crate::data::Element::Water));
         // Not on dry land.
         let mut game = Game::new(12);
         assert!(!game.actions().contains(&Command::Dive));

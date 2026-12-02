@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::quest::QuestId;
 
-/// The six elements. Each one is strong against two others (see [`effectiveness`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// The eight elements. Each one is strong against some others (see [`effectiveness`]);
+/// a species can have two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Element {
     Plant,
     Stone,
@@ -14,16 +15,20 @@ pub enum Element {
     Water,
     Fire,
     Air,
+    Fairy,
+    Ice,
 }
 
 impl Element {
-    pub const ALL: [Element; 6] = [
+    pub const ALL: [Element; 8] = [
         Element::Plant,
         Element::Stone,
         Element::Light,
         Element::Water,
         Element::Fire,
         Element::Air,
+        Element::Fairy,
+        Element::Ice,
     ];
 }
 
@@ -48,7 +53,14 @@ impl Effect {
 /// Who beats whom: a circle (plant → water → fire → plant) and a second one
 /// (stone → fire, air → plant, light → air, stone → light…). A pair that is strong one
 /// way is weak the other way.
-const STRONG: [(Element, Element); 9] = [
+const STRONG: [(Element, Element); 16] = [
+    (Element::Fairy, Element::Stone),
+    (Element::Fairy, Element::Fire),
+    (Element::Light, Element::Fairy),
+    (Element::Ice, Element::Plant),
+    (Element::Ice, Element::Air),
+    (Element::Fire, Element::Ice),
+    (Element::Stone, Element::Ice),
     (Element::Plant, Element::Water),
     (Element::Water, Element::Fire),
     (Element::Fire, Element::Plant),
@@ -59,6 +71,27 @@ const STRONG: [(Element, Element); 9] = [
     (Element::Air, Element::Plant),
     (Element::Fire, Element::Air),
 ];
+
+/// How well a move works against a creature of one or two elements: both count (strong
+/// against both stays strong, strong against one and weak against the other is normal).
+pub fn effectiveness_both(
+    attack: Option<Element>,
+    defense: Element,
+    second: Option<Element>,
+) -> Effect {
+    let score = |e: Effect| match e {
+        Effect::Strong => 1,
+        Effect::Normal => 0,
+        Effect::Weak => -1,
+    };
+    let total = score(effectiveness(attack, defense))
+        + second.map_or(0, |s| score(effectiveness(attack, s)));
+    match total {
+        t if t > 0 => Effect::Strong,
+        t if t < 0 => Effect::Weak,
+        _ => Effect::Normal,
+    }
+}
 
 pub fn effectiveness(attack: Option<Element>, defense: Element) -> Effect {
     let Some(attack) = attack else {
@@ -101,6 +134,10 @@ pub enum MoveId {
     Wave,
     Blaze,
     Gale,
+    Twinkle,
+    Starfall,
+    Frost,
+    Blizzard,
 }
 
 /// What a move does.
@@ -120,7 +157,27 @@ pub struct MoveDef {
     pub kind: MoveKind,
 }
 
-pub const MOVES: [MoveDef; 15] = [
+pub const MOVES: [MoveDef; 19] = [
+    MoveDef {
+        id: MoveId::Twinkle,
+        element: Some(Element::Fairy),
+        kind: MoveKind::Damage { power: 45 },
+    },
+    MoveDef {
+        id: MoveId::Starfall,
+        element: Some(Element::Fairy),
+        kind: MoveKind::Damage { power: 75 },
+    },
+    MoveDef {
+        id: MoveId::Frost,
+        element: Some(Element::Ice),
+        kind: MoveKind::Damage { power: 45 },
+    },
+    MoveDef {
+        id: MoveId::Blizzard,
+        element: Some(Element::Ice),
+        kind: MoveKind::Damage { power: 75 },
+    },
     MoveDef {
         id: MoveId::Bump,
         element: None,
@@ -266,9 +323,9 @@ pub enum SpeciesId {
 }
 
 impl SpeciesId {
-    /// The 150 species of the game: the ten drawn by hand, then the 140 others.
-    pub const ALL: [SpeciesId; 150] = {
-        let mut all = [SpeciesId::Fernu; 150];
+    /// The 493 species of the game: the ten drawn by hand, then the 483 others.
+    pub const ALL: [SpeciesId; 493] = {
+        let mut all = [SpeciesId::Fernu; 493];
         let named = [
             SpeciesId::Fernu,
             SpeciesId::Pebbo,
@@ -315,10 +372,50 @@ impl SpeciesId {
     }
 }
 
+/// How often a species is met in the wild.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Rarity {
+    Common,
+    Uncommon,
+    Rare,
+    /// One of a kind: met only very far away, or deep under the water.
+    Legendary,
+}
+
+impl Rarity {
+    /// How often it comes up, against the others.
+    pub fn weight(self, deep: bool) -> u32 {
+        match (self, deep) {
+            (Rarity::Common, false) => 40,
+            (Rarity::Uncommon, false) => 14,
+            (Rarity::Rare, false) => 3,
+            (Rarity::Legendary, false) => 0,
+            (Rarity::Common, true) => 20,
+            (Rarity::Uncommon, true) => 14,
+            (Rarity::Rare, true) => 8,
+            (Rarity::Legendary, true) => 1,
+        }
+    }
+
+    /// Stars, for the bestiary.
+    pub fn stars(self) -> &'static str {
+        match self {
+            Rarity::Common => "",
+            Rarity::Uncommon => "★",
+            Rarity::Rare => "★★",
+            Rarity::Legendary => "★★★",
+        }
+    }
+}
+
 pub struct Species {
     pub id: SpeciesId,
     pub key: &'static str,
     pub element: Element,
+    /// A second element, for some.
+    pub second: Option<Element>,
+    /// How often it is met.
+    pub rarity: Rarity,
     /// At level 1.
     pub base: Stats,
     /// Added at each level.
@@ -348,6 +445,8 @@ pub const SPECIES: [Species; 10] = [
         id: SpeciesId::Fernu,
         key: "fernu",
         element: Element::Plant,
+        second: None,
+        rarity: Rarity::Common,
         base: stats(24, 11, 11, 10),
         growth: stats(4, 2, 2, 2),
         learnset: &[
@@ -363,6 +462,8 @@ pub const SPECIES: [Species; 10] = [
         id: SpeciesId::Pebbo,
         key: "pebbo",
         element: Element::Stone,
+        second: None,
+        rarity: Rarity::Common,
         base: stats(28, 10, 14, 6),
         growth: stats(5, 2, 3, 1),
         learnset: &[
@@ -378,6 +479,8 @@ pub const SPECIES: [Species; 10] = [
         id: SpeciesId::Lumi,
         key: "lumi",
         element: Element::Light,
+        second: Some(Element::Fairy),
+        rarity: Rarity::Uncommon,
         base: stats(20, 12, 9, 13),
         growth: stats(3, 3, 2, 3),
         learnset: &[
@@ -393,6 +496,8 @@ pub const SPECIES: [Species; 10] = [
         id: SpeciesId::Ondo,
         key: "ondo",
         element: Element::Water,
+        second: None,
+        rarity: Rarity::Common,
         base: stats(26, 11, 12, 8),
         growth: stats(4, 2, 2, 2),
         learnset: &[
@@ -408,6 +513,8 @@ pub const SPECIES: [Species; 10] = [
         id: SpeciesId::Braiso,
         key: "braiso",
         element: Element::Fire,
+        second: None,
+        rarity: Rarity::Common,
         base: stats(22, 13, 9, 11),
         growth: stats(3, 3, 2, 2),
         learnset: &[
@@ -423,6 +530,8 @@ pub const SPECIES: [Species; 10] = [
         id: SpeciesId::Plumo,
         key: "plumo",
         element: Element::Air,
+        second: None,
+        rarity: Rarity::Common,
         base: stats(21, 11, 10, 14),
         growth: stats(3, 2, 2, 3),
         learnset: &[
@@ -438,6 +547,8 @@ pub const SPECIES: [Species; 10] = [
         id: SpeciesId::Glimmi,
         key: "glimmi",
         element: Element::Light,
+        second: Some(Element::Ice),
+        rarity: Rarity::Uncommon,
         base: stats(19, 13, 8, 14),
         growth: stats(3, 3, 2, 3),
         learnset: &[
@@ -453,6 +564,8 @@ pub const SPECIES: [Species; 10] = [
         id: SpeciesId::Ruisso,
         key: "ruisso",
         element: Element::Water,
+        second: None,
+        rarity: Rarity::Common,
         base: stats(25, 12, 10, 11),
         growth: stats(4, 2, 2, 2),
         learnset: &[
@@ -468,6 +581,8 @@ pub const SPECIES: [Species; 10] = [
         id: SpeciesId::Mousso,
         key: "mousso",
         element: Element::Stone,
+        second: Some(Element::Plant),
+        rarity: Rarity::Uncommon,
         base: stats(30, 9, 15, 5),
         growth: stats(5, 2, 3, 1),
         learnset: &[
@@ -483,6 +598,8 @@ pub const SPECIES: [Species; 10] = [
         id: SpeciesId::Ventou,
         key: "ventou",
         element: Element::Air,
+        second: None,
+        rarity: Rarity::Common,
         base: stats(20, 11, 9, 15),
         growth: stats(3, 2, 2, 3),
         learnset: &[
