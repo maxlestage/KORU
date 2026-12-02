@@ -164,6 +164,15 @@ fn picture(site: &Site, req: &Request) -> Response {
 /// portraits for the picker (`/people/everyone.jpg`).
 fn people(site: &Site, req: &Request) -> Response {
     let file = req.path().rsplit('/').next().unwrap_or("");
+    // The characters' data, gzipped once (a third smaller), for the browsers that take it.
+    let gzip = req
+        .header("accept-encoding")
+        .is_some_and(|e| e.split(',').any(|x| x.trim().starts_with("gzip")));
+    if file == "people.bin" && gzip {
+        return asset("application/octet-stream", people_gz().to_vec())
+            .header("content-encoding", "gzip")
+            .header("vary", "Accept-Encoding");
+    }
     let (kind, body): (&str, Option<Vec<u8>>) = match file {
         "people.bin" => (
             "application/octet-stream",
@@ -181,6 +190,18 @@ fn people(site: &Site, req: &Request) -> Response {
         Some(b) => asset(kind, b),
         None => not_found(site, req),
     }
+}
+
+/// `people.bin`, gzipped once.
+fn people_gz() -> &'static [u8] {
+    use std::io::Write;
+    use std::sync::OnceLock;
+    static GZ: OnceLock<Vec<u8>> = OnceLock::new();
+    GZ.get_or_init(|| {
+        let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        let _ = e.write_all(koru_view::people::data());
+        e.finish().unwrap_or_default()
+    })
 }
 
 /// The portraits of all the characters on one sheet (10 columns of 96 × 128), drawn once.
@@ -256,6 +277,9 @@ fn route(app: &mut App, path: &str, site: &Arc<Site>, handler: fn(&Site, &Reques
 /// The application, ready to run, test or export.
 pub fn app(site: Arc<Site>) -> App {
     let mut app = App::new();
+    // Pages, styles, scripts and the WebAssembly bundle travel compressed (Brotli or gzip):
+    // the game opens sooner on a phone.
+    app.middleware(middleware::compress());
     app.get("/", |req: Request| async move { root(&req) });
     route(&mut app, "/assets/koru.css", &site, stylesheet);
     route(&mut app, "/assets/logo.svg", &site, logo);
