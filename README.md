@@ -154,19 +154,50 @@ qu'ils sont à jour. Aucun ne contient de règle du jeu :
 | `Assets/Koru/Generated/KoruNative.cs` | les sept fonctions de `koru.h`, rien d'autre |
 | `Assets/Koru/Generated/KoruClient.cs` | la partie en cours, libérée proprement |
 | `Assets/Koru/Generated/KoruDto.cs` | la forme du JSON envoyé par le jeu |
-| `Assets/Koru/Generated/KoruDriver.cs` | affiche ce que dit le jeu, boutons du côté de la main qui joue, vibrations, sauvegarde |
+| `Assets/Koru/Generated/KoruModelView.cs` | construit les modèles 3D fabriqués par Rust et les anime |
+| `Assets/Koru/Generated/KoruScene.cs` | la scène 3D : lieu, créatures, caméra, lumière, brouillard, effets |
+| `Assets/Koru/Generated/KoruDriver.cs` | l'interface 2D avec les images Rust, boutons du côté de la main qui joue, sauvegarde |
+| `Assets/Koru/Resources/KoruToon.shader` | l'éclairage « toon » |
 | `Assets/Koru/Editor/KoruBuild.cs` | builds Android (IL2CPP, ARM64 + ARMv7) et iOS (projet Xcode) |
 | `Tests/Interop` | un programme .NET qui joue avec la vraie bibliothèque Rust (CI) |
 
-Version : **Unity 6.3 LTS** (`6000.3.29f1`). L'écran actuel est volontairement simple : il
-sert à valider le pont Unity ⇄ Rust sur les téléphones (phase 0) ; la présentation 3D et 2D
-viendra le remplacer, la logique restant en Rust.
+Version : **Unity 6.3 LTS** (`6000.3.29f1`). 
 
 Le workflow [`unity.yml`](.github/workflows/unity.yml) compile la bibliothèque Rust pour
 Android et iOS, la place dans `Assets/Plugins`, puis, avec [GameCI](https://game.ci),
 produit un **APK Android** à installer directement et un **projet Xcode** pour iOS. Il
 faut pour cela les secrets `UNITY_LICENSE`, `UNITY_EMAIL` et `UNITY_PASSWORD` ; sans eux,
 seules les bibliothèques sont construites.
+
+### La présentation 3D et 2D (`game/view`)
+
+Tout ce que le joueur voit est aussi écrit en Rust, puis donné à Unity sous forme de
+données : Unity se contente d'afficher.
+
+| Partie | Fichier |
+|---|---|
+| Les six créatures en 3D low-poly, trois stades chacune, avec leurs parties animées (yeux, queue en koru, ailes, flammes, oreilles-feuilles) | [`model.rs`](game/view/src/model.rs) |
+| Les huit lieux : relief, fougères koru, arbres, rivière, lac, cristaux, lucioles, nuages, ciel, lumière, brouillard | [`world.rs`](game/view/src/world.rs) |
+| Les animations (respiration, clignement, battements d'ailes, flammes, saut, secousse, évolution) | [`anim.rs`](game/view/src/anim.rs) |
+| La mise en scène (qui est où, la caméra) et les effets de chaque événement (cœurs, étincelles, vibrations) | [`stage.rs`](game/view/src/stage.rs) |
+| L'interface 2D : panneaux, boutons, jauges et portraits (les mêmes dessins que le site) | [`texture.rs`](game/view/src/texture.rs) |
+| Un moteur de rendu de prévisualisation, sans GPU ni Unity, avec le même éclairage « toon » que le shader | [`render.rs`](game/view/src/render.rs) |
+
+Dans Unity, `KoruScene` construit ces modèles, les anime avec les poses calculées par
+Rust et joue les effets ; `KoruDriver` dessine l'interface 2D avec les images Rust, les
+boutons du côté de la main qui joue. Le mode « réduire les animations » fige les
+mouvements décoratifs.
+
+Aperçus (rendus par `cargo run --release -p koru-view --example preview`, aussi
+téléchargeables depuis chaque exécution de la CI) :
+
+| | | |
+|---|---|---|
+| ![La prairie](game/view/previews/place-meadow.png) | ![Le lac aux lucioles](game/view/previews/place-lake.png) | ![Un combat à la rivière](game/view/previews/battle.png) |
+
+![Fernu](game/view/previews/creature-fernu.png)
+![Braiso](game/view/previews/creature-braiso.png)
+![Plumo](game/view/previews/creature-plumo.png)
 
 ### Le monde
 

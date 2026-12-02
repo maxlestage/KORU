@@ -23,10 +23,12 @@ paquets = { git = "https://github.com/maxlestage/Paquets", default-features = fa
 tokio = { version = "1.54", features = ["macros", "rt-multi-thread"] }
 resvg = { version = "0.50", default-features = false }
 koru-core = { path = "game/core" }
+koru-art = { path = "game/art" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 paquets = { git = "https://github.com/maxlestage/Paquets", default-features = false, features = ["client"] }
 koru-core = { path = "game/core" }
+koru-art = { path = "game/art" }
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3.107"
 web-sys = { version = "0.3.107", features = [

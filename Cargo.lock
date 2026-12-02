@@ -585,6 +585,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "koru-art"
+version = "0.1.0"
+
+[[package]]
 name = "koru-core"
 version = "0.1.0"
 dependencies = [
@@ -597,6 +601,7 @@ name = "koru-site"
 version = "0.1.0"
 dependencies = [
  "js-sys",
+ "koru-art",
  "koru-core",
  "paquets",
  "resvg",

@@ -1,0 +1,434 @@
+//! Meshes in Unity's convention: Y up, Z forward, a front face is the one whose normal is
+//! `cross(b - a, c - a)`. Colours are sRGB; alpha 1 is lit by the sun, alpha 0 glows
+//! (sky, eyes' glints, flames, fireflies).
+
+pub type V3 = [f32; 3];
+pub type Rgba = [f32; 4];
+
+pub fn add(a: V3, b: V3) -> V3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+pub fn sub(a: V3, b: V3) -> V3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+pub fn mul(a: V3, s: f32) -> V3 {
+    [a[0] * s, a[1] * s, a[2] * s]
+}
+pub fn dot(a: V3, b: V3) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+pub fn cross(a: V3, b: V3) -> V3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+pub fn length(a: V3) -> f32 {
+    dot(a, a).sqrt()
+}
+pub fn normalize(a: V3) -> V3 {
+    let l = length(a);
+    if l <= f32::EPSILON {
+        [0.0, 1.0, 0.0]
+    } else {
+        mul(a, 1.0 / l)
+    }
+}
+
+/// Rotates by Euler angles in degrees, in Unity's order (Z, then X, then Y), like
+/// `Quaternion.Euler(x, y, z)`.
+pub fn rotate(v: V3, euler: V3) -> V3 {
+    let (sx, cx) = euler[0].to_radians().sin_cos();
+    let (sy, cy) = euler[1].to_radians().sin_cos();
+    let (sz, cz) = euler[2].to_radians().sin_cos();
+    let v = [v[0] * cz - v[1] * sz, v[0] * sz + v[1] * cz, v[2]];
+    let v = [v[0], v[1] * cx - v[2] * sx, v[1] * sx + v[2] * cx];
+    [v[0] * cy + v[2] * sy, v[1], -v[0] * sy + v[2] * cy]
+}
+
+/// `#rrggbb` as a colour, lit (alpha 1).
+pub fn hex(code: &str) -> Rgba {
+    let n = u32::from_str_radix(code.trim_start_matches('#'), 16).unwrap_or(0xff00ff);
+    [
+        ((n >> 16) & 255) as f32 / 255.0,
+        ((n >> 8) & 255) as f32 / 255.0,
+        (n & 255) as f32 / 255.0,
+        1.0,
+    ]
+}
+
+/// The same colour, glowing (not lit by the sun).
+pub fn glow(c: Rgba) -> Rgba {
+    [c[0], c[1], c[2], 0.0]
+}
+
+pub fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {
+    [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+        a[3] + (b[3] - a[3]) * t,
+    ]
+}
+
+/// Placement of a piece: scale, then rotation (Euler degrees), then translation.
+#[derive(Clone, Copy, Debug)]
+pub struct Place {
+    pub at: V3,
+    pub euler: V3,
+    pub scale: V3,
+}
+
+impl Place {
+    pub fn at(at: V3) -> Place {
+        Place {
+            at,
+            euler: [0.0; 3],
+            scale: [1.0; 3],
+        }
+    }
+    pub fn rot(mut self, euler: V3) -> Place {
+        self.euler = euler;
+        self
+    }
+    pub fn scale(mut self, scale: V3) -> Place {
+        self.scale = scale;
+        self
+    }
+    pub fn uniform(self, s: f32) -> Place {
+        self.scale([s, s, s])
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Mesh {
+    pub positions: Vec<V3>,
+    pub normals: Vec<V3>,
+    pub colors: Vec<Rgba>,
+    pub indices: Vec<u32>,
+}
+
+impl Mesh {
+    pub fn vertex_count(&self) -> usize {
+        self.positions.len()
+    }
+
+    fn push(&mut self, p: V3, n: V3, c: Rgba) -> u32 {
+        self.positions.push(p);
+        self.normals.push(n);
+        self.colors.push(c);
+        (self.positions.len() - 1) as u32
+    }
+
+    fn tri(&mut self, a: u32, b: u32, c: u32) {
+        self.indices.extend([a, b, c]);
+    }
+
+    /// Adds `other`, moved by `place`.
+    pub fn add(&mut self, other: &Mesh, place: Place) {
+        let base = self.positions.len() as u32;
+        for i in 0..other.positions.len() {
+            let p = other.positions[i];
+            let p = [
+                p[0] * place.scale[0],
+                p[1] * place.scale[1],
+                p[2] * place.scale[2],
+            ];
+            let n = other.normals[i];
+            let n = normalize([
+                n[0] / place.scale[0],
+                n[1] / place.scale[1],
+                n[2] / place.scale[2],
+            ]);
+            self.positions.push(add(rotate(p, place.euler), place.at));
+            self.normals.push(normalize(rotate(n, place.euler)));
+            self.colors.push(other.colors[i]);
+        }
+        self.indices.extend(other.indices.iter().map(|i| i + base));
+    }
+
+    pub fn with(mut self, other: &Mesh, place: Place) -> Mesh {
+        self.add(other, place);
+        self
+    }
+
+    /// Every triangle with its own vertices and face normal: the low-poly, faceted look.
+    pub fn faceted(&self) -> Mesh {
+        let mut out = Mesh::default();
+        for t in self.indices.chunks(3) {
+            let [a, b, c] = [t[0] as usize, t[1] as usize, t[2] as usize];
+            let (pa, pb, pc) = (self.positions[a], self.positions[b], self.positions[c]);
+            let mut n = normalize(cross(sub(pb, pa), sub(pc, pa)));
+            // Keep the face looking the way its smooth normals looked.
+            let smooth = add(add(self.normals[a], self.normals[b]), self.normals[c]);
+            if dot(n, smooth) < 0.0 {
+                n = mul(n, -1.0);
+            }
+            let ia = out.push(pa, n, self.colors[a]);
+            let ib = out.push(pb, n, self.colors[b]);
+            let ic = out.push(pc, n, self.colors[c]);
+            out.tri(ia, ib, ic);
+        }
+        out
+    }
+
+    /// Changes every colour.
+    pub fn paint(mut self, f: impl Fn(V3, Rgba) -> Rgba) -> Mesh {
+        for i in 0..self.positions.len() {
+            self.colors[i] = f(self.positions[i], self.colors[i]);
+        }
+        self
+    }
+
+    /// An ellipsoid centred on the origin.
+    pub fn ellipsoid(radii: V3, color: Rgba, segments: u32) -> Mesh {
+        let rings = (segments / 2).max(3);
+        let mut m = Mesh::default();
+        for r in 0..=rings {
+            let v = r as f32 / rings as f32;
+            let theta = v * std::f32::consts::PI;
+            for s in 0..=segments {
+                let u = s as f32 / segments as f32;
+                let phi = u * std::f32::consts::TAU;
+                let unit = [
+                    theta.sin() * phi.cos(),
+                    -theta.cos(),
+                    theta.sin() * phi.sin(),
+                ];
+                let p = [unit[0] * radii[0], unit[1] * radii[1], unit[2] * radii[2]];
+                let n = normalize([unit[0] / radii[0], unit[1] / radii[1], unit[2] / radii[2]]);
+                m.push(p, n, color);
+            }
+        }
+        let row = segments + 1;
+        for r in 0..rings {
+            for s in 0..segments {
+                let a = r * row + s;
+                let b = a + row;
+                // Outward: cross(b - a, c - a) points away from the centre.
+                m.tri(a, b, a + 1);
+                m.tri(a + 1, b, b + 1);
+            }
+        }
+        m.orient()
+    }
+
+    pub fn sphere(radius: f32, color: Rgba, segments: u32) -> Mesh {
+        Mesh::ellipsoid([radius; 3], color, segments)
+    }
+
+    /// A cone on the XZ plane, pointing up `height`.
+    pub fn cone(radius: f32, height: f32, color: Rgba, tip: Rgba, segments: u32) -> Mesh {
+        Mesh::frustum(radius, 0.0, height, color, tip, segments)
+    }
+
+    /// A cylinder, wider at the bottom when `top < bottom`.
+    pub fn frustum(
+        bottom: f32,
+        top: f32,
+        height: f32,
+        color: Rgba,
+        top_color: Rgba,
+        segments: u32,
+    ) -> Mesh {
+        let mut m = Mesh::default();
+        let slope = (bottom - top) / height.max(1e-4);
+        for s in 0..=segments {
+            let phi = s as f32 / segments as f32 * std::f32::consts::TAU;
+            let (sin, cos) = phi.sin_cos();
+            let n = normalize([cos, slope, sin]);
+            m.push([cos * bottom, 0.0, sin * bottom], n, color);
+            m.push(
+                [cos * top.max(0.0), height, sin * top.max(0.0)],
+                n,
+                top_color,
+            );
+        }
+        for s in 0..segments {
+            let a = s * 2;
+            m.tri(a, a + 1, a + 2);
+            m.tri(a + 2, a + 1, a + 3);
+        }
+        // The bottom.
+        let centre = m.push([0.0, 0.0, 0.0], [0.0, -1.0, 0.0], color);
+        for s in 0..segments {
+            let phi0 = s as f32 / segments as f32 * std::f32::consts::TAU;
+            let phi1 = (s + 1) as f32 / segments as f32 * std::f32::consts::TAU;
+            let a = m.push(
+                [phi0.cos() * bottom, 0.0, phi0.sin() * bottom],
+                [0.0, -1.0, 0.0],
+                color,
+            );
+            let b = m.push(
+                [phi1.cos() * bottom, 0.0, phi1.sin() * bottom],
+                [0.0, -1.0, 0.0],
+                color,
+            );
+            m.tri(centre, a, b);
+        }
+        m.orient()
+    }
+
+    /// A flat disc facing up.
+    pub fn disc(radius: f32, color: Rgba, segments: u32) -> Mesh {
+        let mut m = Mesh::default();
+        let centre = m.push([0.0; 3], [0.0, 1.0, 0.0], color);
+        for s in 0..=segments {
+            let phi = s as f32 / segments as f32 * std::f32::consts::TAU;
+            m.push(
+                [phi.cos() * radius, 0.0, phi.sin() * radius],
+                [0.0, 1.0, 0.0],
+                color,
+            );
+        }
+        for s in 0..segments {
+            m.tri(centre, s + 1, s + 2);
+        }
+        m.orient()
+    }
+
+    /// A tube following `path`, `radius(t)` along it (t from 0 to 1).
+    pub fn tube(
+        path: &[V3],
+        radius: impl Fn(f32) -> f32,
+        color: impl Fn(f32) -> Rgba,
+        sides: u32,
+    ) -> Mesh {
+        let mut m = Mesh::default();
+        if path.len() < 2 {
+            return m;
+        }
+        let mut normal = {
+            let t = normalize(sub(path[1], path[0]));
+            let helper = if t[1].abs() < 0.9 {
+                [0.0, 1.0, 0.0]
+            } else {
+                [1.0, 0.0, 0.0]
+            };
+            normalize(cross(t, helper))
+        };
+        let n = path.len();
+        for (i, p) in path.iter().enumerate() {
+            let tangent = normalize(if i + 1 < n {
+                sub(path[i + 1], *p)
+            } else {
+                sub(*p, path[i - 1])
+            });
+            // Parallel transport: the ring does not twist.
+            normal = normalize(sub(normal, mul(tangent, dot(normal, tangent))));
+            let binormal = cross(tangent, normal);
+            let t = i as f32 / (n - 1) as f32;
+            let r = radius(t);
+            for s in 0..=sides {
+                let phi = s as f32 / sides as f32 * std::f32::consts::TAU;
+                let dir = add(mul(normal, phi.cos()), mul(binormal, phi.sin()));
+                m.push(add(*p, mul(dir, r)), dir, color(t));
+            }
+        }
+        let row = sides + 1;
+        for i in 0..(n as u32 - 1) {
+            for s in 0..sides {
+                let a = i * row + s;
+                let b = a + row;
+                m.tri(a, b, a + 1);
+                m.tri(a + 1, b, b + 1);
+            }
+        }
+        m.orient()
+    }
+
+    /// Flips every triangle whose face points against its vertex normals, so that the
+    /// winding rule holds whatever the builder did.
+    fn orient(mut self) -> Mesh {
+        for t in self.indices.chunks_mut(3) {
+            let [a, b, c] = [t[0] as usize, t[1] as usize, t[2] as usize];
+            let face = cross(
+                sub(self.positions[b], self.positions[a]),
+                sub(self.positions[c], self.positions[a]),
+            );
+            let smooth = add(add(self.normals[a], self.normals[b]), self.normals[c]);
+            if dot(face, smooth) < 0.0 {
+                t.swap(1, 2);
+            }
+        }
+        self
+    }
+
+    /// The highest point of the mesh.
+    pub fn top(&self) -> f32 {
+        self.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max)
+    }
+}
+
+/// A koru: a spiral that unwinds, then a stem, in the XY plane (centre at the origin).
+pub fn koru_path(size: f32, turns: f32, steps: usize) -> Vec<V3> {
+    let total = turns * std::f32::consts::TAU;
+    let start = 0.9;
+    let mut path: Vec<V3> = (0..=steps)
+        .map(|i| {
+            let t = start + (total - start) * i as f32 / steps as f32;
+            let r = size * (t / total).powf(1.15);
+            [r * t.cos(), r * t.sin(), 0.0]
+        })
+        .collect();
+    let last = *path.last().expect("steps > 0");
+    for i in 1..=steps / 3 {
+        let t = i as f32 / (steps / 3) as f32;
+        path.push([last[0] + size * 0.25 * t, last[1] - size * 1.6 * t, 0.0]);
+    }
+    path.reverse();
+    path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn outward(m: &Mesh, centre: V3) -> bool {
+        m.indices.chunks(3).all(|t| {
+            let [a, b, c] = [t[0] as usize, t[1] as usize, t[2] as usize];
+            let face = cross(
+                sub(m.positions[b], m.positions[a]),
+                sub(m.positions[c], m.positions[a]),
+            );
+            let mid = mul(
+                add(add(m.positions[a], m.positions[b]), m.positions[c]),
+                1.0 / 3.0,
+            );
+            length(face) < 1e-7 || dot(face, sub(mid, centre)) >= -1e-6
+        })
+    }
+
+    #[test]
+    fn shapes_face_outward() {
+        let white = hex("#ffffff");
+        assert!(outward(
+            &Mesh::ellipsoid([1.0, 0.5, 0.8], white, 12),
+            [0.0; 3]
+        ));
+        assert!(outward(
+            &Mesh::cone(1.0, 2.0, white, white, 8),
+            [0.0, 0.5, 0.0]
+        ));
+        assert!(outward(&Mesh::sphere(1.0, white, 10).faceted(), [0.0; 3]));
+    }
+
+    #[test]
+    fn rotation_matches_unity() {
+        let close = |a: V3, b: V3| length(sub(a, b)) < 1e-5;
+        // Quaternion.Euler(0, 90, 0) * forward = right; (90, 0, 0) * forward = down.
+        assert!(close(
+            rotate([0.0, 0.0, 1.0], [0.0, 90.0, 0.0]),
+            [1.0, 0.0, 0.0]
+        ));
+        assert!(close(
+            rotate([0.0, 0.0, 1.0], [90.0, 0.0, 0.0]),
+            [0.0, -1.0, 0.0]
+        ));
+        assert!(close(
+            rotate([1.0, 0.0, 0.0], [0.0, 0.0, 90.0]),
+            [0.0, 1.0, 0.0]
+        ));
+    }
+}

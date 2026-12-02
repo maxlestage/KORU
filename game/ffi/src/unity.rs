@@ -7,8 +7,14 @@
 //! - `KoruNative.cs`: the seven C functions of `koru.h`, nothing else;
 //! - `KoruClient.cs`: the same, as a C# object that frees what it holds;
 //! - `KoruDto.cs`: the shape of the JSON the game sends (for `JsonUtility`);
-//! - `KoruDriver.cs`: draws what the game says (texts, bars, the buttons it offers, on the
-//!   side of the hand that plays), sends back the command of the tapped button, saves;
+//! - `KoruModelView.cs`: builds the meshes Rust makes (koru-view) and poses their parts
+//!   every frame with the animations Rust computes;
+//! - `KoruScene.cs`: the 3D scene: the place, the creatures where the staging puts them,
+//!   the camera, the light, the fog and the effects of each tap;
+//! - `KoruDriver.cs`: the 2D interface, drawn with the images Rust makes (panels, buttons,
+//!   gauges, portraits): the quest, the story, the team, and the buttons the game offers on
+//!   the side of the hand that plays; it sends back the tapped command and saves;
+//! - `Resources/KoruToon.shader`: the toon shading (the same formulas as the previews);
 //! - `Editor/KoruBuild.cs`: the Android (IL2CPP, ARM64 + ARMv7) and iOS builds;
 //! - the scene, the build settings and the Unity version;
 //! - `Tests/Interop`: a .NET console program that plays through the real library.
@@ -23,13 +29,13 @@ const SCENE_GUID: &str = "8f2c1d4b6a7e4c0f9b3d5e7a1c2b4d6e";
 
 const HEADER: &str = "// GENERATED from Rust (game/ffi/src/unity.rs) by `cargo run -p koru-ffi --bin koru-unity`.\n// Do not edit: change the Rust generator. No rule of the game lives here.\n";
 
-const NATIVE: &str = r#"using System;
+const NATIVE: &str = r##"using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Koru
 {
-    /// The C functions of the game logic (koru.h). A binding only.
+    /// The C functions of the game logic and its presentation (koru.h). A binding only.
     public static class KoruNative
     {
 #if UNITY_IOS && !UNITY_EDITOR
@@ -45,6 +51,23 @@ namespace Koru
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_game_set_lang(IntPtr game, byte[] lang);
         [DllImport(Lib)] public static extern void koru_game_free(IntPtr game);
         [DllImport(Lib)] public static extern void koru_string_free(IntPtr s);
+        [DllImport(Lib)] public static extern IntPtr koru_game_stage(IntPtr game);
+
+        [DllImport(Lib)] public static extern IntPtr koru_view_place(byte[] place);
+        [DllImport(Lib)] public static extern IntPtr koru_view_creature(byte[] species, byte stage);
+        [DllImport(Lib)] public static extern IntPtr koru_view_particle(byte[] name);
+        [DllImport(Lib)] public static extern uint koru_view_part_count(IntPtr model);
+        [DllImport(Lib)] public static extern uint koru_view_part_vertex_count(IntPtr model, uint part);
+        [DllImport(Lib)] public static extern uint koru_view_part_index_count(IntPtr model, uint part);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_info(IntPtr model, uint part, [Out] float[] info);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_copy(IntPtr model, uint part, [Out] float[] positions, [Out] float[] normals, [Out] float[] colors, [Out] uint[] indices);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_environment(IntPtr model, [Out] float[] environment);
+        [DllImport(Lib)] public static extern void koru_view_free(IntPtr model);
+        [DllImport(Lib)] public static extern void koru_view_pose(uint anim, float phase, float amount, float time, [MarshalAs(UnmanagedType.I1)] bool calm, [Out] float[] pose);
+        [DllImport(Lib)] public static extern IntPtr koru_view_image(byte[] name, uint size);
+        [DllImport(Lib)] public static extern uint koru_view_image_size(IntPtr image);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_image_copy(IntPtr image, [Out] byte[] rgba);
+        [DllImport(Lib)] public static extern void koru_view_image_free(IntPtr image);
 
         /// A NUL-terminated UTF-8 string, or null.
         public static byte[] Utf8(string s)
@@ -61,7 +84,7 @@ namespace Koru
         }
     }
 }
-"#;
+"##;
 
 const CLIENT: &str = r#"using System;
 
@@ -82,6 +105,8 @@ namespace Koru
         public string Apply(string commandJson) { return KoruNative.Take(KoruNative.koru_game_apply(game, KoruNative.Utf8(commandJson))); }
         public string State() { return KoruNative.Take(KoruNative.koru_game_state(game)); }
         public string Save() { return KoruNative.Take(KoruNative.koru_game_save(game)); }
+        /// The staging of the 3D scene now (JSON).
+        public string Stage() { return KoruNative.Take(KoruNative.koru_game_stage(game)); }
         public bool SetLanguage(string code) { return KoruNative.koru_game_set_lang(game, KoruNative.Utf8(code)); }
 
         public void Dispose()
@@ -99,11 +124,11 @@ namespace Koru
 }
 "#;
 
-const DTO: &str = r#"using System;
+const DTO: &str = r##"using System;
 
 namespace Koru
 {
-    // The shape of the JSON sent by the game (koru-ffi), for JsonUtility.
+    // The shape of the JSON sent by the game and its presentation (koru-ffi), for JsonUtility.
 
     [Serializable] public class KoruCreatureDto { public string key; public string name; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; }
@@ -113,36 +138,40 @@ namespace Koru
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; }
     [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
-    [Serializable] public class KoruResultDto { public bool ok; public string error; public KoruEventDto[] events; public KoruStateDto state; }
+    [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
+    [Serializable] public class KoruResultDto { public bool ok; public string error; public KoruEventDto[] events; public KoruEffectDto[] effects; public KoruStateDto state; }
+    [Serializable] public class KoruActorDto { public string role; public string species; public int stage; public float[] position; public float yaw; public float scale; public bool resting; }
+    [Serializable] public class KoruCameraDto { public float[] position; public float[] target; public float fov; }
+    [Serializable] public class KoruStageDto { public string place; public bool battle; public KoruActorDto[] actors; public KoruCameraDto camera; }
 }
-"#;
+"##;
 
-const DRIVER: &str = r#"using System;
+const DRIVER: &str = r##"using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using UnityEngine;
 
 namespace Koru
 {
-    /// Draws what the game says and sends back the button the player taps. It starts by
-    /// itself with any scene. The 3D and 2D presentation will replace this screen; the
-    /// game logic stays in Rust.
+    /// Starts KORU with any scene: the game (Rust), the 3D scene (KoruScene) and the 2D
+    /// interface drawn with the images Rust makes. Every control sits on the side of the
+    /// hand that plays; nothing here decides a rule of the game.
     public sealed class KoruDriver : MonoBehaviour
     {
         KoruClient client;
         KoruStateDto state;
+        KoruScene scene;
         readonly List<string> log = new List<string>();
+        readonly Dictionary<string, Texture2D> images = new Dictionary<string, Texture2D>();
         string savePath;
-        GUIStyle text, title, button, main;
+        GUIStyle text, small, title, button, main, panel;
+        float unit;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
             if (FindAnyObjectByType<KoruDriver>() != null) return;
-            var camera = new GameObject("Camera").AddComponent<Camera>();
-            camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color(0.024f, 0.098f, 0.102f);
-            DontDestroyOnLoad(camera.gameObject);
             var host = new GameObject("KORU");
             DontDestroyOnLoad(host);
             host.AddComponent<KoruDriver>();
@@ -151,12 +180,26 @@ namespace Koru
         void Awake()
         {
             Application.targetFrameRate = 60;
+            var camera = Camera.main;
+            if (camera == null)
+            {
+                camera = new GameObject("Camera").AddComponent<Camera>();
+                camera.tag = "MainCamera";
+                DontDestroyOnLoad(camera.gameObject);
+            }
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 200f;
+            var world = new GameObject("World");
+            DontDestroyOnLoad(world);
+            scene = world.AddComponent<KoruScene>();
+            scene.Init(camera);
+
             savePath = Path.Combine(Application.persistentDataPath, "koru-save.json");
             string save = File.Exists(savePath) ? File.ReadAllText(savePath) : null;
             ulong seed = (ulong)DateTime.UtcNow.Ticks;
             try { client = new KoruClient(seed, save, Language()); }
             catch (InvalidOperationException) { client = new KoruClient(seed, null, Language()); }
-            state = JsonUtility.FromJson<KoruStateDto>(client.State());
+            Refresh(JsonUtility.FromJson<KoruStateDto>(client.State()));
         }
 
         static string Language()
@@ -169,28 +212,94 @@ namespace Koru
             }
         }
 
+        void Refresh(KoruStateDto now)
+        {
+            state = now;
+            scene.Calm = state.settings != null && state.settings.reduce_motion;
+            scene.Haptics = state.settings == null || state.settings.haptics;
+            scene.Show(JsonUtility.FromJson<KoruStageDto>(client.Stage()));
+        }
+
         void Play(string commandJson)
         {
             var result = JsonUtility.FromJson<KoruResultDto>(client.Apply(commandJson));
             if (!result.ok) { Debug.LogWarning("KORU: " + result.error); return; }
-            state = result.state;
-            foreach (var e in result.events)
-            {
-                log.Add(e.text);
-                Feel(e.kind);
-            }
-            while (log.Count > 5) log.RemoveAt(0);
+            Refresh(result.state);
+            scene.Play(result.effects);
+            foreach (var e in result.events) log.Add(Plain(e.text));
+            while (log.Count > 3) log.RemoveAt(0);
             File.WriteAllText(savePath, client.Save());
         }
 
-        /// Multisensory feedback, when the player wants it.
-        void Feel(string kind)
+        /// The texts without the pictograms the default font cannot draw.
+        static string Plain(string s)
         {
-            if (state.settings == null || !state.settings.haptics) return;
-#if UNITY_ANDROID || UNITY_IOS
-            if (kind == "befriended" || kind == "evolved" || kind == "quest_completed" || kind == "moved")
-                Handheld.Vibrate();
-#endif
+            if (string.IsNullOrEmpty(s)) return s;
+            var b = new StringBuilder(s.Length);
+            foreach (char c in s)
+            {
+                if (char.IsSurrogate(c) || (c >= 0x2600 && c <= 0x27BF) || (c >= 0x2B00 && c <= 0x2BFF) || c == 0xFE0F || c == 0x200D) continue;
+                b.Append(c);
+            }
+            return b.ToString().Trim();
+        }
+
+        Texture2D Image(string name, int size)
+        {
+            Texture2D tex;
+            if (images.TryGetValue(name, out tex)) return tex;
+            var handle = KoruNative.koru_view_image(KoruNative.Utf8(name), (uint)size);
+            if (handle == IntPtr.Zero) return null;
+            int s = (int)KoruNative.koru_view_image_size(handle);
+            var rgba = new byte[s * s * 4];
+            KoruNative.koru_view_image_copy(handle, rgba);
+            KoruNative.koru_view_image_free(handle);
+            tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            tex.LoadRawTextureData(rgba);
+            tex.Apply();
+            images[name] = tex;
+            return tex;
+        }
+
+        GUIStyle Sliced(string normal, string active, Color color, int fontSize)
+        {
+            var style = new GUIStyle(GUI.skin.button) { fontSize = fontSize, wordWrap = true, alignment = TextAnchor.MiddleLeft, padding = new RectOffset((int)(unit * 0.6f), (int)(unit * 0.4f), 4, 4) };
+            style.border = new RectOffset(32, 32, 32, 32);
+            style.normal.background = Image(normal, 96);
+            style.hover.background = Image(normal, 96);
+            style.active.background = Image(active, 96);
+            style.normal.textColor = style.hover.textColor = style.active.textColor = color;
+            return style;
+        }
+
+        void Styles(float u)
+        {
+            if (text != null && Mathf.Approximately(unit, u)) return;
+            unit = u;
+            var light = new Color(0.95f, 0.97f, 0.94f);
+            text = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(u * 0.5f), wordWrap = true };
+            text.normal.textColor = light;
+            small = new GUIStyle(text) { fontSize = Mathf.RoundToInt(u * 0.42f) };
+            small.normal.textColor = new Color(0.74f, 0.82f, 0.78f);
+            title = new GUIStyle(text) { fontSize = Mathf.RoundToInt(u * 0.62f), fontStyle = FontStyle.Bold };
+            panel = new GUIStyle { border = new RectOffset(32, 32, 32, 32) };
+            panel.normal.background = Image("panel", 96);
+            button = Sliced("button", "button_pressed", light, Mathf.RoundToInt(u * 0.5f));
+            main = Sliced("button_main", "button_pressed", new Color(0.02f, 0.14f, 0.1f), Mathf.RoundToInt(u * 0.52f));
+            main.fontStyle = FontStyle.Bold;
+        }
+
+        void Bar(Rect r, float value, float max, string fill)
+        {
+            GUI.DrawTexture(r, Image("bar_track", 96), ScaleMode.StretchToFill);
+            float k = max > 0 ? Mathf.Clamp01(value / max) : 0f;
+            if (k > 0f) GUI.DrawTexture(new Rect(r.x, r.y, Mathf.Max(r.width * k, r.height), r.height), Image(fill, 96), ScaleMode.StretchToFill);
+        }
+
+        void Portrait(Rect r, string key, int stage)
+        {
+            var tex = Image("portrait:" + key + ":" + stage, 128);
+            if (tex != null) GUI.DrawTexture(r, tex, ScaleMode.ScaleToFit);
         }
 
         void ToggleHand()
@@ -203,81 +312,513 @@ namespace Koru
                 + ",\"gentle\":" + (s.gentle ? "true" : "false") + "}}");
         }
 
-        void Styles(float u)
-        {
-            text = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(u * 0.55f), wordWrap = true };
-            text.normal.textColor = new Color(0.95f, 0.97f, 0.94f);
-            title = new GUIStyle(text) { fontSize = Mathf.RoundToInt(u * 0.85f), fontStyle = FontStyle.Bold };
-            button = new GUIStyle(GUI.skin.button) { fontSize = Mathf.RoundToInt(u * 0.55f), wordWrap = true };
-            main = new GUIStyle(button) { fontStyle = FontStyle.Bold };
-            main.normal.textColor = new Color(0.43f, 0.88f, 0.6f);
-        }
-
         void OnGUI()
         {
             if (state == null) return;
             Rect safe = Screen.safeArea;
             safe.y = Screen.height - safe.yMax;
             float scale = state.settings != null && state.settings.target_scale > 0 ? state.settings.target_scale / 125f : 1f;
-            float u = Mathf.Min(safe.width, safe.height) / 16f * scale;
+            float u = Mathf.Min(safe.width, safe.height) / 15f * scale;
             Styles(u);
-            float pad = u * 0.4f;
-            float y = safe.y + pad;
-            float w = safe.width - pad * 2;
+            float pad = u * 0.35f;
+            bool left = state.settings != null && state.settings.hand == "Left";
 
-            GUI.Label(new Rect(safe.x + pad, y, w, u), state.zone_name + " · " + state.place_name, title);
-            y += u * 1.2f;
+            // Top: the quest, and the hand switch on the side of the other hand.
+            var top = new Rect(safe.x + pad, safe.y + pad, safe.width - pad * 3 - u * 1.8f, u * 2.1f);
+            if (left) top.x = safe.x + pad * 2 + u * 1.8f;
+            GUI.Box(top, GUIContent.none, panel);
+            GUI.DrawTexture(new Rect(top.x + pad, top.y + pad, u * 1.3f, u * 1.3f), Image("logo", 96), ScaleMode.ScaleToFit);
             if (state.quest != null && !string.IsNullOrEmpty(state.quest.title))
             {
-                GUI.Label(new Rect(safe.x + pad, y, w, u * 1.6f), "📜 " + state.quest.title + " — " + state.quest.goal, text);
-                y += u * 1.7f;
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), state.quest.title, title);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), state.quest.goal, small);
             }
-            if (state.in_battle && state.battle != null)
+            var handRect = new Rect(left ? safe.x + pad : safe.xMax - pad - u * 1.8f, safe.y + pad, u * 1.8f, u * 2.1f);
+            if (GUI.Button(handRect, left ? "◀" : "▶", button)) ToggleHand();
+
+            float y = top.yMax + pad;
+            GUI.Label(new Rect(safe.x + pad * 2, y, safe.width - pad * 4, u * 0.8f), state.zone_name + " · " + state.place_name, small);
+            y += u * 0.8f;
+
+            // The wild creature of a battle, under the quest.
+            if (state.in_battle && state.battle != null && !string.IsNullOrEmpty(state.battle.key))
             {
                 var b = state.battle;
-                GUI.Label(new Rect(safe.x + pad, y, w, u), b.name + "  " + b.hp + "/" + b.max_hp + "  ♥ " + b.trust + "/100", title);
-                y += u * 1.1f;
-            }
-            foreach (var c in state.team ?? new KoruCreatureDto[0])
-            {
-                GUI.Label(new Rect(safe.x + pad, y, w, u * 0.8f), c.name + "  " + c.level + "  " + c.hp + "/" + c.max_hp + (c.can_evolve ? "  ✨" : ""), text);
-                y += u * 0.8f;
-            }
-            y += pad;
-            foreach (var line in log)
-            {
-                GUI.Label(new Rect(safe.x + pad, y, w, u * 1.5f), line, text);
-                y += u * 0.9f;
+                var r = new Rect(safe.xMax - pad - u * 7.2f, y, u * 7.2f, u * 2.4f);
+                GUI.Box(r, GUIContent.none, panel);
+                Portrait(new Rect(r.x + pad, r.y + pad, u * 1.6f, u * 1.6f), b.key, 0);
+                GUI.Label(new Rect(r.x + u * 2.1f, r.y + pad * 0.5f, r.width - u * 2.4f, u * 0.8f), b.name + "  " + b.level, title);
+                Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.0f, r.width - u * 2.5f, u * 0.4f), b.hp, b.max_hp, "bar_energy");
+                Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.6f, r.width - u * 2.5f, u * 0.4f), b.trust, 100, "bar_trust");
+                y = r.yMax + pad;
             }
 
-            // The buttons, from the bottom, on the side of the hand that plays.
-            var actions = state.actions ?? new KoruActionDto[0];
-            float bw = Mathf.Min(w, u * 11f);
-            float bh = u * 1.6f;
-            bool left = state.settings != null && state.settings.hand == "Left";
-            float x = left ? safe.x + pad : safe.xMax - pad - bw;
-            float by = safe.yMax - pad - bh;
-            if (GUI.Button(new Rect(left ? safe.xMax - pad - u * 2.2f : safe.x + pad, safe.y + pad, u * 2.2f, u * 1.2f), left ? "◀✋" : "✋▶", button))
-                ToggleHand();
-            for (int i = actions.Length - 1; i >= 0; i--)
+            // The last lines of the story.
+            if (log.Count > 0)
             {
-                if (by < y) break;
-                if (GUI.Button(new Rect(x, by, bw, bh), actions[i].label, i == 0 ? main : button))
+                var r = new Rect(safe.x + pad, y, safe.width - pad * 2, u * (0.75f * log.Count + 0.5f));
+                GUI.Box(r, GUIContent.none, panel);
+                for (int i = 0; i < log.Count; i++)
+                    GUI.Label(new Rect(r.x + pad * 1.5f, r.y + pad * 0.7f + i * u * 0.75f, r.width - pad * 3, u * 0.8f), log[i], i == log.Count - 1 ? text : small);
+            }
+
+            // Bottom: the buttons on the side of the hand that plays, the team on the other.
+            var actions = state.actions ?? new KoruActionDto[0];
+            float bw = Mathf.Min(safe.width * 0.6f, u * 9.5f);
+            float bh = u * 1.5f;
+            float bx = left ? safe.x + pad : safe.xMax - pad - bw;
+            float by = safe.yMax - pad - bh;
+            int shown = 0;
+            for (int i = actions.Length - 1; i >= 0 && shown < 6; i--, shown++)
+            {
+                if (GUI.Button(new Rect(bx, by, bw, bh), Plain(actions[i].label), i == 0 ? main : button))
                 {
                     Play(actions[i].command_json);
                     break;
                 }
                 by -= bh + pad * 0.5f;
             }
+            float tw = safe.width - bw - pad * 3;
+            float tx = left ? bx + bw + pad : safe.x + pad;
+            float ty = safe.yMax - pad;
+            var team = state.team ?? new KoruCreatureDto[0];
+            for (int i = 0; i < team.Length; i++)
+            {
+                var c = team[i];
+                ty -= u * 1.7f;
+                var r = new Rect(tx, ty, tw, u * 1.55f);
+                GUI.Box(r, GUIContent.none, panel);
+                Portrait(new Rect(r.x + pad * 0.5f, r.y + pad * 0.4f, u * 1.2f, u * 1.2f), c.key, c.stage);
+                GUI.Label(new Rect(r.x + u * 1.45f, r.y + pad * 0.3f, r.width - u * 1.6f, u * 0.7f), c.name + " " + c.level + (c.can_evolve ? " +" : ""), small);
+                Bar(new Rect(r.x + u * 1.45f, r.y + u * 0.8f, r.width - u * 1.7f, u * 0.28f), c.hp, c.max_hp, "bar_energy");
+                Bar(new Rect(r.x + u * 1.45f, r.y + u * 1.15f, r.width - u * 1.7f, u * 0.2f), c.bond, 100, "bar_bond");
+                if (state.in_battle) break;
+            }
         }
 
         void OnDestroy()
         {
             if (client != null) client.Dispose();
+            foreach (var tex in images.Values) Destroy(tex);
         }
     }
 }
-"#;
+"##;
+
+const MODEL: &str = r##"using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Koru
+{
+    /// A model drawn by the Rust presentation (koru-view): one object per part, each moved
+    /// every frame by the pose Rust computes. Root → Body (effects) → parts.
+    public sealed class KoruModelView
+    {
+        public readonly GameObject Root;
+        public readonly Transform Body;
+        /// For a place: sky, fog, sun, ambient and camera (27 floats); null otherwise.
+        public float[] Environment;
+        readonly List<Transform> parts = new List<Transform>();
+        readonly List<Vector3> pivots = new List<Vector3>();
+        readonly List<Vector3> anims = new List<Vector3>();
+        static readonly float[] pose = new float[9];
+
+        KoruModelView(IntPtr model, string name, Transform parent, Material material)
+        {
+            Root = new GameObject(name);
+            Root.transform.SetParent(parent, false);
+            Body = new GameObject("Body").transform;
+            Body.SetParent(Root.transform, false);
+            var info = new float[6];
+            uint count = KoruNative.koru_view_part_count(model);
+            for (uint i = 0; i < count; i++)
+            {
+                uint v = KoruNative.koru_view_part_vertex_count(model, i);
+                uint n = KoruNative.koru_view_part_index_count(model, i);
+                var positions = new float[v * 3];
+                var normals = new float[v * 3];
+                var colors = new float[v * 4];
+                var indices = new uint[n];
+                KoruNative.koru_view_part_copy(model, i, positions, normals, colors, indices);
+                KoruNative.koru_view_part_info(model, i, info);
+                var p = new Vector3[v];
+                var nn = new Vector3[v];
+                var c = new Color[v];
+                for (int k = 0; k < v; k++)
+                {
+                    p[k] = new Vector3(positions[k * 3], positions[k * 3 + 1], positions[k * 3 + 2]);
+                    nn[k] = new Vector3(normals[k * 3], normals[k * 3 + 1], normals[k * 3 + 2]);
+                    c[k] = new Color(colors[k * 4], colors[k * 4 + 1], colors[k * 4 + 2], colors[k * 4 + 3]);
+                }
+                var tris = new int[n];
+                for (int k = 0; k < n; k++) tris[k] = (int)indices[k];
+                var mesh = new Mesh { indexFormat = v > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+                mesh.vertices = p;
+                mesh.normals = nn;
+                mesh.colors = c;
+                mesh.triangles = tris;
+                mesh.RecalculateBounds();
+                var part = new GameObject("Part " + i);
+                part.transform.SetParent(Body, false);
+                var pivot = new Vector3(info[0], info[1], info[2]);
+                part.transform.localPosition = pivot;
+                part.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = part.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                parts.Add(part.transform);
+                pivots.Add(pivot);
+                anims.Add(new Vector3(info[3], info[4], info[5]));
+            }
+            var environment = new float[27];
+            if (KoruNative.koru_view_environment(model, environment)) Environment = environment;
+            KoruNative.koru_view_free(model);
+        }
+
+        static KoruModelView Make(IntPtr model, string name, Transform parent, Material material)
+        {
+            return model == IntPtr.Zero ? null : new KoruModelView(model, name, parent, material);
+        }
+
+        public static KoruModelView Place(string place, Transform parent, Material material)
+        {
+            return Make(KoruNative.koru_view_place(KoruNative.Utf8(place)), "Place " + place, parent, material);
+        }
+
+        public static KoruModelView Creature(string species, int stage, Transform parent, Material material)
+        {
+            return Make(KoruNative.koru_view_creature(KoruNative.Utf8(species), (byte)stage), species, parent, material);
+        }
+
+        public static KoruModelView Particle(string name, Transform parent, Material material)
+        {
+            return Make(KoruNative.koru_view_particle(KoruNative.Utf8(name)), name, parent, material);
+        }
+
+        /// Moves every part as the Rust animations say. `calm` keeps decorations still.
+        public void Animate(float time, bool calm)
+        {
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (anims[i].x == 0) continue;
+                Pose(parts[i], pivots[i], (uint)anims[i].x, anims[i].y, anims[i].z, time, calm);
+            }
+        }
+
+        /// Places a transform at the pose of an animation, around `rest`.
+        public static void Pose(Transform t, Vector3 rest, uint anim, float phase, float amount, float time, bool calm)
+        {
+            KoruNative.koru_view_pose(anim, phase, amount, time, calm, pose);
+            t.localPosition = rest + new Vector3(pose[0], pose[1], pose[2]);
+            t.localRotation = Quaternion.Euler(pose[3], pose[4], pose[5]);
+            t.localScale = new Vector3(pose[6], pose[7], pose[8]);
+        }
+
+        public void Destroy()
+        {
+            foreach (var t in parts)
+            {
+                var filter = t.GetComponent<MeshFilter>();
+                if (filter != null) UnityEngine.Object.Destroy(filter.sharedMesh);
+            }
+            UnityEngine.Object.Destroy(Root);
+        }
+    }
+}
+"##;
+
+const SCENE: &str = r##"using System.Collections.Generic;
+using UnityEngine;
+
+namespace Koru
+{
+    /// The 3D scene: the place, the creatures where the staging puts them, the camera,
+    /// the light and the effects of each tap. Everything comes from Rust (koru-view).
+    public sealed class KoruScene : MonoBehaviour
+    {
+        sealed class Actor
+        {
+            public KoruActorDto Dto;
+            public KoruModelView View;
+            public float EffectStart = -100f;
+            public uint EffectAnim;
+        }
+
+        sealed class Particle
+        {
+            public KoruModelView View;
+            public float Start;
+        }
+
+        sealed class Pending
+        {
+            public float At;
+            public KoruEffectDto Effect;
+        }
+
+        Material material;
+        Camera view;
+        Light sun;
+        KoruModelView place;
+        string placeName;
+        readonly Dictionary<string, Actor> actors = new Dictionary<string, Actor>();
+        readonly List<Particle> particles = new List<Particle>();
+        readonly List<Pending> pending = new List<Pending>();
+        Vector3 cameraPosition = new Vector3(0f, 1.6f, -3.9f);
+        Vector3 cameraTarget = new Vector3(0f, 0.55f, 1.4f);
+        float cameraFov = 50f;
+
+        /// Decorative motions stay still (the player's "reduce motion" setting).
+        public bool Calm;
+        /// Vibrations (the player's "haptics" setting).
+        public bool Haptics = true;
+
+        public void Init(Camera camera)
+        {
+            view = camera;
+            var shader = Shader.Find("Koru/Toon");
+            material = new Material(shader != null ? shader : Shader.Find("Unlit/Color"));
+            var light = new GameObject("Sun");
+            light.transform.SetParent(transform, false);
+            sun = light.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.shadows = LightShadows.None;
+            view.transform.position = cameraPosition;
+            view.transform.LookAt(cameraTarget);
+        }
+
+        static Vector3 V(float[] a)
+        {
+            return a != null && a.Length >= 3 ? new Vector3(a[0], a[1], a[2]) : Vector3.zero;
+        }
+
+        static Color C(float[] e, int i)
+        {
+            return new Color(e[i], e[i + 1], e[i + 2], 1f);
+        }
+
+        void Environment(float[] e)
+        {
+            if (e == null) return;
+            view.clearFlags = CameraClearFlags.SolidColor;
+            view.backgroundColor = C(e, 3);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = C(e, 6);
+            RenderSettings.fogStartDistance = e[9];
+            RenderSettings.fogEndDistance = e[10];
+            var direction = new Vector3(e[11], e[12], e[13]);
+            sun.transform.rotation = Quaternion.LookRotation(direction);
+            sun.color = C(e, 14);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = C(e, 17);
+            Shader.SetGlobalVector("_KoruSunDir", direction.normalized);
+            Shader.SetGlobalColor("_KoruSun", C(e, 14));
+            Shader.SetGlobalColor("_KoruAmbient", C(e, 17));
+        }
+
+        /// Shows the staging of the game (koru_game_stage).
+        public void Show(KoruStageDto stage)
+        {
+            if (stage == null) return;
+            if (stage.place != placeName)
+            {
+                if (place != null) place.Destroy();
+                place = KoruModelView.Place(stage.place, transform, material);
+                placeName = stage.place;
+                if (place != null) Environment(place.Environment);
+            }
+            var seen = new HashSet<string>();
+            var actorsNow = stage.actors ?? new KoruActorDto[0];
+            for (int i = 0; i < actorsNow.Length; i++)
+            {
+                var a = actorsNow[i];
+                string key = a.role == "wild" ? "wild" : "team" + i;
+                seen.Add(key);
+                Actor actor;
+                if (!actors.TryGetValue(key, out actor) || actor.Dto.species != a.species || actor.Dto.stage != a.stage)
+                {
+                    if (actor != null) actor.View.Destroy();
+                    actor = new Actor { View = KoruModelView.Creature(a.species, a.stage, transform, material) };
+                    if (actor.View == null) continue;
+                    actor.View.Root.transform.localPosition = V(a.position);
+                    actors[key] = actor;
+                }
+                actor.Dto = a;
+            }
+            var gone = new List<string>();
+            foreach (var pair in actors) if (!seen.Contains(pair.Key)) gone.Add(pair.Key);
+            foreach (var key in gone)
+            {
+                actors[key].View.Destroy();
+                actors.Remove(key);
+            }
+            if (stage.camera != null)
+            {
+                cameraPosition = V(stage.camera.position);
+                cameraTarget = V(stage.camera.target);
+                cameraFov = stage.camera.fov;
+            }
+        }
+
+        /// Plays the effects of a tap, each at its time.
+        public void Play(KoruEffectDto[] effects)
+        {
+            if (effects == null) return;
+            foreach (var e in effects) pending.Add(new Pending { At = Time.time + e.delay, Effect = e });
+        }
+
+        IEnumerable<Actor> Targets(string target)
+        {
+            foreach (var pair in actors)
+            {
+                var role = pair.Value.Dto.role;
+                if (target == "team" ? role != "wild" : role == target) yield return pair.Value;
+            }
+        }
+
+        void Fire(KoruEffectDto e)
+        {
+            foreach (var actor in Targets(e.target))
+            {
+                if (e.anim > 0)
+                {
+                    actor.EffectAnim = (uint)e.anim;
+                    actor.EffectStart = Time.time;
+                }
+                if (!string.IsNullOrEmpty(e.particles))
+                {
+                    for (int i = 0; i < e.count; i++)
+                    {
+                        var p = KoruModelView.Particle(e.particles, transform, material);
+                        if (p == null) break;
+                        var spread = Random.insideUnitCircle * 0.35f;
+                        p.Root.transform.localPosition = actor.View.Root.transform.localPosition + new Vector3(spread.x, 0.7f + Random.value * 0.3f, spread.y - 0.2f);
+                        particles.Add(new Particle { View = p, Start = Time.time + i * 0.08f });
+                    }
+                }
+            }
+#if UNITY_ANDROID || UNITY_IOS
+            if (e.haptic && Haptics) Handheld.Vibrate();
+#endif
+        }
+
+        void Update()
+        {
+            float t = Time.time;
+            float k = 1f - Mathf.Exp(-4f * Time.deltaTime);
+            for (int i = pending.Count - 1; i >= 0; i--)
+            {
+                if (pending[i].At <= t)
+                {
+                    Fire(pending[i].Effect);
+                    pending.RemoveAt(i);
+                }
+            }
+            if (place != null) place.Animate(t, Calm);
+            foreach (var actor in actors.Values)
+            {
+                var root = actor.View.Root.transform;
+                root.localPosition = Vector3.Lerp(root.localPosition, V(actor.Dto.position), k);
+                var roll = actor.Dto.resting ? 12f : 0f;
+                root.localRotation = Quaternion.Slerp(root.localRotation, Quaternion.Euler(0f, actor.Dto.yaw, roll), k);
+                root.localScale = Vector3.one * (actor.Dto.scale > 0 ? actor.Dto.scale : 1f);
+                actor.View.Animate(t, Calm || actor.Dto.resting);
+                float age = t - actor.EffectStart;
+                if (age >= 0f && age < 1.2f) KoruModelView.Pose(actor.View.Body, Vector3.zero, actor.EffectAnim, 0f, 1f, age, false);
+                else KoruModelView.Pose(actor.View.Body, Vector3.zero, 0, 0f, 1f, 0f, false);
+            }
+            for (int i = particles.Count - 1; i >= 0; i--)
+            {
+                float age = t - particles[i].Start;
+                particles[i].View.Root.SetActive(age >= 0f);
+                particles[i].View.Animate(Mathf.Max(age, 0f), false);
+                if (age > 1.3f)
+                {
+                    particles[i].View.Destroy();
+                    particles.RemoveAt(i);
+                }
+            }
+            view.transform.position = Vector3.Lerp(view.transform.position, cameraPosition, k);
+            var look = Quaternion.LookRotation(cameraTarget - view.transform.position);
+            view.transform.rotation = Quaternion.Slerp(view.transform.rotation, look, k * 1.5f);
+            view.fieldOfView = Mathf.Lerp(view.fieldOfView, cameraFov, k);
+        }
+    }
+}
+"##;
+
+const SHADER: &str = r##"// The toon shading of KORU: two soft light bands, a rim light, glowing colours (vertex
+// alpha 0) and the fog of the place. The same formulas as koru-view's preview renderer.
+Shader "Koru/Toon"
+{
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Cull Off
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_fog
+            #include "UnityCG.cginc"
+
+            float4 _KoruSunDir;
+            float4 _KoruSun;
+            float4 _KoruAmbient;
+
+            struct appdata
+            {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                float4 color : COLOR;
+            };
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float3 normal : TEXCOORD0;
+                float3 world : TEXCOORD1;
+                float4 color : COLOR;
+                UNITY_FOG_COORDS(2)
+            };
+
+            v2f vert(appdata v)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.normal = UnityObjectToWorldNormal(v.normal);
+                o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.color = v.color;
+                UNITY_TRANSFER_FOG(o, o.pos);
+                return o;
+            }
+
+            fixed4 frag(v2f i, fixed facing : VFACE) : SV_Target
+            {
+                float3 n = normalize(i.normal) * (facing > 0 ? 1 : -1);
+                float3 c = i.color.rgb;
+                #ifndef UNITY_COLORSPACE_GAMMA
+                c = GammaToLinearSpace(c);
+                #endif
+                float ndl = dot(n, -_KoruSunDir.xyz);
+                float band = smoothstep(-0.05, 0.05, ndl) * 0.55 + smoothstep(0.45, 0.55, ndl) * 0.3;
+                float3 v = normalize(_WorldSpaceCameraPos - i.world);
+                float rim = pow(1 - saturate(dot(n, v)), 3) * 0.35;
+                float3 lit = c * (_KoruAmbient.rgb * 0.75 + _KoruSun.rgb * band) + _KoruSun.rgb * rim * 0.6;
+                fixed4 col = fixed4(lerp(c, lit, i.color.a), 1);
+                if (distance(_WorldSpaceCameraPos, i.world) < 60) { UNITY_APPLY_FOG(i.fogCoord, col); }
+                return col;
+            }
+            ENDCG
+        }
+    }
+}
+"##;
 
 const BUILD: &str = r#"using System;
 using System.Linq;
@@ -343,11 +884,13 @@ namespace Koru.Editor
 }
 "#;
 
-const INTEROP: &str = r#"using System;
+const INTEROP: &str = r##"using System;
+using System.Runtime.InteropServices;
 using Koru;
 
-// Plays through the real Rust library from .NET, as Unity will: run by the CI with
-// LD_LIBRARY_PATH pointing at game/target/release (libkoru.so).
+// Plays through the real Rust library from .NET, as Unity will: the game, then the
+// presentation (models, poses, staging, images). Run by the CI with LD_LIBRARY_PATH
+// pointing at game/target/release (libkoru.so).
 static class Program
 {
     static int Fail(string message)
@@ -362,10 +905,10 @@ static class Program
         {
             string state = game.State();
             if (!state.Contains("\"place_name\":\"Le campement\"")) return Fail("state: " + state);
-            string go = "{\"type\":\"go\",\"to\":\"Meadow\"}";
-            string result = game.Apply(go);
-            if (!result.Contains("\"ok\":true") || !result.Contains("La prairie")) return Fail("apply: " + result);
+            string result = game.Apply("{\"type\":\"go\",\"to\":\"Meadow\"}");
+            if (!result.Contains("\"ok\":true") || !result.Contains("La prairie") || !result.Contains("\"effects\"")) return Fail("apply: " + result);
             if (!game.Apply("{\"type\":\"fight\",\"slot\":0}").Contains("\"ok\":false")) return Fail("a fight outside a battle was accepted");
+            if (!game.Stage().Contains("\"place\":\"Meadow\"")) return Fail("stage: " + game.Stage());
             string save = game.Save();
             using (var again = new KoruClient(0, save, "es"))
             {
@@ -379,11 +922,47 @@ static class Program
             return Fail("a broken save was accepted");
         }
         catch (InvalidOperationException) { }
-        Console.WriteLine("KORU interop: ok (Rust ⇄ C#)");
+
+        // The presentation: a place with its environment, a creature, a pose, an image.
+        IntPtr place = KoruNative.koru_view_place(KoruNative.Utf8("Lake"));
+        if (place == IntPtr.Zero) return Fail("no lake");
+        uint parts = KoruNative.koru_view_part_count(place);
+        uint vertices = 0;
+        for (uint i = 0; i < parts; i++)
+        {
+            uint v = KoruNative.koru_view_part_vertex_count(place, i);
+            uint n = KoruNative.koru_view_part_index_count(place, i);
+            var p = new float[v * 3];
+            var nn = new float[v * 3];
+            var c = new float[v * 4];
+            var idx = new uint[n];
+            if (!KoruNative.koru_view_part_copy(place, i, p, nn, c, idx)) return Fail("copy " + i);
+            foreach (var k in idx) if (k >= v) return Fail("index out of range");
+            vertices += v;
+        }
+        var env = new float[27];
+        if (!KoruNative.koru_view_environment(place, env) || env[26] <= 0) return Fail("environment");
+        KoruNative.koru_view_free(place);
+
+        IntPtr fernu = KoruNative.koru_view_creature(KoruNative.Utf8("fernu"), 2);
+        var info = new float[6];
+        if (fernu == IntPtr.Zero || !KoruNative.koru_view_part_info(fernu, 0, info)) return Fail("fernu");
+        KoruNative.koru_view_free(fernu);
+
+        var pose = new float[9];
+        KoruNative.koru_view_pose(11, 0f, 1f, 0.25f, false, pose);
+        if (pose[1] <= 0f) return Fail("a hop goes up");
+
+        IntPtr image = KoruNative.koru_view_image(KoruNative.Utf8("portrait:plumo:1"), 64);
+        var rgba = new byte[64 * 64 * 4];
+        if (image == IntPtr.Zero || KoruNative.koru_view_image_size(image) != 64 || !KoruNative.koru_view_image_copy(image, rgba)) return Fail("image");
+        KoruNative.koru_view_image_free(image);
+
+        Console.WriteLine("KORU interop: ok (Rust ⇄ C#), " + parts + " parts and " + vertices + " vertices at the lake");
         return 0;
     }
 }
-"#;
+"##;
 
 const CSPROJ: &str = r#"<Project Sdk="Microsoft.NET.Sdk">
   <!-- GENERATED from Rust (game/ffi/src/unity.rs). Checks the C# binding against the real library. -->
@@ -409,6 +988,9 @@ pub fn files() -> Vec<(&'static str, String)> {
         ("Assets/Koru/Generated/KoruClient.cs", cs(CLIENT)),
         ("Assets/Koru/Generated/KoruDto.cs", cs(DTO)),
         ("Assets/Koru/Generated/KoruDriver.cs", cs(DRIVER)),
+        ("Assets/Koru/Generated/KoruModelView.cs", cs(MODEL)),
+        ("Assets/Koru/Generated/KoruScene.cs", cs(SCENE)),
+        ("Assets/Koru/Resources/KoruToon.shader", format!("{HEADER}{SHADER}")),
         ("Assets/Koru/Editor/KoruBuild.cs", cs(BUILD)),
         (
             "Assets/Koru/Main.unity",

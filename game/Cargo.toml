@@ -2,7 +2,7 @@
 # engine and the iOS layer (koru-ffi). Separate from the website crate at the root.
 [workspace]
 resolver = "3"
-members = ["core", "ffi"]
+members = ["art", "core", "ffi", "view"]
 
 [workspace.package]
 version = "0.1.0"

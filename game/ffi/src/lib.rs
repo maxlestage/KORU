@@ -15,20 +15,21 @@ use koru_core::{Command, Game};
 pub const HEADER: &str = include_str!("../include/koru.h");
 
 pub mod unity;
+pub mod view;
 
 /// An opaque game.
 pub struct KoruGame {
-    game: Game,
+    pub(crate) game: Game,
     lang: Lang,
 }
 
-fn to_c(s: String) -> *mut c_char {
+pub(crate) fn to_c(s: String) -> *mut c_char {
     CString::new(s).map_or(ptr::null_mut(), CString::into_raw)
 }
 
 /// # Safety
 /// `s` is null or a valid NUL-terminated string.
-unsafe fn from_c<'a>(s: *const c_char) -> Option<&'a str> {
+pub(crate) unsafe fn from_c<'a>(s: *const c_char) -> Option<&'a str> {
     if s.is_null() {
         return None;
     }
@@ -128,8 +129,8 @@ pub unsafe extern "C" fn koru_game_apply(
         Err(e) => return to_c(error(&e.to_string())),
     };
     match g.game.apply(command) {
-        Ok(events) => {
-            let events: Vec<serde_json::Value> = events
+        Ok(raw) => {
+            let events: Vec<serde_json::Value> = raw
                 .iter()
                 .map(|e| {
                     let kind = serde_json::to_value(e)
@@ -139,8 +140,9 @@ pub unsafe extern "C" fn koru_game_apply(
                     serde_json::json!({ "event": e, "kind": kind, "text": text::describe(e, g.lang) })
                 })
                 .collect();
+            let effects = koru_view::stage::effects(&raw);
             to_c(
-                serde_json::json!({ "ok": true, "events": events, "state": snapshot(g) })
+                serde_json::json!({ "ok": true, "events": events, "effects": effects, "state": snapshot(g) })
                     .to_string(),
             )
         }
