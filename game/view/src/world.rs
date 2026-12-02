@@ -193,6 +193,31 @@ pub(crate) fn bare(place: PlaceId, x: f32, z: f32) -> bool {
             && (near(-2.4, 3.4, 1.8) || near(1.8, 2.4, 0.75) || near(2.75, 2.6, 0.7)))
 }
 
+/// Whether `(x, z)` (around the clearing at `(0, 1)`) is on the bank of the water: where
+/// reeds grow. `Some(true)` on the water itself, where lilies float.
+pub(crate) fn shore(place: PlaceId, x: f32, z: f32) -> Option<bool> {
+    match place {
+        PlaceId::River => {
+            let (dx, dz) = (x - 1.4, z - 7.0);
+            let along = dx * 0.62 + dz * 0.79;
+            let across = dx * 0.79 - dz * 0.62;
+            let bank = (across / 3.0).powi(2) + (along / 17.0).powi(2) < 1.0;
+            (bank && !wet(place, x, z)).then_some(false)
+        }
+        PlaceId::Lake => {
+            let d = (x.powi(2) + (z - 9.5).powi(2)).sqrt();
+            if (2.0..6.2).contains(&d) {
+                Some(true)
+            } else if (6.9..8.6).contains(&d) {
+                Some(false)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
 /// Whether `(x, z)` is under the water of the place.
 fn wet(place: PlaceId, x: f32, z: f32) -> bool {
     match place {

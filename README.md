@@ -255,6 +255,15 @@ passe par-dessus l'épaule de l'allié et l'herbe s'écarte autour des deux cré
 |---|---|
 | ![Le campement, dans le navigateur](game/view/previews/web-camp.png) | ![Un combat, dans le navigateur](game/view/previews/web-battle.png) |
 
+**La végétation** couvre tout le monde : forêts (feuillus, bouleaux, pins, arbres en
+fleurs ou chargés de fruits, avec buissons à baies, fougères et champignons en
+sous-bois), bosquets et arbres isolés, bordures de fleurs le long des chemins, prairies
+fleuries d'une couleur dominante, roseaux sur les berges et nénuphars sur le lac, herbe
+partout. Les décors sont rangés par blocs de 24 m : le moteur ne dessine que ceux qui
+sont proches et devant la caméra.
+
+![Le monde vu du ciel](game/view/previews/world-aerial.png)
+
 ### Les créatures du joueur
 
 - **Une équipe de 7 créatures**, dans l'ordre que le joueur veut, **à tout moment** :
