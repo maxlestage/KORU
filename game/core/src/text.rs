@@ -290,6 +290,11 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "female" => ["Femelle", "Female", "Hembra"],
             "both" => ["Les deux", "Both", "Ambos"],
             "scan_choose" => ["Choisir", "Choose", "Elegir"],
+            "story_recap" => [
+                "Relire l'histoire",
+                "Read the story again",
+                "Releer la historia",
+            ],
             _ => ["", "", ""],
         },
     )
@@ -468,7 +473,8 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 15] = [
+pub const UI_KEYS: [&str; 16] = [
+    "story_recap",
     "settings",
     "xp",
     "male",

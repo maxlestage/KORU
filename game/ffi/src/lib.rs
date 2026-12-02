@@ -141,6 +141,8 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
                 koru_core::tales::chapter_label(game.story.chapter, g.lang)
             ),
             "goal": koru_core::tales::goal(game.story.chapter, g.lang),
+            // What everyone said so far, to read again.
+            "recap": koru_core::tales::recap(game.story.chapter, g.lang),
         }),
         "story_done": game.story.done(),
         "settings": game.settings,
@@ -320,6 +322,15 @@ mod tests {
             assert!(state["team"][0]["xp_next"].as_u64().unwrap() > 0);
             assert!(["♂", "♀", "⚥"].contains(&state["team"][0]["sex_symbol"].as_str().unwrap()));
             assert_eq!(state["bestiary"][1]["name"], "Créature inconnue");
+            // The story: its chapter, and nothing to read again yet.
+            assert!(
+                state["story"]["title"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("Chapitre 1 / 11")
+            );
+            assert_eq!(state["story"]["recap"].as_array().unwrap().len(), 0);
+            assert_eq!(state["labels"]["story_recap"], "Relire l'histoire");
             let screen = state["settings_screen"].as_array().unwrap();
             assert_eq!(screen.len(), 11);
             // The character picker: 250 choices, its key as Unity reads it.

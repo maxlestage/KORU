@@ -360,7 +360,8 @@ au même endroit de l'histoire (`Story::upgraded`).
 
 Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
 tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
-si un message passe trop vite.
+si un message passe trop vite. Dans l'app Unity (iOS, Android), toucher le bandeau de
+l'histoire ouvre le même écran, aux lignes envoyées par le jeu (`story.recap`).
 
 Chaque chapitre a sa récompense ; rien ne peut être raté. Un **« ! » doré** flotte au-dessus
 de la personne à aller voir, le bandeau du haut dit où aller, et toucher quelqu'un fait
