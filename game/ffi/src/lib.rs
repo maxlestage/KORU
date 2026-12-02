@@ -40,23 +40,37 @@ fn error(message: &str) -> String {
     serde_json::json!({ "ok": false, "error": message }).to_string()
 }
 
+/// Buttons: the localized label and the command, also as a ready-made string.
+fn button_list(g: &KoruGame, commands: Vec<Command>) -> Vec<serde_json::Value> {
+    commands
+        .into_iter()
+        .map(|a| {
+            let command_json = serde_json::to_string(&a).expect("commands serialize");
+            serde_json::json!({ "label": text::action(&a, &g.game, g.lang), "command": a, "command_json": command_json })
+        })
+        .collect()
+}
+
+/// A creature of the team or the refuge, with what can be done with it.
+fn creature(
+    g: &KoruGame,
+    c: &koru_core::Creature,
+    actions: Vec<serde_json::Value>,
+) -> serde_json::Value {
+    serde_json::json!({
+        "species": c.species, "key": c.species.key(), "name": text::species(c.species, c.stage),
+        "element": text::element(c.species.def().element, g.lang),
+        "stage": c.stage, "level": c.level, "hp": c.hp, "max_hp": c.max_hp(), "bond": c.bond,
+        "can_evolve": c.can_evolve(), "actions": actions,
+    })
+}
+
 /// What the screen shows: the state, the localized buttons and the current quest.
 fn snapshot(g: &KoruGame) -> serde_json::Value {
     let game = &g.game;
-    let actions: Vec<serde_json::Value> = game
-        .actions()
-        .into_iter()
-        .map(|a| {
-            // The command twice: as JSON, and as a ready-made string for engines that
-            // only send it back (Unity's JsonUtility).
-            let command_json = serde_json::to_string(&a).expect("commands serialize");
-            serde_json::json!({
-                "label": text::action(&a, game, g.lang),
-                "command": a,
-                "command_json": command_json,
-            })
-        })
-        .collect();
+    // The command twice: as JSON, and as a ready-made string for engines that only send
+    // it back (Unity's JsonUtility).
+    let actions = button_list(g, game.actions());
     let quest = game.quests.active().map(|q| {
         serde_json::json!({ "id": q, "title": text::quest_title(q, g.lang), "goal": text::quest_goal(q, g.lang) })
     });
@@ -65,10 +79,16 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
         "place_name": text::place(game.place, g.lang),
         "zone_name": text::zone(koru_core::data::place(game.place).zone, g.lang),
         "in_battle": game.battle.is_some(),
-        "team": game.team.iter().map(|c| serde_json::json!({
-            "species": c.species, "key": c.species.key(), "name": text::species(c.species, c.stage),
-            "stage": c.stage, "level": c.level, "hp": c.hp, "max_hp": c.max_hp(), "bond": c.bond,
-            "can_evolve": c.can_evolve(),
+        "team": game.team.iter().enumerate().map(|(i, c)| creature(g, c, button_list(g, game.team_actions(i)))).collect::<Vec<_>>(),
+        "refuge": game.refuge.iter().enumerate().map(|(i, c)| creature(g, c, button_list(g, game.refuge_actions(i)))).collect::<Vec<_>>(),
+        "team_size": koru_core::game::TEAM_SIZE,
+        "labels": text::UI_KEYS.iter().map(|k| (k.to_string(), serde_json::Value::from(text::ui(k, g.lang)))).collect::<serde_json::Map<_, _>>(),
+        "bestiary": game.bestiary().into_iter().map(|e| serde_json::json!({
+            "key": e.species.key(),
+            "name": if e.seen { text::species(e.species, e.best_stage) } else { text::unknown(g.lang) },
+            "element": if e.seen { text::element(e.species.def().element, g.lang) } else { "?" },
+            "story": if e.seen { text::species_story(e.species, g.lang) } else { "" },
+            "seen": e.seen, "befriended": e.befriended, "owned": e.owned, "stage": e.best_stage,
         })).collect::<Vec<_>>(),
         "battle": game.battle.as_ref().map(|b| serde_json::json!({
             "species": b.wild.species, "key": b.wild.species.key(),

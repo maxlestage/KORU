@@ -215,6 +215,13 @@ pub struct Texts {
     pub play_new_game: S,
     pub play_welcome_back: S,
     pub play_all_done: S,
+    pub play_creatures: S,
+    pub play_refuge: S,
+    pub play_bestiary: S,
+    pub play_seen: S,
+    pub play_friend: S,
+    pub play_owned: S,
+    pub play_refuge_empty: S,
 }
 
 pub static FR: Texts = Texts {
@@ -627,6 +634,13 @@ pub static FR: Texts = Texts {
     play_new_game: "Une nouvelle aventure commence au campement.",
     play_welcome_back: "Bon retour ! Ta partie a été retrouvée.",
     play_all_done: "Toutes les quêtes du prototype sont accomplies. Bravo !",
+    play_creatures: "Mes créatures",
+    play_refuge: "Refuge",
+    play_bestiary: "Bestiaire",
+    play_seen: "Vue",
+    play_friend: "Amie",
+    play_owned: "avec toi",
+    play_refuge_empty: "Le refuge est vide : tes nouveaux amis y viendront quand l'équipe est complète.",
 };
 
 pub static EN: Texts = Texts {
@@ -1027,6 +1041,13 @@ pub static EN: Texts = Texts {
     play_new_game: "A new adventure begins at the camp.",
     play_welcome_back: "Welcome back! Your game was found.",
     play_all_done: "Every quest of the prototype is complete. Well done!",
+    play_creatures: "My creatures",
+    play_refuge: "Refuge",
+    play_bestiary: "Bestiary",
+    play_seen: "Seen",
+    play_friend: "Friend",
+    play_owned: "with you",
+    play_refuge_empty: "The refuge is empty: new friends come here when the team is full.",
 };
 
 pub static ES: Texts = Texts {
@@ -1436,6 +1457,13 @@ pub static ES: Texts = Texts {
     play_new_game: "Una nueva aventura empieza en el campamento.",
     play_welcome_back: "¡Bienvenido de nuevo! Tu partida se ha recuperado.",
     play_all_done: "Todas las misiones del prototipo están cumplidas. ¡Bravo!",
+    play_creatures: "Mis criaturas",
+    play_refuge: "Refugio",
+    play_bestiary: "Bestiario",
+    play_seen: "Vista",
+    play_friend: "Amiga",
+    play_owned: "contigo",
+    play_refuge_empty: "El refugio está vacío: tus nuevos amigos vendrán cuando el equipo esté completo.",
 };
 
 #[cfg(test)]

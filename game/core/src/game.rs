@@ -15,8 +15,8 @@ use crate::quest::{Goal, QuestId, Quests};
 use crate::rng::Rng;
 use crate::settings::Settings;
 
-/// At most four creatures travel together; the others wait at the refuge.
-pub const TEAM_SIZE: usize = 4;
+/// At most seven creatures travel together; the others wait at the refuge.
+pub const TEAM_SIZE: usize = 7;
 
 /// Trust needed for a wild creature to join.
 pub const TRUST_NEEDED: u8 = 100;
@@ -63,6 +63,20 @@ pub enum Command {
     /// Put a creature of the team first.
     Lead {
         slot: usize,
+    },
+    /// Move a creature of the team from one place in the order to another, at any time.
+    /// In a battle, a new creature in front is a switch: the wild creature plays its turn.
+    Reorder {
+        from: usize,
+        to: usize,
+    },
+    /// Outside battles: a creature of the team goes to rest at the refuge.
+    ToRefuge {
+        slot: usize,
+    },
+    /// Outside battles: a creature of the refuge joins the team.
+    FromRefuge {
+        index: usize,
     },
     Settings {
         settings: Settings,
@@ -179,6 +193,20 @@ pub enum Event {
         quest: QuestId,
     },
     SettingsChanged,
+    /// A creature changed place in the order of the team (`position` from 0).
+    Reordered {
+        species: SpeciesId,
+        stage: u8,
+        position: usize,
+    },
+    WentToRefuge {
+        species: SpeciesId,
+        stage: u8,
+    },
+    JoinedTeam {
+        species: SpeciesId,
+        stage: u8,
+    },
     /// A quest opened the way to a new zone.
     PathOpened {
         zone: Zone,
@@ -197,6 +225,8 @@ pub enum GameError {
     CannotEvolve,
     Tired,
     AlreadyPetted,
+    TeamFull,
+    LastCreature,
     Locked,
 }
 
@@ -221,6 +251,18 @@ pub struct Battle {
     /// The wild creature heals itself at most once per battle: no endless battles.
     #[serde(default)]
     pub healed: bool,
+}
+
+/// A species in the bestiary.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BestiaryEntry {
+    pub species: SpeciesId,
+    pub seen: bool,
+    pub befriended: bool,
+    /// How many of them travel with the player or wait at the refuge.
+    pub owned: usize,
+    /// The highest stage reached by one of them.
+    pub best_stage: u8,
 }
 
 /// What the player has met and done.
@@ -302,6 +344,86 @@ impl Game {
             Command::Settings { settings } => {
                 self.settings = settings.sanitized();
                 events.push(Event::SettingsChanged);
+                return Ok(events);
+            }
+            Command::Reorder { from, to } => {
+                let n = self.team.len();
+                if from >= n || to >= n {
+                    return Err(GameError::NoSuchSlot);
+                }
+                if from == to {
+                    return Ok(events);
+                }
+                let active = self.lead();
+                let c = self.team.remove(from);
+                self.team.insert(to, c);
+                let c = &self.team[to];
+                events.push(Event::Reordered {
+                    species: c.species,
+                    stage: c.stage,
+                    position: to,
+                });
+                if self.battle.is_some() {
+                    // Where the creature that was in front went.
+                    let followed = active.map(|a| {
+                        if a == from {
+                            to
+                        } else if from < a && to >= a {
+                            a - 1
+                        } else if from > a && to <= a {
+                            a + 1
+                        } else {
+                            a
+                        }
+                    });
+                    if let Some(lead) = self.lead()
+                        && Some(lead) != followed
+                    {
+                        let c = &self.team[lead];
+                        events.push(Event::Switched {
+                            species: c.species,
+                            stage: c.stage,
+                        });
+                        self.play_turn(None, &mut events);
+                        self.check_quests(&mut events);
+                    }
+                }
+                return Ok(events);
+            }
+            Command::ToRefuge { slot } => {
+                if self.battle.is_some() {
+                    return Err(GameError::NotNow);
+                }
+                if slot >= self.team.len() {
+                    return Err(GameError::NoSuchSlot);
+                }
+                if self.team.len() <= 1 {
+                    return Err(GameError::LastCreature);
+                }
+                let c = self.team.remove(slot);
+                events.push(Event::WentToRefuge {
+                    species: c.species,
+                    stage: c.stage,
+                });
+                self.refuge.push(c);
+                return Ok(events);
+            }
+            Command::FromRefuge { index } => {
+                if self.battle.is_some() {
+                    return Err(GameError::NotNow);
+                }
+                if index >= self.refuge.len() {
+                    return Err(GameError::NoSuchSlot);
+                }
+                if self.team.len() >= TEAM_SIZE {
+                    return Err(GameError::TeamFull);
+                }
+                let c = self.refuge.remove(index);
+                events.push(Event::JoinedTeam {
+                    species: c.species,
+                    stage: c.stage,
+                });
+                self.team.push(c);
                 return Ok(events);
             }
             Command::Lead { slot } => {
@@ -748,6 +870,65 @@ impl Game {
             .is_none_or(|q| self.quests.completed().any(|done| done == q))
     }
 
+    /// What can be done with a creature of the team, at any time: move it up, down or to
+    /// the front, or (outside battles) send it to the refuge.
+    pub fn team_actions(&self, slot: usize) -> Vec<Command> {
+        let mut out = Vec::new();
+        if slot >= self.team.len() {
+            return out;
+        }
+        if slot >= 2 {
+            out.push(Command::Reorder { from: slot, to: 0 });
+        }
+        if slot >= 1 {
+            out.push(Command::Reorder {
+                from: slot,
+                to: slot - 1,
+            });
+        }
+        if slot + 1 < self.team.len() {
+            out.push(Command::Reorder {
+                from: slot,
+                to: slot + 1,
+            });
+        }
+        if self.battle.is_none() && self.team.len() > 1 {
+            out.push(Command::ToRefuge { slot });
+        }
+        out
+    }
+
+    /// What can be done with a creature of the refuge: outside battles, bring it back.
+    pub fn refuge_actions(&self, index: usize) -> Vec<Command> {
+        if self.battle.is_none() && index < self.refuge.len() && self.team.len() < TEAM_SIZE {
+            vec![Command::FromRefuge { index }]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Every species of the game, and what the player knows of it.
+    pub fn bestiary(&self) -> Vec<BestiaryEntry> {
+        SpeciesId::ALL
+            .into_iter()
+            .map(|species| {
+                let owned: Vec<&Creature> = self
+                    .team
+                    .iter()
+                    .chain(&self.refuge)
+                    .filter(|c| c.species == species)
+                    .collect();
+                BestiaryEntry {
+                    species,
+                    seen: self.journal.seen.contains(&species),
+                    befriended: self.journal.befriended.contains(&species),
+                    owned: owned.len(),
+                    best_stage: owned.iter().map(|c| c.stage).max().unwrap_or(0),
+                }
+            })
+            .collect()
+    }
+
     /// Every command that makes sense now: the buttons the engine shows.
     pub fn actions(&self) -> Vec<Command> {
         let mut out = Vec::new();
@@ -1130,6 +1311,90 @@ mod tests {
             game.actions().contains(&Command::Rest),
             "the lake is a camp"
         );
+    }
+
+    #[test]
+    fn a_team_of_seven_in_any_order() {
+        let mut game = Game::new(8);
+        for s in [
+            SpeciesId::Ondo,
+            SpeciesId::Braiso,
+            SpeciesId::Lumi,
+            SpeciesId::Plumo,
+            SpeciesId::Pebbo,
+            SpeciesId::Ondo,
+        ] {
+            game.team.push(Creature::new(s, 3));
+        }
+        assert_eq!(game.team.len(), TEAM_SIZE);
+        game.refuge.push(Creature::new(SpeciesId::Fernu, 2));
+        assert_eq!(
+            game.apply(Command::FromRefuge { index: 0 }),
+            Err(GameError::TeamFull)
+        );
+        assert!(game.refuge_actions(0).is_empty());
+        // Any creature can go anywhere in the order.
+        game.apply(Command::Reorder { from: 6, to: 0 }).unwrap();
+        assert_eq!(game.team[0].species, SpeciesId::Ondo);
+        assert_eq!(game.team[1].species, SpeciesId::Fernu);
+        game.apply(Command::Reorder { from: 1, to: 6 }).unwrap();
+        assert_eq!(game.team[6].species, SpeciesId::Fernu);
+        game.apply(Command::ToRefuge { slot: 6 }).unwrap();
+        game.apply(Command::FromRefuge { index: 0 }).unwrap();
+        assert_eq!(game.team.len(), 7);
+        assert_eq!(game.refuge.len(), 1);
+        let entries = game.bestiary();
+        assert_eq!(entries.len(), 6);
+
+        // In a battle: moving the ones behind is free, a new one in front is a switch.
+        game.battle = Some(Battle {
+            wild: Creature::new(SpeciesId::Braiso, 3),
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+        });
+        let events = game.apply(Command::Reorder { from: 5, to: 2 }).unwrap();
+        assert_eq!(events.len(), 1, "{events:?}");
+        let events = game.apply(Command::Reorder { from: 3, to: 0 }).unwrap();
+        assert!(events.iter().any(|e| matches!(e, Event::Switched { .. })));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::Moved {
+                side: Side::Wild,
+                ..
+            }
+        )));
+        assert_eq!(
+            game.apply(Command::ToRefuge { slot: 1 }),
+            Err(GameError::NotNow)
+        );
+    }
+
+    #[test]
+    fn every_team_action_is_playable() {
+        for seed in 0..20 {
+            let mut game = Game::new(seed);
+            for s in [SpeciesId::Ondo, SpeciesId::Braiso, SpeciesId::Lumi] {
+                game.team.push(Creature::new(s, 4));
+            }
+            let mut rng = Rng::new(seed);
+            for _ in 0..200 {
+                let mut all = game.actions();
+                for slot in 0..game.team.len() {
+                    all.extend(game.team_actions(slot));
+                }
+                for index in 0..game.refuge.len() {
+                    all.extend(game.refuge_actions(index));
+                }
+                let command = rng.pick(&all).unwrap().clone();
+                assert!(
+                    game.apply(command.clone()).is_ok(),
+                    "seed {seed}: {command:?} refused"
+                );
+                assert!(!game.team.is_empty() && game.team.len() <= TEAM_SIZE);
+            }
+        }
     }
 
     #[test]

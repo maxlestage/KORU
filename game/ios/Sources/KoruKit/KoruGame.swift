@@ -51,6 +51,20 @@ public struct KoruCreature: Decodable, Equatable, Sendable {
     public let maxHp: Int
     public let bond: Int
     public let canEvolve: Bool
+    /// What can be done with it: move it in the order, send it to the refuge, bring it back.
+    public let actions: [KoruAction]?
+}
+
+/// A species in the bestiary.
+public struct KoruBeast: Decodable, Equatable, Sendable {
+    public let key: String
+    public let name: String
+    public let element: String
+    public let story: String
+    public let seen: Bool
+    public let befriended: Bool
+    public let owned: Int
+    public let stage: Int
 }
 
 public struct KoruWild: Decodable, Equatable, Sendable {
@@ -94,6 +108,10 @@ public struct KoruState: Decodable, Equatable, Sendable {
     public let place: String
     public let placeName: String
     public let team: [KoruCreature]
+    /// Up to seven creatures travel together; the others wait at the refuge.
+    public let teamSize: Int?
+    public let refuge: [KoruCreature]?
+    public let bestiary: [KoruBeast]?
     public let battle: KoruWild?
     public let inventory: [KoruItem]
     public let quest: KoruQuest?
