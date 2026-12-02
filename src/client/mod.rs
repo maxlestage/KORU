@@ -59,6 +59,21 @@ pub fn stored(key: &str) -> Option<String> {
         .flatten()
 }
 
+/// Calls `f` every `ms` milliseconds, for the page's lifetime.
+pub fn every(ms: i32, f: impl FnMut() + 'static) {
+    let closure = Closure::<dyn FnMut()>::new(f);
+    let _ = window().set_interval_with_callback_and_timeout_and_arguments_0(
+        closure.as_ref().unchecked_ref(),
+        ms,
+    );
+    closure.forget();
+}
+
+/// Milliseconds since 1970, from the browser's clock.
+pub fn now_ms() -> f64 {
+    js_sys::Date::now()
+}
+
 /// Vibrates the phone for `ms` milliseconds, where the browser can.
 pub fn vibrate(ms: u32) {
     let _ = window().navigator().vibrate_with_duration(ms);

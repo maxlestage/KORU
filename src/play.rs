@@ -167,6 +167,18 @@ pub fn play(props: &str) -> Node {
     )]);
     let fx = use_state(("fx-none", 0u32));
     let confirm = use_state(false);
+    // Scanning: the time now, and when the buttons started lighting up in turn.
+    let now = use_state(0.0f64);
+    let scan_start = use_state(0.0f64);
+    // The button lit now, when scanning: from the time, the speed and how many there are.
+    let lit = move |count: usize| -> Option<usize> {
+        let (scan, ms) = game.with(|g| (g.settings.scan, g.settings.scan_ms));
+        if !scan || count == 0 {
+            return None;
+        }
+        let steps = ((now.get() - scan_start.get()).max(0.0) / f64::from(ms)) as usize;
+        Some(steps % count)
+    };
 
     let play = move |command: Command| {
         let mut events = Vec::new();
@@ -181,6 +193,7 @@ pub fn play(props: &str) -> Node {
             l.drain(..extra);
         });
         confirm.set(false);
+        scan_start.set(now.get());
         #[cfg(target_arch = "wasm32")]
         {
             game.with(|g| crate::client::store(SAVE_KEY, Some(&g.save())));
@@ -208,11 +221,19 @@ pub fn play(props: &str) -> Node {
         })
         .on_mount(move |_el| {
             #[cfg(target_arch = "wasm32")]
-            if let Some(save) = crate::client::stored(SAVE_KEY)
-                && let Ok(saved) = Game::load(&save)
             {
-                game.set(saved);
-                log.set(vec![t.play_welcome_back.to_owned()]);
+                if let Some(save) = crate::client::stored(SAVE_KEY)
+                    && let Ok(saved) = Game::load(&save)
+                {
+                    game.set(saved);
+                    log.set(vec![t.play_welcome_back.to_owned()]);
+                }
+                // The clock of scanning: only ticks while scanning is on.
+                crate::client::every(200, move || {
+                    if game.with(|g| g.settings.scan) {
+                        now.set(crate::client::now_ms());
+                    }
+                });
             }
         })
         .child(div().class("gquest").attr("aria-live", "polite").html_dyn(move || {
@@ -244,21 +265,46 @@ pub fn play(props: &str) -> Node {
                 let labels: Vec<String> = actions.iter().map(|a| text::action(a, g, gl)).collect();
                 (actions, labels)
             });
+            let lit = lit(actions.len());
             actions
                 .into_iter()
                 .zip(labels)
-                .map(|(command, label)| {
-                    let class = if primary(&command) { "gbtn gbtn--main" } else { "gbtn" };
+                .enumerate()
+                .map(|(i, (command, label))| {
+                    let mut class = if primary(&command) { "gbtn gbtn--main" } else { "gbtn" }.to_owned();
+                    if lit == Some(i) {
+                        class.push_str(" is-lit");
+                    }
                     let ic = command_icon(&command);
                     button()
                         .class(class)
                         .attr("type", "button")
+                        .attr("aria-current", if lit == Some(i) { "true" } else { "false" })
                         .on_click(move |_e| play(command.clone()))
                         .child(span().attr("aria-hidden", "true").html(icon(ic)))
                         .child(span().text(label))
                         .into()
                 })
                 .collect()
+        }))
+        // Scanning: one big button, always on screen, chooses the lit one.
+        .child(div().class("gscan").children_dyn(move || {
+            if !game.with(|g| g.settings.scan) {
+                return Vec::new();
+            }
+            let label = text::ui("scan_choose", gl);
+            vec![button()
+                .class("gchoose")
+                .attr("type", "button")
+                .on_click(move |_e| {
+                    let actions = game.with(|g| g.actions());
+                    if let Some(i) = lit(actions.len()) {
+                        play(actions[i].clone());
+                    }
+                })
+                .child(span().attr("aria-hidden", "true").html(icon("tap")))
+                .child(span().text(label))
+                .into()]
         }))
         .child(div().class("gbag").html_dyn(move || {
             game.with(|g| {

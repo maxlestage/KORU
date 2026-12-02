@@ -226,12 +226,14 @@ bouton `n/7` ouvre le même écran. Les boutons viennent du cœur du jeu (`Game:
 
 ### Les réglages d'accessibilité
 
-Sept réglages, définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
+Neuf réglages, définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
 trois langues, et affichés tels quels par le prototype web et par Unity :
 
 | Réglage | Choix |
 |---|---|
 | Main qui joue | gauche, droite : toutes les commandes passent de ce côté |
+| Balayage | oui, non : les boutons s'allument tour à tour et un seul grand bouton « Choisir » valide celui qui brille, sans rien viser (accès par contacteur) |
+| Vitesse du balayage | lent 2,5 s, normal 1,5 s, rapide 1 s |
 | Taille des boutons | 100 à 200 % |
 | Vitesse des textes | lente, normale, rapide, immédiate |
 | Vibrations | oui, non (le téléphone vibre aux moments importants) |
