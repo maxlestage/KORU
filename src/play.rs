@@ -257,6 +257,10 @@ pub fn play(props: &str) -> Node {
         }
     };
 
+    // The bestiary changes only when a species is met or befriended: not at every step.
+    // With 150 species, redrawing it at each step of the joystick would be costly.
+    let beasts = memo(move || game.with(|g| g.bestiary()));
+
     div()
         .class("game")
         .class_if("is-calm", move || game.with(|g| g.settings.reduce_motion))
@@ -457,12 +461,12 @@ pub fn play(props: &str) -> Node {
                         .collect()
                 }))
                 .child(h3().class("groster__sub").text_dyn(move || {
-                    game.with(|g| {
-                        let known = g.bestiary().iter().filter(|e| e.befriended).count();
+                    beasts.with(|b| {
+                        let known = b.iter().filter(|e| e.befriended).count();
                         format!("{} ({known}/{})", t.play_bestiary, koru_core::SpeciesId::ALL.len())
                     })
                 }))
-                .child(ul().class("gbest").html_dyn(move || game.with(|g| bestiary(g, t, gl)))),
+                .child(ul().class("gbest").html_dyn(move || beasts.with(|b| bestiary(b, t, gl)))),
         )
         .child(
             section()
@@ -634,9 +638,9 @@ fn card<F: Fn(Command) + Copy + 'static>(
 }
 
 /// Every species: drawn when met, a silhouette otherwise.
-fn bestiary(g: &Game, t: &crate::i18n::Texts, gl: GameLang) -> String {
+fn bestiary(entries: &[koru_core::game::BestiaryEntry], t: &crate::i18n::Texts, gl: GameLang) -> String {
     let mut html = String::new();
-    for e in g.bestiary() {
+    for e in entries {
         let class = match (e.seen, e.befriended) {
             (_, true) => "gbeast is-friend",
             (true, false) => "gbeast is-seen",
