@@ -377,7 +377,10 @@ modelé. En combat, la caméra se rapproche pour bien les voir.
     épaules ou un chignon), et les mouvements de l'animation reciblés
     (rotations des articulations, hanches à l'échelle) : 10 images de respiration debout,
     détendu (le buste respire, les bras pendent, les jambes droites), 16 de marche, 12 de
-    course. Il coud aussi les vêtements : la partie du corps couverte,
+    course. Les hauts (t-shirt, manches longues, sweat) sont bâtis anneau par anneau
+    autour du buste et des bras, à la forme du corps à chaque hauteur (poitrine, taille,
+    épaules) : coupe nette, ourlets droits ; les femmes ont une poitrine et des hanches
+    marquées. Il coud aussi les bas : la partie du corps couverte,
     lissée (les muscles disparaissent sous le tissu), tombant droit depuis la poitrine,
     avec de l'ampleur autour des bras et des jambes, des ourlets droits et un bas de haut
     d'un seul tenant autour des hanches ; puis il peint leur tissu dans la texture
