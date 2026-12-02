@@ -13,4 +13,5 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
 koru-core = { path = "../core" }
+koru-view = { path = "../view" }
 serde_json.workspace = true

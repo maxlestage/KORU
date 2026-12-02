@@ -19,6 +19,8 @@ namespace Koru
         public string Apply(string commandJson) { return KoruNative.Take(KoruNative.koru_game_apply(game, KoruNative.Utf8(commandJson))); }
         public string State() { return KoruNative.Take(KoruNative.koru_game_state(game)); }
         public string Save() { return KoruNative.Take(KoruNative.koru_game_save(game)); }
+        /// The staging of the 3D scene now (JSON).
+        public string Stage() { return KoruNative.Take(KoruNative.koru_game_stage(game)); }
         public bool SetLanguage(string code) { return KoruNative.koru_game_set_lang(game, KoruNative.Utf8(code)); }
 
         public void Dispose()

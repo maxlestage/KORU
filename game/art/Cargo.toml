@@ -1,0 +1,8 @@
+[package]
+name = "koru-art"
+description = "The drawings of KORU (logo and creatures) as SVG, shared by the website and the game."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true

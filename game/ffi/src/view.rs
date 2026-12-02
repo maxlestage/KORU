@@ -1,0 +1,337 @@
+//! The presentation through the C ABI: models (meshes as plain arrays), animation poses,
+//! the staging of the game, the effects of events and the 2D interface images.
+
+use std::ffi::c_char;
+use std::ptr;
+
+use koru_view::anim::{Anim, pose};
+use koru_view::model::{self, Model};
+use koru_view::texture::{self, Image};
+use koru_view::world;
+
+use crate::{KoruGame, from_c, to_c};
+
+/// A model: its parts, and for a place its environment.
+pub struct KoruModel(Model);
+
+/// An interface image (RGBA, rows from the bottom, as Unity loads them).
+pub struct KoruImage(Image);
+
+fn boxed(model: Option<Model>) -> *mut KoruModel {
+    model.map_or(ptr::null_mut(), |m| Box::into_raw(Box::new(KoruModel(m))))
+}
+
+/// A place (`Meadow`…): its ground, props, sky, light and camera. Null if unknown.
+///
+/// # Safety
+/// `place` is a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_place(place: *const c_char) -> *mut KoruModel {
+    boxed(
+        unsafe { from_c(place) }
+            .and_then(koru_view::place_id)
+            .map(world::place),
+    )
+}
+
+/// A creature (`fernu`…) at a stage (0, 1 or 2). Null if unknown.
+///
+/// # Safety
+/// `species` is a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_creature(species: *const c_char, stage: u8) -> *mut KoruModel {
+    boxed(
+        unsafe { from_c(species) }
+            .and_then(koru_view::species)
+            .map(|s| model::creature(s, stage)),
+    )
+}
+
+/// A particle of the effects: `heart` or `sparkle`. Null if unknown.
+///
+/// # Safety
+/// `name` is a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_particle(name: *const c_char) -> *mut KoruModel {
+    boxed(unsafe { from_c(name) }.and_then(model::particle))
+}
+
+/// # Safety
+/// `model` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_part_count(model: *const KoruModel) -> u32 {
+    unsafe { model.as_ref() }.map_or(0, |m| m.0.parts.len() as u32)
+}
+
+/// # Safety
+/// `model` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_part_vertex_count(model: *const KoruModel, part: u32) -> u32 {
+    unsafe { model.as_ref() }
+        .and_then(|m| m.0.parts.get(part as usize))
+        .map_or(0, |p| p.mesh.positions.len() as u32)
+}
+
+/// # Safety
+/// `model` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_part_index_count(model: *const KoruModel, part: u32) -> u32 {
+    unsafe { model.as_ref() }
+        .and_then(|m| m.0.parts.get(part as usize))
+        .map_or(0, |p| p.mesh.indices.len() as u32)
+}
+
+/// Writes 6 floats: the pivot (x, y, z), the animation, its phase and its amount.
+///
+/// # Safety
+/// `model` comes from this library; `out` has room for 6 floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_part_info(
+    model: *const KoruModel,
+    part: u32,
+    out: *mut f32,
+) -> bool {
+    let Some(p) = (unsafe { model.as_ref() }).and_then(|m| m.0.parts.get(part as usize)) else {
+        return false;
+    };
+    if out.is_null() {
+        return false;
+    }
+    let values = [
+        p.pivot[0],
+        p.pivot[1],
+        p.pivot[2],
+        p.anim as u32 as f32,
+        p.phase,
+        p.amount,
+    ];
+    unsafe { ptr::copy_nonoverlapping(values.as_ptr(), out, values.len()) };
+    true
+}
+
+/// Copies a part's mesh: 3 floats per position and normal, 4 per colour (sRGB; alpha 1 is
+/// lit, 0 glows), and the triangle indices.
+///
+/// # Safety
+/// `model` comes from this library; the arrays have room for the counts given by
+/// `koru_view_part_vertex_count` and `koru_view_part_index_count`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_part_copy(
+    model: *const KoruModel,
+    part: u32,
+    positions: *mut f32,
+    normals: *mut f32,
+    colors: *mut f32,
+    indices: *mut u32,
+) -> bool {
+    let Some(p) = (unsafe { model.as_ref() }).and_then(|m| m.0.parts.get(part as usize)) else {
+        return false;
+    };
+    if positions.is_null() || normals.is_null() || colors.is_null() || indices.is_null() {
+        return false;
+    }
+    let m = &p.mesh;
+    unsafe {
+        ptr::copy_nonoverlapping(
+            m.positions.as_ptr().cast::<f32>(),
+            positions,
+            m.positions.len() * 3,
+        );
+        ptr::copy_nonoverlapping(
+            m.normals.as_ptr().cast::<f32>(),
+            normals,
+            m.normals.len() * 3,
+        );
+        ptr::copy_nonoverlapping(m.colors.as_ptr().cast::<f32>(), colors, m.colors.len() * 4);
+        ptr::copy_nonoverlapping(m.indices.as_ptr(), indices, m.indices.len());
+    }
+    true
+}
+
+/// Writes 27 floats for a place: sky top (rgb), sky horizon (rgb), fog (rgb), fog start,
+/// fog end, sun direction (xyz), sun (rgb), ambient (rgb), camera (xyz), target (xyz),
+/// vertical field of view. False for a model without environment (a creature).
+///
+/// # Safety
+/// `model` comes from this library; `out` has room for 27 floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_environment(model: *const KoruModel, out: *mut f32) -> bool {
+    let Some(e) = (unsafe { model.as_ref() }).and_then(|m| m.0.environment) else {
+        return false;
+    };
+    if out.is_null() {
+        return false;
+    }
+    let rgb = |c: [f32; 4]| [c[0], c[1], c[2]];
+    let mut v = Vec::with_capacity(27);
+    v.extend(rgb(e.sky_top));
+    v.extend(rgb(e.sky_horizon));
+    v.extend(rgb(e.fog));
+    v.extend([e.fog_start, e.fog_end]);
+    v.extend(e.sun_direction);
+    v.extend(rgb(e.sun));
+    v.extend(rgb(e.ambient));
+    v.extend(e.camera);
+    v.extend(e.target);
+    v.push(e.fov);
+    unsafe { ptr::copy_nonoverlapping(v.as_ptr(), out, v.len()) };
+    true
+}
+
+/// # Safety
+/// `model` comes from this library and is not used afterwards.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_free(model: *mut KoruModel) {
+    if !model.is_null() {
+        drop(unsafe { Box::from_raw(model) });
+    }
+}
+
+/// Writes the pose of an animation (9 floats: offset xyz, rotation xyz in degrees, scale
+/// xyz). With `calm`, decorative motions stay still.
+///
+/// # Safety
+/// `out` has room for 9 floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_pose(
+    anim: u32,
+    phase: f32,
+    amount: f32,
+    time: f32,
+    calm: bool,
+    out: *mut f32,
+) {
+    if out.is_null() {
+        return;
+    }
+    let anim = Anim::from_u32(anim);
+    let p = if calm && anim.decorative() {
+        koru_view::anim::REST
+    } else {
+        pose(anim, phase, amount, time)
+    };
+    unsafe { ptr::copy_nonoverlapping(p.as_ptr(), out, 9) };
+}
+
+/// The staging of the game now (JSON): the place, the actors and the camera.
+///
+/// # Safety
+/// `game` comes from `koru_game_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_game_stage(game: *const KoruGame) -> *mut c_char {
+    match unsafe { game.as_ref() } {
+        Some(g) => to_c(
+            serde_json::to_string(&koru_view::stage::stage(&g.game)).expect("stages serialize"),
+        ),
+        None => ptr::null_mut(),
+    }
+}
+
+/// An interface image (`panel`, `button`, `button_main`, `button_pressed`, `bar_track`,
+/// `bar_energy`, `bar_trust`, `bar_bond`, `logo`, or `portrait:<species>:<stage>`) at
+/// `size × size` pixels. Null if unknown.
+///
+/// # Safety
+/// `name` is a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_image(name: *const c_char, size: u32) -> *mut KoruImage {
+    unsafe { from_c(name) }
+        .and_then(|n| texture::image(n, size))
+        .map_or(ptr::null_mut(), |i| {
+            Box::into_raw(Box::new(KoruImage(i.flipped())))
+        })
+}
+
+/// # Safety
+/// `image` comes from `koru_view_image`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_image_size(image: *const KoruImage) -> u32 {
+    unsafe { image.as_ref() }.map_or(0, |i| i.0.width)
+}
+
+/// Copies the pixels (`size × size × 4` bytes, RGBA).
+///
+/// # Safety
+/// `image` comes from `koru_view_image`; `out` has room for every byte.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_image_copy(image: *const KoruImage, out: *mut u8) -> bool {
+    match (unsafe { image.as_ref() }, out.is_null()) {
+        (Some(i), false) => {
+            unsafe { ptr::copy_nonoverlapping(i.0.rgba.as_ptr(), out, i.0.rgba.len()) };
+            true
+        }
+        _ => false,
+    }
+}
+
+/// # Safety
+/// `image` comes from `koru_view_image` and is not used afterwards.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_image_free(image: *mut KoruImage) {
+    if !image.is_null() {
+        drop(unsafe { Box::from_raw(image) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::CString;
+
+    #[test]
+    fn models_poses_and_images_cross_the_bridge() {
+        unsafe {
+            let meadow = CString::new("Meadow").unwrap();
+            let m = koru_view_place(meadow.as_ptr());
+            assert!(!m.is_null());
+            let parts = koru_view_part_count(m);
+            assert!(parts > 2);
+            let (v, i) = (
+                koru_view_part_vertex_count(m, 1),
+                koru_view_part_index_count(m, 1),
+            );
+            let (mut p, mut n, mut c, mut idx) = (
+                vec![0f32; v as usize * 3],
+                vec![0f32; v as usize * 3],
+                vec![0f32; v as usize * 4],
+                vec![0u32; i as usize],
+            );
+            assert!(koru_view_part_copy(
+                m,
+                1,
+                p.as_mut_ptr(),
+                n.as_mut_ptr(),
+                c.as_mut_ptr(),
+                idx.as_mut_ptr()
+            ));
+            assert!(idx.iter().all(|k| *k < v));
+            let mut env = [0f32; 27];
+            assert!(koru_view_environment(m, env.as_mut_ptr()));
+            assert_eq!(env[26], 50.0);
+            koru_view_free(m);
+
+            let fernu = CString::new("fernu").unwrap();
+            let c = koru_view_creature(fernu.as_ptr(), 2);
+            let mut info = [0f32; 6];
+            assert!(koru_view_part_info(c, 0, info.as_mut_ptr()));
+            assert!(!koru_view_environment(c, env.as_mut_ptr()));
+            koru_view_free(c);
+            assert!(koru_view_creature(CString::new("nobody").unwrap().as_ptr(), 0).is_null());
+
+            let mut out = [0f32; 9];
+            koru_view_pose(Anim::Flap as u32, 0.0, 1.0, 0.1, true, out.as_mut_ptr());
+            assert_eq!(
+                out,
+                koru_view::anim::REST,
+                "calm mode keeps decorations still"
+            );
+
+            let name = CString::new("portrait:ondo:1").unwrap();
+            let img = koru_view_image(name.as_ptr(), 64);
+            assert_eq!(koru_view_image_size(img), 64);
+            let mut px = vec![0u8; 64 * 64 * 4];
+            assert!(koru_view_image_copy(img, px.as_mut_ptr()));
+            koru_view_image_free(img);
+        }
+    }
+}

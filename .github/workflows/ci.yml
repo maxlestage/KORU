@@ -67,6 +67,12 @@ jobs:
       - run: cargo test --locked --workspace
       - name: Balance (900 taps, 300 games)
         run: cargo run --locked --release -p koru-core --example balance
+      - name: Previews of the 3D presentation (without Unity)
+        run: cargo run --locked --release -p koru-view --example preview -- previews
+      - uses: actions/upload-artifact@v7
+        with:
+          name: koru-previews
+          path: game/previews
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
