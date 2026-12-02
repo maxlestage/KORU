@@ -58,6 +58,17 @@ fn weights(x: f32, z: f32) -> [f32; 8] {
     w
 }
 
+/// How far `(x, z)` is from the nearest path between neighbouring regions (metres).
+pub fn path_distance(x: f32, z: f32) -> f32 {
+    let mut best = f32::MAX;
+    for p in &koru_core::data::PLACES {
+        for n in p.neighbors {
+            best = best.min(to_segment([x, z], centre(region(p.id)), centre(region(*n))));
+        }
+    }
+    best
+}
+
 /// The height of the land at `(x, z)` (metres): flat at the heart of each region and
 /// along the paths between neighbours, hills elsewhere, higher at the edges of the world.
 pub fn ground_height(x: f32, z: f32) -> f32 {
@@ -76,94 +87,234 @@ pub fn ground_height(x: f32, z: f32) -> f32 {
         let rad = r.radius as f32 / 10.0;
         flat = flat.max(1.0 - smoothstep(rad * 0.45, rad * 0.85, d));
     }
-    for p in &koru_core::data::PLACES {
-        for n in p.neighbors {
-            let d = to_segment([x, z], centre(region(p.id)), centre(region(*n)));
-            flat = flat.max(1.0 - smoothstep(1.8, 4.5, d));
-        }
-    }
+    flat = flat.max(1.0 - smoothstep(1.8, 4.5, path_distance(x, z)));
     let (min, max) = (metres(koru_core::world::MIN), metres(koru_core::world::MAX));
     let edge = (x - min[0]).min(max[0] - x).min(z - min[1]).min(max[1] - z);
     let walls = (1.0 - smoothstep(0.0, 8.0, edge)) * 6.0;
     (1.0 - flat) * hills * (0.35 + n) * 1.4 + n * 0.15 - 0.08 + walls
 }
 
-/// The colour of the land, from the regions around.
-fn land(x: f32, z: f32, h: f32) -> Rgba {
+/// The colour of the land: the regions' grass in patches, dirt on the paths, rock on the
+/// slopes, snow at the top.
+fn land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
     let w = weights(x, z);
+    let patches = Noise(7);
+    let p = patches.at(x * 0.18, z * 0.18) * 0.65 + patches.at(x * 0.6, z * 0.6) * 0.35;
     let mut c = [0.0f32; 4];
     for (r, w) in REGIONS.iter().zip(w) {
         let l = look(r.place);
         let t = (h / l.hills.max(0.1)).clamp(0.0, 1.0);
-        let mut rc = mix(l.low, l.high, t);
-        if r.place == PlaceId::Summit && h > 1.0 {
-            rc = mix(rc, hex("#ffffff"), 0.6);
+        let mut rc = mix(l.low, l.high, t * 0.6 + p * 0.4);
+        rc = mix(rc, mix(rc, hex("#e8ff9a"), 0.35), smoothstep(0.62, 0.8, p));
+        if r.place == PlaceId::Summit && h > 1.2 {
+            rc = mix(rc, hex("#ffffff"), smoothstep(1.2, 2.5, h) * 0.8);
         }
         for k in 0..4 {
             c[k] += rc[k] * w;
         }
     }
+    // Dirt on the paths, rock on the steep slopes.
+    let path = 1.0 - smoothstep(0.9, 2.1, path_distance(x, z) + (p - 0.5) * 0.8);
+    c = mix(c, mix(hex("#a5835a"), hex("#c9a878"), p), path * 0.9);
+    c = mix(
+        c,
+        mix(hex("#8a8a86"), hex("#b0aca4"), p),
+        smoothstep(0.35, 0.6, slope),
+    );
     c[3] = 1.0;
     c
 }
 
-/// The land of the whole world, low-poly.
+/// The land of the whole world: a smooth surface, one vertex per metre.
 fn terrain() -> Mesh {
     let (min, max) = (metres(koru_core::world::MIN), metres(koru_core::world::MAX));
-    let step = 1.4f32;
-    let nx = ((max[0] - min[0]) / step).ceil() as i32;
-    let nz = ((max[1] - min[1]) / step).ceil() as i32;
-    let noise = Noise(99);
+    let step = 1.0f32;
+    let nx = ((max[0] - min[0]) / step).ceil() as u32;
+    let nz = ((max[1] - min[1]) / step).ceil() as u32;
     let mut m = Mesh::default();
-    let at = |i: i32, j: i32| {
-        let (x, z) = (min[0] + i as f32 * step, min[1] + j as f32 * step);
-        [x, ground_height(x, z), z]
-    };
+    for i in 0..=nx {
+        for j in 0..=nz {
+            let (x, z) = (min[0] + i as f32 * step, min[1] + j as f32 * step);
+            let h = ground_height(x, z);
+            let dx = ground_height(x + 0.5, z) - ground_height(x - 0.5, z);
+            let dz = ground_height(x, z + 0.5) - ground_height(x, z - 0.5);
+            let n = normalize([-dx, 1.0, -dz]);
+            m.positions.push([x, h, z]);
+            m.normals.push(n);
+            m.colors.push(land(x, z, h, 1.0 - n[1]));
+        }
+    }
+    let row = nz + 1;
     for i in 0..nx {
         for j in 0..nz {
-            let (p00, p10, p01, p11) = (at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
-            for tri in [[p00, p01, p10], [p10, p01, p11]] {
-                let cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3.0;
-                let cz = (tri[0][2] + tri[1][2] + tri[2][2]) / 3.0;
-                let h = (tri[0][1] + tri[1][1] + tri[2][1]) / 3.0;
-                let jitter = noise.hash(i * 2 + (tri[0][0] > cx) as i32, j) * 0.1 - 0.05;
-                let base = land(cx, cz, h);
-                let c = [
-                    base[0] + jitter,
-                    base[1] + jitter,
-                    base[2] + jitter * 0.5,
-                    1.0,
-                ];
-                let a = m.positions.len() as u32;
-                let n = normalize(crate::mesh::cross(
-                    crate::mesh::sub(tri[1], tri[0]),
-                    crate::mesh::sub(tri[2], tri[0]),
-                ));
-                let n = if n[1] < 0.0 { [-n[0], -n[1], -n[2]] } else { n };
-                for p in tri {
-                    m.positions.push(p);
-                    m.normals.push(n);
-                    m.colors.push(c);
-                }
-                // Facing up: cross(b - a, c - a) points up.
-                if crate::mesh::cross(
-                    crate::mesh::sub(tri[1], tri[0]),
-                    crate::mesh::sub(tri[2], tri[0]),
-                )[1] >= 0.0
-                {
-                    m.indices.extend([a, a + 1, a + 2]);
-                } else {
-                    m.indices.extend([a, a + 2, a + 1]);
-                }
-            }
+            let a = i * row + j;
+            // Facing up: cross(b - a, c - a) points up.
+            m.indices
+                .extend([a, a + 1, a + row, a + row, a + 1, a + row + 1]);
         }
     }
     m
 }
 
+/// Grass, flowers, bushes, trees, pines, mushrooms and pebbles over the whole land, away
+/// from the paths; and butterflies, as moving parts.
+fn cover() -> (Mesh, Mesh, Vec<Part>) {
+    use crate::nature::*;
+    let (min, max) = (metres(koru_core::world::MIN), metres(koru_core::world::MAX));
+    let mut noise = Noise(2026);
+    let density = Noise(31);
+    let mut grassy = Mesh::default();
+    let mut props = Mesh::default();
+    let mut parts = Vec::new();
+    let step = 1.05f32;
+    let mut x = min[0] + 2.0;
+    while x < max[0] - 2.0 {
+        let mut z = min[1] + 2.0;
+        while z < max[1] - 2.0 {
+            let (px, pz) = (x + noise.range(-0.45, 0.45), z + noise.range(-0.45, 0.45));
+            z += step;
+            let path = path_distance(px, pz);
+            if path < 1.6 {
+                continue;
+            }
+            let place = koru_core::world::region_at(decimetres(px, pz));
+            let l = look(place);
+            let h = ground_height(px, pz);
+            let at = [px, h - 0.02, pz];
+            let d = density.at(px * 0.15, pz * 0.15);
+            let roll = noise.rand();
+            let wet = matches!(place, PlaceId::Lake | PlaceId::River);
+            let rocky = matches!(place, PlaceId::Cave | PlaceId::Cliffs | PlaceId::Summit);
+            if place == PlaceId::Cave {
+                if roll < 0.05 {
+                    props.add(
+                        &mossy_rock(noise.range(0.3, 0.9), hex("#5a5f73")),
+                        Place::at(at),
+                    );
+                }
+                continue;
+            }
+            // In water, nothing grows.
+            let c = centre(region(place));
+            let from_heart = ((px - c[0]).powi(2) + (pz - c[1]).powi(2)).sqrt();
+            if place == PlaceId::Lake
+                && ((px - c[0]).powi(2) + (pz - c[1] - 0.5).powi(2)).sqrt() < 7.5
+            {
+                continue;
+            }
+            if roll < 0.7 * d + 0.25 && !(rocky && roll > 0.35) {
+                let base = mix(l.low, hex("#1f4a30"), 0.35);
+                let tip = mix(l.high, hex("#e8ffb0"), 0.3);
+                grass(
+                    &mut grassy,
+                    at,
+                    noise.range(0.28, 0.5),
+                    base,
+                    tip,
+                    &mut noise,
+                );
+            }
+            let roll = noise.rand();
+            if roll < 0.05 && !rocky {
+                let petals = [
+                    hex("#ffd45c"),
+                    hex("#ff8a9c"),
+                    hex("#c4b2ff"),
+                    hex("#ffffff"),
+                    hex("#7cc7ff"),
+                ][(noise.rand() * 5.0) as usize % 5];
+                flowers(&mut props, at, petals, &mut noise);
+            } else if roll < 0.065 {
+                props.add(
+                    &mossy_rock(noise.range(0.12, 0.35), hex("#8a95a5")),
+                    Place::at(at).rot([0.0, noise.range(0.0, 360.0), 0.0]),
+                );
+            } else if roll < 0.075 && (wet || place == PlaceId::Grove) {
+                props.add(&mushroom(noise.range(0.25, 0.45)), Place::at(at));
+            } else if roll < 0.088 && from_heart > 5.0 && path > 3.5 {
+                props.add(
+                    &bush(
+                        noise.range(0.5, 0.9),
+                        mix(l.low, hex("#2f7a4f"), 0.4),
+                        noise.rand() < 0.3,
+                        &mut noise,
+                    ),
+                    Place::at(at),
+                );
+            } else if roll < 0.096 && from_heart > 7.0 && path > 4.5 {
+                if matches!(place, PlaceId::Cliffs | PlaceId::Lake | PlaceId::Summit)
+                    || noise.rand() < 0.35
+                {
+                    props.add(&pine(noise.range(3.0, 5.5), &mut noise), Place::at(at));
+                } else {
+                    let leaves = mix(hex("#3fa86a"), l.high, 0.35);
+                    props.add(
+                        &tree(noise.range(1.8, 3.0), leaves, &mut noise),
+                        Place::at(at).rot([0.0, noise.range(0.0, 360.0), 0.0]),
+                    );
+                }
+            } else if roll < 0.0975
+                && matches!(place, PlaceId::Meadow | PlaceId::Grove | PlaceId::Camp)
+            {
+                let color = [
+                    hex("#ffd45c"),
+                    hex("#ff8a72"),
+                    hex("#7cc7ff"),
+                    hex("#c4b2ff"),
+                ][(noise.rand() * 4.0) as usize % 4];
+                let fly = [at[0], at[1] + noise.range(0.6, 1.4), at[2]];
+                let mesh = Mesh::default().with(&butterfly(color), Place::at(fly));
+                parts.push(Part::moving(
+                    "butterfly",
+                    fly,
+                    mesh,
+                    crate::anim::Anim::Float,
+                    noise.rand(),
+                    3.0,
+                ));
+            }
+        }
+        x += step;
+    }
+    (grassy, props, parts)
+}
+
+/// The sky of a region, for the engine to draw around the camera, far away: the dome
+/// (radius 1, to scale), the sun (facing +Z, to place towards the light) and clouds
+/// (around the origin, to place around the camera).
+pub struct Sky {
+    pub dome: Mesh,
+    pub sun: Mesh,
+    pub clouds: Mesh,
+}
+
+pub fn sky(place: PlaceId) -> Sky {
+    let l = look(place);
+    let mut noise = Noise(l.seed * 31 + 7);
+    let mut clouds = Mesh::default();
+    let count = if place == PlaceId::Cave { 4 } else { 14 };
+    for i in 0..count {
+        let a = i as f32 / count as f32 * std::f32::consts::TAU + noise.range(-0.2, 0.2);
+        let r = noise.range(110.0, 150.0);
+        let at = [a.cos() * r, noise.range(25.0, 55.0), a.sin() * r];
+        let size = noise.range(4.0, 8.0);
+        clouds.add(
+            &crate::nature::cloud(&mut noise, size),
+            Place::at(at).rot([0.0, -a.to_degrees() + 90.0, 0.0]),
+        );
+    }
+    Sky {
+        dome: crate::nature::sky_dome(hex(l.sky_horizon), hex(l.sky_top)),
+        sun: crate::nature::sun(hex(l.sun)),
+        clouds,
+    }
+}
+
 /// The whole open world: the land, and the props of every region around its heart.
 pub fn open_world() -> Model {
     let mut statics = terrain();
+    // The props apart from the land: the engine draws them with an outline.
+    let mut objects = Mesh::default();
     let mut parts = Vec::new();
     for r in &REGIONS {
         let c = centre(r);
@@ -173,13 +324,26 @@ pub fn open_world() -> Model {
         let mut noise = Noise(l.seed * 104_729);
         let ground = |x: f32, z: f32| ground_height(origin[0] + x, origin[1] + z);
         let (props, moving) = decorate(r.place, &l, &ground, &mut noise);
-        statics.add(&props, Place::at([origin[0], 0.0, origin[1]]));
+        objects.add(&props, Place::at([origin[0], 0.0, origin[1]]));
         for mut p in moving {
             p.pivot = [p.pivot[0] + origin[0], p.pivot[1], p.pivot[2] + origin[1]];
             parts.push(p);
         }
     }
+    let (grass, props, butterflies) = cover();
+    statics.add(&grass, Place::at([0.0; 3]));
+    objects.add(&props, Place::at([0.0; 3]));
+    parts.extend(butterflies);
+    parts.insert(0, Part::fixed("props", objects));
     parts.insert(0, Part::fixed("land", statics));
+    // Far away, all around: mountains in the haze.
+    let mut noise = Noise(77);
+    let (min, max) = (metres(koru_core::world::MIN), metres(koru_core::world::MAX));
+    let centre = [(min[0] + max[0]) / 2.0, (min[1] + max[1]) / 2.0];
+    parts.push(Part::fixed(
+        "far",
+        crate::nature::mountains(centre, 125.0, hex("#7f98b8"), hex("#eef4ff"), &mut noise),
+    ));
     Model {
         parts,
         environment: Some(environment(PlaceId::Camp)),
@@ -193,8 +357,8 @@ pub fn environment(place: PlaceId) -> Environment {
         sky_top: hex(l.sky_top),
         sky_horizon: hex(l.sky_horizon),
         fog: mix(hex(l.sky_horizon), hex(l.sky_top), 0.25),
-        fog_start: 14.0,
-        fog_end: if place == PlaceId::Cave { 34.0 } else { 52.0 },
+        fog_start: 26.0,
+        fog_end: if place == PlaceId::Cave { 55.0 } else { 95.0 },
         sun_direction: normalize(l.sun_direction),
         sun: hex(l.sun),
         ambient: hex(l.ambient),

@@ -9,10 +9,11 @@ use crate::mesh::{Mesh, Place, Rgba, V3, glow, hex, koru_path, mix};
 use crate::model::{Environment, Model, Part};
 
 /// A small deterministic noise.
-pub(crate) struct Noise(pub(crate) u64);
+/// A small deterministic noise, for the shapes and the scattering of props.
+pub struct Noise(pub u64);
 
 impl Noise {
-    pub(crate) fn hash(&self, x: i32, z: i32) -> f32 {
+    pub fn hash(&self, x: i32, z: i32) -> f32 {
         let mut h = self.0
             ^ (x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
             ^ (z as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
@@ -23,7 +24,7 @@ impl Noise {
     }
 
     /// Smooth value noise in 0..1.
-    pub(crate) fn at(&self, x: f32, z: f32) -> f32 {
+    pub fn at(&self, x: f32, z: f32) -> f32 {
         let (xi, zi) = (x.floor() as i32, z.floor() as i32);
         let (fx, fz) = (x - x.floor(), z - z.floor());
         let s = |t: f32| t * t * (3.0 - 2.0 * t);
@@ -33,7 +34,7 @@ impl Noise {
         a + (b - a) * sz
     }
 
-    fn rand(&mut self) -> f32 {
+    pub fn rand(&mut self) -> f32 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -41,7 +42,7 @@ impl Noise {
         ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
     }
 
-    fn range(&mut self, min: f32, max: f32) -> f32 {
+    pub fn range(&mut self, min: f32, max: f32) -> f32 {
         min + (max - min) * self.rand()
     }
 }
@@ -173,41 +174,158 @@ fn height(noise: &Noise, hills: f32, x: f32, z: f32) -> f32 {
     rise * rise * hills * (0.6 + n) + n * 0.12 - 0.06
 }
 
+fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// How far `(x, z)` is from the middle of the clearing (stretched along the view).
+fn from_clearing(x: f32, z: f32) -> f32 {
+    (x.powi(2) + ((z - 1.0) * 0.8).powi(2)).sqrt()
+}
+
+/// Whether `(x, z)` is under the water of the place.
+fn wet(place: PlaceId, x: f32, z: f32) -> bool {
+    match place {
+        PlaceId::River => {
+            let (dx, dz) = (x - 1.4, z - 7.0);
+            let along = dx * 0.62 + dz * 0.79;
+            let across = dx * 0.79 - dz * 0.62;
+            (across / 2.0).powi(2) + (along / 16.3).powi(2) < 1.0
+        }
+        PlaceId::Lake => (x.powi(2) + (z - 9.5).powi(2)).sqrt() < 6.9,
+        _ => false,
+    }
+}
+
+/// The ground: a smooth relief, its colour in soft patches, a worn spot in the clearing,
+/// rock on the slopes and snow on the summit.
 fn ground(place: PlaceId, look: &Look, noise: &Noise) -> Mesh {
-    let (size, n) = (34.0f32, 44i32);
-    let mut grid = Mesh::default();
+    let (size, n) = (34.0f32, 72u32);
     let step = size / n as f32;
     let origin = [-size / 2.0, -6.0];
+    let height = |x: f32, z: f32| height(noise, look.hills, x, z);
+    let patches = Noise(look.seed * 31 + 7);
+    let worn = matches!(
+        place,
+        PlaceId::Camp | PlaceId::Meadow | PlaceId::Grove | PlaceId::River | PlaceId::Lake
+    );
+    let light = if place == PlaceId::Cave {
+        look.high
+    } else {
+        hex("#e8ff9a")
+    };
     let mut m = Mesh::default();
-    for i in 0..n {
-        for j in 0..n {
-            let corner = |a: i32, b: i32| {
-                let x = origin[0] + (i + a) as f32 * step;
-                let z = origin[1] + (j + b) as f32 * step;
-                [x, height(noise, look.hills, x, z), z]
-            };
-            let (p00, p10, p01, p11) = (corner(0, 0), corner(1, 0), corner(0, 1), corner(1, 1));
-            for tri in [[p00, p01, p10], [p10, p01, p11]] {
-                let h = (tri[0][1] + tri[1][1] + tri[2][1]) / 3.0;
-                let t = (h / look.hills.max(0.1)).clamp(0.0, 1.0);
-                let jitter = noise.hash(i * 3 + tri[0][0] as i32, j) * 0.12 - 0.06;
-                let mut c = mix(look.low, look.high, t);
-                c = [c[0] + jitter, c[1] + jitter, c[2] + jitter * 0.5, 1.0];
-                if place == PlaceId::Summit && h > 0.8 {
-                    c = mix(c, hex("#ffffff"), 0.6);
-                }
-                let base = m.positions.len() as u32;
-                for p in tri {
-                    m.positions.push(p);
-                    m.normals.push([0.0, 1.0, 0.0]);
-                    m.colors.push(c);
-                }
-                m.indices.extend([base, base + 1, base + 2]);
+    for i in 0..=n {
+        for j in 0..=n {
+            let x = origin[0] + i as f32 * step;
+            let z = origin[1] + j as f32 * step;
+            let y = height(x, z);
+            let dx = height(x + 0.25, z) - height(x - 0.25, z);
+            let dz = height(x, z + 0.25) - height(x, z - 0.25);
+            let normal = crate::mesh::normalize([-dx * 2.0, 1.0, -dz * 2.0]);
+            let p = patches.at(x * 0.18, z * 0.18) * 0.65 + patches.at(x * 0.6, z * 0.6) * 0.35;
+            let t = (y / look.hills.max(0.1)).clamp(0.0, 1.0);
+            let mut c = mix(look.low, look.high, t * 0.6 + p * 0.4);
+            c = mix(c, mix(c, light, 0.35), smoothstep(0.62, 0.8, p));
+            if worn {
+                let dirt = 1.0 - smoothstep(1.6, 3.0, from_clearing(x, z) + (p - 0.5) * 1.2);
+                c = mix(c, mix(hex("#9a7a52"), hex("#b8966a"), p), dirt * 0.4);
             }
+            c = mix(
+                c,
+                mix(hex("#8a8a86"), hex("#b0aca4"), p),
+                smoothstep(0.3, 0.55, 1.0 - normal[1]) * 0.8,
+            );
+            if place == PlaceId::Summit {
+                c = mix(c, hex("#ffffff"), smoothstep(0.6, 1.5, y) * 0.75);
+            }
+            c[3] = 1.0;
+            m.positions.push([x, y, z]);
+            m.normals.push(normal);
+            m.colors.push(c);
         }
     }
-    grid.add(&m.faceted(), Place::at([0.0; 3]));
-    grid
+    let row = n + 1;
+    for i in 0..n {
+        for j in 0..n {
+            let a = i * row + j;
+            // Facing up: cross(b - a, c - a) points up.
+            m.indices
+                .extend([a, a + 1, a + row, a + row, a + 1, a + row + 1]);
+        }
+    }
+    m
+}
+
+/// Grass tufts, flowers and pebbles around the clearing, out of the water and away from
+/// the tent and the fire of the camp.
+fn cover(place: PlaceId, look: &Look, ground: &dyn Fn(f32, f32) -> f32) -> Mesh {
+    use crate::nature::{flowers, grass, mossy_rock};
+    let mut m = Mesh::default();
+    if place == PlaceId::Cave {
+        return m;
+    }
+    let mut noise = Noise(look.seed * 613 + 1);
+    let density = Noise(look.seed * 17 + 3);
+    let rocky = matches!(place, PlaceId::Cliffs | PlaceId::Summit);
+    let base = mix(look.low, hex("#1f4a30"), 0.35);
+    let tip = mix(look.high, hex("#e8ffb0"), 0.3);
+    let step = 0.5f32;
+    let mut x = -15.0f32;
+    while x < 15.0 {
+        let mut z = -4.5f32;
+        while z < 22.0 {
+            let (px, pz) = (x + noise.range(-0.22, 0.22), z + noise.range(-0.22, 0.22));
+            z += step;
+            let d = from_clearing(px, pz);
+            let near_camp = place == PlaceId::Camp
+                && (((px + 2.4).powi(2) + (pz - 3.2).powi(2)).sqrt() < 1.4
+                    || ((px - 1.8).powi(2) + (pz - 2.4).powi(2)).sqrt() < 0.8);
+            // The clearing stays bare, but for short tufts in front of the creatures.
+            let front = pz < -0.4 && d > 1.2;
+            if (d < 2.3 && !front) || near_camp || wet(place, px, pz) {
+                continue;
+            }
+            let y = ground(px, pz);
+            if place == PlaceId::Summit && y > 0.9 {
+                continue;
+            }
+            let at = [px, y - 0.02, pz];
+            let thick = density.at(px * 0.2, pz * 0.2);
+            let chance = if rocky { 0.12 } else { 0.25 + 0.55 * thick };
+            let roll = noise.rand();
+            if roll < chance {
+                let tall = smoothstep(2.3, 6.0, d);
+                grass(
+                    &mut m,
+                    at,
+                    noise.range(0.2, 0.32) + tall * 0.15,
+                    base,
+                    tip,
+                    &mut noise,
+                );
+            }
+            let roll = noise.rand();
+            if roll < 0.045 && !rocky {
+                let petals = [
+                    hex("#ffd45c"),
+                    hex("#ff8a9c"),
+                    hex("#c4b2ff"),
+                    hex("#ffffff"),
+                    hex("#7cc7ff"),
+                ][(noise.rand() * 5.0) as usize % 5];
+                flowers(&mut m, at, petals, &mut noise);
+            } else if roll < 0.06 {
+                m.add(
+                    &mossy_rock(noise.range(0.1, 0.28), hex("#8a95a5")),
+                    Place::at(at).rot([0.0, noise.range(0.0, 360.0), 0.0]),
+                );
+            }
+        }
+        x += step;
+    }
+    m
 }
 
 /// The sky: a big sphere, its colour from the horizon to the top, glowing.
@@ -247,22 +365,11 @@ fn fern(size: f32, color: Rgba) -> Mesh {
 }
 
 fn tree(height: f32, leaves: Rgba, noise: &mut Noise) -> Mesh {
-    let mut m = Mesh::frustum(0.16, 0.1, height, hex("#6b4a3a"), hex("#7a5a45"), 7).faceted();
-    for _ in 0..4 {
-        let r = noise.range(0.5, 0.85);
-        let at = [
-            noise.range(-0.35, 0.35),
-            height + noise.range(-0.1, 0.45),
-            noise.range(-0.35, 0.35),
-        ];
-        let c = mix(leaves, hex("#ffffff"), noise.range(0.0, 0.15));
-        m.add(&Mesh::sphere(r, c, 7).faceted(), Place::at(at));
-    }
-    m
+    crate::nature::tree(height, leaves, noise)
 }
 
 fn rock(size: f32, color: Rgba) -> Mesh {
-    Mesh::ellipsoid([size, size * 0.7, size * 0.85], color, 6).faceted()
+    crate::nature::mossy_rock(size, color)
 }
 
 fn crystal(height: f32, color: Rgba) -> Mesh {
@@ -589,6 +696,7 @@ pub fn place(id: PlaceId) -> Model {
     let height_here = |x: f32, z: f32| height(&ground_noise, look.hills, x, z);
     let (props, mut parts) = decorate(id, &look, &height_here, &mut noise);
     statics.add(&props, Place::at([0.0; 3]));
+    statics.add(&cover(id, &look, &height_here), Place::at([0.0; 3]));
     parts.insert(0, Part::fixed("ground", statics));
     parts.insert(0, Part::fixed("sky", sky(&look)));
     let fog = mix(hex(look.sky_horizon), hex(look.sky_top), 0.25);

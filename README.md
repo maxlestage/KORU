@@ -194,6 +194,7 @@ téléchargeables depuis chaque exécution de la CI) :
 | | | |
 |---|---|---|
 | ![La prairie](game/view/previews/place-meadow.png) | ![Le lac aux lucioles](game/view/previews/place-lake.png) | ![Un combat à la rivière](game/view/previews/battle.png) |
+| ![Le campement](game/view/previews/place-camp.png) | ![La rivière](game/view/previews/place-river.png) | ![Une équipe de sept](game/view/previews/team-of-seven.png) |
 
 ![Fernu](game/view/previews/creature-fernu.png)
 ![Braiso](game/view/previews/creature-braiso.png)
@@ -232,7 +233,16 @@ mêmes modèles, animations et éclairage que pour Unity. Sans WebGL 2, la scèn
 Côté Unity, l'écran actuel montre encore un lieu à la fois ; le passage au monde ouvert
 et aux projectiles y est la prochaine étape.
 
-![Le monde ouvert](game/view/previews/open-meadow.png)
+| | |
+|---|---|
+| ![Le monde ouvert, la prairie](game/view/previews/open-meadow.png) | ![Le monde ouvert, le campement](game/view/previews/open-camp.png) |
+
+**Le rendu** ([`nature.rs`](game/view/src/nature.rs)) : relief lisse, herbe en touffes,
+fleurs, buissons à baies, arbres et pins, champignons, rochers moussus, papillons, ciel en
+dégradé avec soleil et nuages, montagnes à l'horizon. L'éclairage est le même partout
+(WebGL, Unity, aperçus) : couleurs linéaires, lumière du ciel et du sol, soleil « toon »
+adouci, reflet brillant sur les créatures, liseré de contre-jour, brume du lieu, courbe
+filmique, contour sombre autour des créatures et des décors, vignettage.
 
 ### Les créatures du joueur
 

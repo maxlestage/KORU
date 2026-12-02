@@ -92,7 +92,7 @@ pub fn palette(species: SpeciesId) -> (Rgba, Rgba, Rgba) {
 }
 
 const DARK: &str = "#1b2430";
-const SEG: u32 = 18;
+const SEG: u32 = 28;
 
 /// Two eyes that blink, with their glints. `y` and `spread` place them on the face, at
 /// depth `z` (the face looks toward −Z).
@@ -486,9 +486,26 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
     finish(parts, stage, species)
 }
 
-/// Each stage is a little bigger.
+/// Each stage is a little bigger. Every part gets volume: lighter on top, darker
+/// underneath, like a painted figure.
 fn finish(parts: Vec<Part>, stage: u8, _species: SpeciesId) -> Model {
     let s = 1.0 + 0.12 * f32::from(stage);
+    let parts: Vec<Part> = parts
+        .into_iter()
+        .map(|mut p| {
+            for i in 0..p.mesh.positions.len() {
+                let y = p.mesh.positions[i][1] + p.pivot[1];
+                let k = 0.72 + 0.4 * (y / 1.05).clamp(0.0, 1.0);
+                let c = &mut p.mesh.colors[i];
+                if c[3] > 0.0 {
+                    c[0] = (c[0] * k).min(1.0);
+                    c[1] = (c[1] * k).min(1.0);
+                    c[2] = (c[2] * k).min(1.0);
+                }
+            }
+            p
+        })
+        .collect();
     let parts = parts
         .into_iter()
         .map(|mut p| {

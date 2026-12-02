@@ -16,13 +16,17 @@ in vec3 a_normal;
 in vec4 a_color;
 uniform mat4 u_model;
 uniform mat4 u_vp;
+uniform float u_outline;
 out vec3 v_normal;
 out vec3 v_world;
 out vec4 v_color;
 void main() {
+    vec3 n = normalize(mat3(u_model) * a_normal);
     vec4 w = u_model * vec4(a_pos, 1.0);
+    // The outline pass: the shape a little bigger, seen from behind.
+    w.xyz += n * u_outline;
     v_world = w.xyz;
-    v_normal = mat3(u_model) * a_normal;
+    v_normal = n;
     v_color = a_color;
     gl_Position = u_vp * w;
 }
@@ -35,25 +39,101 @@ in vec3 v_world;
 in vec4 v_color;
 uniform vec3 u_sun_dir;
 uniform vec3 u_sun;
-uniform vec3 u_ambient;
+uniform vec3 u_sky;
+uniform vec3 u_ground;
 uniform vec3 u_fog;
 uniform vec2 u_fog_range;
+uniform float u_fog_amount;
 uniform vec3 u_eye;
+uniform float u_gloss;
+uniform float u_outline;
+uniform float u_near;
 out vec4 o;
+
+vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+vec3 aces(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
 void main() {
-    vec3 n = normalize(v_normal);
-    vec3 v = normalize(u_eye - v_world);
-    if (dot(n, v) < 0.0) n = -n;
-    vec3 c = v_color.rgb;
-    float ndl = dot(n, -u_sun_dir);
-    float band = smoothstep(-0.05, 0.05, ndl) * 0.55 + smoothstep(0.45, 0.55, ndl) * 0.3;
-    float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.35;
-    vec3 lit = c * (u_ambient * 0.75 + u_sun * band) + u_sun * rim * 0.6;
-    vec3 rgb = mix(c, lit, v_color.a);
-    float f = clamp((distance(u_eye, v_world) - u_fog_range.x) / (u_fog_range.y - u_fog_range.x), 0.0, 1.0);
-    o = vec4(mix(rgb, u_fog, f), 1.0);
+    // Props right in front of the camera fade away instead of hiding the player.
+    float dist = distance(u_eye, v_world);
+    if (dist < u_near) {
+        float pattern = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+        if (pattern > (dist - u_near * 0.4) / (u_near * 0.6)) discard;
+    }
+    vec3 base = lin(v_color.rgb);
+    float fog = clamp((distance(u_eye, v_world) - u_fog_range.x) / (u_fog_range.y - u_fog_range.x), 0.0, 1.0) * u_fog_amount;
+    vec3 rgb;
+    if (u_outline > 0.0) {
+        // A dark line around the shape, in its own colour.
+        rgb = base * 0.12 + vec3(0.008, 0.012, 0.02);
+    } else {
+        vec3 n = normalize(v_normal);
+        vec3 v = normalize(u_eye - v_world);
+        if (dot(n, v) < 0.0) n = -n;
+        vec3 l = -u_sun_dir;
+        float ndl = dot(n, l);
+        // Soft toon light: a broad lit side and a brighter band.
+        float diff = smoothstep(-0.2, 0.25, ndl) * 0.72 + smoothstep(0.45, 0.7, ndl) * 0.28;
+        vec3 hemi = mix(lin(u_ground), lin(u_sky), n.y * 0.5 + 0.5);
+        vec3 h = normalize(l + v);
+        float spec = smoothstep(0.55, 0.7, pow(max(dot(n, h), 0.0), 32.0)) * u_gloss;
+        float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+        vec3 sun = lin(u_sun);
+        vec3 lit = base * (hemi * 0.42 + sun * diff * 1.3)
+            + sun * spec * 0.55
+            + (sun * diff + hemi) * rim * 0.22;
+        rgb = mix(base * 1.15, lit, v_color.a);
+    }
+    rgb = mix(rgb, lin(u_fog), fog);
+    rgb = aces(rgb);
+    rgb = pow(rgb, vec3(1.0 / 2.2));
+    // A little more colour, like a painted picture.
+    float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
+    o = vec4(clamp(mix(vec3(luma), rgb, 1.2), 0.0, 1.0), 1.0);
 }
 "#;
+
+const VIGNETTE_VERTEX: &str = r#"#version 300 es
+out vec2 v_uv;
+void main() {
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    v_uv = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+"#;
+
+const VIGNETTE_FRAGMENT: &str = r#"#version 300 es
+precision mediump float;
+in vec2 v_uv;
+out vec4 o;
+void main() {
+    vec2 d = v_uv - 0.5;
+    float k = smoothstep(0.35, 0.85, length(d * vec2(1.1, 0.9)));
+    o = vec4(0.02, 0.05, 0.06, k * 0.55);
+}
+"#;
+
+/// How a mesh is drawn: shiny or matt, how much fog, with an outline or not.
+#[derive(Clone, Copy)]
+pub struct Style {
+    pub gloss: f32,
+    pub fog: f32,
+    /// Width of the outline in metres (0: none).
+    pub outline: f32,
+    /// Closer than this to the camera, the mesh fades away (0: never).
+    pub near: f32,
+}
+
+impl Style {
+    pub const MATT: Style = Style {
+        gloss: 0.0,
+        fog: 1.0,
+        outline: 0.0,
+        near: 0.0,
+    };
+}
 
 /// A 4 × 4 matrix, column by column (as WebGL reads it).
 pub type Mat4 = [f32; 16];
@@ -137,11 +217,17 @@ pub struct GpuMesh {
 pub struct Renderer {
     pub gl: Gl2,
     program: WebGlProgram,
+    vignette: Option<WebGlProgram>,
+    u_sky: Option<WebGlUniformLocation>,
+    u_ground: Option<WebGlUniformLocation>,
+    u_fog_amount: Option<WebGlUniformLocation>,
+    u_gloss: Option<WebGlUniformLocation>,
+    u_outline: Option<WebGlUniformLocation>,
+    u_near: Option<WebGlUniformLocation>,
     u_model: Option<WebGlUniformLocation>,
     u_vp: Option<WebGlUniformLocation>,
     u_sun_dir: Option<WebGlUniformLocation>,
     u_sun: Option<WebGlUniformLocation>,
-    u_ambient: Option<WebGlUniformLocation>,
     u_fog: Option<WebGlUniformLocation>,
     u_fog_range: Option<WebGlUniformLocation>,
     u_eye: Option<WebGlUniformLocation>,
@@ -177,12 +263,25 @@ impl Renderer {
             return None;
         }
         let u = |name: &str| gl.get_uniform_location(&program, name);
+        let vignette = (|| {
+            let p = gl.create_program()?;
+            gl.attach_shader(&p, &shader(&gl, Gl2::VERTEX_SHADER, VIGNETTE_VERTEX)?);
+            gl.attach_shader(&p, &shader(&gl, Gl2::FRAGMENT_SHADER, VIGNETTE_FRAGMENT)?);
+            gl.link_program(&p);
+            Some(p)
+        })();
         Some(Renderer {
+            vignette,
+            u_sky: u("u_sky"),
+            u_ground: u("u_ground"),
+            u_fog_amount: u("u_fog_amount"),
+            u_gloss: u("u_gloss"),
+            u_outline: u("u_outline"),
+            u_near: u("u_near"),
             u_model: u("u_model"),
             u_vp: u("u_vp"),
             u_sun_dir: u("u_sun_dir"),
             u_sun: u("u_sun"),
-            u_ambient: u("u_ambient"),
             u_fog: u("u_fog"),
             u_fog_range: u("u_fog_range"),
             u_eye: u("u_eye"),
@@ -237,16 +336,75 @@ impl Renderer {
         gl.uniform_matrix4fv_with_f32_array(self.u_vp.as_ref(), false, vp);
         gl.uniform3fv_with_f32_array(self.u_sun_dir.as_ref(), &env.sun_direction);
         gl.uniform3fv_with_f32_array(self.u_sun.as_ref(), &env.sun[..3]);
-        gl.uniform3fv_with_f32_array(self.u_ambient.as_ref(), &env.ambient[..3]);
+        // The light from above (sky) and from below (ground) on every surface.
+        let a = env.ambient;
+        let top = env.sky_top;
+        let sky = [
+            (a[0] + top[0]) * 0.55,
+            (a[1] + top[1]) * 0.55,
+            (a[2] + top[2]) * 0.55,
+        ];
+        let ground = [a[0] * 0.5 + 0.06, a[1] * 0.55 + 0.08, a[2] * 0.4 + 0.03];
+        gl.uniform3fv_with_f32_array(self.u_sky.as_ref(), &sky);
+        gl.uniform3fv_with_f32_array(self.u_ground.as_ref(), &ground);
         gl.uniform3fv_with_f32_array(self.u_fog.as_ref(), &env.fog[..3]);
         gl.uniform2f(self.u_fog_range.as_ref(), env.fog_start, env.fog_end);
         gl.uniform3fv_with_f32_array(self.u_eye.as_ref(), &eye);
     }
 
     pub fn draw(&self, mesh: &GpuMesh, model: &Mat4) {
+        self.draw_styled(mesh, model, Style::MATT);
+    }
+
+    /// Draws a mesh; with an outline, first its dark hull seen from behind.
+    pub fn draw_styled(&self, mesh: &GpuMesh, model: &Mat4, style: Style) {
         let gl = &self.gl;
         gl.uniform_matrix4fv_with_f32_array(self.u_model.as_ref(), false, model);
+        gl.uniform1f(self.u_fog_amount.as_ref(), style.fog);
+        gl.uniform1f(self.u_gloss.as_ref(), style.gloss);
+        gl.uniform1f(self.u_near.as_ref(), style.near);
         gl.bind_vertex_array(Some(&mesh.vao));
+        if style.outline > 0.0 {
+            // Front faces turn clockwise on screen: hide them, keep the hull's back.
+            gl.enable(Gl2::CULL_FACE);
+            gl.front_face(Gl2::CW);
+            gl.cull_face(Gl2::FRONT);
+            gl.uniform1f(self.u_outline.as_ref(), style.outline);
+            gl.draw_elements_with_i32(Gl2::TRIANGLES, mesh.count, Gl2::UNSIGNED_INT, 0);
+            gl.disable(Gl2::CULL_FACE);
+        }
+        gl.uniform1f(self.u_outline.as_ref(), 0.0);
         gl.draw_elements_with_i32(Gl2::TRIANGLES, mesh.count, Gl2::UNSIGNED_INT, 0);
+    }
+
+    /// Draws without writing depth (the sky, far behind everything).
+    pub fn draw_far(&self, mesh: &GpuMesh, model: &Mat4) {
+        self.gl.depth_mask(false);
+        self.draw_styled(
+            mesh,
+            model,
+            Style {
+                gloss: 0.0,
+                fog: 0.0,
+                outline: 0.0,
+                near: 0.0,
+            },
+        );
+        self.gl.depth_mask(true);
+    }
+
+    /// Darkens the edges of the picture a little.
+    pub fn vignette(&self) {
+        let Some(p) = &self.vignette else { return };
+        let gl = &self.gl;
+        gl.use_program(Some(p));
+        gl.disable(Gl2::DEPTH_TEST);
+        gl.enable(Gl2::BLEND);
+        gl.blend_func(Gl2::SRC_ALPHA, Gl2::ONE_MINUS_SRC_ALPHA);
+        gl.bind_vertex_array(None);
+        gl.draw_arrays(Gl2::TRIANGLES, 0, 3);
+        gl.disable(Gl2::BLEND);
+        gl.enable(Gl2::DEPTH_TEST);
+        gl.use_program(Some(&self.program));
     }
 }

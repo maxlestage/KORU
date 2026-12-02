@@ -18,10 +18,11 @@ use koru_view::stage::{Effect, Target};
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlCanvasElement, PointerEvent};
 
-use super::gl::{GpuMesh, Mat4, Renderer, mul, trs, view_projection};
+use super::gl::{GpuMesh, Mat4, Renderer, Style, mul, trs, view_projection};
 use super::{on, request_frame, window};
 
 struct GpuPart {
+    name: &'static str,
     mesh: GpuMesh,
     pivot: V3,
     anim: Anim,
@@ -40,6 +41,7 @@ fn upload(r: &Renderer, model: &Model) -> GpuModel {
             .iter()
             .filter_map(|p| {
                 Some(GpuPart {
+                    name: p.name,
                     mesh: r.upload(&p.mesh)?,
                     pivot: p.pivot,
                     anim: p.anim,
@@ -130,6 +132,33 @@ struct Scene {
     last: f64,
     on_tap: Rc<dyn Fn(Vec<Command>)>,
     down: Option<(f32, f32)>,
+    /// The sky of each region: dome, sun, clouds.
+    skies: HashMap<koru_core::PlaceId, (GpuMesh, GpuMesh, GpuMesh)>,
+}
+
+/// How each part is drawn, by its name.
+fn style(name: &str, creature: bool) -> Style {
+    let style = |gloss, fog, outline, near| Style {
+        gloss,
+        fog,
+        outline,
+        near,
+    };
+    if creature {
+        return if name == "shadow" {
+            style(0.0, 1.0, 0.0, 0.0)
+        } else {
+            style(1.0, 1.0, 0.022, 0.0)
+        };
+    }
+    match name {
+        "props" => style(0.0, 1.0, 0.03, 6.0),
+        "far" => style(0.0, 0.45, 0.0, 0.0),
+        "water" => style(0.9, 1.0, 0.0, 0.0),
+        "fire" | "crystal" | "item" => style(0.6, 1.0, 0.012, 0.0),
+        "fern" | "cloud" => style(0.0, 1.0, 0.02, 0.0),
+        _ => Style::MATT,
+    }
 }
 
 thread_local! {
@@ -354,7 +383,7 @@ impl Scene {
             Some(b) => (b.camera, b.target),
             None => {
                 let p = self.team.first().map_or(stage.player, |a| a.at);
-                (add(p, [0.0, 5.2, -8.0]), add(p, [0.0, 0.8, 3.0]))
+                (add(p, [0.0, 7.2, -9.2]), add(p, [0.0, 0.5, 3.6]))
             }
         };
         let kc = (dt * 2.5).min(1.0);
@@ -393,9 +422,55 @@ impl Scene {
     }
 
     fn draw_model(&self, m: &GpuModel, base: &Mat4, t: f32) {
+        self.draw_model_as(m, base, t, false);
+    }
+
+    fn draw_model_as(&self, m: &GpuModel, base: &Mat4, t: f32, creature: bool) {
         for p in &m.parts {
-            self.r.draw(&p.mesh, &mul(base, &self.part_matrix(p, t)));
+            self.r.draw_styled(
+                &p.mesh,
+                &mul(base, &self.part_matrix(p, t)),
+                style(p.name, creature),
+            );
         }
+    }
+
+    /// The sky of the region, far behind everything, around the camera.
+    fn draw_sky(&mut self, place: koru_core::PlaceId) {
+        if !self.skies.contains_key(&place) {
+            let sky = koru_view::open::sky(place);
+            if let (Some(d), Some(s), Some(c)) = (
+                self.r.upload(&sky.dome),
+                self.r.upload(&sky.sun),
+                self.r.upload(&sky.clouds),
+            ) {
+                self.skies.insert(place, (d, s, c));
+            }
+        }
+        let Some((dome, sun, clouds)) = self.skies.get(&place) else {
+            return;
+        };
+        let eye = self.camera.0;
+        self.r.draw_far(dome, &trs(eye, [0.0; 3], [190.0; 3]));
+        let d = self.env.sun_direction;
+        let l = normalize([-d[0], -d[1], -d[2]]);
+        let l = if l[1] < 0.15 {
+            normalize([l[0], 0.35, l[2]])
+        } else {
+            l
+        };
+        let pitch = -l[1].asin().to_degrees();
+        let yaw = l[0].atan2(l[2]).to_degrees();
+        let at = add(eye, [l[0] * 170.0, l[1] * 170.0, l[2] * 170.0]);
+        self.r.draw_far(sun, &trs(at, [pitch, yaw, 0.0], [9.0; 3]));
+        self.r.draw_far(
+            clouds,
+            &trs(
+                [eye[0], 0.0, eye[2]],
+                [0.0, self.last as f32 * 0.4, 0.0],
+                [1.0; 3],
+            ),
+        );
     }
 
     fn draw_actor(
@@ -418,7 +493,7 @@ impl Scene {
                 &trs([q[0], q[1], q[2]], [q[3], q[4], q[5]], [q[6], q[7], q[8]]),
             );
         }
-        self.draw_model(&m, &base, t as f32);
+        self.draw_model_as(&m, &base, t as f32, true);
     }
 
     fn frame(&mut self) {
@@ -445,9 +520,12 @@ impl Scene {
             .begin(w as i32, h as i32, &self.env, &vp, self.camera.0);
         let identity = trs([0.0; 3], [0.0; 3], [1.0; 3]);
         let tf = t as f32;
+        if let Some(place) = self.stage.as_ref().map(|s| s.place) {
+            self.draw_sky(place);
+        }
         for p in &self.world.parts {
-            self.r
-                .draw(&p.mesh, &mul(&identity, &self.part_matrix(p, tf)));
+            let m = mul(&identity, &self.part_matrix(p, tf));
+            self.r.draw_styled(&p.mesh, &m, style(p.name, false));
         }
         let team: Vec<_> = self
             .team
@@ -657,6 +735,7 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
             last: now(),
             on_tap: Rc::new(on_tap),
             down: None,
+            skies: HashMap::new(),
         })
     });
     on::<PointerEvent>(&canvas, "pointerdown", true, |e| {
@@ -686,6 +765,7 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
         SCENE.with(|s| {
             if let Some(scene) = s.borrow_mut().as_mut() {
                 scene.frame();
+                scene.r.vignette();
             }
         });
         true

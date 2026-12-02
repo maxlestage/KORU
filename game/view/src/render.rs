@@ -20,27 +20,46 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// The toon shading of the game (the same as the Unity shader).
+/// The shading of the game (the same as the WebGL and Unity shaders): linear colours,
+/// light from the sky and the ground, a soft toon sun, a rim light, the fog of the place,
+/// then a filmic tone curve and a little more colour.
 pub fn shade(c: Rgba, n: V3, p: V3, eye: V3, env: &Environment) -> [f32; 3] {
-    let mut rgb = [c[0], c[1], c[2]];
-    if c[3] > 0.0 {
-        let ndl = dot(n, mul(env.sun_direction, -1.0));
-        let band = smoothstep(-0.05, 0.05, ndl) * 0.55 + smoothstep(0.45, 0.55, ndl) * 0.3;
-        let view = normalize(sub(eye, p));
-        let rim = (1.0 - dot(n, view).max(0.0)).powi(3) * 0.35;
-        for i in 0..3 {
-            let lit = c[i] * (env.ambient[i] * 0.75 + env.sun[i] * band) + env.sun[i] * rim * 0.6;
-            rgb[i] = c[i] + (lit - c[i]) * c[3];
-        }
-    }
+    let lin = |v: f32| v.max(0.0).powf(2.2);
+    let base = [lin(c[0]), lin(c[1]), lin(c[2])];
+    let view = normalize(sub(eye, p));
+    let n = if dot(n, view) < 0.0 { mul(n, -1.0) } else { n };
+    let l = mul(env.sun_direction, -1.0);
+    let ndl = dot(n, l);
+    let diff = smoothstep(-0.2, 0.25, ndl) * 0.72 + smoothstep(0.45, 0.7, ndl) * 0.28;
+    let (a, top) = (env.ambient, env.sky_top);
+    let sky = [
+        (a[0] + top[0]) * 0.55,
+        (a[1] + top[1]) * 0.55,
+        (a[2] + top[2]) * 0.55,
+    ];
+    let ground = [a[0] * 0.5 + 0.06, a[1] * 0.55 + 0.08, a[2] * 0.4 + 0.03];
+    let k = n[1] * 0.5 + 0.5;
+    let rim = (1.0 - dot(n, view).max(0.0)).powi(3);
     let distance = length(sub(p, eye));
-    if distance < 60.0 {
-        let f = ((distance - env.fog_start) / (env.fog_end - env.fog_start)).clamp(0.0, 1.0);
-        for i in 0..3 {
-            rgb[i] = rgb[i] + (env.fog[i] - rgb[i]) * f;
-        }
+    // The sky and the distant mountains, far away and glowing, stay out of the fog.
+    let fog = if c[3] == 0.0 && distance > 100.0 {
+        0.0
+    } else {
+        ((distance - env.fog_start) / (env.fog_end - env.fog_start)).clamp(0.0, 1.0)
+    };
+    let mut rgb = [0.0f32; 3];
+    for i in 0..3 {
+        let hemi = lin(ground[i]) + (lin(sky[i]) - lin(ground[i])) * k;
+        let sun = lin(env.sun[i]);
+        let lit = base[i] * (hemi * 0.42 + sun * diff * 1.3) + (sun * diff + hemi) * rim * 0.22;
+        let v = base[i] * 1.15 + (lit - base[i] * 1.15) * c[3];
+        let v = v + (lin(env.fog[i]) - v) * fog;
+        // ACES, then back to sRGB.
+        let t = ((v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14)).clamp(0.0, 1.0);
+        rgb[i] = t.powf(1.0 / 2.2);
     }
-    rgb
+    let luma = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114;
+    rgb.map(|v| (luma + (v - luma) * 1.2).clamp(0.0, 1.0))
 }
 
 /// Applies a pose to a point (scale, rotation, offset), as Unity does.
@@ -253,20 +272,33 @@ pub fn open_image(
     for l in &s.loot {
         owned.push((crate::open::item_model(l.item), Place::at(l.at)));
     }
-    let mut instances = vec![Instance {
-        model: world,
-        place: Place::at([0.0; 3]),
-        effect: None,
-    }];
+    let p = s.player;
+    let eye = [p[0], p[1] + 7.2, p[2] - 9.2];
+    let sky = crate::open::sky(s.place);
+    let sky = Model {
+        parts: vec![crate::model::Part::fixed("sky", sky.dome)],
+        environment: None,
+    };
+    let mut instances = vec![
+        Instance {
+            model: &sky,
+            place: Place::at(eye).uniform(190.0),
+            effect: None,
+        },
+        Instance {
+            model: world,
+            place: Place::at([0.0; 3]),
+            effect: None,
+        },
+    ];
     instances.extend(owned.iter().map(|(m, p)| Instance {
         model: m,
         place: *p,
         effect: None,
     }));
-    let p = s.player;
     let camera = Camera {
-        position: [p[0], p[1] + 5.5, p[2] - 8.5],
-        target: [p[0], p[1] + 0.8, p[2] + 3.0],
+        position: eye,
+        target: [p[0], p[1] + 0.5, p[2] + 3.6],
         fov: 50.0,
     };
     render(&env, &camera, &instances, width, height, time)
