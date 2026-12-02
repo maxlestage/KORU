@@ -56,6 +56,7 @@ uniform float u_gloss;
 uniform float u_outline;
 uniform float u_near;
 uniform float u_detail;
+uniform float u_time;
 out vec4 o;
 
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
@@ -81,7 +82,14 @@ void main() {
         if (pattern > (dist - u_near * 0.4) / (u_near * 0.6)) discard;
     }
     vec3 base = lin(v_color.rgb);
-    if (u_detail > 0.0) {
+    if (u_detail > 1.5) {
+        // Water: ripples drifting with the current, and glints of light.
+        vec2 q = v_world.xz;
+        float r1 = vnoise(q * 0.9 + vec2(u_time * 0.35, u_time * 0.6));
+        float r2 = vnoise(q * 2.7 - vec2(u_time * 0.5, u_time * 0.2));
+        base *= 0.85 + r1 * 0.2 + r2 * 0.12;
+        base += vec3(0.5, 0.6, 0.65) * smoothstep(0.82, 0.95, r1 * 0.6 + r2 * 0.4);
+    } else if (u_detail > 0.0) {
         // The land up close: patches of light and dark, sun-dried spots and fine grain,
         // fading with distance so that it never shimmers.
         vec2 q = v_world.xz;
@@ -153,7 +161,7 @@ pub struct Style {
     pub outline: f32,
     /// Closer than this to the camera, the mesh fades away (0: never).
     pub near: f32,
-    /// The land: a fine pattern painted on it (0: none).
+    /// A fine pattern painted on the surface: 1 for the land, 2 for moving water (0: none).
     pub detail: f32,
 }
 

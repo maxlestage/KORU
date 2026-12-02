@@ -69,9 +69,159 @@ pub fn path_distance(x: f32, z: f32) -> f32 {
     best
 }
 
-/// The height of the land at `(x, z)` (metres): flat at the heart of each region and
-/// along the paths between neighbours, hills elsewhere, higher at the edges of the world.
+/// The stream of the east, from upstream to downstream: from a spring under the cliffs,
+/// past the river's heart (never across a path), down to a pond in the south.
+const STREAM: [[f32; 2]; 8] = [
+    [46.0, 100.0],
+    [44.0, 86.0],
+    [39.5, 72.0],
+    [37.0, 60.0],
+    [38.0, 46.0],
+    [42.0, 32.0],
+    [46.5, 19.0],
+    [48.0, 11.0],
+];
+
+/// Half the width of the stream's water (metres).
+pub const STREAM_HALF: f32 = 1.7;
+
+/// The stream as a smooth line, with the height of its water at each point: never higher
+/// downstream than upstream.
+fn stream() -> &'static [([f32; 2], f32)] {
+    static LINE: std::sync::OnceLock<Vec<([f32; 2], f32)>> = std::sync::OnceLock::new();
+    LINE.get_or_init(|| {
+        let mut points = Vec::new();
+        let n = STREAM.len();
+        for i in 0..n - 1 {
+            let p0 = STREAM[i.saturating_sub(1)];
+            let (p1, p2) = (STREAM[i], STREAM[i + 1]);
+            let p3 = STREAM[(i + 2).min(n - 1)];
+            for k in 0..8 {
+                let t = k as f32 / 8.0;
+                let (t2, t3) = (t * t, t * t * t);
+                let f = |a: f32, b: f32, c: f32, d: f32| {
+                    0.5 * (2.0 * b
+                        + (c - a) * t
+                        + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2
+                        + (3.0 * b - a - 3.0 * c + d) * t3)
+                };
+                points.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+            }
+        }
+        points.push(STREAM[n - 1]);
+        let mut level = f32::MAX;
+        points
+            .into_iter()
+            .map(|p| {
+                level = level.min(land_height(p[0], p[1]) - 0.35);
+                (p, level)
+            })
+            .collect()
+    })
+}
+
+/// How far `(x, z)` is from the middle of the stream, and the height of its water there.
+pub fn stream_at(x: f32, z: f32) -> (f32, f32) {
+    let line = stream();
+    let mut best = (f32::MAX, 0.0);
+    for w in line.windows(2) {
+        let (a, b) = (w[0].0, w[1].0);
+        let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+        let len = dx * dx + dz * dz;
+        let t = if len > 0.0 {
+            (((x - a[0]) * dx + (z - a[1]) * dz) / len).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let d = ((x - a[0] - dx * t).powi(2) + (z - a[1] - dz * t).powi(2)).sqrt();
+        if d < best.0 {
+            best = (d, w[0].1 + (w[1].1 - w[0].1) * t);
+        }
+    }
+    best
+}
+
+/// The water of the stream: a ribbon, deeper blue in the middle, lighter at its edges,
+/// tucked under the banks; a round pool at each end.
+pub fn stream_water() -> Mesh {
+    let line = stream();
+    let mut m = Mesh::default();
+    let (deep, edge) = (hex("#2f86c8"), hex("#8fd4ee"));
+    let half = STREAM_HALF + 0.45;
+    for (i, (p, level)) in line.iter().enumerate() {
+        let a = line[i.saturating_sub(1)].0;
+        let b = line[(i + 1).min(line.len() - 1)].0;
+        let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+        let len = (dx * dx + dz * dz).sqrt().max(1e-3);
+        let (nx, nz) = (-dz / len, dx / len);
+        for (k, colour) in [(-1.0, edge), (0.0, deep), (1.0, edge)] {
+            m.positions
+                .push([p[0] + nx * half * k, *level, p[1] + nz * half * k]);
+            m.normals.push([0.0, 1.0, 0.0]);
+            m.colors.push(colour);
+        }
+    }
+    for i in 0..line.len() as u32 - 1 {
+        let a = i * 3;
+        for k in 0..2 {
+            let (p, q) = (a + k, a + 3 + k);
+            // Facing up whichever way the stream turns.
+            let up = {
+                let (u, v, w) = (
+                    m.positions[p as usize],
+                    m.positions[q as usize],
+                    m.positions[p as usize + 1],
+                );
+                let c = crate::mesh::cross(crate::mesh::sub(v, u), crate::mesh::sub(w, u));
+                c[1] > 0.0
+            };
+            if up {
+                m.indices.extend([p, q, p + 1, p + 1, q, q + 1]);
+            } else {
+                m.indices.extend([p, p + 1, q, p + 1, q + 1, q]);
+            }
+        }
+    }
+    for (p, level) in [line[0], line[line.len() - 1]] {
+        m.add(
+            &Mesh::disc(STREAM_HALF + 1.6, deep, 20).paint(|v, c| {
+                let r = (v[0] * v[0] + v[2] * v[2]).sqrt() / (STREAM_HALF + 1.6);
+                mix(c, edge, (r * r).min(1.0))
+            }),
+            Place::at([p[0], level + 0.005, p[1]]),
+        );
+    }
+    m
+}
+
+/// The height of the land at `(x, z)` (metres), with the bed and the banks of the stream
+/// dug in it: see [`land_height`].
 pub fn ground_height(x: f32, z: f32) -> f32 {
+    let h = land_height(x, z);
+    let (d, level) = stream_at(x, z);
+    // The pools at both ends are wider.
+    let (first, last) = (STREAM[0], STREAM[STREAM.len() - 1]);
+    let end = [first, last]
+        .iter()
+        .map(|e| ((x - e[0]).powi(2) + (z - e[1]).powi(2)).sqrt())
+        .fold(f32::MAX, f32::min);
+    let half = STREAM_HALF + 1.6 * (1.0 - smoothstep(1.0, 4.0, end));
+    if d > half + 3.0 {
+        return h;
+    }
+    let bed = level - 0.5;
+    let bank = h.max(level + 0.12);
+    let t = smoothstep(half - 0.6, half + 1.2, d);
+    let shaped = bed + (bank - bed) * t;
+    // Back to the land around, softly.
+    let k = smoothstep(half + 1.5, half + 3.0, d);
+    shaped + (h - shaped) * k
+}
+
+/// The height of the land at `(x, z)` (metres) before the stream: flat at the heart of each
+/// region and along the paths between neighbours, hills elsewhere, higher at the edges of
+/// the world.
+fn land_height(x: f32, z: f32) -> f32 {
     let noise = Noise(4242);
     let n = noise.at(x * 0.09, z * 0.09) * 0.7 + noise.at(x * 0.27, z * 0.27) * 0.3;
     let w = weights(x, z);
@@ -254,7 +404,9 @@ fn terrain(heights: &Heights, shade: &[f32]) -> Mesh {
 fn bare(x: f32, z: f32) -> bool {
     let place = koru_core::world::region_at(decimetres(x, z));
     let c = centre(region(place));
-    crate::world::bare(place, x - c[0], z - c[1] + 1.0)
+    // In the open world, the river's water is the stream.
+    stream_at(x, z).0 < STREAM_HALF + 0.3
+        || (place != PlaceId::River && crate::world::bare(place, x - c[0], z - c[1] + 1.0))
 }
 
 /// Thick grass around `(x, z)`, within `radius` metres: drawn only near the player, where
@@ -394,7 +546,16 @@ fn cover() -> (Chunks, Chunks, Vec<Part>) {
             let h = ground_height(px, pz);
             let at = [px, h - 0.02, pz];
             // The water: lilies on it, reeds on its banks.
-            match crate::world::shore(place, px - c[0], pz - c[1] + 1.0) {
+            let stream = stream_at(px, pz).0;
+            let bank = if place == PlaceId::River {
+                None
+            } else {
+                crate::world::shore(place, px - c[0], pz - c[1] + 1.0)
+            };
+            let bank = bank.or_else(|| {
+                (stream > STREAM_HALF + 0.2 && stream < STREAM_HALF + 1.6).then_some(false)
+            });
+            match bank {
                 Some(true) => {
                     if noise.rand() < 0.07 {
                         props.add(
@@ -643,6 +804,10 @@ pub fn open_world() -> Model {
         let (props, moving) = decorate(r.place, &l, &ground, &mut noise);
         regions.push(Mesh::default().with(&props, Place::at([origin[0], 0.0, origin[1]])));
         for mut p in moving {
+            // The river's own water: the stream takes its place in the open world.
+            if r.place == PlaceId::River && p.name == "water" {
+                continue;
+            }
             p.pivot = [p.pivot[0] + origin[0], p.pivot[1], p.pivot[2] + origin[1]];
             parts.push(p);
         }
@@ -652,7 +817,10 @@ pub fn open_world() -> Model {
     let heights = Heights::new();
     let casting: Vec<&Mesh> = regions.iter().chain(props.map.values()).collect();
     let land = terrain(&heights, &shadows(&heights, &casting));
-    let mut chunked = vec![Part::fixed("land", land)];
+    let mut chunked = vec![
+        Part::fixed("land", land),
+        Part::fixed("water", stream_water()),
+    ];
     chunked.extend(regions.into_iter().map(|m| Part::fixed("props", m)));
     chunked.extend(props.parts("props"));
     chunked.extend(grass.parts("grass"));
@@ -923,5 +1091,32 @@ mod tests {
         };
         let cleared = grass_around(0.0, 33.0, 6.0, &[[0.0, 33.0]]);
         assert!(top(&cleared) < top(&a));
+    }
+    #[test]
+    fn the_stream_runs_downhill_in_its_bed_between_banks_and_crosses_no_path() {
+        let line = stream();
+        assert!(line.windows(2).all(|w| w[1].1 <= w[0].1));
+        for (i, (p, level)) in line.iter().enumerate() {
+            assert!(ground_height(p[0], p[1]) < level - 0.2, "bed {i}");
+            assert!(path_distance(p[0], p[1]) > STREAM_HALF + 3.0, "path {i}");
+            // The banks, on both sides, stand above the water.
+            let next = line[(i + 1).min(line.len() - 1)].0;
+            let prev = line[i.saturating_sub(1)].0;
+            let (dx, dz) = (next[0] - prev[0], next[1] - prev[1]);
+            let len = (dx * dx + dz * dz).sqrt();
+            for side in [-1.0, 1.0] {
+                let k = side * (STREAM_HALF + 1.4) / len;
+                let (x, z) = (p[0] - dz * k, p[1] + dx * k);
+                if stream_at(x, z).0 > STREAM_HALF + 1.2 {
+                    assert!(ground_height(x, z) > *level, "bank {i}");
+                }
+            }
+        }
+        // The hearts of the regions stay flat, away from the stream.
+        for r in &REGIONS {
+            let c = centre(r);
+            assert!(stream_at(c[0], c[1]).0 > STREAM_HALF + 3.0, "{:?}", r.place);
+        }
+        assert!(stream_water().positions.len() > 100);
     }
 }
