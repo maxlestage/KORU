@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::creature::Creature;
 use crate::data::{
-    Effect, ItemId, MoveId, MoveKind, PlaceId, SpeciesId, effectiveness, move_def, place,
+    Effect, ItemId, MoveId, MoveKind, PLACES, PlaceId, SpeciesId, Zone, effectiveness, move_def,
+    place,
 };
 use crate::quest::{Goal, QuestId, Quests};
 use crate::rng::Rng;
@@ -178,6 +179,10 @@ pub enum Event {
         quest: QuestId,
     },
     SettingsChanged,
+    /// A quest opened the way to a new zone.
+    PathOpened {
+        zone: Zone,
+    },
 }
 
 /// Why a command could not be played. The engine only offers [`Game::actions`], so these
@@ -192,6 +197,7 @@ pub enum GameError {
     CannotEvolve,
     Tired,
     AlreadyPetted,
+    Locked,
 }
 
 impl std::fmt::Display for GameError {
@@ -329,6 +335,9 @@ impl Game {
             Command::Go { to } => {
                 if !place(self.place).neighbors.contains(&to) {
                     return Err(GameError::NotNeighbor);
+                }
+                if !self.is_open(to) {
+                    return Err(GameError::Locked);
                 }
                 self.place = to;
                 let first_time = self.journal.visited.insert(to);
@@ -703,6 +712,7 @@ impl Game {
                 Goal::Befriend(Some(s)) => self.journal.befriended.contains(&s),
                 Goal::Evolve => self.team.iter().chain(&self.refuge).any(|c| c.stage > 0),
                 Goal::Calm(n) => self.journal.calmed >= n,
+                Goal::Journal(n) => self.journal.befriended.len() >= n,
             };
             if !done {
                 break;
@@ -716,10 +726,26 @@ impl Game {
                     count: *count,
                 });
             }
+            let mut opened: Vec<Zone> = PLACES
+                .iter()
+                .filter(|p| p.requires == Some(quest))
+                .map(|p| p.zone)
+                .collect();
+            opened.dedup();
+            for zone in opened {
+                events.push(Event::PathOpened { zone });
+            }
             if let Some(next) = self.quests.active() {
                 events.push(Event::QuestStarted { quest: next });
             }
         }
+    }
+
+    /// Whether the path to a place is open (its quest is completed).
+    pub fn is_open(&self, to: PlaceId) -> bool {
+        place(to)
+            .requires
+            .is_none_or(|q| self.quests.completed().any(|done| done == q))
     }
 
     /// Every command that makes sense now: the buttons the engine shows.
@@ -763,7 +789,12 @@ impl Game {
         if here.camp {
             out.push(Command::Rest);
         }
-        out.extend(here.neighbors.iter().map(|to| Command::Go { to: *to }));
+        out.extend(
+            here.neighbors
+                .iter()
+                .filter(|to| self.is_open(**to))
+                .map(|to| Command::Go { to: *to }),
+        );
         for (slot, c) in self.team.iter().enumerate() {
             if c.can_evolve() {
                 out.push(Command::Evolve { slot });
@@ -1074,6 +1105,31 @@ mod tests {
             Game::load(&json.replacen("\"version\":1", "\"version\":99", 1)),
             Err(LoadError::TooNew(99))
         ));
+    }
+
+    #[test]
+    fn the_windy_heights_open_after_an_evolution() {
+        let mut game = Game::new(4);
+        for to in [PlaceId::Meadow, PlaceId::Grove] {
+            game.apply(Command::Go { to }).unwrap();
+        }
+        assert!(!game.actions().contains(&Command::Go { to: PlaceId::Lake }));
+        assert_eq!(
+            game.apply(Command::Go { to: PlaceId::Lake }),
+            Err(GameError::Locked)
+        );
+        game.quests.done = 3;
+        game.team[0].gain_xp(400);
+        game.team[0].bond = 40;
+        let events = game.apply(Command::Evolve { slot: 0 }).unwrap();
+        assert!(events.contains(&Event::PathOpened {
+            zone: Zone::WindyHeights
+        }));
+        game.apply(Command::Go { to: PlaceId::Lake }).unwrap();
+        assert!(
+            game.actions().contains(&Command::Rest),
+            "the lake is a camp"
+        );
     }
 
     #[test]

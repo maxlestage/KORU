@@ -14,6 +14,8 @@ use koru_core::{Command, Game};
 /// The header of this library, for Swift (module map) and C consumers.
 pub const HEADER: &str = include_str!("../include/koru.h");
 
+pub mod unity;
+
 /// An opaque game.
 pub struct KoruGame {
     game: Game,
@@ -43,7 +45,16 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
     let actions: Vec<serde_json::Value> = game
         .actions()
         .into_iter()
-        .map(|a| serde_json::json!({ "label": text::action(&a, game, g.lang), "command": a }))
+        .map(|a| {
+            // The command twice: as JSON, and as a ready-made string for engines that
+            // only send it back (Unity's JsonUtility).
+            let command_json = serde_json::to_string(&a).expect("commands serialize");
+            serde_json::json!({
+                "label": text::action(&a, game, g.lang),
+                "command": a,
+                "command_json": command_json,
+            })
+        })
         .collect();
     let quest = game.quests.active().map(|q| {
         serde_json::json!({ "id": q, "title": text::quest_title(q, g.lang), "goal": text::quest_goal(q, g.lang) })
@@ -51,6 +62,8 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
     serde_json::json!({
         "place": game.place,
         "place_name": text::place(game.place, g.lang),
+        "zone_name": text::zone(koru_core::data::place(game.place).zone, g.lang),
+        "in_battle": game.battle.is_some(),
         "team": game.team.iter().map(|c| serde_json::json!({
             "species": c.species, "key": c.species.key(), "name": text::species(c.species, c.stage),
             "stage": c.stage, "level": c.level, "hp": c.hp, "max_hp": c.max_hp(), "bond": c.bond,
@@ -118,7 +131,13 @@ pub unsafe extern "C" fn koru_game_apply(
         Ok(events) => {
             let events: Vec<serde_json::Value> = events
                 .iter()
-                .map(|e| serde_json::json!({ "event": e, "text": text::describe(e, g.lang) }))
+                .map(|e| {
+                    let kind = serde_json::to_value(e)
+                        .ok()
+                        .and_then(|v| v.get("type").and_then(|t| t.as_str().map(str::to_owned)))
+                        .unwrap_or_default();
+                    serde_json::json!({ "event": e, "kind": kind, "text": text::describe(e, g.lang) })
+                })
                 .collect();
             to_c(
                 serde_json::json!({ "ok": true, "events": events, "state": snapshot(g) })

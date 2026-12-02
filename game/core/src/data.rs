@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::quest::QuestId;
+
 /// The six elements. Each one is strong against two others (see [`effectiveness`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Element {
@@ -402,6 +404,18 @@ pub enum PlaceId {
     River,
     Grove,
     Cave,
+    Cliffs,
+    Lake,
+    Summit,
+}
+
+/// The zones of the world: each one a small group of places.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Zone {
+    /// The Fern Glade, where everything begins.
+    FernGlade,
+    /// The Windy Heights, opened once a creature has evolved.
+    WindyHeights,
 }
 
 pub struct Place {
@@ -413,15 +427,20 @@ pub struct Place {
     pub items: &'static [ItemId],
     /// Where the team can rest and be fully restored.
     pub camp: bool,
+    pub zone: Zone,
+    /// The quest to complete before the path opens.
+    pub requires: Option<QuestId>,
 }
 
-pub const PLACES: [Place; 5] = [
+pub const PLACES: [Place; 8] = [
     Place {
         id: PlaceId::Camp,
         neighbors: &[PlaceId::Meadow],
         wild: &[],
         items: &[],
         camp: true,
+        zone: Zone::FernGlade,
+        requires: None,
     },
     Place {
         id: PlaceId::Meadow,
@@ -429,6 +448,8 @@ pub const PLACES: [Place; 5] = [
         wild: &[(SpeciesId::Pebbo, 2, 3), (SpeciesId::Lumi, 2, 3)],
         items: &[ItemId::SweetBerry, ItemId::SpicyBerry],
         camp: false,
+        zone: Zone::FernGlade,
+        requires: None,
     },
     Place {
         id: PlaceId::River,
@@ -436,17 +457,21 @@ pub const PLACES: [Place; 5] = [
         wild: &[(SpeciesId::Ondo, 3, 5)],
         items: &[ItemId::SourBerry, ItemId::Tea],
         camp: false,
+        zone: Zone::FernGlade,
+        requires: None,
     },
     Place {
         id: PlaceId::Grove,
-        neighbors: &[PlaceId::Meadow, PlaceId::Cave],
+        neighbors: &[PlaceId::Meadow, PlaceId::Cave, PlaceId::Lake],
         wild: &[(SpeciesId::Braiso, 4, 6), (SpeciesId::Plumo, 4, 6)],
         items: &[ItemId::SweetBerry, ItemId::Tea],
         camp: false,
+        zone: Zone::FernGlade,
+        requires: None,
     },
     Place {
         id: PlaceId::Cave,
-        neighbors: &[PlaceId::River, PlaceId::Grove],
+        neighbors: &[PlaceId::River, PlaceId::Grove, PlaceId::Cliffs],
         wild: &[
             (SpeciesId::Ondo, 6, 9),
             (SpeciesId::Braiso, 6, 9),
@@ -454,6 +479,40 @@ pub const PLACES: [Place; 5] = [
         ],
         items: &[ItemId::Tea, ItemId::GreatTea, ItemId::SpicyBerry],
         camp: false,
+        zone: Zone::FernGlade,
+        requires: None,
+    },
+    Place {
+        id: PlaceId::Cliffs,
+        neighbors: &[PlaceId::Cave, PlaceId::Lake, PlaceId::Summit],
+        wild: &[(SpeciesId::Plumo, 8, 11), (SpeciesId::Pebbo, 8, 11)],
+        items: &[ItemId::SourBerry, ItemId::Tea],
+        camp: false,
+        zone: Zone::WindyHeights,
+        requires: Some(QuestId::GrowTogether),
+    },
+    Place {
+        id: PlaceId::Lake,
+        neighbors: &[PlaceId::Grove, PlaceId::Cliffs],
+        wild: &[(SpeciesId::Lumi, 7, 10), (SpeciesId::Ondo, 8, 11)],
+        items: &[ItemId::SweetBerry, ItemId::Tea],
+        // A second camp: never a long walk back to rest.
+        camp: true,
+        zone: Zone::WindyHeights,
+        requires: Some(QuestId::GrowTogether),
+    },
+    Place {
+        id: PlaceId::Summit,
+        neighbors: &[PlaceId::Cliffs],
+        wild: &[
+            (SpeciesId::Plumo, 11, 15),
+            (SpeciesId::Lumi, 11, 15),
+            (SpeciesId::Braiso, 11, 15),
+        ],
+        items: &[ItemId::GreatTea, ItemId::SpicyBerry],
+        camp: false,
+        zone: Zone::WindyHeights,
+        requires: Some(QuestId::GrowTogether),
     },
 ];
 

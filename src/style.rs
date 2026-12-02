@@ -390,6 +390,10 @@ button{font:inherit;color:inherit}
 .gscene:has(.gplace--River){background:linear-gradient(180deg,#0d3550,#1d5b7a 60%,#174a5a)}
 .gscene:has(.gplace--Grove){background:linear-gradient(180deg,#123b2c,#2f7a4f 60%,#1b4d33)}
 .gscene:has(.gplace--Cave){background:linear-gradient(180deg,#141821,#2b2f3d 60%,#1b1e27)}
+.gscene:has(.gplace--Cliffs){background:linear-gradient(180deg,#5b7fa8,#8aa3b8 55%,#4d5a63)}
+.gscene:has(.gplace--Lake){background:radial-gradient(60% 40% at 50% 30%,rgba(255,230,120,.25),transparent 70%),linear-gradient(180deg,#0b1533,#1f3a6b 60%,#123a4a)}
+.gscene:has(.gplace--Summit){background:linear-gradient(180deg,#f3a86b,#c96f7a 45%,#5a4a7a)}
+.gplace__zone{display:inline-block;margin-bottom:.35rem;padding:.15rem .7rem;border-radius:999px;background:rgba(0,0,0,.25);font-size:.75rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--sun)}
 .gteam{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
 .gmate{padding:.6rem;border-radius:1rem;background:rgba(0,0,0,.22);border:1px solid var(--line);text-align:center}
 .gmate .gname{justify-content:center}
