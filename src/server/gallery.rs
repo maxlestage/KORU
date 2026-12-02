@@ -75,30 +75,21 @@ fn game(shot: Shot) -> Game {
 }
 
 fn draw() -> Vec<(&'static str, Vec<u8>)> {
+    // One picture after the other: each builds the land around it, and a small server
+    // (512 MB) could not hold them all at once.
     let world = koru_view::chunk::valley();
-    let world = &world;
-    std::thread::scope(|scope| {
-        let handles: Vec<_> = SHOTS
-            .iter()
-            .map(|(name, shot)| {
-                scope.spawn(move || {
-                    let img = match shot {
-                        Shot::World => koru_view::render::aerial_image(
-                            &koru_view::open::open_world(),
-                            WIDTH,
-                            HEIGHT,
-                        ),
-                        _ => koru_view::render::open_image(&game(*shot), world, WIDTH, HEIGHT, 2.0),
-                    };
-                    (*name, img.to_png())
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .map(|h| h.join().expect("a picture is drawn"))
-            .collect()
-    })
+    SHOTS
+        .iter()
+        .map(|(name, shot)| {
+            let img = match shot {
+                Shot::World => {
+                    koru_view::render::aerial_image(&koru_view::open::open_world(), WIDTH, HEIGHT)
+                }
+                _ => koru_view::render::open_image(&game(*shot), &world, WIDTH, HEIGHT, 2.0),
+            };
+            (*name, img.to_png())
+        })
+        .collect()
 }
 
 /// Draws the pictures now, in the background, so that the first visitor does not wait.
