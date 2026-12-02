@@ -99,25 +99,43 @@ pub fn bush(size: f32, color: Rgba, berries: bool, noise: &mut Noise) -> Mesh {
     volume(m, 0.0, size * 1.2, 0.6, 1.1)
 }
 
-/// A grass tuft: a few blades, dark at the root and light at the tip, leaning a little.
+/// How a vertex sways in the wind, in its alpha: just under 1 (still lit like the rest),
+/// 0.99 at the tip of a blade, 0.995 half-way. Engines that animate grass read it.
+pub const SWAY_TIP: f32 = 0.99;
+pub const SWAY_MID: f32 = 0.995;
+
+/// A grass tuft: a few curved blades, dark at the root and light at the tip, leaning a
+/// little; their tips sway in the wind (see [`SWAY_TIP`]).
 pub fn grass(m: &mut Mesh, at: V3, height: f32, base: Rgba, tip: Rgba, noise: &mut Noise) {
     let blades = 5;
     for _ in 0..blades {
         let a = noise.range(0.0, std::f32::consts::TAU);
         let (s, c) = a.sin_cos();
-        let w = 0.035;
+        let w = noise.range(0.028, 0.042);
         let h = height * noise.range(0.6, 1.1);
-        let lean = noise.range(0.05, 0.25);
-        let root = [at[0] + c * 0.06, at[1], at[2] + s * 0.06];
+        let lean = noise.range(0.06, 0.28);
+        let root = [at[0] + c * 0.07, at[1], at[2] + s * 0.07];
+        let mid = [
+            root[0] + c * lean * 0.3,
+            root[1] + h * 0.55,
+            root[2] + s * lean * 0.3,
+        ];
         let i = m.positions.len() as u32;
         m.positions.extend([
             [root[0] - s * w, root[1], root[2] + c * w],
             [root[0] + s * w, root[1], root[2] - c * w],
+            [mid[0] - s * w * 0.7, mid[1], mid[2] + c * w * 0.7],
+            [mid[0] + s * w * 0.7, mid[1], mid[2] - c * w * 0.7],
             [root[0] + c * lean, root[1] + h, root[2] + s * lean],
         ]);
-        m.normals.extend([[0.0, 1.0, 0.0]; 3]);
-        m.colors.extend([base, base, tip]);
-        m.indices.extend([i, i + 1, i + 2]);
+        m.normals.extend([[0.0, 1.0, 0.0]; 5]);
+        let mut middle = mix(base, tip, 0.55);
+        middle[3] = SWAY_MID;
+        let mut top = tip;
+        top[3] = SWAY_TIP;
+        m.colors.extend([base, base, middle, middle, top]);
+        m.indices
+            .extend([i, i + 1, i + 2, i + 2, i + 1, i + 3, i + 2, i + 3, i + 4]);
     }
 }
 
@@ -281,6 +299,182 @@ pub fn mountains(
     m
 }
 
+fn triangle(m: &mut Mesh, a: V3, b: V3, c: V3, color: Rgba) {
+    let n = crate::mesh::normalize(crate::mesh::cross(
+        crate::mesh::sub(b, a),
+        crate::mesh::sub(c, a),
+    ));
+    let i = m.positions.len() as u32;
+    m.positions.extend([a, b, c]);
+    m.normals.extend([n; 3]);
+    m.colors.extend([color; 3]);
+    m.indices.extend([i, i + 1, i + 2]);
+}
+
+fn quad(m: &mut Mesh, a: V3, b: V3, c: V3, d: V3, color: Rgba) {
+    triangle(m, a, b, c, color);
+    triangle(m, a, c, d, color);
+}
+
+/// A canvas tent: a ridge along +Z, a striped roof, an open door with its flaps tied
+/// back, poles, ropes and pegs. The door faces -Z.
+pub fn tent() -> Mesh {
+    let (w, h, d) = (1.05f32, 1.55f32, 1.2f32);
+    let canvas = hex("#f4e6c6");
+    let shade = hex("#e6d2aa");
+    let stripe = hex("#e0785a");
+    let mut m = Mesh::default();
+    // The roof, in bands from the ground to the ridge: a coloured stripe near the bottom.
+    let bands = [
+        (0.0, 0.18, stripe),
+        (0.18, 0.26, canvas),
+        (0.26, 0.34, stripe),
+        (0.34, 1.0, canvas),
+    ];
+    for side in [-1.0f32, 1.0] {
+        for (t0, t1, color) in bands {
+            let at = |t: f32, z: f32| [side * w * (1.0 - t), h * t, z];
+            let c = if side > 0.0 {
+                color
+            } else {
+                mix(color, shade, 0.4)
+            };
+            if side < 0.0 {
+                quad(&mut m, at(t0, -d), at(t0, d), at(t1, d), at(t1, -d), c);
+            } else {
+                quad(&mut m, at(t0, d), at(t0, -d), at(t1, -d), at(t1, d), c);
+            }
+        }
+    }
+    // The back, and the front around the door.
+    triangle(&mut m, [w, 0.0, d], [-w, 0.0, d], [0.0, h, d], shade);
+    let door = hex("#3a2c34");
+    triangle(
+        &mut m,
+        [-w, 0.0, -d],
+        [-0.42, 0.0, -d],
+        [0.0, h, -d],
+        canvas,
+    );
+    triangle(&mut m, [0.42, 0.0, -d], [w, 0.0, -d], [0.0, h, -d], canvas);
+    triangle(
+        &mut m,
+        [-0.42, 0.0, -d + 0.02],
+        [0.42, 0.0, -d + 0.02],
+        [0.0, h * 0.98, -d + 0.02],
+        door,
+    );
+    // The flaps, folded back on each side of the door.
+    triangle(
+        &mut m,
+        [-0.42, 0.0, -d - 0.01],
+        [-0.95, 0.15, -d - 0.12],
+        [0.0, h * 0.95, -d - 0.01],
+        shade,
+    );
+    triangle(
+        &mut m,
+        [0.95, 0.15, -d - 0.12],
+        [0.42, 0.0, -d - 0.01],
+        [0.0, h * 0.95, -d - 0.01],
+        shade,
+    );
+    // Poles at both ends and the ridge pole.
+    let wood = hex("#7a5236");
+    for z in [-d - 0.05, d + 0.05] {
+        m.add(
+            &Mesh::frustum(0.035, 0.03, h + 0.2, wood, hex("#9a6e48"), 6),
+            Place::at([0.0, 0.0, z]),
+        );
+    }
+    m.add(
+        &Mesh::frustum(0.03, 0.03, d * 2.0 + 0.3, wood, wood, 6),
+        Place::at([0.0, h + 0.02, -d - 0.15]).rot([90.0, 0.0, 0.0]),
+    );
+    // Ropes to pegs in the ground.
+    let rope = hex("#d8c8a0");
+    for (z, dz) in [(-d - 0.05, -0.9f32), (d + 0.05, 0.9)] {
+        let len = (dz * dz + (h + 0.15).powi(2)).sqrt();
+        let tilt = (dz / (h + 0.15)).atan().to_degrees();
+        m.add(
+            &Mesh::frustum(0.008, 0.008, len, rope, rope, 4),
+            Place::at([0.0, 0.0, z + dz]).rot([-tilt, 0.0, 0.0]),
+        );
+        m.add(
+            &Mesh::frustum(0.025, 0.015, 0.14, wood, wood, 5),
+            Place::at([0.0, -0.04, z + dz]),
+        );
+    }
+    m
+}
+
+/// A campfire: a ring of stones, crossed logs and glowing embers (still), and its
+/// flames with a few sparks (to animate).
+pub fn campfire(noise: &mut Noise) -> (Mesh, Mesh) {
+    let mut ring = Mesh::default();
+    for i in 0..10 {
+        let a = i as f32 / 10.0 * std::f32::consts::TAU;
+        let stone = mix(hex("#8a8a92"), hex("#b8b4ac"), noise.rand());
+        ring.add(
+            &mossy_rock(noise.range(0.11, 0.15), stone),
+            Place::at([a.cos() * 0.46, 0.0, a.sin() * 0.46]).rot([
+                0.0,
+                noise.range(0.0, 360.0),
+                0.0,
+            ]),
+        );
+    }
+    let bark = hex("#5a3a28");
+    for (i, angle) in [15.0f32, 75.0, 135.0].iter().enumerate() {
+        ring.add(
+            &Mesh::frustum(0.06, 0.05, 0.62, bark, hex("#8a6a4a"), 7),
+            Place::at([0.0, 0.08 + i as f32 * 0.03, 0.0])
+                .rot([84.0, *angle, 0.0])
+                .scale([1.0, 1.0, 1.0]),
+        );
+    }
+    ring.add(
+        &Mesh::ellipsoid([0.26, 0.06, 0.26], glow(hex("#ff5a2a")), 10),
+        Place::at([0.0, 0.04, 0.0]),
+    );
+    let mut flames = Mesh::default();
+    for (r, hgt, x, z, low, high) in [
+        (0.24, 0.62, 0.0, 0.0, "#ff6a2a", "#ffb347"),
+        (0.15, 0.5, 0.11, 0.06, "#ff8a3a", "#ffd27a"),
+        (0.14, 0.44, -0.1, -0.04, "#ff8a3a", "#ffd27a"),
+        (0.1, 0.34, 0.0, -0.02, "#ffe08a", "#ffffff"),
+    ] {
+        flames.add(
+            &Mesh::cone(r, hgt, glow(hex(low)), glow(hex(high)), 9),
+            Place::at([x, 0.06, z]),
+        );
+    }
+    for _ in 0..6 {
+        flames.add(
+            &Mesh::sphere(0.02, glow(hex("#ffd27a")), 4),
+            Place::at([
+                noise.range(-0.2, 0.2),
+                noise.range(0.7, 1.2),
+                noise.range(-0.2, 0.2),
+            ]),
+        );
+    }
+    (ring, flames)
+}
+
+/// A log to sit on.
+pub fn log_seat() -> Mesh {
+    let mut m = Mesh::frustum(0.17, 0.16, 1.1, hex("#6b4a3a"), hex("#7a5a40"), 10).paint(|p, c| {
+        if p[1] < 0.01 || p[1] > 1.09 {
+            hex("#d8b47a")
+        } else {
+            c
+        }
+    });
+    m = Mesh::default().with(&m, Place::at([-0.55, 0.15, 0.0]).rot([0.0, 0.0, -90.0]));
+    m
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,6 +493,10 @@ mod tests {
             sky_dome(hex("#cfeaff"), hex("#4a9ad8")),
             sun(hex("#fff4d6")),
             mountains([0.0, 0.0], 100.0, hex("#9ab0c8"), hex("#ffffff"), &mut n),
+            tent(),
+            campfire(&mut n).0,
+            campfire(&mut n).1,
+            log_seat(),
         ] {
             assert!(!m.positions.is_empty());
             assert_eq!(m.indices.len() % 3, 0);

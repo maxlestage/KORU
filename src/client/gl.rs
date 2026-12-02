@@ -17,6 +17,8 @@ in vec4 a_color;
 uniform mat4 u_model;
 uniform mat4 u_vp;
 uniform float u_outline;
+uniform float u_time;
+uniform float u_wind;
 out vec3 v_normal;
 out vec3 v_world;
 out vec4 v_color;
@@ -25,6 +27,11 @@ void main() {
     vec4 w = u_model * vec4(a_pos, 1.0);
     // The outline pass: the shape a little bigger, seen from behind.
     w.xyz += n * u_outline;
+    // Grass: the tips (alpha just under 1) sway in gusts of wind.
+    float sway = clamp((1.0 - a_color.a) * 100.0, 0.0, 1.0) * step(0.98, a_color.a) * u_wind;
+    float gust = sin(u_time * 1.7 + w.x * 0.45 + w.z * 0.3) * 0.5 + 0.5;
+    w.x += sway * (sin(u_time * 2.3 + w.x * 1.3 + w.z * 0.7) * 0.05 + gust * 0.08);
+    w.z += sway * cos(u_time * 1.9 + w.z * 1.1) * 0.04;
     v_world = w.xyz;
     v_normal = n;
     v_color = a_color;
@@ -48,9 +55,20 @@ uniform vec3 u_eye;
 uniform float u_gloss;
 uniform float u_outline;
 uniform float u_near;
+uniform float u_detail;
 out vec4 o;
 
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 vec3 aces(vec3 x) {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
@@ -63,6 +81,17 @@ void main() {
         if (pattern > (dist - u_near * 0.4) / (u_near * 0.6)) discard;
     }
     vec3 base = lin(v_color.rgb);
+    if (u_detail > 0.0) {
+        // The land up close: patches of light and dark, sun-dried spots and fine grain,
+        // fading with distance so that it never shimmers.
+        vec2 q = v_world.xz;
+        float n1 = vnoise(q * 0.31);
+        float n2 = vnoise(q * 1.3 + 17.0);
+        float n3 = vnoise(q * 5.1 + 41.0);
+        float near = 1.0 - smoothstep(14.0, 40.0, dist);
+        base *= 1.0 + (n1 - 0.5) * 0.3 + ((n2 - 0.5) * 0.22 + (n3 - 0.5) * 0.18) * near;
+        base = mix(base, base * vec3(1.18, 1.08, 0.7), smoothstep(0.6, 0.85, n1) * 0.55);
+    }
     float fog = clamp((distance(u_eye, v_world) - u_fog_range.x) / (u_fog_range.y - u_fog_range.x), 0.0, 1.0) * u_fog_amount;
     vec3 rgb;
     if (u_outline > 0.0) {
@@ -84,7 +113,7 @@ void main() {
         vec3 lit = base * (hemi * 0.42 + sun * diff * 1.3)
             + sun * spec * 0.55
             + (sun * diff + hemi) * rim * 0.22;
-        rgb = mix(base * 1.15, lit, v_color.a);
+        rgb = mix(base * 1.15, lit, v_color.a > 0.98 ? 1.0 : v_color.a);
     }
     rgb = mix(rgb, lin(u_fog), fog);
     rgb = aces(rgb);
@@ -110,8 +139,8 @@ in vec2 v_uv;
 out vec4 o;
 void main() {
     vec2 d = v_uv - 0.5;
-    float k = smoothstep(0.35, 0.85, length(d * vec2(1.1, 0.9)));
-    o = vec4(0.02, 0.05, 0.06, k * 0.55);
+    float k = smoothstep(0.45, 0.95, length(d * vec2(1.1, 0.9)));
+    o = vec4(0.02, 0.05, 0.06, k * 0.3);
 }
 "#;
 
@@ -124,6 +153,8 @@ pub struct Style {
     pub outline: f32,
     /// Closer than this to the camera, the mesh fades away (0: never).
     pub near: f32,
+    /// The land: a fine pattern painted on it (0: none).
+    pub detail: f32,
 }
 
 impl Style {
@@ -132,6 +163,7 @@ impl Style {
         fog: 1.0,
         outline: 0.0,
         near: 0.0,
+        detail: 0.0,
     };
 }
 
@@ -224,6 +256,9 @@ pub struct Renderer {
     u_gloss: Option<WebGlUniformLocation>,
     u_outline: Option<WebGlUniformLocation>,
     u_near: Option<WebGlUniformLocation>,
+    u_detail: Option<WebGlUniformLocation>,
+    u_time: Option<WebGlUniformLocation>,
+    u_wind: Option<WebGlUniformLocation>,
     u_model: Option<WebGlUniformLocation>,
     u_vp: Option<WebGlUniformLocation>,
     u_sun_dir: Option<WebGlUniformLocation>,
@@ -278,6 +313,9 @@ impl Renderer {
             u_gloss: u("u_gloss"),
             u_outline: u("u_outline"),
             u_near: u("u_near"),
+            u_detail: u("u_detail"),
+            u_time: u("u_time"),
+            u_wind: u("u_wind"),
             u_model: u("u_model"),
             u_vp: u("u_vp"),
             u_sun_dir: u("u_sun_dir"),
@@ -363,6 +401,7 @@ impl Renderer {
         gl.uniform1f(self.u_fog_amount.as_ref(), style.fog);
         gl.uniform1f(self.u_gloss.as_ref(), style.gloss);
         gl.uniform1f(self.u_near.as_ref(), style.near);
+        gl.uniform1f(self.u_detail.as_ref(), style.detail);
         gl.bind_vertex_array(Some(&mesh.vao));
         if style.outline > 0.0 {
             // Front faces turn clockwise on screen: hide them, keep the hull's back.
@@ -388,9 +427,16 @@ impl Renderer {
                 fog: 0.0,
                 outline: 0.0,
                 near: 0.0,
+                detail: 0.0,
             },
         );
         self.gl.depth_mask(true);
+    }
+
+    /// The wind on the grass: the time in seconds, and how strong (0: still).
+    pub fn wind(&self, time: f32, amount: f32) {
+        self.gl.uniform1f(self.u_time.as_ref(), time);
+        self.gl.uniform1f(self.u_wind.as_ref(), amount);
     }
 
     /// Darkens the edges of the picture a little.

@@ -125,32 +125,200 @@ fn land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
     c
 }
 
-/// The land of the whole world: a smooth surface, one vertex per metre.
-fn terrain() -> Mesh {
-    let (min, max) = (metres(koru_core::world::MIN), metres(koru_core::world::MAX));
-    let step = 1.0f32;
-    let nx = ((max[0] - min[0]) / step).ceil() as u32;
-    let nz = ((max[1] - min[1]) / step).ceil() as u32;
-    let mut m = Mesh::default();
-    for i in 0..=nx {
-        for j in 0..=nz {
-            let (x, z) = (min[0] + i as f32 * step, min[1] + j as f32 * step);
-            let h = ground_height(x, z);
-            let dx = ground_height(x + 0.5, z) - ground_height(x - 0.5, z);
-            let dz = ground_height(x, z + 0.5) - ground_height(x, z - 0.5);
-            let n = normalize([-dx, 1.0, -dz]);
-            m.positions.push([x, h, z]);
-            m.normals.push(n);
-            m.colors.push(land(x, z, h, 1.0 - n[1]));
+/// The heights of the land, one per metre over the whole world.
+struct Heights {
+    min: [f32; 2],
+    nx: usize,
+    nz: usize,
+    h: Vec<f32>,
+}
+
+impl Heights {
+    fn new() -> Heights {
+        let (min, max) = (metres(koru_core::world::MIN), metres(koru_core::world::MAX));
+        let nx = (max[0] - min[0]).ceil() as usize + 1;
+        let nz = (max[1] - min[1]).ceil() as usize + 1;
+        let mut h = Vec::with_capacity(nx * nz);
+        for i in 0..nx {
+            for j in 0..nz {
+                h.push(ground_height(min[0] + i as f32, min[1] + j as f32));
+            }
+        }
+        Heights { min, nx, nz, h }
+    }
+
+    fn get(&self, i: usize, j: usize) -> f32 {
+        self.h[i.min(self.nx - 1) * self.nz + j.min(self.nz - 1)]
+    }
+
+    /// The height at `(x, z)`, between the four nearest metres.
+    fn at(&self, x: f32, z: f32) -> f32 {
+        let fx = (x - self.min[0]).clamp(0.0, (self.nx - 1) as f32);
+        let fz = (z - self.min[1]).clamp(0.0, (self.nz - 1) as f32);
+        let (i, j) = (fx as usize, fz as usize);
+        let (tx, tz) = (fx - i as f32, fz - j as f32);
+        let a = self.get(i, j) * (1.0 - tx) + self.get(i + 1, j) * tx;
+        let b = self.get(i, j + 1) * (1.0 - tx) + self.get(i + 1, j + 1) * tx;
+        a * (1.0 - tz) + b * tz
+    }
+}
+
+/// Soft shadows of the props on the land, one value per metre: every vertex of a prop
+/// standing above the ground darkens the spot where its shadow falls, then the whole is
+/// blurred. Trees leave a pool of shade, rocks a little contact shadow.
+fn shadows(heights: &Heights, props: &Mesh) -> Vec<f32> {
+    let (nx, nz) = (heights.nx, heights.nz);
+    let mut v = vec![0.0f32; nx * nz];
+    // A high sun, a little from the front: shadows fall behind and to the side.
+    let sun = normalize([-0.35, -0.85, 0.4]);
+    for p in &props.positions {
+        let above = p[1] - heights.at(p[0], p[2]);
+        if above < 0.08 {
+            continue;
+        }
+        let k = above / -sun[1];
+        let (x, z) = (p[0] + sun[0] * k, p[2] + sun[2] * k);
+        let fx = x - heights.min[0];
+        let fz = z - heights.min[1];
+        if fx < 0.0 || fz < 0.0 {
+            continue;
+        }
+        let (i, j) = (fx.round() as usize, fz.round() as usize);
+        if i < nx && j < nz {
+            v[i * nz + j] += 1.0;
         }
     }
-    let row = nz + 1;
+    for _ in 0..2 {
+        let mut out = vec![0.0f32; nx * nz];
+        for i in 0..nx {
+            for j in 0..nz {
+                let mut sum = 0.0;
+                let mut n = 0.0;
+                for di in -1i32..=1 {
+                    for dj in -1i32..=1 {
+                        let (a, b) = (i as i32 + di, j as i32 + dj);
+                        if a >= 0 && b >= 0 && (a as usize) < nx && (b as usize) < nz {
+                            sum += v[a as usize * nz + b as usize];
+                            n += 1.0;
+                        }
+                    }
+                }
+                out[i * nz + j] = sum / n;
+            }
+        }
+        v = out;
+    }
+    v.iter().map(|s| 1.0 - (-s * 0.035).exp()).collect()
+}
+
+/// The land of the whole world: a smooth surface, one vertex per metre, darker in the
+/// shade of the props.
+fn terrain(heights: &Heights, shade: &[f32]) -> Mesh {
+    let (nx, nz) = (heights.nx, heights.nz);
+    let mut m = Mesh::default();
     for i in 0..nx {
         for j in 0..nz {
+            let (x, z) = (heights.min[0] + i as f32, heights.min[1] + j as f32);
+            let h = heights.get(i, j);
+            let dx = (heights.get(i + 1, j) - heights.get(i.saturating_sub(1), j)) / 2.0;
+            let dz = (heights.get(i, j + 1) - heights.get(i, j.saturating_sub(1))) / 2.0;
+            let n = normalize([-dx, 1.0, -dz]);
+            let mut c = land(x, z, h, 1.0 - n[1]);
+            // In the shade: darker, a little bluer.
+            let s = shade[i * nz + j] * 0.5;
+            c = [
+                c[0] * (1.0 - s),
+                c[1] * (1.0 - s * 0.9),
+                c[2] * (1.0 - s * 0.6),
+                1.0,
+            ];
+            m.positions.push([x, h, z]);
+            m.normals.push(n);
+            m.colors.push(c);
+        }
+    }
+    let row = nz as u32;
+    for i in 0..nx as u32 - 1 {
+        for j in 0..row - 1 {
             let a = i * row + j;
             // Facing up: cross(b - a, c - a) points up.
             m.indices
                 .extend([a, a + 1, a + row, a + row, a + 1, a + row + 1]);
+        }
+    }
+    m
+}
+
+/// Whether nothing grows at `(x, z)`: the water of the lake and the river, the tent and
+/// the fire of the camp.
+fn bare(x: f32, z: f32) -> bool {
+    let place = koru_core::world::region_at(decimetres(x, z));
+    let c = centre(region(place));
+    crate::world::bare(place, x - c[0], z - c[1] + 1.0)
+}
+
+/// Thick grass around `(x, z)`, within `radius` metres: drawn only near the player, where
+/// it is seen up close. Each tuft is always the same, wherever the patch is built from;
+/// the tufts shrink towards the edge so that the patch melts into the land, and around
+/// the spots in `clear` (the creatures of a battle).
+pub fn grass_around(x: f32, z: f32, radius: f32, clear: &[[f32; 2]]) -> Mesh {
+    let mut m = Mesh::default();
+    let step = 0.36f32;
+    let (i0, i1) = (((x - radius) / step) as i32, ((x + radius) / step) as i32);
+    let (j0, j1) = (((z - radius) / step) as i32, ((z + radius) / step) as i32);
+    let density = Noise(31);
+    for i in i0..=i1 {
+        for j in j0..=j1 {
+            let mut noise = Noise(
+                (i as i64 as u64).wrapping_mul(0x9E37_79B9)
+                    ^ (j as i64 as u64).wrapping_mul(0x85EB_CA6B),
+            );
+            let px = i as f32 * step + noise.range(-0.16, 0.16);
+            let pz = j as f32 * step + noise.range(-0.16, 0.16);
+            let d = ((px - x).powi(2) + (pz - z).powi(2)).sqrt();
+            if d > radius {
+                continue;
+            }
+            let place = koru_core::world::region_at(decimetres(px, pz));
+            if place == PlaceId::Cave {
+                continue;
+            }
+            let rocky = matches!(place, PlaceId::Cliffs | PlaceId::Summit);
+            let path = path_distance(px, pz);
+            let thick = density.at(px * 0.15, pz * 0.15);
+            let chance = if path < 1.4 {
+                0.12
+            } else if rocky {
+                0.3
+            } else {
+                0.55 + 0.4 * thick
+            };
+            if noise.rand() > chance || bare(px, pz) {
+                continue;
+            }
+            // Short around the creatures of a battle, so that they stay in sight.
+            let open = clear
+                .iter()
+                .map(|c| ((px - c[0]).powi(2) + (pz - c[1]).powi(2)).sqrt())
+                .fold(f32::MAX, f32::min);
+            let low = 0.3 + 0.7 * smoothstep(0.9, 2.2, open);
+            let l = look(place);
+            let edge = 1.0 - smoothstep(radius * 0.7, radius, d);
+            let tall = if path < 1.4 { 0.5 } else { 1.0 };
+            let base = mix(l.low, hex("#1d5a2a"), 0.5);
+            let tip = mix(
+                mix(l.high, hex("#b8e86a"), 0.35),
+                hex("#e0f080"),
+                noise.range(0.0, 0.35),
+            );
+            crate::nature::grass(
+                &mut m,
+                [px, ground_height(px, pz) - 0.03, pz],
+                noise.range(0.22, 0.46) * edge * tall * low,
+                base,
+                tip,
+                &mut noise,
+            );
         }
     }
     m
@@ -174,7 +342,7 @@ fn cover() -> (Mesh, Mesh, Vec<Part>) {
             let (px, pz) = (x + noise.range(-0.45, 0.45), z + noise.range(-0.45, 0.45));
             z += step;
             let path = path_distance(px, pz);
-            if path < 1.6 {
+            if path < 1.6 || bare(px, pz) {
                 continue;
             }
             let place = koru_core::world::region_at(decimetres(px, pz));
@@ -203,8 +371,8 @@ fn cover() -> (Mesh, Mesh, Vec<Part>) {
                 continue;
             }
             if roll < 0.7 * d + 0.25 && !(rocky && roll > 0.35) {
-                let base = mix(l.low, hex("#1f4a30"), 0.35);
-                let tip = mix(l.high, hex("#e8ffb0"), 0.3);
+                let base = mix(l.low, hex("#1d5a2a"), 0.45);
+                let tip = mix(l.high, hex("#b8e86a"), 0.35);
                 grass(
                     &mut grassy,
                     at,
@@ -312,7 +480,6 @@ pub fn sky(place: PlaceId) -> Sky {
 
 /// The whole open world: the land, and the props of every region around its heart.
 pub fn open_world() -> Model {
-    let mut statics = terrain();
     // The props apart from the land: the engine draws them with an outline.
     let mut objects = Mesh::default();
     let mut parts = Vec::new();
@@ -331,8 +498,10 @@ pub fn open_world() -> Model {
         }
     }
     let (grass, props, butterflies) = cover();
-    statics.add(&grass, Place::at([0.0; 3]));
     objects.add(&props, Place::at([0.0; 3]));
+    let heights = Heights::new();
+    let mut statics = terrain(&heights, &shadows(&heights, &objects));
+    statics.add(&grass, Place::at([0.0; 3]));
     parts.extend(butterflies);
     parts.insert(0, Part::fixed("props", objects));
     parts.insert(0, Part::fixed("land", statics));
@@ -357,14 +526,33 @@ pub fn environment(place: PlaceId) -> Environment {
         sky_top: hex(l.sky_top),
         sky_horizon: hex(l.sky_horizon),
         fog: mix(hex(l.sky_horizon), hex(l.sky_top), 0.25),
-        fog_start: 26.0,
-        fog_end: if place == PlaceId::Cave { 55.0 } else { 95.0 },
+        fog_start: 32.0,
+        fog_end: if place == PlaceId::Cave { 60.0 } else { 130.0 },
         sun_direction: normalize(l.sun_direction),
         sun: hex(l.sun),
         ambient: hex(l.ambient),
         camera: [0.0, 6.0, -9.0],
         target: [0.0, 0.8, 3.0],
         fov: 50.0,
+    }
+}
+
+/// The camera while exploring: low behind the player, looking ahead, so that the land
+/// rises to the horizon and the sky shows. Returns the eye and the point looked at.
+pub fn follow_camera(player: V3) -> (V3, V3) {
+    let (x, z) = (player[0], player[2] - 6.4);
+    let y = (player[1] + 3.4).max(ground_height(x, z) + 1.4);
+    ([x, y, z], [player[0], player[1] + 1.0, player[2] + 3.2])
+}
+
+/// The vertical field of view for a screen of this width / height: wider on a phone held
+/// upright, so that the sides of the scene are not cut off.
+pub fn field_of_view(aspect: f32) -> f32 {
+    if aspect >= 1.0 {
+        50.0
+    } else {
+        let half = (28.0f32.to_radians().tan() / aspect).atan();
+        (2.0 * half.to_degrees()).clamp(50.0, 68.0)
     }
 }
 
@@ -453,14 +641,12 @@ pub fn open_stage(game: &Game) -> OpenStage {
         let (dx, dz) = (player[0] - at[0], player[2] - at[2]);
         let len = (dx * dx + dz * dz).sqrt().max(0.01);
         let (ux, uz) = (dx / len, dz / len);
-        let ally = [at[0] + ux * 3.0, 0.0, at[2] + uz * 3.0];
+        let ally = [at[0] + ux * 3.4, 0.0, at[2] + uz * 3.4];
         let ally = [ally[0], ground_height(ally[0], ally[2]), ally[2]];
-        // The camera behind the ally, a little to the side.
-        let camera = [
-            at[0] + ux * 7.4 - uz * 2.2,
-            at[1] + 2.9,
-            at[2] + uz * 7.4 + ux * 2.2,
-        ];
+        // The camera low behind the ally, over its shoulder: the wild creature in the
+        // middle, the sky behind it.
+        let (cx, cz) = (at[0] + ux * 7.2 - uz * 1.8, at[2] + uz * 7.2 + ux * 1.8);
+        let camera = [cx, at[1].max(ally[1]).max(ground_height(cx, cz)) + 2.0, cz];
         OpenBattle {
             wild: Walker {
                 id: b.wild_id,
@@ -471,11 +657,7 @@ pub fn open_stage(game: &Game) -> OpenStage {
             ally,
             resting: b.resting,
             camera,
-            target: [
-                (at[0] + ally[0]) / 2.0,
-                at[1] + 0.6,
-                (at[2] + ally[2]) / 2.0,
-            ],
+            target: [at[0] + ux * 1.3, at[1] + 0.7, at[2] + uz * 1.3],
         }
     });
     OpenStage {
@@ -563,5 +745,29 @@ mod tests {
             decimetres(metres([123, -45])[0], metres([123, -45])[1]),
             [123, -45]
         );
+    }
+    #[test]
+    fn the_grass_around_the_player_is_thick_stable_and_clears_for_battles() {
+        let a = grass_around(0.0, 33.0, 6.0, &[]);
+        assert!(a.positions.len() > 2000);
+        // The same tufts, wherever the patch is built from (away from its fading edge).
+        let b = grass_around(0.5, 33.0, 6.0, &[]);
+        let middle: Vec<_> = a
+            .positions
+            .iter()
+            .filter(|p| (p[0] - 0.25).abs() < 2.0 && (p[2] - 33.0).abs() < 2.0)
+            .collect();
+        assert!(middle.len() > 100);
+        assert!(middle.iter().all(|p| b.positions.contains(p)));
+        // Shorter around the creatures of a battle.
+        let top = |m: &Mesh| {
+            m.positions
+                .iter()
+                .filter(|p| p[0].abs() < 0.5 && (p[2] - 33.0).abs() < 0.5)
+                .map(|p| p[1] - ground_height(p[0], p[2]))
+                .fold(0.0f32, f32::max)
+        };
+        let cleared = grass_around(0.0, 33.0, 6.0, &[[0.0, 33.0]]);
+        assert!(top(&cleared) < top(&a));
     }
 }

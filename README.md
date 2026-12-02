@@ -242,7 +242,18 @@ fleurs, buissons à baies, arbres et pins, champignons, rochers moussus, papillo
 dégradé avec soleil et nuages, montagnes à l'horizon. L'éclairage est le même partout
 (WebGL, Unity, aperçus) : couleurs linéaires, lumière du ciel et du sol, soleil « toon »
 adouci, reflet brillant sur les créatures, liseré de contre-jour, brume du lieu, courbe
-filmique, contour sombre autour des créatures et des décors, vignettage.
+filmique, contour sombre autour des créatures et des décors, vignettage léger.
+
+Dans le navigateur : caméra basse derrière la créature (horizon, ciel et montagnes
+visibles), champ de vision élargi sur un téléphone tenu droit, **herbe épaisse qui ondule
+au vent** autour du joueur (immobile si « réduire les animations » est activé), sol
+peint d'un grain fin, ombres douces sous les arbres et les rochers, campement avec tente
+rayée, feu de camp entouré de pierres et rondin pour s'asseoir. En combat, la caméra
+passe par-dessus l'épaule de l'allié et l'herbe s'écarte autour des deux créatures.
+
+| | |
+|---|---|
+| ![Le campement, dans le navigateur](game/view/previews/web-camp.png) | ![Un combat, dans le navigateur](game/view/previews/web-battle.png) |
 
 ### Les créatures du joueur
 
