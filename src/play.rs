@@ -14,6 +14,10 @@ use crate::i18n::Lang;
 
 /// The browser key of the save.
 pub const SAVE_KEY: &str = "koru-save";
+/// The last lines of the story, kept with the game.
+pub const LOG_KEY: &str = "koru-log";
+/// A save this version cannot read: kept aside, never written over.
+pub const KEPT_KEY: &str = "koru-save-kept";
 
 /// How many lines of the story stay on screen.
 const LOG: usize = 5;
@@ -237,6 +241,7 @@ pub fn play(props: &str) -> Node {
             let effects = koru_view::stage::effects(&events);
             game.with(|g| crate::client::world3d::show(g, effects));
             game.with(|g| crate::client::store(SAVE_KEY, Some(&g.save())));
+            log.with(|l| crate::client::store(LOG_KEY, serde_json::to_string(l).ok().as_deref()));
             if game.with(|g| g.settings.haptics) {
                 let pattern = haptic(&events);
                 if pattern > 0 {
@@ -279,12 +284,24 @@ pub fn play(props: &str) -> Node {
         .on_mount(move |_el| {
             #[cfg(target_arch = "wasm32")]
             {
-                if let Some(save) = crate::client::stored(SAVE_KEY)
-                    && let Ok(saved) = Game::load(&save)
-                {
-                    game.set(saved);
-                    log.set(vec![t.play_welcome_back.to_owned()]);
-                    game.with(|g| crate::client::world3d::show(g, Vec::new()));
+                // Nothing is lost: the browser is asked to keep the save for good.
+                crate::client::persist();
+                if let Some(save) = crate::client::stored(SAVE_KEY) {
+                    match Game::load(&save) {
+                        Ok(saved) => {
+                            game.set(saved);
+                            let mut lines: Vec<String> = crate::client::stored(LOG_KEY)
+                                .and_then(|l| serde_json::from_str(&l).ok())
+                                .unwrap_or_default();
+                            lines.push(t.play_welcome_back.to_owned());
+                            let extra = lines.len().saturating_sub(LOG);
+                            lines.drain(..extra);
+                            log.set(lines);
+                            game.with(|g| crate::client::world3d::show(g, Vec::new()));
+                        }
+                        // Unreadable here (a newer game?): kept aside, not written over.
+                        Err(_) => crate::client::store(KEPT_KEY, Some(&save)),
+                    }
                 }
                 // The clock of scanning: only ticks while scanning is on.
                 crate::client::every(200, move || {
@@ -524,7 +541,10 @@ pub fn play(props: &str) -> Node {
                                 fx.update(|f| *f = ("fx-arrive", f.1 + 1));
                                 confirm.set(false);
                                 #[cfg(target_arch = "wasm32")]
-                                crate::client::store(SAVE_KEY, None);
+                                {
+                                    crate::client::store(SAVE_KEY, None);
+                                    crate::client::store(LOG_KEY, None);
+                                }
                             } else {
                                 confirm.set(true);
                             }

@@ -223,6 +223,8 @@ pub struct Director {
     /// The player's character, and how it looks.
     avatar: Actor,
     character: u8,
+    /// The species the player has already befriended: a heart floats over them.
+    friends: std::collections::BTreeSet<String>,
     /// Whether the character walked during the last step.
     walking: bool,
     /// Metres walked (the step of the walk cycle), and the pace in metres per second.
@@ -268,6 +270,7 @@ impl Director {
             team: Vec::new(),
             avatar: Actor::new(String::new(), [0.0; 3]),
             character: 0,
+            friends: std::collections::BTreeSet::new(),
             walking: false,
             stride: 0.0,
             pace: 0.0,
@@ -320,6 +323,12 @@ impl Director {
             .map(|w| format!("creature:{}:{}", w.species, w.stage))
             .collect();
         self.character = game.settings.character;
+        self.friends = game
+            .journal
+            .befriended
+            .iter()
+            .map(|s| s.key().to_owned())
+            .collect();
         if self.avatar.key.is_empty() {
             self.avatar = Actor::new("avatar".to_owned(), stage.player);
         }
@@ -717,6 +726,24 @@ impl Director {
         out.push(me);
         out.extend(self.team.iter().map(|a| actor(a, 0.0)));
         out.extend(self.wilds.values().map(|a| actor(a, 0.0)));
+        // Over a creature already befriended, a small heart: no need to meet it again.
+        for a in self.wilds.values() {
+            let species = a.key.split(':').nth(1).unwrap_or("");
+            if self.friends.contains(species) {
+                let bob = if self.calm {
+                    0.0
+                } else {
+                    (tf * 2.0).sin() * 0.06
+                };
+                out.push(draw(
+                    "heart".to_owned(),
+                    add(a.at, [0.0, 1.45 + bob, 0.0]),
+                    [0.0, a.yaw, 0.0],
+                    1.6,
+                    tf,
+                ));
+            }
+        }
         if let Some(f) = &self.foe {
             out.push(actor(f, if f.resting { 14.0 } else { 0.0 }));
         }
@@ -869,18 +896,21 @@ impl Director {
                 (d < reach).then_some(d)
             })
         };
-        // A creature: meet it (or walk towards it when it is too far).
+        // A creature: walk up to it. A battle only starts from the button that offers it,
+        // never from a tap meant to walk.
         let creature = self
             .wilds
             .iter()
             .filter_map(|(id, a)| near(a.at, 1.6).map(|d| (d, *id, a.at)))
             .min_by(|a, b| a.0.total_cmp(&b.0));
-        if let Some((_, id, at)) = creature {
-            let p = decimetres(at[0], at[2]);
-            return Some(vec![
-                Command::Approach { id },
-                Command::Walk { x: p[0], z: p[1] },
-            ]);
+        if let Some((_, _, at)) = creature {
+            // Stop a step before it.
+            let me = self.avatar.at;
+            let d = sub([at[0], 0.0, at[2]], [me[0], 0.0, me[2]]);
+            let len = dot(d, d).sqrt().max(1e-3);
+            let stop = (len - 1.6).max(0.0) / len;
+            let p = decimetres(me[0] + d[0] * stop, me[2] + d[2] * stop);
+            return Some(vec![Command::Walk { x: p[0], z: p[1] }]);
         }
         // Something on the ground.
         let item = stage
