@@ -25,6 +25,10 @@ namespace Koru
         bool settingsOpen;
         Vector2 rosterScroll;
         Vector2 settingsScroll;
+        bool storyOpen;
+        // A button that draws nothing: the story banner can be touched.
+        GUIStyle tapArea;
+        Vector2 storyScroll;
         bool contrast;
         float lineStart;
         float scanStart;
@@ -218,6 +222,7 @@ namespace Koru
             contrast = wantContrast;
             var light = new Color(0.95f, 0.97f, 0.94f);
             text = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(u * 0.5f), wordWrap = true };
+            tapArea = new GUIStyle();
             text.normal.textColor = light;
             small = new GUIStyle(text) { fontSize = Mathf.RoundToInt(u * 0.42f) };
             small.normal.textColor = new Color(0.74f, 0.82f, 0.78f);
@@ -285,6 +290,11 @@ namespace Koru
                 SettingsScreen(safe, u, pad, left, labels);
                 return;
             }
+            if (storyOpen)
+            {
+                StoryScreen(safe, u, pad, left, labels);
+                return;
+            }
 
             // Top: the quest, and the hand switch on the side of the other hand.
             var top = new Rect(safe.x + pad, safe.y + pad, safe.width - pad * 3 - u * 1.8f, u * 2.1f);
@@ -298,6 +308,9 @@ namespace Koru
                 GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), banner.title, title);
                 GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), banner.goal, small);
             }
+            // Touching the story opens what everyone said so far.
+            if (state.story != null && state.story.recap != null && state.story.recap.Length > 0
+                && GUI.Button(top, "", tapArea)) { storyOpen = true; storyScroll = Vector2.zero; }
             var handRect = new Rect(left ? safe.x + pad : safe.xMax - pad - u * 1.8f, safe.y + pad, u * 1.8f, u * 2.1f);
             if (GUI.Button(handRect, left ? "◀" : "▶", button)) ToggleHand();
             var rosterRect = new Rect(handRect.x, handRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
@@ -447,6 +460,42 @@ namespace Koru
                 GUI.Label(new Rect(r.x + u * 2.3f, r.y + pad * 0.5f, r.width - u * 2.5f, u * 0.8f), b.name + (b.seen ? "  ·  " + b.element : ""), text);
                 GUI.Label(new Rect(r.x + u * 2.3f, r.y + u * 0.8f, r.width - u * 2.5f, u * 1.5f), (badge.Length > 0 ? badge + " — " : "") + b.story, small);
                 y += u * 2.6f;
+            }
+            GUI.EndScrollView();
+        }
+
+        /// The story so far, to read again at one's own pace: every line comes from the game.
+        void StoryScreen(Rect safe, float u, float pad, bool left, KoruLabelsDto labels)
+        {
+            var area = new Rect(safe.x + pad, safe.y + pad, safe.width - pad * 2, safe.height - pad * 2);
+            GUI.Box(area, GUIContent.none, panel);
+            float bw = Mathf.Min(area.width * 0.4f, u * 5f);
+            var close = new Rect(left ? area.x + pad : area.xMax - pad - bw, area.y + pad, bw, u * 1.4f);
+            if (GUI.Button(close, labels.close ?? "×", main)) { storyOpen = false; return; }
+            string heading = labels.story_recap ?? "";
+            GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), heading, title);
+            var lines = (state.story != null ? state.story.recap : null) ?? new string[0];
+            var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
+            float w = view.width - u * 0.6f;
+            // Room for each line, from its length and the size of the letters.
+            float letter = Mathf.Max(8f, text.fontSize * 0.52f);
+            float lineHeight = text.fontSize * 1.45f;
+            var heights = new float[lines.Length];
+            float total = 0f;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                int rows = Mathf.Max(1, Mathf.FloorToInt(lines[i].Length * letter / Mathf.Max(1f, w - pad * 2)) + 1);
+                heights[i] = rows * lineHeight + pad * 2;
+                total += heights[i] + pad;
+            }
+            storyScroll = GUI.BeginScrollView(view, storyScroll, new Rect(0, 0, w, total));
+            float y = 0f;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var r = new Rect(0, y, w, heights[i]);
+                GUI.Box(r, GUIContent.none, panel);
+                GUI.Label(new Rect(r.x + pad, r.y + pad, r.width - pad * 2, r.height - pad * 2), (i + 1) + ". " + lines[i], text);
+                y += heights[i] + pad;
             }
             GUI.EndScrollView();
         }

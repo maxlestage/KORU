@@ -536,14 +536,7 @@ pub fn recap(chapter: u8, lang: Lang) -> Vec<String> {
 
 /// The words of the button that opens the story so far.
 pub fn recap_title(lang: Lang) -> &'static str {
-    pick(
-        lang,
-        [
-            "Relire l'histoire",
-            "Read the story again",
-            "Releer la historia",
-        ],
-    )
+    crate::text::ui("story_recap", lang)
 }
 
 /// The title of the story.
