@@ -3,7 +3,7 @@
 //! for the software renderer.
 
 /// Changes with the textures, so that browsers fetch them again (`?v=`).
-pub const VERSION: &str = "2";
+pub const VERSION: &str = "3";
 
 /// Every texture, by name.
 pub const NAMES: [&str; 20] = [
