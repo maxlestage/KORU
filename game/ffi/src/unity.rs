@@ -659,6 +659,14 @@ namespace Koru
                     float lw = Mathf.Min(u * 5f, w - aw * 2f - pad * 2f);
                     float x0 = left ? 0f : w - (aw * 2f + lw + pad * 2f);
                     GUI.Button(new Rect(x0 + aw + pad, y + u * 1.7f, lw, u * 1.6f), choices[now].label, main);
+                    // The character itself, drawn by Rust, beside its arrows.
+                    if (row.key == "character")
+                    {
+                        var face = Image("person:" + now, 192);
+                        float fw = u * 2.2f;
+                        float fx = left ? x0 + aw * 2f + lw + pad * 3f : x0 - pad - fw;
+                        if (face != null) GUI.DrawTexture(new Rect(fx, y + u * 1.6f, fw, fw), face, ScaleMode.ScaleToFit);
+                    }
                     int go = -1;
                     if (GUI.Button(new Rect(x0, y + u * 1.7f, aw, u * 1.6f), "◀", button)) go = before;
                     if (GUI.Button(new Rect(x0 + aw + lw + pad * 2f, y + u * 1.7f, aw, u * 1.6f), "▶", button)) go = after;

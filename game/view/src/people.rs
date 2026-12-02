@@ -401,11 +401,11 @@ fn texture(name: &str) -> &'static str {
 }
 
 /// A character in a pose: textured parts (head, eyes, brows, hair, clothes, hands) and the
-/// sneakers, about 1.7 m tall, standing on the origin, facing −Z. `None` until the data is
-/// there (in the browser).
+/// sneakers, about 1.7 m tall, standing on the origin, facing −Z. `None` for a number past
+/// [`COUNT`], or until the data is there (in the browser).
 pub fn model(n: u16, pose: Pose) -> Option<Model> {
     let kit = kit()?;
-    let who = everyone()[usize::from(n % COUNT)];
+    let who = *everyone().get(usize::from(n))?;
     let sex = &kit.sexes[usize::from(who.female)];
     let frames = match pose {
         Pose::Idle(f) => sex.idle.get(usize::from(f)),

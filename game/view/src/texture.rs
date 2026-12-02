@@ -106,10 +106,16 @@ pub const NAMES: [&str; 13] = [
     "logo",
 ];
 
-/// An interface image by name, or a portrait: `portrait:<species>:<stage>`. Panels and
+/// An interface image by name, a creature's portrait (`portrait:<species>:<stage>`) or a
+/// character's (`person:<n>`). Panels and
 /// buttons are drawn to be stretched in nine slices (borders of 32 px at 96 px).
 #[cfg(feature = "images")]
 pub fn image(name: &str, size: u32) -> Option<Image> {
+    // A character's portrait (`person:37`), square, drawn in 3D.
+    if let Some(n) = name.strip_prefix("person:") {
+        let size = size.clamp(16, 512);
+        return crate::render::portrait(n.parse().ok()?, size, size);
+    }
     let gradient = |id: &str, a: &str, b: &str| {
         format!(
             r#"<linearGradient id="{id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient>"#

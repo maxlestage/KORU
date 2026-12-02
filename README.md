@@ -379,7 +379,8 @@ modelé. En combat, la caméra se rapproche pour bien les voir.
     `koru_view_texture_copy`, décodées par `Texture2D.LoadImage`) ; l'aperçu logiciel les
     échantillonne pixel par pixel.
   - On choisit son personnage dans les réglages : une grille des 250 portraits (une seule
-    image, dessinée par le serveur) sur le site, « ◀ ▶ » dans Unity.
+    image, dessinée par le serveur) sur le site, « ◀ ▶ » dans Unity, à côté du portrait du personnage dessiné par Rust
+    (`koru_view_image("person:37")`).
   - La créature de tête marche à ses côtés, jamais entre lui et la caméra.
 - **Se déplacer librement** : un joystick du côté de la main qui joue (et les flèches
   du clavier) fait marcher le personnage dans toutes les directions ; toucher le sol
