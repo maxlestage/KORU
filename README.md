@@ -344,13 +344,17 @@ modelé. En combat, la caméra se rapproche pour bien les voir.
 - **La barre d'expérience** se voit en combat sous la créature de tête, et dans l'équipe.
 - **La Graine d'éveil** : on la trouve par terre (prairie, rivière, clairière, lac,
   sommet), plusieurs fois ; une créature qui la croque gagne un niveau (hors combat).
-- **Le personnage du joueur** : un adolescent explorateur aux proportions humaines
-  (environ 1,60 m, la tête faisant un septième de la taille) : cou, épaules, taille, bras
-  avec coudes et mains, jambes avec genoux, visage d'une seule forme avec mâchoire et
-  menton, nez, oreilles, yeux (blanc, iris coloré, pupille, reflet, paupière), sourcils et
-  lèvres ; cheveux faits de mèches (courts avec une frange de côté, longs jusqu'aux
-  omoplates, ou en chignon). Veste zippée à col, manches retroussées, ceinture, pantalon,
-  bottes lacées, et un sac à dos avec ses bretelles et une couverture roulée.
+- **Le personnage du joueur** : un jeune randonneur aux vraies proportions humaines
+  (1,62 m), en low-poly comme le reste du monde, tiré du modèle « Animated Human » de
+  Quaternius (domaine public, CC0, dans [`game/view/assets/human`](game/view/assets/human)).
+  Il marche et court avec une vraie animation (genoux, coudes, balancement des bras) :
+  [`import_human.rs`](game/view/examples/import_human.rs) convertit le modèle en un petit
+  fichier (maillage, os, 1 pose debout, 12 images de marche, 10 de course), et
+  [`human.rs`](game/view/src/human.rs) pose chaque image en Rust (skinning), la peint aux
+  couleurs choisies (peau, cheveux, tenue), lui met des bottes, une coiffure (courte,
+  longue, chignon) et un sac à dos qui suivent les os. Le directeur choisit l'image selon
+  la distance parcourue, pour que les pieds ne glissent pas, et passe à la course quand le
+  personnage va vite : le navigateur et Unity n'affichent que des modèles.
   La créature de tête marche à ses côtés, jamais entre lui et la caméra. Peau, cheveux, coiffure (courte, longue, chignon) et
   tenue se choisissent dans les réglages.
 - **Se déplacer librement** : un joystick du côté de la main qui joue (et les flèches

@@ -102,7 +102,7 @@ pub fn model(key: &str) -> Option<Model> {
             hair_style: digit(2)?,
             outfit: digit(3)?,
         };
-        return Some(crate::model::avatar(look, pose == "walk"));
+        return Some(crate::human::avatar(look, crate::human::Pose::parse(pose)?));
     }
     if let Some(rest) = key.strip_prefix("creature:") {
         let (species, stage) = rest.split_once(':')?;
@@ -232,6 +232,9 @@ pub struct Director {
     look: crate::model::Look,
     /// Whether the character walked during the last step.
     walking: bool,
+    /// Metres walked (the step of the walk cycle), and the pace in metres per second.
+    stride: f32,
+    pace: f32,
     wilds: BTreeMap<u32, Actor>,
     foe: Option<Actor>,
     camera: (V3, V3),
@@ -273,6 +276,8 @@ impl Director {
             avatar: Actor::new(String::new(), [0.0; 3]),
             look: crate::model::Look::of(&koru_core::Settings::default()),
             walking: false,
+            stride: 0.0,
+            pace: 0.0,
             wilds: BTreeMap::new(),
             foe: None,
             camera: ([0.0, 6.0, -9.0], [0.0, 0.8, 3.0]),
@@ -499,8 +504,13 @@ impl Director {
         // Quicker from far away: a battle starts without waiting.
         self.avatar.walk(goal, 3.6f32.max(far * 2.0), dt);
         let moved = sub(self.avatar.at, before);
-        self.walking =
-            dot([moved[0], 0.0, moved[2]], [moved[0], 0.0, moved[2]]).sqrt() > 0.4 * dt.max(1e-3);
+        let step = dot([moved[0], 0.0, moved[2]], [moved[0], 0.0, moved[2]]).sqrt();
+        self.walking = step > 0.4 * dt.max(1e-3);
+        if step < 2.0 {
+            self.stride += step;
+        }
+        let pace = step / dt.max(1e-3);
+        self.pace += (pace - self.pace) * (dt * 6.0).min(1.0);
         if let Some(foe) = self.foe.as_ref().map(|f| f.at)
             && far < 0.05
         {
@@ -711,7 +721,7 @@ impl Director {
                 look.hair,
                 look.hair_style,
                 look.outfit,
-                if self.walking { "walk" } else { "idle" }
+                self.pose().key()
             ),
             self.avatar.at,
             [0.0, self.avatar.yaw, 0.0],
@@ -796,6 +806,23 @@ impl Director {
             out.push(d);
         }
         out
+    }
+
+    /// The character's pose this frame: standing, or the frame of the walk (or of the
+    /// run, when going fast) for the ground covered, so that the feet do not slide.
+    fn pose(&self) -> crate::human::Pose {
+        use crate::human::{Pose, RUN_FRAMES, RUN_STRIDE, WALK_FRAMES, WALK_STRIDE};
+        if !self.walking {
+            Pose::Idle
+        } else if self.pace > 2.6 {
+            Pose::Run(
+                ((self.stride / RUN_STRIDE).fract() * f32::from(RUN_FRAMES)) as u8 % RUN_FRAMES,
+            )
+        } else {
+            Pose::Walk(
+                ((self.stride / WALK_STRIDE).fract() * f32::from(WALK_FRAMES)) as u8 % WALK_FRAMES,
+            )
+        }
     }
 
     /// A step with the joystick (or the arrow keys): `(x, y)` from −1 to 1, right and

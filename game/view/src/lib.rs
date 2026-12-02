@@ -9,6 +9,7 @@
 pub mod anim;
 pub mod chunk;
 pub mod director;
+pub mod human;
 pub mod life;
 pub mod mesh;
 pub mod model;
