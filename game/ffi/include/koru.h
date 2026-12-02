@@ -100,8 +100,15 @@ char *koru_director_tap(const KoruDirector *director, float x, float y, float wi
 char *koru_director_steer(const KoruDirector *director, float x, float y);
 /* A model by its key ("creature:fernu:1", "life:rabbit", "sky:Meadow:dome"…). */
 KoruModel *koru_view_model(const char *key);
-/* The whole open world: land, water, props by chunks, far grass, moving decorations. */
+/* The whole valley with its land, in one model (for pictures; engines stream chunks). */
 KoruModel *koru_view_open_world(void);
+/* The valley's landmarks (props of the places, stream, signposts), always there. */
+KoruModel *koru_view_valley(void);
+/* A chunk of land (32 m) of the endless world, the same every time. */
+KoruModel *koru_view_chunk(int32_t x, int32_t z);
+/* After a step: the next chunk to load / to drop (2 integers), false when none. */
+bool koru_director_chunk_load(KoruDirector *director, int32_t *out);
+bool koru_director_chunk_drop(KoruDirector *director, int32_t *out);
 /* 5 floats: gloss, fog, outline (m), near fade (m), pattern (1 land, 2 water). */
 bool koru_view_part_style(const KoruModel *model, uint32_t part, bool creature, float *out);
 

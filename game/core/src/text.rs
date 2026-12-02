@@ -519,6 +519,75 @@ pub fn unknown(lang: Lang) -> &'static str {
     )
 }
 
+/// Where the player is: the zone and the place in the valley, or the wild lands and
+/// their biome; then a sentence about it.
+pub fn whereabouts(game: &Game, lang: Lang) -> (&'static str, &'static str, &'static str) {
+    use crate::world::Biome;
+    match game.biome() {
+        None => (
+            zone(crate::data::place(game.place).zone, lang),
+            place(game.place, lang),
+            place_story(game.place, lang),
+        ),
+        Some(b) => (
+            pick(
+                lang,
+                [
+                    "Les Terres sauvages",
+                    "The Wild Lands",
+                    "Las Tierras salvajes",
+                ],
+            ),
+            pick(
+                lang,
+                match b {
+                    Biome::Plains => ["Les plaines", "The plains", "Las llanuras"],
+                    Biome::Forest => ["La forêt", "The forest", "El bosque"],
+                    Biome::Hills => ["Les collines", "The hills", "Las colinas"],
+                    Biome::Lakes => ["Les lacs", "The lakes", "Los lagos"],
+                    Biome::Mountains => ["Les montagnes", "The mountains", "Las montañas"],
+                    Biome::Snow => ["Les neiges", "The snows", "Las nieves"],
+                },
+            ),
+            pick(
+                lang,
+                match b {
+                    Biome::Plains => [
+                        "L'herbe ondule jusqu'à l'horizon.",
+                        "The grass ripples to the horizon.",
+                        "La hierba ondula hasta el horizonte.",
+                    ],
+                    Biome::Forest => [
+                        "Les arbres serrés murmurent au vent.",
+                        "Close-set trees whisper in the wind.",
+                        "Los árboles apretados susurran al viento.",
+                    ],
+                    Biome::Hills => [
+                        "Des collines rocheuses, des sentiers qui montent.",
+                        "Rocky hills and rising trails.",
+                        "Colinas rocosas y senderos que suben.",
+                    ],
+                    Biome::Lakes => [
+                        "L'eau brille entre les roseaux.",
+                        "Water shines between the reeds.",
+                        "El agua brilla entre los juncos.",
+                    ],
+                    Biome::Mountains => [
+                        "Les sommets se dressent, le vent fraîchit.",
+                        "Peaks rise, the wind turns cool.",
+                        "Las cumbres se alzan, el viento refresca.",
+                    ],
+                    Biome::Snow => [
+                        "Tout est blanc et silencieux.",
+                        "All is white and silent.",
+                        "Todo es blanco y silencioso.",
+                    ],
+                },
+            ),
+        ),
+    }
+}
+
 pub fn zone(z: Zone, lang: Lang) -> &'static str {
     pick(
         lang,

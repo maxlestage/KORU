@@ -10,10 +10,10 @@ use std::rc::Rc;
 
 use koru_core::{Command, Game};
 use koru_view::anim::{Anim, REST, pose};
+use koru_view::chunk::{chunk, valley};
 use koru_view::director::{Director, Draw, style};
 use koru_view::mesh::{V3, add, dot, normalize, sub};
 use koru_view::model::Model;
-use koru_view::open::open_world;
 use koru_view::stage::Effect;
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlCanvasElement, PointerEvent};
@@ -83,7 +83,9 @@ fn upload(r: &Renderer, model: &Model) -> GpuModel {
 struct Scene {
     r: Renderer,
     canvas: HtmlCanvasElement,
+    /// The valley's landmarks, always there, and the chunks of land around the camera.
     world: GpuModel,
+    chunks: HashMap<(i32, i32), GpuModel>,
     models: HashMap<String, Rc<GpuModel>>,
     director: Director,
     grass: Option<GpuMesh>,
@@ -191,14 +193,34 @@ impl Scene {
         for d in draws.iter().filter(|d| d.far) {
             self.draw(d);
         }
-        // The land: only what is near enough and not behind the camera.
+        // The land comes and goes by chunks, one more each frame.
+        // A few at once while the land around is still missing (at the start).
+        let budget = if self.chunks.len() < 16 { 3 } else { 1 };
+        let work = self.director.chunk_work(budget);
+        for c in &work.drop {
+            self.chunks.remove(c);
+        }
+        for (i, j) in work.load {
+            let m = upload(&self.r, &chunk(i, j));
+            self.chunks.insert((i, j), m);
+        }
+        // The land: only what is near enough and not behind the camera; the grass far
+        // away is left to the colour of the land.
         let identity = trs([0.0; 3], [0.0; 3], [1.0; 3]);
         let ahead = normalize(sub(target, eye));
         let reach = env.fog_end + 10.0;
-        for p in &self.world.parts {
+        for p in self
+            .world
+            .parts
+            .iter()
+            .chain(self.chunks.values().flat_map(|m| m.parts.iter()))
+        {
             let to = sub(p.centre, eye);
             let far = dot(to, to).sqrt() - p.radius;
             if far > reach || (dot(to, ahead) < -p.radius - 4.0 && far > 4.0) {
+                continue;
+            }
+            if p.name == "grass" && far > 55.0 {
                 continue;
             }
             let m = mul(&identity, &part_matrix(p, tf, calm, None));
@@ -227,12 +249,13 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
     let Some(r) = super::gl::Renderer::new(&canvas) else {
         return false;
     };
-    let world = upload(&r, &open_world());
+    let world = upload(&r, &valley());
     SCENE.with(|s| {
         *s.borrow_mut() = Some(Scene {
             r,
             canvas: canvas.clone(),
             world,
+            chunks: HashMap::new(),
             models: HashMap::new(),
             director: Director::new(),
             grass: None,

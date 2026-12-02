@@ -376,7 +376,7 @@ impl Game {
                 && self
                     .wilds
                     .iter()
-                    .filter(|w| w.place == region.place)
+                    .filter(|w| w.place == region.place && world::in_valley(w.at))
                     .count()
                     < 5
             {
@@ -406,7 +406,12 @@ impl Game {
                 self.next_id += 1;
             }
             while !here.items.is_empty()
-                && self.loot.iter().filter(|l| l.place == region.place).count() < 3
+                && self
+                    .loot
+                    .iter()
+                    .filter(|l| l.place == region.place && world::in_valley(l.at))
+                    .count()
+                    < 3
             {
                 let item = *self.rng.pick(here.items).expect("not empty");
                 let count = if item.is_berry() {
@@ -427,10 +432,98 @@ impl Game {
         }
     }
 
+    /// The wild lands come alive around the player: up to six creatures of the biome and
+    /// three things on the ground within 45 m, stronger the farther from the valley;
+    /// what is left far behind goes away.
+    fn wander(&mut self) {
+        let here = self.position;
+        let far = |p: Point| !world::in_valley(p) && world::distance(p, here) > 1200;
+        self.wilds.retain(|w| !far(w.at));
+        self.loot.retain(|l| !far(l.at));
+        let near = |p: Point| !world::in_valley(p) && world::distance(p, here) <= 450;
+        let from_home = f64::from(world::distance(here, world::REGIONS[0].center)) / 10.0;
+        let level = (3.0 + from_home / 40.0).min(40.0) as u32;
+        let mut tries = 0;
+        while self.wilds.iter().filter(|w| near(w.at)).count() < 6 && tries < 30 {
+            tries += 1;
+            let angle = self.rng.unit() * std::f64::consts::TAU;
+            let d = 150.0 + self.rng.unit() * 300.0;
+            let at = [
+                here[0] + (angle.cos() * d) as i32,
+                here[1] + (angle.sin() * d) as i32,
+            ];
+            let Some(biome) = world::biome(at) else {
+                continue;
+            };
+            let elements = biome.elements();
+            let element = elements[usize::from(self.rng.chance(0.5))];
+            let kin: Vec<SpeciesId> = SpeciesId::ALL
+                .into_iter()
+                .filter(|s| s.def().element == element)
+                .collect();
+            let Some(species) = self.rng.pick(&kin).copied() else {
+                continue;
+            };
+            let level = self.rng.range(level.saturating_sub(2).max(1), level + 2) as u8;
+            let sex = crate::creature::Sex::of(species, self.rng.unit());
+            self.wilds.push(Wild {
+                id: self.next_id,
+                species,
+                level,
+                at,
+                place: self.place,
+                sex: Some(sex),
+            });
+            self.next_id += 1;
+        }
+        let mut tries = 0;
+        while self.loot.iter().filter(|l| near(l.at)).count() < 3 && tries < 20 {
+            tries += 1;
+            let angle = self.rng.unit() * std::f64::consts::TAU;
+            let d = 100.0 + self.rng.unit() * 330.0;
+            let at = [
+                here[0] + (angle.cos() * d) as i32,
+                here[1] + (angle.sin() * d) as i32,
+            ];
+            if world::in_valley(at) {
+                continue;
+            }
+            let item = *self
+                .rng
+                .pick(&[
+                    ItemId::SweetBerry,
+                    ItemId::SourBerry,
+                    ItemId::SpicyBerry,
+                    ItemId::Tea,
+                    ItemId::GreatTea,
+                    ItemId::AwakeningSeed,
+                ])
+                .expect("items");
+            self.loot.push(Loot {
+                id: self.next_id,
+                item,
+                count: if item.is_berry() { 2 } else { 1 },
+                at,
+                place: self.place,
+            });
+            self.next_id += 1;
+        }
+    }
+
+    /// The biome of the wild lands where the player stands (none in the valley).
+    pub fn biome(&self) -> Option<world::Biome> {
+        world::biome(self.position)
+    }
+
     /// Moves the player, and tells when a new region is reached.
     fn walk_to(&mut self, to: Point, events: &mut Vec<Event>) {
         self.position = to;
         events.push(Event::Walked { x: to[0], z: to[1] });
+        // In the wild lands, the place stays the last one of the valley.
+        if !world::in_valley(to) {
+            self.wander();
+            return;
+        }
         let region = world::region_at(to);
         if region != self.place {
             self.place = region;
@@ -692,10 +785,11 @@ impl Game {
             }
             Command::Walk { x, z } => {
                 let to = [x, z];
-                if !world::inside(to) {
+                // Walking, not flying: at most 80 m at a time.
+                if !world::inside(to) || world::distance(self.position, to) > STEP {
                     return Err(GameError::NotNow);
                 }
-                if !self.is_open(world::region_at(to)) {
+                if world::in_valley(to) && !self.is_open(world::region_at(to)) {
                     return Err(GameError::Locked);
                 }
                 self.walk_to(to, events);
@@ -1337,6 +1431,9 @@ impl Game {
 
 pub const SAVE_VERSION: u32 = 1;
 
+/// The longest walk of one command (decimetres).
+pub const STEP: i32 = 800;
+
 #[derive(Serialize, Deserialize)]
 struct SaveFile {
     version: u32,
@@ -1755,6 +1852,7 @@ mod tests {
             }),
             Err(GameError::Locked)
         );
+        // Walking, not flying: one step at a time.
         assert_eq!(
             game.apply(Command::Walk { x: 99_999, z: 0 }),
             Err(GameError::NotNow)
@@ -1815,6 +1913,35 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn the_wild_lands_have_no_end_and_are_full_of_life() {
+        let mut game = Game::new(5);
+        // Far beyond the valley, step by step.
+        let mut z = game.position[1];
+        for _ in 0..40 {
+            z -= 400;
+            game.apply(Command::Walk { x: 0, z }).unwrap();
+        }
+        assert!(!world::in_valley(game.position));
+        assert!(game.biome().is_some());
+        // The place stays the last one of the valley: no locked region is entered.
+        assert_eq!(game.place, PlaceId::Camp);
+        let near: Vec<_> = game
+            .wilds
+            .iter()
+            .filter(|w| world::distance(w.at, game.position) <= 450)
+            .collect();
+        assert!(near.len() >= 4, "{}", near.len());
+        assert!(near.iter().any(|w| w.level >= 5), "stronger far away");
+        assert!(!game.nearby_wilds().is_empty());
+        // What is left behind goes away: the list stays small.
+        assert!(game.wilds.len() < 60);
+        // A creature of the wild lands can be met.
+        let id = game.nearby_wilds()[0].id;
+        game.apply(Command::Approach { id }).unwrap();
+        assert!(game.battle.is_some());
+    }
+
     #[test]
     fn every_creature_has_a_sex_and_seeds_awaken() {
         let mut game = Game::new(21);

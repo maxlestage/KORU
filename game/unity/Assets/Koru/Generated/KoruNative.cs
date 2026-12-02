@@ -55,6 +55,10 @@ namespace Koru
         [DllImport(Lib)] public static extern IntPtr koru_director_steer(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
         [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
+        [DllImport(Lib)] public static extern IntPtr koru_view_valley();
+        [DllImport(Lib)] public static extern IntPtr koru_view_chunk(int x, int z);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_chunk_load(IntPtr director, [Out] int[] cell);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_chunk_drop(IntPtr director, [Out] int[] cell);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_style(IntPtr model, uint part, [MarshalAs(UnmanagedType.I1)] bool creature, [Out] float[] style);
 
         /// A NUL-terminated UTF-8 string, or null.

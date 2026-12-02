@@ -86,6 +86,10 @@ namespace Koru
         [DllImport(Lib)] public static extern IntPtr koru_director_steer(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
         [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
+        [DllImport(Lib)] public static extern IntPtr koru_view_valley();
+        [DllImport(Lib)] public static extern IntPtr koru_view_chunk(int x, int z);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_chunk_load(IntPtr director, [Out] int[] cell);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_chunk_drop(IntPtr director, [Out] int[] cell);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_style(IntPtr model, uint part, [MarshalAs(UnmanagedType.I1)] bool creature, [Out] float[] style);
 
         /// A NUL-terminated UTF-8 string, or null.
@@ -896,6 +900,8 @@ namespace Koru
         Light sun;
         KoruModelView world;
         KoruModelView grass;
+        readonly Dictionary<long, KoruModelView> chunks = new Dictionary<long, KoruModelView>();
+        readonly int[] cell = new int[2];
         readonly Dictionary<string, List<KoruModelView>> pools = new Dictionary<string, List<KoruModelView>>();
         readonly Dictionary<string, int> used = new Dictionary<string, int>();
         readonly float[] draw = new float[13];
@@ -916,7 +922,7 @@ namespace Koru
             sun.shadows = LightShadows.None;
             RenderSettings.fog = false;
             director = KoruNative.koru_director_new();
-            world = KoruModelView.FromHandle(KoruNative.koru_view_open_world(), "Open world", transform, false, false);
+            world = KoruModelView.FromHandle(KoruNative.koru_view_valley(), "Valley", transform, false, false);
         }
 
         void OnDestroy()
@@ -991,6 +997,11 @@ namespace Koru
             Shader.SetGlobalColor("_KoruGround", new Color(ambient.r * 0.5f + 0.06f, ambient.g * 0.55f + 0.08f, ambient.b * 0.4f + 0.03f));
         }
 
+        static long Key(int x, int z)
+        {
+            return ((long)x << 32) ^ (uint)z;
+        }
+
         /// A model of this key for this frame: one from the pool, or a new one.
         KoruModelView Take(string key, bool creature, bool far)
         {
@@ -1035,8 +1046,30 @@ namespace Koru
             // Nothing beyond the fog: lighter scenery draws less.
             view.farClipPlane = lens[7];
 
+            // The endless land comes and goes by chunks, as the director says.
+            while (KoruNative.koru_director_chunk_drop(director, cell))
+            {
+                long key = Key(cell[0], cell[1]);
+                KoruModelView old;
+                if (chunks.TryGetValue(key, out old))
+                {
+                    if (old != null) old.Destroy();
+                    chunks.Remove(key);
+                }
+            }
+            while (KoruNative.koru_director_chunk_load(director, cell))
+            {
+                long key = Key(cell[0], cell[1]);
+                if (chunks.ContainsKey(key)) continue;
+                chunks[key] = KoruModelView.FromHandle(KoruNative.koru_view_chunk(cell[0], cell[1]), "Chunk " + cell[0] + " " + cell[1], transform, false, false);
+            }
+
             float t = (float)(now % 100000.0);
             if (world != null) world.Animate(t, calm);
+            foreach (var c in chunks.Values)
+            {
+                if (c != null) c.Animate(t, calm);
+            }
             IntPtr fresh = KoruNative.koru_director_grass(director);
             if (fresh != IntPtr.Zero)
             {
@@ -1443,9 +1476,15 @@ static class Program
             if (tap == null || !tap.Contains("walk")) return Fail("tap: " + tap);
             string step = KoruNative.Take(KoruNative.koru_director_steer(director, 0f, 1f));
             if (step == null || !step.Contains("walk")) return Fail("steer: " + step);
-            IntPtr open = KoruNative.koru_view_open_world();
-            if (KoruNative.koru_view_part_count(open) < 50) return Fail("open world");
-            KoruNative.koru_view_free(open);
+            IntPtr valley = KoruNative.koru_view_valley();
+            if (KoruNative.koru_view_part_count(valley) < 10) return Fail("valley");
+            KoruNative.koru_view_free(valley);
+            var cell = new int[2];
+            // The chunk the director asks for next (or the one under the camp).
+            if (!KoruNative.koru_director_chunk_load(director, cell)) { cell[0] = 0; cell[1] = 0; }
+            IntPtr chunk = KoruNative.koru_view_chunk(cell[0], cell[1]);
+            if (KoruNative.koru_view_part_count(chunk) < 1) return Fail("chunk");
+            KoruNative.koru_view_free(chunk);
             KoruNative.koru_director_free(director);
         }
 

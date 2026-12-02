@@ -1187,33 +1187,44 @@ impl Look {
     }
 }
 
-/// The player's character: a young explorer with a backpack and a fern sprout in the
-/// hair, about 1.3 m tall, facing −Z. `walking`: legs and arms swing.
+/// The player's character: a young explorer drawn like the creatures, round and soft: a
+/// big head with the same drawn eyes, rosy cheeks and a smile, full hair (short, long or
+/// in a bun) with a fern sprout, a short body with a red scarf, stubby arms and legs,
+/// mittens and round boots, a backpack with a rolled blanket. About 1.2 m tall, facing
+/// −Z. `walking`: legs and arms swing.
 pub fn avatar(look: Look, walking: bool) -> Model {
-    let skins = ["#ffe0c8", "#f2c49e", "#d9a070", "#a8693e", "#6e4226"];
-    let hairs = ["#6b4226", "#2a2226", "#f0c860", "#d0602e", "#4f8fe0"];
+    let skins = ["#ffe4d0", "#f5c9a6", "#dca577", "#a8693e", "#6e4226"];
+    let hairs = ["#7a4a2a", "#2a2230", "#f2c86a", "#d8683a", "#5a9ae8"];
     let outfits = [
-        ("#4fae6a", "#2f6a4a"),
-        ("#4f8fe0", "#2f4f8a"),
-        ("#f08a3a", "#8a4a2a"),
-        ("#9a7ae0", "#4a3a7a"),
+        ("#5fbf7a", "#2f6a4a"),
+        ("#5a9ae8", "#2f4f8a"),
+        ("#f59a4a", "#8a4a2a"),
+        ("#a88ae8", "#4a3a7a"),
     ];
     let skin = hex(skins[usize::from(look.skin.min(4))]);
     let hair = hex(hairs[usize::from(look.hair.min(4))]);
     let (shirt, pants) = outfits[usize::from(look.outfit.min(3))];
     let (shirt, pants) = (hex(shirt), hex(pants));
-    let shoe = hex("#5a3a28");
+    let boots = hex("#6b4226");
+    let scarf = hex("#e85a5a");
     let swing = if walking { Anim::Walk } else { Anim::None };
     let mut parts = Vec::new();
 
-    // Legs, from the hips down, swinging opposite to each other.
+    // Short round legs and boots, swinging from the hips.
     for side in [-1.0f32, 1.0] {
-        let hip = [side * 0.1, 0.5, 0.0];
-        let mut leg = Mesh::frustum(0.075, 0.07, 0.44, pants, pants, 10);
-        leg = Mesh::default().with(&leg, Place::at([side * 0.1, 0.06, 0.0]));
+        let hip = [side * 0.09, 0.32, 0.0];
+        let mut leg = Mesh::default();
         leg.add(
-            &Mesh::ellipsoid([0.08, 0.06, 0.12], shoe, 10),
-            Place::at([side * 0.1, 0.05, -0.03]),
+            &Mesh::ellipsoid([0.075, 0.13, 0.075], pants, 14),
+            Place::at([side * 0.09, 0.2, 0.0]),
+        );
+        leg.add(
+            &Mesh::ellipsoid([0.085, 0.07, 0.12], boots, 14),
+            Place::at([side * 0.09, 0.06, -0.03]),
+        );
+        leg.add(
+            &Mesh::ellipsoid([0.088, 0.02, 0.1], mix(boots, hex("#ffffff"), 0.35), 10),
+            Place::at([side * 0.09, 0.11, -0.02]),
         );
         parts.push(Part::moving(
             if side < 0.0 { "leg_l" } else { "leg_r" },
@@ -1224,125 +1235,167 @@ pub fn avatar(look: Look, walking: bool) -> Model {
             side,
         ));
     }
-    // The body: shirt, belt, collar, backpack with a rolled blanket.
+    // The body: a soft tunic flaring at the hem, a belt, a red scarf with its end.
     let mut body = Mesh::default();
     body.add(
-        &Mesh::ellipsoid([0.21, 0.25, 0.15], shirt, 16),
-        Place::at([0.0, 0.74, 0.0]),
+        &Mesh::ellipsoid([0.19, 0.2, 0.15], shirt, 20),
+        Place::at([0.0, 0.47, 0.0]),
     );
     body.add(
-        &Mesh::ellipsoid([0.2, 0.05, 0.15], hex("#6b4a3a"), 14),
-        Place::at([0.0, 0.54, 0.0]),
+        &Mesh::ellipsoid([0.21, 0.07, 0.17], mix(shirt, pants, 0.25), 18),
+        Place::at([0.0, 0.33, 0.0]),
     );
     body.add(
-        &Mesh::ellipsoid([0.035, 0.03, 0.02], hex("#ffd45c"), 6),
-        Place::at([0.0, 0.54, -0.15]),
+        &Mesh::ellipsoid([0.195, 0.03, 0.155], hex("#7a5236"), 16),
+        Place::at([0.0, 0.4, 0.0]),
     );
     body.add(
-        &Mesh::ellipsoid([0.15, 0.05, 0.11], mix(shirt, hex("#ffffff"), 0.4), 12),
-        Place::at([0.0, 0.95, -0.02]),
+        &Mesh::ellipsoid([0.035, 0.03, 0.02], hex("#ffd45c"), 8),
+        Place::at([0.0, 0.4, -0.155]),
     );
     body.add(
-        &Mesh::ellipsoid([0.17, 0.2, 0.09], hex("#a8794f"), 14),
-        Place::at([0.0, 0.78, 0.18]),
+        &Mesh::ellipsoid([0.15, 0.055, 0.13], scarf, 16),
+        Place::at([0.0, 0.64, 0.0]),
     );
     body.add(
-        &Mesh::ellipsoid([0.12, 0.08, 0.04], hex("#8a6040"), 10),
-        Place::at([0.0, 0.7, 0.27]),
+        &Mesh::ellipsoid([0.05, 0.12, 0.03], scarf, 10),
+        Place::at([0.08, 0.55, -0.13]).rot([10.0, 0.0, -12.0]),
+    );
+    // The backpack, its straps and the rolled blanket.
+    body.add(
+        &Mesh::ellipsoid([0.16, 0.18, 0.1], hex("#b07a4a"), 16),
+        Place::at([0.0, 0.5, 0.17]),
     );
     body.add(
-        &Mesh::frustum(0.06, 0.06, 0.34, hex("#d0604a"), hex("#e07a5f"), 10),
-        Place::at([-0.17, 0.98, 0.2]).rot([0.0, 0.0, -90.0]),
+        &Mesh::ellipsoid([0.12, 0.06, 0.05], hex("#8a5a3a"), 12),
+        Place::at([0.0, 0.42, 0.25]),
     );
-    // The head: big and round, a smile, rosy cheeks.
-    let mut head = Mesh::default();
-    head.add(&Mesh::sphere(0.23, skin, 20), Place::at([0.0, 1.18, 0.0]));
+    body.add(
+        &Mesh::frustum(0.06, 0.06, 0.34, hex("#4f8fd0"), hex("#6fa8e0"), 12),
+        Place::at([-0.17, 0.66, 0.18]).rot([0.0, 0.0, -90.0]),
+    );
     for side in [-1.0f32, 1.0] {
-        head.add(
-            &Mesh::ellipsoid([0.032, 0.045, 0.02], hex("#1b2430"), 10),
-            Place::at([side * 0.08, 1.2, -0.21]),
-        );
-        head.add(
-            &Mesh::sphere(0.012, crate::mesh::glow(hex("#ffffff")), 6),
-            Place::at([side * 0.08 + 0.01, 1.215, -0.225]),
-        );
-        head.add(
-            &Mesh::ellipsoid([0.045, 0.025, 0.015], mix(hex("#ff7f9c"), skin, 0.35), 8),
-            Place::at([side * 0.13, 1.13, -0.19]),
-        );
-        head.add(
-            &Mesh::sphere(0.05, skin, 8),
-            Place::at([side * 0.23, 1.17, 0.0]),
+        body.add(
+            &Mesh::ellipsoid([0.025, 0.16, 0.02], hex("#7a5236"), 8),
+            Place::at([side * 0.1, 0.5, -0.13]),
         );
     }
+    // The head: big and round, with ears, cheeks, a little nose and a smile.
+    let head_y = 0.95;
+    let mut head = Mesh::default();
+    head.add(
+        &Mesh::ellipsoid([0.3, 0.28, 0.28], skin, 26),
+        Place::at([0.0, head_y, 0.0]),
+    );
+    for side in [-1.0f32, 1.0] {
+        head.add(
+            &Mesh::sphere(0.06, skin, 10),
+            Place::at([side * 0.29, head_y - 0.02, 0.02]),
+        );
+        head.add(
+            &Mesh::ellipsoid([0.055, 0.03, 0.015], mix(hex("#ff8aa8"), skin, 0.3), 10),
+            Place::at([side * 0.15, head_y - 0.07, -0.245]).rot([0.0, side * -25.0, 0.0]),
+        );
+    }
+    head.add(
+        &Mesh::ellipsoid([0.02, 0.015, 0.012], mix(skin, hex("#c0705a"), 0.4), 8),
+        Place::at([0.0, head_y - 0.05, -0.282]),
+    );
     let arc: Vec<V3> = (0..=8)
         .map(|i| {
             let a = std::f32::consts::PI * (0.2 + 0.6 * i as f32 / 8.0);
-            [a.cos() * 0.04, 1.1 - a.sin() * 0.025, -0.225]
+            [a.cos() * 0.035, head_y - 0.1 - a.sin() * 0.02, -0.268]
         })
         .collect();
     head.add(
-        &Mesh::tube(&arc, |_| 0.007, |_| hex("#7a3a3a"), 5),
+        &Mesh::tube(&arc, |_| 0.007, |_| hex("#8a3a4a"), 5),
         Place::at([0.0; 3]),
     );
-    // Hair: a cap of hair with a fringe, then long hair or a bun.
+    // Hair: a full cap, a fringe of locks, then the style.
     head.add(
-        &Mesh::ellipsoid([0.245, 0.17, 0.25], hair, 18),
-        Place::at([0.0, 1.29, 0.02]),
+        &Mesh::ellipsoid([0.315, 0.24, 0.31], hair, 22),
+        Place::at([0.0, head_y + 0.1, 0.03]),
     );
-    for x in [-0.1f32, 0.0, 0.1] {
+    for k in 0..5 {
+        let x = -0.18 + k as f32 * 0.09;
         head.add(
-            &Mesh::ellipsoid([0.07, 0.05, 0.04], hair, 10),
-            Place::at([x, 1.33, -0.19]).rot([20.0, 0.0, x * 80.0]),
+            &Mesh::ellipsoid([0.075, 0.1, 0.05], hair, 12),
+            Place::at([x, head_y + 0.12, -0.22]).rot([25.0, 0.0, x * 60.0]),
+        );
+    }
+    for side in [-1.0f32, 1.0] {
+        head.add(
+            &Mesh::ellipsoid([0.06, 0.12, 0.08], hair, 12),
+            Place::at([side * 0.27, head_y + 0.02, -0.08]),
         );
     }
     match look.hair_style {
         1 => {
             head.add(
-                &Mesh::ellipsoid([0.23, 0.26, 0.12], hair, 16),
-                Place::at([0.0, 1.07, 0.12]),
+                &Mesh::ellipsoid([0.3, 0.32, 0.14], hair, 18),
+                Place::at([0.0, head_y - 0.12, 0.16]),
             );
             for side in [-1.0f32, 1.0] {
                 head.add(
-                    &Mesh::ellipsoid([0.06, 0.2, 0.08], hair, 10),
-                    Place::at([side * 0.21, 1.05, -0.02]),
+                    &Mesh::ellipsoid([0.07, 0.2, 0.08], hair, 12),
+                    Place::at([side * 0.25, head_y - 0.15, 0.02]),
                 );
             }
         }
         2 => {
-            head.add(&Mesh::sphere(0.1, hair, 12), Place::at([0.0, 1.42, 0.12]));
+            head.add(
+                &Mesh::sphere(0.12, hair, 14),
+                Place::at([0.0, head_y + 0.33, 0.1]),
+            );
+            head.add(
+                &Mesh::ellipsoid([0.1, 0.03, 0.1], scarf, 12),
+                Place::at([0.0, head_y + 0.25, 0.08]),
+            );
         }
-        _ => {}
+        _ => {
+            for (x, tilt) in [(-0.08f32, -20.0f32), (0.05, 15.0)] {
+                head.add(
+                    &Mesh::cone(0.06, 0.14, hair, hair, 8),
+                    Place::at([x, head_y + 0.3, 0.02]).rot([0.0, 0.0, tilt]),
+                );
+            }
+        }
     }
     // A fern sprout: the koru, in the hair.
     head.add(
-        &Mesh::ellipsoid([0.035, 0.07, 0.012], hex("#5fd38d"), 8),
-        Place::at([0.12, 1.47, -0.02]).rot([0.0, 0.0, -25.0]),
+        &Mesh::ellipsoid([0.04, 0.08, 0.014], hex("#5fd38d"), 10),
+        Place::at([0.16, head_y + 0.32, -0.02]).rot([0.0, 0.0, -25.0]),
     );
     head.add(
-        &Mesh::ellipsoid([0.03, 0.055, 0.012], hex("#2f9d63"), 8),
-        Place::at([0.17, 1.44, -0.02]).rot([0.0, 0.0, -60.0]),
+        &Mesh::ellipsoid([0.034, 0.06, 0.014], hex("#2f9d63"), 10),
+        Place::at([0.22, head_y + 0.29, -0.02]).rot([0.0, 0.0, -60.0]),
     );
     body.add(&head, Place::at([0.0; 3]));
     parts.insert(
         0,
         Part::moving("body", [0.0, 0.0, 0.0], body, Anim::Breathe, 0.0, 1.0),
     );
-    // Arms, from the shoulders, swinging against the legs.
+    // The same drawn eyes as the creatures, their iris the colour of the hair.
+    eyes(
+        &mut parts,
+        head_y - 0.005,
+        0.11,
+        -0.255,
+        0.062,
+        false,
+        iris_of(mix(hair, hex("#4a6fa8"), 0.3)),
+    );
+    // Stubby arms with mittens, swinging against the legs.
     for side in [-1.0f32, 1.0] {
-        let shoulder = [side * 0.24, 0.92, 0.0];
-        let mut arm = Mesh::frustum(0.05, 0.06, 0.34, skin, shirt, 10);
-        arm = Mesh::default().with(
-            &arm,
-            Place::at([side * 0.25, 0.58, 0.0]).rot([0.0, 0.0, side * 6.0]),
+        let shoulder = [side * 0.19, 0.6, 0.0];
+        let mut arm = Mesh::default();
+        arm.add(
+            &Mesh::ellipsoid([0.06, 0.13, 0.06], shirt, 12),
+            Place::at([side * 0.22, 0.5, 0.0]).rot([0.0, 0.0, side * 12.0]),
         );
         arm.add(
-            &Mesh::sphere(0.055, skin, 10),
-            Place::at([side * 0.255, 0.57, 0.0]),
-        );
-        arm.add(
-            &Mesh::ellipsoid([0.07, 0.07, 0.07], shirt, 10),
-            Place::at([side * 0.24, 0.9, 0.0]),
+            &Mesh::sphere(0.06, mix(skin, hex("#ffffff"), 0.1), 12),
+            Place::at([side * 0.245, 0.38, -0.01]),
         );
         parts.push(Part::moving(
             if side < 0.0 { "arm_l" } else { "arm_r" },
@@ -1366,7 +1419,7 @@ pub fn avatar(look: Look, walking: bool) -> Model {
         .map(|mut p| {
             for i in 0..p.mesh.positions.len() {
                 let y = p.mesh.positions[i][1] + p.pivot[1];
-                let k = 0.78 + 0.32 * (y / 1.45).clamp(0.0, 1.0);
+                let k = 0.8 + 0.3 * (y / 1.3).clamp(0.0, 1.0);
                 let c = &mut p.mesh.colors[i];
                 if c[3] > 0.0 {
                     c[0] = (c[0] * k).min(1.0);

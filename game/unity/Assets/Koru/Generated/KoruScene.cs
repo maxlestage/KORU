@@ -17,6 +17,8 @@ namespace Koru
         Light sun;
         KoruModelView world;
         KoruModelView grass;
+        readonly Dictionary<long, KoruModelView> chunks = new Dictionary<long, KoruModelView>();
+        readonly int[] cell = new int[2];
         readonly Dictionary<string, List<KoruModelView>> pools = new Dictionary<string, List<KoruModelView>>();
         readonly Dictionary<string, int> used = new Dictionary<string, int>();
         readonly float[] draw = new float[13];
@@ -37,7 +39,7 @@ namespace Koru
             sun.shadows = LightShadows.None;
             RenderSettings.fog = false;
             director = KoruNative.koru_director_new();
-            world = KoruModelView.FromHandle(KoruNative.koru_view_open_world(), "Open world", transform, false, false);
+            world = KoruModelView.FromHandle(KoruNative.koru_view_valley(), "Valley", transform, false, false);
         }
 
         void OnDestroy()
@@ -112,6 +114,11 @@ namespace Koru
             Shader.SetGlobalColor("_KoruGround", new Color(ambient.r * 0.5f + 0.06f, ambient.g * 0.55f + 0.08f, ambient.b * 0.4f + 0.03f));
         }
 
+        static long Key(int x, int z)
+        {
+            return ((long)x << 32) ^ (uint)z;
+        }
+
         /// A model of this key for this frame: one from the pool, or a new one.
         KoruModelView Take(string key, bool creature, bool far)
         {
@@ -156,8 +163,30 @@ namespace Koru
             // Nothing beyond the fog: lighter scenery draws less.
             view.farClipPlane = lens[7];
 
+            // The endless land comes and goes by chunks, as the director says.
+            while (KoruNative.koru_director_chunk_drop(director, cell))
+            {
+                long key = Key(cell[0], cell[1]);
+                KoruModelView old;
+                if (chunks.TryGetValue(key, out old))
+                {
+                    if (old != null) old.Destroy();
+                    chunks.Remove(key);
+                }
+            }
+            while (KoruNative.koru_director_chunk_load(director, cell))
+            {
+                long key = Key(cell[0], cell[1]);
+                if (chunks.ContainsKey(key)) continue;
+                chunks[key] = KoruModelView.FromHandle(KoruNative.koru_view_chunk(cell[0], cell[1]), "Chunk " + cell[0] + " " + cell[1], transform, false, false);
+            }
+
             float t = (float)(now % 100000.0);
             if (world != null) world.Animate(t, calm);
+            foreach (var c in chunks.Values)
+            {
+                if (c != null) c.Animate(t, calm);
+            }
             IntPtr fresh = KoruNative.koru_director_grass(director);
             if (fresh != IntPtr.Zero)
             {

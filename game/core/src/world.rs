@@ -60,9 +60,13 @@ pub const REGIONS: [Region; 8] = [
     },
 ];
 
-/// The edges of the world.
+/// The edges of the valley, where the eight places are. Beyond them, the wild lands go
+/// on in every direction.
 pub const MIN: Point = [-560, -180];
 pub const MAX: Point = [560, 1480];
+
+/// How far the world goes (decimetres): far enough never to be reached on foot.
+pub const LIMIT: i32 = 2_000_000;
 
 /// How close the player must be to reach something without walking first.
 pub const REACH: i32 = 450;
@@ -80,8 +84,99 @@ pub fn distance(a: Point, b: Point) -> i32 {
     (dx * dx + dz * dz).sqrt().round() as i32
 }
 
+/// Whether a point is somewhere in the world (it goes on almost endlessly).
 pub fn inside(p: Point) -> bool {
+    p[0].abs() <= LIMIT && p[1].abs() <= LIMIT
+}
+
+/// Whether a point is in the valley of the eight places; beyond, the wild lands.
+pub fn in_valley(p: Point) -> bool {
     p[0] >= MIN[0] && p[0] <= MAX[0] && p[1] >= MIN[1] && p[1] <= MAX[1]
+}
+
+/// The lands beyond the valley.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Biome {
+    Plains,
+    Forest,
+    Hills,
+    Lakes,
+    Mountains,
+    Snow,
+}
+
+impl Biome {
+    pub const ALL: [Biome; 6] = [
+        Biome::Plains,
+        Biome::Forest,
+        Biome::Hills,
+        Biome::Lakes,
+        Biome::Mountains,
+        Biome::Snow,
+    ];
+
+    /// The elements of the creatures that live there.
+    pub fn elements(self) -> [crate::data::Element; 2] {
+        use crate::data::Element::*;
+        match self {
+            Biome::Plains => [Plant, Air],
+            Biome::Forest => [Plant, Fire],
+            Biome::Hills => [Stone, Fire],
+            Biome::Lakes => [Water, Light],
+            Biome::Mountains => [Stone, Air],
+            Biome::Snow => [Light, Air],
+        }
+    }
+}
+
+/// A smooth value noise in 0 to 1, the same everywhere for the same point and seed.
+pub fn noise(x: f64, z: f64, seed: u64) -> f64 {
+    let hash = |i: i64, j: i64| {
+        let mut h = seed
+            ^ (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            ^ (j as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+        h ^= h >> 31;
+        h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        h ^= h >> 29;
+        (h >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let (i, j) = (x.floor(), z.floor());
+    let (fx, fz) = (x - i, z - j);
+    let (sx, sz) = (fx * fx * (3.0 - 2.0 * fx), fz * fz * (3.0 - 2.0 * fz));
+    let (i, j) = (i as i64, j as i64);
+    let a = hash(i, j) + (hash(i + 1, j) - hash(i, j)) * sx;
+    let b = hash(i, j + 1) + (hash(i + 1, j + 1) - hash(i, j + 1)) * sx;
+    a + (b - a) * sz
+}
+
+/// What the wild lands are like at `(x, z)` (metres): how high (0 to 1), how wet (0 to
+/// 1), and how wooded (0 to 1). The engines shape the land from it.
+pub fn field(x: f64, z: f64) -> [f64; 3] {
+    let elevation = noise(x / 260.0, z / 260.0, 11) * 0.7 + noise(x / 90.0, z / 90.0, 12) * 0.3;
+    let wet = noise(x / 170.0, z / 170.0, 13) * 0.75 + noise(x / 55.0, z / 55.0, 14) * 0.25;
+    let woods = noise(x / 120.0, z / 120.0, 15) * 0.7 + noise(x / 35.0, z / 35.0, 16) * 0.3;
+    [elevation, wet, woods]
+}
+
+/// The biome of a point of the wild lands (none in the valley).
+pub fn biome(p: Point) -> Option<Biome> {
+    if in_valley(p) {
+        return None;
+    }
+    let [e, w, t] = field(f64::from(p[0]) / 10.0, f64::from(p[1]) / 10.0);
+    Some(if e > 0.7 {
+        Biome::Snow
+    } else if e > 0.6 {
+        Biome::Mountains
+    } else if w > 0.62 {
+        Biome::Lakes
+    } else if t > 0.55 {
+        Biome::Forest
+    } else if e > 0.5 {
+        Biome::Hills
+    } else {
+        Biome::Plains
+    })
 }
 
 /// The region a point belongs to: the nearest one, measured against its size.
@@ -119,6 +214,22 @@ pub struct Loot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wild_lands_go_on_with_every_biome() {
+        assert!(inside([150_000, -90_000]) && !in_valley([150_000, -90_000]));
+        assert_eq!(biome(REGIONS[0].center), None);
+        let mut seen = std::collections::BTreeSet::new();
+        for i in -60..60 {
+            for j in -60..60 {
+                if let Some(b) = biome([i * 400, j * 400]) {
+                    seen.insert(format!("{b:?}"));
+                }
+            }
+        }
+        assert_eq!(seen.len(), Biome::ALL.len(), "{seen:?}");
+        assert_eq!(noise(3.3, 4.4, 1), noise(3.3, 4.4, 1));
+    }
 
     #[test]
     fn every_region_is_inside_and_its_own_nearest() {

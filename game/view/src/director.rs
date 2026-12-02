@@ -246,6 +246,16 @@ pub struct Director {
     /// Where the thick grass was last built around, and for which battle.
     grass: Option<([f32; 2], Option<u32>, koru_core::Detail)>,
     life: Vec<crate::life::Critter>,
+    /// The chunks of land the engine has, as far as this director knows.
+    chunks: std::collections::BTreeSet<(i32, i32)>,
+}
+
+/// What the engine should do with the chunks of land now: load these (made with
+/// `crate::chunk::chunk`), drop those.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ChunkWork {
+    pub load: Vec<(i32, i32)>,
+    pub drop: Vec<(i32, i32)>,
 }
 
 impl Default for Director {
@@ -275,6 +285,7 @@ impl Director {
             grass: None,
             detail: koru_core::Detail::Rich,
             life: crate::life::critters(),
+            chunks: Default::default(),
         }
     }
 
@@ -313,6 +324,16 @@ impl Director {
         self.look = crate::model::Look::of(&game.settings);
         if self.avatar.key.is_empty() {
             self.avatar = Actor::new("avatar".to_owned(), stage.player);
+        }
+        // A jump far away (a saved game is loaded): everyone is there at once, the camera
+        // too, and the land around is made again.
+        let d = sub(stage.player, self.avatar.at);
+        if dot([d[0], 0.0, d[2]], [d[0], 0.0, d[2]]).sqrt() > 60.0 && stage.battle.is_none() {
+            self.avatar.at = stage.player;
+            for (i, a) in self.team.iter_mut().enumerate() {
+                a.at = add(stage.player, [0.0, 0.0, -1.2 * (i as f32 + 1.0)]);
+            }
+            self.camera = follow_camera(stage.player);
         }
         if self.team.len() != keys.len() || self.team.iter().zip(&keys).any(|(a, k)| a.key != *k) {
             let start = self.avatar.at;
@@ -496,13 +517,13 @@ impl Director {
                         self.team[0].walk(target, 4.5f32.max(far * 2.5), dt);
                     }
                     None => {
-                        // Right behind the character.
-                        let ahead = self.avatar.at;
-                        let d = sub(ahead, self.team[0].at);
+                        // Beside the character, never between it and the camera (which
+                        // looks along +Z from behind).
+                        let side = add(self.avatar.at, [1.1, 0.0, 0.3]);
+                        let d = sub(side, self.team[0].at);
                         let len = dot([d[0], 0.0, d[2]], [d[0], 0.0, d[2]]).sqrt();
-                        if len > 1.2 {
-                            let to = sub(ahead, [d[0] / len * 1.2, 0.0, d[2] / len * 1.2]);
-                            self.team[0].walk(to, 5.0f32.max(len * 2.0), dt);
+                        if len > 0.35 {
+                            self.team[0].walk(side, 5.0f32.max(len * 2.5), dt);
                         } else {
                             let a = &mut self.team[0];
                             a.at[1] = ground_height(a.at[0], a.at[2]);
@@ -561,6 +582,37 @@ impl Director {
             ]
         };
         self.camera = (towards(self.camera.0, eye), towards(self.camera.1, look));
+    }
+
+    /// The chunks of land to load and to drop: those within sight around the place the
+    /// camera looks at (a little ahead of it), nearest first, at most `budget` loads at a
+    /// time; those well out of sight go. The engine does it and comes back next frame.
+    pub fn chunk_work(&mut self, budget: usize) -> ChunkWork {
+        let (eye, target) = self.camera;
+        let ahead = normalize([target[0] - eye[0], 0.0, target[2] - eye[2]]);
+        let reach = self.env.fog_end + 6.0;
+        let (cx, cz) = (target[0] + ahead[0] * 18.0, target[2] + ahead[2] * 18.0);
+        let wanted = crate::chunk::chunks_around(cx, cz, reach);
+        let keep: std::collections::BTreeSet<(i32, i32)> =
+            crate::chunk::chunks_around(cx, cz, reach + crate::chunk::CHUNK * 1.5)
+                .into_iter()
+                .collect();
+        let drop: Vec<(i32, i32)> = self
+            .chunks
+            .iter()
+            .filter(|c| !keep.contains(c))
+            .copied()
+            .collect();
+        for c in &drop {
+            self.chunks.remove(c);
+        }
+        let load: Vec<(i32, i32)> = wanted
+            .into_iter()
+            .filter(|c| !self.chunks.contains(c))
+            .take(budget)
+            .collect();
+        self.chunks.extend(load.iter().copied());
+        ChunkWork { load, drop }
     }
 
     /// Thick grass around the camera's focus, when it must be built again (the camera has
@@ -879,6 +931,19 @@ mod tests {
         for x in &draws {
             assert!(model(&x.key).is_some(), "{}", x.key);
         }
+        // The land comes in chunks around the camera, and goes when far behind.
+        let first = d.chunk_work(4);
+        assert_eq!(first.load.len(), 4);
+        let mut all = first.load.clone();
+        loop {
+            let w = d.chunk_work(16);
+            if w.load.is_empty() {
+                break;
+            }
+            all.extend(w.load);
+        }
+        assert!(all.len() > 20, "{}", all.len());
+        assert!(all.contains(&crate::chunk::chunk_of(d.avatar.at[0], d.avatar.at[2])));
         // The joystick: pushed up, a step ahead (towards +Z); barely pushed, nothing.
         match d.steer(0.0, 1.0) {
             Some(Command::Walk { z, .. }) => assert!(z > decimetres(0.0, d.avatar.at[2])[1]),
