@@ -82,7 +82,14 @@ fn main() {
         koru_view::render::open_image(&walker, &world, 540, 960, 1.0).to_png(),
     )
     .unwrap();
-    println!("open-camp.png\nopen-meadow.png");
+    // Along the stream, south of the river's heart.
+    walker.position = [330, 500];
+    std::fs::write(
+        dir.join("open-stream.png"),
+        koru_view::render::open_image(&walker, &world, 540, 960, 1.0).to_png(),
+    )
+    .unwrap();
+    println!("open-camp.png\nopen-meadow.png\nopen-stream.png");
 
     // Every creature at every stage, on a plain stage.
     let env = world::place(PlaceId::Meadow).environment.unwrap();

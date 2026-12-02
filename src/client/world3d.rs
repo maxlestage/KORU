@@ -189,7 +189,10 @@ fn style(name: &str, creature: bool) -> Style {
         },
         "props" => style(0.0, 1.0, 0.03, 5.0),
         "far" => style(0.0, 0.45, 0.0, 0.0),
-        "water" => style(0.9, 1.0, 0.0, 0.0),
+        "water" => Style {
+            detail: 2.0,
+            ..style(0.9, 1.0, 0.0, 0.0)
+        },
         "fire" | "crystal" | "item" => style(0.6, 1.0, 0.012, 0.0),
         "fern" | "cloud" => style(0.0, 1.0, 0.02, 0.0),
         _ => Style::MATT,

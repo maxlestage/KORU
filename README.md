@@ -262,7 +262,14 @@ fleuries d'une couleur dominante, roseaux sur les berges et nénuphars sur le la
 partout. Les décors sont rangés par blocs de 24 m : le moteur ne dessine que ceux qui
 sont proches et devant la caméra.
 
-![Le monde vu du ciel](game/view/previews/world-aerial.png)
+**Le ruisseau** traverse l'est du monde : il naît sous les falaises, longe le cœur de
+la rivière sans couper aucun chemin et finit dans un étang au sud. Son lit et ses berges
+sont creusés dans le relief, l'eau descend toujours, des roseaux poussent sur les rives
+et, dans le navigateur, des rides et des reflets suivent le courant.
+
+| | |
+|---|---|
+| ![Le monde vu du ciel](game/view/previews/world-aerial.png) | ![Le long du ruisseau](game/view/previews/open-stream.png) |
 
 ### Les créatures du joueur
 
