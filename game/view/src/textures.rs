@@ -3,10 +3,10 @@
 //! for the software renderer.
 
 /// Changes with the textures, so that browsers fetch them again (`?v=`).
-pub const VERSION: &str = "1";
+pub const VERSION: &str = "2";
 
 /// Every texture, by name.
-pub const NAMES: [&str; 27] = [
+pub const NAMES: [&str; 20] = [
     "eye",
     "hair_1",
     "hair_2",
@@ -14,25 +14,18 @@ pub const NAMES: [&str; 27] = [
     "head_f_light",
     "head_m_dark",
     "head_m_light",
-    "pants_black",
-    "pants_grey",
-    "pants_navy",
-    "pants_olive",
-    "peasant",
-    "peasant_2",
-    "peasant_sage",
-    "peasant_sky",
-    "peasant_white",
-    "ranger",
-    "ranger_3",
-    "ranger_black",
-    "ranger_blue",
-    "ranger_purple",
-    "ranger_red",
-    "skin_f_dark",
-    "skin_f_light",
-    "skin_m_dark",
-    "skin_m_light",
+    "tee_m",
+    "tee_f",
+    "long_m",
+    "long_f",
+    "hoodie_m",
+    "hoodie_f",
+    "jeans_m",
+    "jeans_f",
+    "joggers_m",
+    "joggers_f",
+    "shorts_m",
+    "shorts_f",
     "white",
 ];
 
@@ -55,25 +48,18 @@ pub fn bytes(name: &str) -> Option<&'static [u8]> {
         "head_f_light",
         "head_m_dark",
         "head_m_light",
-        "pants_black",
-        "pants_grey",
-        "pants_navy",
-        "pants_olive",
-        "peasant",
-        "peasant_2",
-        "peasant_sage",
-        "peasant_sky",
-        "peasant_white",
-        "ranger",
-        "ranger_3",
-        "ranger_black",
-        "ranger_blue",
-        "ranger_purple",
-        "ranger_red",
-        "skin_f_dark",
-        "skin_f_light",
-        "skin_m_dark",
-        "skin_m_light",
+        "tee_m",
+        "tee_f",
+        "long_m",
+        "long_f",
+        "hoodie_m",
+        "hoodie_f",
+        "jeans_m",
+        "jeans_f",
+        "joggers_m",
+        "joggers_f",
+        "shorts_m",
+        "shorts_f",
         "white"
     )
 }

@@ -345,19 +345,26 @@ modelé. En combat, la caméra se rapproche pour bien les voir.
 - **La Graine d'éveil** : on la trouve par terre (prairie, rivière, clairière, lac,
   sommet), plusieurs fois ; une créature qui la croque gagne un niveau (hors combat).
 - **250 personnages au choix** : de jeunes explorateurs et exploratrices, de vrais
-  humains (visages, yeux, sourcils et barbes texturés, vraies coiffures, mains), faits des
-  pièces des kits humains de Quaternius (domaine public, CC0 : « Universal Base
-  Characters », « Modular Character Outfits – Fantasy » et « Universal Animation
-  Library », dans [`game/view/assets/people`](game/view/assets/people)). Chaque personnage
-  combine un sexe, une teinte de peau, une coiffure et sa couleur (et parfois une barbe),
-  une tunique ou une chemise de couleur, un pantalon et des **baskets basses façon Dunk**
-  (semelle blanche, empiècements de couleur au bout, au talon, le long de la semelle et
-  autour des lacets ; sans aucune marque), en douze coloris.
+  humains (visages, yeux, sourcils et barbes texturés, vraies coiffures, mains), tirés des
+  kits humains de Quaternius (domaine public, CC0 : « Universal Base Characters » et
+  « Universal Animation Library », dans [`game/view/assets/people`](game/view/assets/people)).
+  **Les vêtements sont faits ici**, à partir du corps lui-même : un t-shirt, un haut à
+  manches longues ou un sweat à capuche (poche kangourou, côtes, capuche repliée et ses
+  cordons) ; un jean (toile sergée, délavé, coutures, poches), un jogging (bande sur le
+  côté, chevilles côtelées) ou un short ; teints en douze couleurs pour les hauts, cinq
+  lavages de jean et six molletons. Et des **baskets basses façon Dunk** (semelle
+  blanche, empiècements de couleur au bout, au talon, le long de la semelle et autour des
+  lacets ; sans aucune marque), en douze coloris. Chaque personnage combine un sexe, une
+  teinte de peau, une coiffure et sa couleur (et parfois une barbe), un haut, un bas et
+  ses baskets.
   - [`import_people.rs`](game/view/examples/import_people.rs) convertit les kits : chaque
-    pièce posée sur le squelette de son sexe, les textures en JPEG (et de nouvelles
-    couleurs de tissu), et les mouvements de l'animation reciblés (rotations des
-    articulations, hanches à l'échelle) : 10 images de respiration, 16 de marche, 12 de
-    course.
+    pièce posée sur le squelette de son sexe, et les mouvements de l'animation reciblés
+    (rotations des articulations, hanches à l'échelle) : 10 images de respiration, 16 de
+    marche, 12 de course. Il coud aussi les vêtements : la partie du corps couverte,
+    lissée (les muscles disparaissent sous le tissu), tombant droit depuis la poitrine,
+    avec de l'ampleur autour des bras et des jambes, des ourlets droits et un bas de haut
+    d'un seul tenant autour des hanches ; puis il peint leur tissu dans la texture
+    (coutures, côtes, poches, ourlets), en gris clair que la couleur du personnage teint.
   - [`people.rs`](game/view/src/people.rs) assemble les 250 personnages (toujours les
     mêmes, tous différents), pose chaque image en Rust (skinning) et dessine les baskets.
     Le directeur choisit l'image selon la distance parcourue, pour que les pieds ne

@@ -1,7 +1,8 @@
 //! The 250 characters the player can choose from: young explorers made of the pieces of
 //! Quaternius' human kits (CC0, `assets/people`, turned by `examples/import_people.rs`): a
-//! head with its eyes and brows, a hairstyle, a top and trousers, and low-top sneakers
-//! drawn here, in colourways. Each pose (standing and breathing, walking, jogging) of each
+//! body with its eyes and brows and a hairstyle, and clothes made by the converter from the
+//! body itself (a T-shirt, long sleeves or a hoodie; jeans, joggers or shorts), dyed here,
+//! with low-top sneakers drawn here, in colourways. Each pose (standing and breathing, walking, jogging) of each
 //! character is a model of its own, posed here by skinning: the engines only draw it.
 
 use std::sync::OnceLock;
@@ -64,36 +65,24 @@ pub struct Person {
     pub hair: u8,
     pub beard: bool,
     pub hair_colour: u8,
-    /// 0: the ranger's tunic, 1: the peasant's shirt; then their colour.
+    /// 0: a T-shirt, 1: long sleeves, 2: a hoodie; then its colour.
     pub top: u8,
     pub top_colour: u8,
-    /// The colour of the trousers.
-    pub legs: u8,
+    /// 0: jeans, 1: joggers, 2: shorts; then their colour.
+    pub bottom: u8,
+    pub bottom_colour: u8,
     pub sneakers: u8,
 }
 
-const RANGER: [&str; 6] = [
-    "ranger",
-    "ranger_3",
-    "ranger_blue",
-    "ranger_red",
-    "ranger_purple",
-    "ranger_black",
+const TOPS: [&str; 3] = ["tee", "long", "hoodie"];
+const BOTTOMS: [&str; 3] = ["jeans", "joggers", "shorts"];
+const TOP_COLOURS: [&str; 12] = [
+    "#f4f4f0", "#2a2a2e", "#a3a5ab", "#2c3e66", "#3f6b4e", "#b8343a", "#d8a335", "#8ec5ea",
+    "#b49ad8", "#e2753a", "#efe3c8", "#2f8f8a",
 ];
-const SHIRTS: [&str; 5] = [
-    "peasant",
-    "peasant_2",
-    "peasant_sky",
-    "peasant_white",
-    "peasant_sage",
-];
-const TROUSERS: [&str; 6] = [
-    "peasant",
-    "peasant_2",
-    "pants_navy",
-    "pants_black",
-    "pants_olive",
-    "pants_grey",
+const JEANS: [&str; 5] = ["#4a6a9c", "#2c3856", "#8eaad0", "#2a2a2e", "#8a8d94"];
+const FLEECE: [&str; 6] = [
+    "#2a2a2e", "#8a8d94", "#2c3e66", "#3f6b4e", "#c9b48a", "#efe3c8",
 ];
 
 const HAIR_COLOURS: [&str; 8] = [
@@ -135,7 +124,8 @@ pub fn everyone() -> &'static [Person] {
             let r = mixer(seed);
             let pick = |shift: u32, n: u64| ((r >> shift) % n) as u8;
             let hair = pick(0, 3);
-            let top = pick(18, 2);
+            let top = [0u8, 0, 0, 0, 1, 1, 1, 2, 2, 2][pick(18, 10) as usize];
+            let bottom = [0u8, 0, 0, 0, 0, 1, 1, 1, 2, 2][pick(34, 10) as usize];
             let p = Person {
                 female,
                 skin: pick(4, 4),
@@ -143,11 +133,16 @@ pub fn everyone() -> &'static [Person] {
                 beard: !female && pick(8, 3) == 0,
                 hair_colour: pick(12, HAIR_COLOURS.len() as u64),
                 top,
-                top_colour: pick(
-                    22,
-                    if top == 0 { RANGER.len() } else { SHIRTS.len() } as u64,
+                top_colour: pick(22, TOP_COLOURS.len() as u64),
+                bottom,
+                bottom_colour: pick(
+                    26,
+                    if bottom == 0 {
+                        JEANS.len()
+                    } else {
+                        FLEECE.len()
+                    } as u64,
                 ),
-                legs: pick(26, TROUSERS.len() as u64),
                 sneakers: pick(30, SNEAKERS.len() as u64),
             };
             // Keep the people different enough: not the same look with other sneakers.
@@ -421,16 +416,17 @@ pub fn model(n: u16, pose: Pose) -> Option<Model> {
         (true, 1) => "f_hair_buns",
         (true, _) => "f_hair_long",
     };
-    let top = ["ranger", "peasant"][usize::from(who.top.min(1))];
-    let top_tex = if who.top == 0 {
-        RANGER[usize::from(who.top_colour) % RANGER.len()]
+    let top = TOPS[usize::from(who.top) % TOPS.len()];
+    let bottom = BOTTOMS[usize::from(who.bottom) % BOTTOMS.len()];
+    let top_colour = hex(TOP_COLOURS[usize::from(who.top_colour) % TOP_COLOURS.len()]);
+    let bottom_colour = hex(if who.bottom == 0 {
+        JEANS[usize::from(who.bottom_colour) % JEANS.len()]
     } else {
-        SHIRTS[usize::from(who.top_colour) % SHIRTS.len()]
-    };
-    let legs_tex = TROUSERS[usize::from(who.legs) % TROUSERS.len()];
+        FLEECE[usize::from(who.bottom_colour) % FLEECE.len()]
+    });
     let mut wanted: Vec<(String, &'static str, Rgba)> = vec![
         (
-            format!("{s}_head"),
+            format!("{s}_body"),
             texture(&format!("head_{s}_{tone}")),
             tint,
         ),
@@ -441,9 +437,16 @@ pub fn model(n: u16, pose: Pose) -> Option<Model> {
             hair_tint,
         ),
         (hair.to_owned(), "", hair_tint),
-        (format!("{s}_{top}_body"), texture(top_tex), [1.0; 4]),
-        (format!("{s}_{top}_arms"), texture(top_tex), [1.0; 4]),
-        (format!("{s}_peasant_legs"), texture(legs_tex), [1.0; 4]),
+        (
+            format!("{s}_{bottom}"),
+            texture(&format!("{bottom}_{s}")),
+            bottom_colour,
+        ),
+        (
+            format!("{s}_{top}"),
+            texture(&format!("{top}_{s}")),
+            top_colour,
+        ),
     ];
     if who.beard {
         wanted.push(("m_beard".to_owned(), "", hair_tint));
@@ -451,10 +454,8 @@ pub fn model(n: u16, pose: Pose) -> Option<Model> {
     let mut parts = Vec::new();
     for (name, tex, colour) in &wanted {
         for piece in kit.pieces.iter().filter(|p| p.name == *name) {
-            // Hands are skin; the hair takes the texture of its slot.
-            let (tex, colour) = if piece.slot.starts_with("skin") {
-                (texture(&format!("skin_{s}_{tone}")), tint)
-            } else if tex.is_empty() {
+            // The hair takes the texture of its slot.
+            let (tex, colour) = if tex.is_empty() {
                 (texture(&piece.slot), *colour)
             } else {
                 (*tex, *colour)
@@ -471,7 +472,10 @@ pub fn model(n: u16, pose: Pose) -> Option<Model> {
             parts.push(Part::textured("person", tex, mesh));
         }
     }
-    let shoe = sneakers(kit, sex, bones, who.sneakers);
+    let mut shoe = sneakers(kit, sex, bones, who.sneakers);
+    if who.top == 2 {
+        shoe.add(&hood(kit, sex, bones, top_colour), Place::at([0.0; 3]));
+    }
     parts.push(Part::fixed("person", shoe));
     parts.push(Part::fixed(
         "shadow",
@@ -739,6 +743,59 @@ pub fn sneaker(colourway: u8) -> Mesh {
         &Mesh::ellipsoid([0.016, 0.02, 0.006], upper, 8),
         Place::at([0.0, 0.1, half - 0.004]),
     );
+    m
+}
+
+/// The hood of a hoodie, lying folded around the back of the neck, and its two strings,
+/// carried by the top of the spine.
+fn hood(kit: &Kit, sex: &Sex, bones: &[Bone], colour: Rgba) -> Mesh {
+    let find = |b: &str| kit.bones.iter().position(|x| x == b).unwrap_or(0);
+    let neck = sex.rest[find("neck_01")];
+    let chest = find("spine_03");
+    let mut m = Mesh::default();
+    let fold = mix(colour, hex("#000000"), 0.12);
+    let arc: Vec<V3> = (0..=18)
+        .map(|i| {
+            let a = (i as f32 / 18.0 - 0.5) * 3.9;
+            [
+                neck[0] + a.sin() * 0.092,
+                neck[1] - 0.025 - (1.0 - a.cos()) * 0.02,
+                neck[2] + 0.012 + a.cos() * 0.075,
+            ]
+        })
+        .collect();
+    m.add(
+        &Mesh::tube(
+            &arc,
+            |t| 0.022 + 0.03 * (std::f32::consts::PI * t).sin(),
+            |_| fold,
+            10,
+        ),
+        Place::at([0.0; 3]),
+    );
+    for side in [-1.0f32, 1.0] {
+        let x = neck[0] + side * 0.035;
+        m.add(
+            &Mesh::tube(
+                &[
+                    [x, neck[1] - 0.03, neck[2] - 0.085],
+                    [x + side * 0.004, neck[1] - 0.1, neck[2] - 0.105],
+                    [x + side * 0.006, neck[1] - 0.17, neck[2] - 0.115],
+                ],
+                |_| 0.0035,
+                |_| mix(colour, hex("#ffffff"), 0.55),
+                5,
+            ),
+            Place::at([0.0; 3]),
+        );
+    }
+    let b = &bones[chest];
+    for p in &mut m.positions {
+        *p = apply(b, *p);
+    }
+    for n in &mut m.normals {
+        *n = normalize(turn(b, *n));
+    }
     m
 }
 
