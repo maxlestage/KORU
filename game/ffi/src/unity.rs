@@ -743,6 +743,7 @@ namespace Koru
         }
 
         Material material;
+        Material creatureMaterial;
         Camera view;
         Light sun;
         KoruModelView place;
@@ -764,6 +765,11 @@ namespace Koru
             view = camera;
             var shader = Shader.Find("Koru/Toon");
             material = new Material(shader != null ? shader : Shader.Find("Unlit/Color"));
+            // Creatures shine a little and get an outline (a place shares one material with
+            // its sky, so it keeps none).
+            creatureMaterial = new Material(material);
+            creatureMaterial.SetFloat("_Gloss", 1f);
+            creatureMaterial.SetFloat("_Outline", 0.022f);
             var light = new GameObject("Sun");
             light.transform.SetParent(transform, false);
             sun = light.AddComponent<Light>();
@@ -788,11 +794,10 @@ namespace Koru
             if (e == null) return;
             view.clearFlags = CameraClearFlags.SolidColor;
             view.backgroundColor = C(e, 3);
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = C(e, 6);
-            RenderSettings.fogStartDistance = e[9];
-            RenderSettings.fogEndDistance = e[10];
+            // The fog is the shader's own, as in WebGL and the previews.
+            RenderSettings.fog = false;
+            Shader.SetGlobalColor("_KoruFog", C(e, 6));
+            Shader.SetGlobalVector("_KoruFogRange", new Vector4(e[9], e[10], 0f, 0f));
             var direction = new Vector3(e[11], e[12], e[13]);
             sun.transform.rotation = Quaternion.LookRotation(direction);
             sun.color = C(e, 14);
@@ -800,7 +805,11 @@ namespace Koru
             RenderSettings.ambientLight = C(e, 17);
             Shader.SetGlobalVector("_KoruSunDir", direction.normalized);
             Shader.SetGlobalColor("_KoruSun", C(e, 14));
-            Shader.SetGlobalColor("_KoruAmbient", C(e, 17));
+            // Light from the sky above and from the ground below.
+            var ambient = C(e, 17);
+            var top = C(e, 0);
+            Shader.SetGlobalColor("_KoruSky", new Color((ambient.r + top.r) * 0.55f, (ambient.g + top.g) * 0.55f, (ambient.b + top.b) * 0.55f));
+            Shader.SetGlobalColor("_KoruGround", new Color(ambient.r * 0.5f + 0.06f, ambient.g * 0.55f + 0.08f, ambient.b * 0.4f + 0.03f));
         }
 
         /// Shows the staging of the game (koru_game_stage).
@@ -825,7 +834,7 @@ namespace Koru
                 if (!actors.TryGetValue(key, out actor) || actor.Dto.species != a.species || actor.Dto.stage != a.stage)
                 {
                     if (actor != null) actor.View.Destroy();
-                    actor = new Actor { View = KoruModelView.Creature(a.species, a.stage, transform, material) };
+                    actor = new Actor { View = KoruModelView.Creature(a.species, a.stage, transform, creatureMaterial) };
                     if (actor.View == null) continue;
                     actor.View.Root.transform.localPosition = V(a.position);
                     actors[key] = actor;
@@ -934,41 +943,106 @@ namespace Koru
 }
 "##;
 
-const SHADER: &str = r##"// The toon shading of KORU: two soft light bands, a rim light, glowing colours (vertex
-// alpha 0) and the fog of the place. The same formulas as koru-view's preview renderer.
+const SHADER: &str = r##"// The shading of KORU, the same as the WebGL renderer and the previews: linear colours,
+// light from the sky and the ground, a soft toon sun, a glossy highlight (_Gloss), a rim
+// light, glowing colours (vertex alpha 0), the fog of the place, a filmic tone curve, and
+// a dark outline (_Outline, in metres) drawn from the back of a slightly bigger hull.
 Shader "Koru/Toon"
 {
+    Properties
+    {
+        _Gloss ("Gloss", Float) = 0
+        _Outline ("Outline", Float) = 0
+    }
     SubShader
     {
         Tags { "RenderType" = "Opaque" "Queue" = "Geometry" }
-        Cull Off
+
+        CGINCLUDE
+        #include "UnityCG.cginc"
+        float4 _KoruSunDir;
+        float4 _KoruSun;
+        float4 _KoruSky;
+        float4 _KoruGround;
+        float4 _KoruFog;
+        float4 _KoruFogRange;
+        float _Gloss;
+        float _Outline;
+
+        struct appdata
+        {
+            float4 vertex : POSITION;
+            float3 normal : NORMAL;
+            float4 color : COLOR;
+        };
+
+        struct v2f
+        {
+            float4 pos : SV_POSITION;
+            float3 normal : TEXCOORD0;
+            float3 world : TEXCOORD1;
+            float4 color : COLOR;
+        };
+
+        float3 Lin(float3 c)
+        {
+            #ifdef UNITY_COLORSPACE_GAMMA
+            return GammaToLinearSpace(c);
+            #else
+            return c;
+            #endif
+        }
+
+        float3 Finish(float3 rgb, float3 world)
+        {
+            float d = distance(_WorldSpaceCameraPos, world);
+            float fog = saturate((d - _KoruFogRange.x) / max(_KoruFogRange.y - _KoruFogRange.x, 0.01));
+            rgb = lerp(rgb, Lin(_KoruFog.rgb), fog);
+            rgb = saturate((rgb * (2.51 * rgb + 0.03)) / (rgb * (2.43 * rgb + 0.59) + 0.14));
+            float luma = dot(rgb, float3(0.299, 0.587, 0.114));
+            rgb = saturate(lerp(luma.xxx, rgb, 1.2));
+            #ifdef UNITY_COLORSPACE_GAMMA
+            rgb = LinearToGammaSpace(rgb);
+            #endif
+            return rgb;
+        }
+        ENDCG
+
+        // The outline: the back of a hull a little bigger than the shape.
         Pass
         {
+            Cull Front
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma multi_compile_fog
-            #include "UnityCG.cginc"
 
-            float4 _KoruSunDir;
-            float4 _KoruSun;
-            float4 _KoruAmbient;
-
-            struct appdata
+            v2f vert(appdata v)
             {
-                float4 vertex : POSITION;
-                float3 normal : NORMAL;
-                float4 color : COLOR;
-            };
+                v2f o;
+                float3 n = UnityObjectToWorldNormal(v.normal);
+                float3 w = mul(unity_ObjectToWorld, v.vertex).xyz + n * _Outline;
+                o.pos = UnityWorldToClipPos(w);
+                o.normal = n;
+                o.world = w;
+                o.color = v.color;
+                return o;
+            }
 
-            struct v2f
+            fixed4 frag(v2f i) : SV_Target
             {
-                float4 pos : SV_POSITION;
-                float3 normal : TEXCOORD0;
-                float3 world : TEXCOORD1;
-                float4 color : COLOR;
-                UNITY_FOG_COORDS(2)
-            };
+                clip(_Outline - 0.0001);
+                float3 base = GammaToLinearSpace(i.color.rgb);
+                return fixed4(Finish(base * 0.12 + float3(0.008, 0.012, 0.02), i.world), 1);
+            }
+            ENDCG
+        }
+
+        Pass
+        {
+            Cull Off
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
 
             v2f vert(appdata v)
             {
@@ -977,25 +1051,27 @@ Shader "Koru/Toon"
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.color = v.color;
-                UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
 
-            fixed4 frag(v2f i, fixed facing : VFACE) : SV_Target
+            fixed4 frag(v2f i) : SV_Target
             {
-                float3 n = normalize(i.normal) * (facing > 0 ? 1 : -1);
-                float3 c = i.color.rgb;
-                #ifndef UNITY_COLORSPACE_GAMMA
-                c = GammaToLinearSpace(c);
-                #endif
-                float ndl = dot(n, -_KoruSunDir.xyz);
-                float band = smoothstep(-0.05, 0.05, ndl) * 0.55 + smoothstep(0.45, 0.55, ndl) * 0.3;
+                float3 n = normalize(i.normal);
                 float3 v = normalize(_WorldSpaceCameraPos - i.world);
-                float rim = pow(1 - saturate(dot(n, v)), 3) * 0.35;
-                float3 lit = c * (_KoruAmbient.rgb * 0.75 + _KoruSun.rgb * band) + _KoruSun.rgb * rim * 0.6;
-                fixed4 col = fixed4(lerp(c, lit, i.color.a), 1);
-                if (distance(_WorldSpaceCameraPos, i.world) < 60) { UNITY_APPLY_FOG(i.fogCoord, col); }
-                return col;
+                if (dot(n, v) < 0) n = -n;
+                // Vertex colours are sRGB in every colour space.
+                float3 base = GammaToLinearSpace(i.color.rgb);
+                float3 l = -_KoruSunDir.xyz;
+                float ndl = dot(n, l);
+                float diff = smoothstep(-0.2, 0.25, ndl) * 0.72 + smoothstep(0.45, 0.7, ndl) * 0.28;
+                float3 hemi = lerp(Lin(_KoruGround.rgb), Lin(_KoruSky.rgb), n.y * 0.5 + 0.5);
+                float3 h = normalize(l + v);
+                float spec = smoothstep(0.55, 0.7, pow(max(dot(n, h), 0), 32)) * _Gloss;
+                float rim = pow(1 - max(dot(n, v), 0), 3);
+                float3 sun = Lin(_KoruSun.rgb);
+                float3 lit = base * (hemi * 0.42 + sun * diff * 1.3) + sun * spec * 0.55 + (sun * diff + hemi) * rim * 0.22;
+                float3 rgb = lerp(base * 1.15, lit, i.color.a);
+                return fixed4(Finish(rgb, i.world), 1);
             }
             ENDCG
         }

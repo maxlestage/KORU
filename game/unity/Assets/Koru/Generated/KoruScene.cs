@@ -30,6 +30,7 @@ namespace Koru
         }
 
         Material material;
+        Material creatureMaterial;
         Camera view;
         Light sun;
         KoruModelView place;
@@ -51,6 +52,11 @@ namespace Koru
             view = camera;
             var shader = Shader.Find("Koru/Toon");
             material = new Material(shader != null ? shader : Shader.Find("Unlit/Color"));
+            // Creatures shine a little and get an outline (a place shares one material with
+            // its sky, so it keeps none).
+            creatureMaterial = new Material(material);
+            creatureMaterial.SetFloat("_Gloss", 1f);
+            creatureMaterial.SetFloat("_Outline", 0.022f);
             var light = new GameObject("Sun");
             light.transform.SetParent(transform, false);
             sun = light.AddComponent<Light>();
@@ -75,11 +81,10 @@ namespace Koru
             if (e == null) return;
             view.clearFlags = CameraClearFlags.SolidColor;
             view.backgroundColor = C(e, 3);
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = C(e, 6);
-            RenderSettings.fogStartDistance = e[9];
-            RenderSettings.fogEndDistance = e[10];
+            // The fog is the shader's own, as in WebGL and the previews.
+            RenderSettings.fog = false;
+            Shader.SetGlobalColor("_KoruFog", C(e, 6));
+            Shader.SetGlobalVector("_KoruFogRange", new Vector4(e[9], e[10], 0f, 0f));
             var direction = new Vector3(e[11], e[12], e[13]);
             sun.transform.rotation = Quaternion.LookRotation(direction);
             sun.color = C(e, 14);
@@ -87,7 +92,11 @@ namespace Koru
             RenderSettings.ambientLight = C(e, 17);
             Shader.SetGlobalVector("_KoruSunDir", direction.normalized);
             Shader.SetGlobalColor("_KoruSun", C(e, 14));
-            Shader.SetGlobalColor("_KoruAmbient", C(e, 17));
+            // Light from the sky above and from the ground below.
+            var ambient = C(e, 17);
+            var top = C(e, 0);
+            Shader.SetGlobalColor("_KoruSky", new Color((ambient.r + top.r) * 0.55f, (ambient.g + top.g) * 0.55f, (ambient.b + top.b) * 0.55f));
+            Shader.SetGlobalColor("_KoruGround", new Color(ambient.r * 0.5f + 0.06f, ambient.g * 0.55f + 0.08f, ambient.b * 0.4f + 0.03f));
         }
 
         /// Shows the staging of the game (koru_game_stage).
@@ -112,7 +121,7 @@ namespace Koru
                 if (!actors.TryGetValue(key, out actor) || actor.Dto.species != a.species || actor.Dto.stage != a.stage)
                 {
                     if (actor != null) actor.View.Destroy();
-                    actor = new Actor { View = KoruModelView.Creature(a.species, a.stage, transform, material) };
+                    actor = new Actor { View = KoruModelView.Creature(a.species, a.stage, transform, creatureMaterial) };
                     if (actor.View == null) continue;
                     actor.View.Root.transform.localPosition = V(a.position);
                     actors[key] = actor;
