@@ -148,8 +148,21 @@ pub fn render(
                     (wp, shade(mesh.colors[i], n, wp, eye, env))
                 })
                 .collect();
+            // Props right in front of the camera are left out, as the engines fade them.
+            let near = if part.name == "props" { 4.5 } else { 0.0 };
             for t in mesh.indices.chunks(3) {
                 let v: Vec<_> = t.iter().map(|i| &shaded[*i as usize]).collect();
+                if near > 0.0 {
+                    let centre = [
+                        (v[0].0[0] + v[1].0[0] + v[2].0[0]) / 3.0,
+                        (v[0].0[1] + v[1].0[1] + v[2].0[1]) / 3.0,
+                        (v[0].0[2] + v[1].0[2] + v[2].0[2]) / 3.0,
+                    ];
+                    let d = sub(centre, eye);
+                    if dot(d, d) < near * near {
+                        continue;
+                    }
+                }
                 let (Some(a), Some(b), Some(c)) =
                     (project(v[0].0), project(v[1].0), project(v[2].0))
                 else {
@@ -238,7 +251,7 @@ pub fn stage_image(
 }
 
 /// The open world as the player sees it: from behind the team, the wild creatures and
-/// what lies around. `models` keeps the built models between pictures.
+/// what lies around; in a battle, over the ally's shoulder, its attack in flight.
 pub fn open_image(
     game: &koru_core::Game,
     world: &Model,
@@ -249,7 +262,41 @@ pub fn open_image(
     let s = crate::open::open_stage(game);
     let env = crate::open::environment(s.place);
     let mut owned: Vec<(Model, Place)> = Vec::new();
-    for (i, w) in s.team.iter().enumerate() {
+    let facing = |from: crate::mesh::V3, to: crate::mesh::V3| {
+        (-(to[0] - from[0])).atan2(-(to[2] - from[2])).to_degrees()
+    };
+    if let Some(b) = &s.battle {
+        // A battle: the ally faces the wild creature, and its attack flies in an arc.
+        let (ally, wild) = (b.ally, b.wild.at);
+        if let Some(first) = s.team.first()
+            && let Some(sp) = crate::species(first.species)
+        {
+            owned.push((
+                crate::model::creature(sp, first.stage),
+                Place::at(ally).rot([0.0, facing(ally, wild), 0.0]),
+            ));
+            let kind = crate::model::projectile_of(Some(sp.def().element));
+            if let Some(leaf) = crate::model::particle(kind) {
+                for i in 0..4 {
+                    let k = 0.3 + i as f32 * 0.12;
+                    let arc = (k * std::f32::consts::PI).sin() * 0.7;
+                    let at = [
+                        ally[0] + (wild[0] - ally[0]) * k,
+                        ally[1] + 0.55 + (wild[1] - ally[1]) * k + arc,
+                        ally[2] + (wild[2] - ally[2]) * k + (i as f32 - 1.5) * 0.12,
+                    ];
+                    owned.push((leaf.clone(), Place::at(at).uniform(1.4)));
+                }
+            }
+        }
+        if let Some(sp) = crate::species(b.wild.species) {
+            owned.push((
+                crate::model::creature(sp, b.wild.stage),
+                Place::at(wild).rot([0.0, facing(wild, ally), 0.0]),
+            ));
+        }
+    }
+    for (i, w) in s.team.iter().enumerate().filter(|_| s.battle.is_none()) {
         // The team walks behind the player, in a small arc.
         let behind = [0.0f32, -0.9, 0.9, -1.8, 1.8, -2.7, 2.7][i.min(6)];
         let at = [w.at[0] + behind, w.at[1], w.at[2] - (i as f32) * 0.9];
@@ -285,11 +332,22 @@ pub fn open_image(
             ));
         }
     }
-    let (eye, target) = crate::open::follow_camera(p);
+    let (eye, target, clear) = match &s.battle {
+        Some(b) => (
+            b.camera,
+            b.target,
+            vec![[b.wild.at[0], b.wild.at[2]], [b.ally[0], b.ally[2]]],
+        ),
+        None => {
+            let (eye, target) = crate::open::follow_camera(p);
+            (eye, target, Vec::new())
+        }
+    };
+    let around = [target[0], target[2] - 2.0];
     let grass = Model {
         parts: vec![crate::model::Part::fixed(
             "grass",
-            crate::open::grass_around(p[0], p[2], 16.0, &[]),
+            crate::open::grass_around(around[0], around[1], 16.0, &clear),
         )],
         environment: None,
     };
@@ -322,6 +380,24 @@ pub fn open_image(
         fov: crate::open::field_of_view(width as f32 / height as f32),
     };
     render(&env, &camera, &instances, width, height, time)
+}
+
+/// The whole open world seen from the sky, from the south, in the light of the meadow.
+pub fn aerial_image(world: &Model, width: u32, height: u32) -> Image {
+    let mut env = crate::open::environment(koru_core::PlaceId::Meadow);
+    env.fog_start = 400.0;
+    env.fog_end = 500.0;
+    let camera = Camera {
+        position: [0.0, 95.0, -40.0],
+        target: [0.0, 0.0, 62.0],
+        fov: 60.0,
+    };
+    let instances = [Instance {
+        model: world,
+        place: Place::at([0.0; 3]),
+        effect: None,
+    }];
+    render(&env, &camera, &instances, width, height, 1.0)
 }
 
 fn to_u8(v: f32) -> u8 {

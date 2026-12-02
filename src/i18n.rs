@@ -229,6 +229,8 @@ pub struct Texts {
     pub gallery_title: S,
     pub gallery_lead: S,
     pub gallery_battle: S,
+    pub gallery_stream: S,
+    pub gallery_world: S,
 }
 
 pub static FR: Texts = Texts {
@@ -653,8 +655,10 @@ pub static FR: Texts = Texts {
     play_hint: "Touche le sol pour marcher, une créature pour la rencontrer, un objet pour le ramasser.",
     gallery_eyebrow: "Aperçu 3D",
     gallery_title: "Le monde de KORU en 3D",
-    gallery_lead: "Ces images sont dessinées par le même code Rust que le jeu : les créatures et les lieux en 3D low-poly, avec leur lumière et leur brouillard.",
-    gallery_battle: "Un combat à la rivière",
+    gallery_lead: "Ces images sont dessinées par le même code Rust que le jeu : le monde ouvert, ses forêts, son ruisseau, sa faune et ses créatures, avec leur lumière et leur brume.",
+    gallery_battle: "Un combat dans la prairie",
+    gallery_stream: "Le long du ruisseau",
+    gallery_world: "Le monde vu du ciel",
 };
 
 pub static EN: Texts = Texts {
@@ -1067,8 +1071,10 @@ pub static EN: Texts = Texts {
     play_hint: "Tap the ground to walk, a creature to meet it, an item to pick it up.",
     gallery_eyebrow: "3D preview",
     gallery_title: "The world of KORU in 3D",
-    gallery_lead: "These pictures are drawn by the same Rust code as the game: creatures and places in low-poly 3D, with their light and fog.",
-    gallery_battle: "A battle by the river",
+    gallery_lead: "These pictures are drawn by the same Rust code as the game: the open world, its forests, its stream, its wildlife and its creatures, with their light and mist.",
+    gallery_battle: "A battle in the meadow",
+    gallery_stream: "Along the stream",
+    gallery_world: "The world from the sky",
 };
 
 pub static ES: Texts = Texts {
@@ -1490,8 +1496,10 @@ pub static ES: Texts = Texts {
     play_hint: "Toca el suelo para caminar, una criatura para encontrarla, un objeto para recogerlo.",
     gallery_eyebrow: "Vista 3D",
     gallery_title: "El mundo de KORU en 3D",
-    gallery_lead: "Estas imágenes las dibuja el mismo código Rust que el juego: criaturas y lugares en 3D low-poly, con su luz y su niebla.",
-    gallery_battle: "Un combate en el río",
+    gallery_lead: "Estas imágenes las dibuja el mismo código Rust que el juego: el mundo abierto, sus bosques, su arroyo, su fauna y sus criaturas, con su luz y su bruma.",
+    gallery_battle: "Un combate en la pradera",
+    gallery_stream: "A lo largo del arroyo",
+    gallery_world: "El mundo visto desde el cielo",
 };
 
 #[cfg(test)]
