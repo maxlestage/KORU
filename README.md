@@ -220,11 +220,22 @@ pour les règles, [`open.rs`](game/view/src/open.rs) pour la 3D) : des chemins r
 régions voisines, les créatures sauvages s'y promènent et des objets traînent au sol. Les
 positions sont en décimètres entiers : les mêmes gestes donnent toujours la même partie.
 
-- **Toucher le sol** pour marcher, **toucher une créature** pour aller la rencontrer,
+- **Toucher le sol** pour marcher, **toucher une créature** pour aller vers elle,
   **toucher un objet** pour le ramasser (`Command::Walk`, `Approach`, `PickUp`).
 - Les boutons restent disponibles (aller à une région voisine, rencontrer, ramasser), ainsi
   que le balayage : le monde se joue aussi sans viser.
-- Les Hauts Vents restent fermés tant qu'aucune créature n'a évolué.
+- Tout le monde est ouvert dès le départ : rien n'arrête le joueur.
+- **Toucher une créature** fait marcher jusqu'à elle ; un combat ne commence qu'avec le
+  bouton « Rencontrer ». Au-dessus d'une espèce déjà amie flotte un cœur, et son bouton
+  le dit (« ♥ déjà ami »).
+- **Tous ensemble** : en combat, jusqu'à trois créatures de l'équipe jouent en même
+  temps (la première avec l'attaque choisie, les autres avec leur meilleure), la
+  créature sauvage joue avec l'une d'elles, et toutes gagnent de l'expérience.
+  « Envoyer » change celle qui est devant.
+- **Rien ne se perd** : la partie et la fin du journal sont enregistrées dans le
+  navigateur (`localStorage`) à chaque geste ; le navigateur est prié de les garder
+  (`navigator.storage.persist`), et une sauvegarde illisible est mise de côté au lieu
+  d'être écrasée.
 
 **Le monde n'a pas de bord.** Autour de la vallée s'étendent **les Terres sauvages**,
 générées à l'infini (jusqu'à 200 km dans chaque direction) à partir d'un bruit déterministe :

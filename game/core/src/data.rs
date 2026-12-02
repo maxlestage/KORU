@@ -616,7 +616,7 @@ pub const PLACES: [Place; 8] = [
         items: &[ItemId::SourBerry, ItemId::Tea],
         camp: false,
         zone: Zone::WindyHeights,
-        requires: Some(QuestId::GrowTogether),
+        requires: None,
     },
     Place {
         id: PlaceId::Lake,
@@ -631,7 +631,7 @@ pub const PLACES: [Place; 8] = [
         // A second camp: never a long walk back to rest.
         camp: true,
         zone: Zone::WindyHeights,
-        requires: Some(QuestId::GrowTogether),
+        requires: None,
     },
     Place {
         id: PlaceId::Summit,
@@ -645,7 +645,7 @@ pub const PLACES: [Place; 8] = [
         items: &[ItemId::GreatTea, ItemId::SpicyBerry, ItemId::AwakeningSeed],
         camp: false,
         zone: Zone::WindyHeights,
-        requires: Some(QuestId::GrowTogether),
+        requires: None,
     },
 ];
 

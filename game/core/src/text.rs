@@ -656,15 +656,21 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         Command::Explore => pick(lang, ["Explorer", "Explore", "Explorar"]).into(),
         Command::Walk { .. } => pick(lang, ["Marcher", "Walk", "Caminar"]).into(),
         Command::Approach { id } => {
-            let who = game
-                .wilds
-                .iter()
-                .find(|w| w.id == *id)
-                .map(|w| species(w.species, 0))
-                .unwrap_or("?");
+            let wild = game.wilds.iter().find(|w| w.id == *id);
+            let who = wild.map(|w| species(w.species, 0)).unwrap_or("?");
+            // Already a friend: said on the button, as the heart over it says in the world.
+            let known = wild.is_some_and(|w| game.journal.befriended.contains(&w.species));
             format!(
-                "{} {who}",
-                pick(lang, ["Rencontrer", "Meet", "Encontrar a"])
+                "{} {who}{}",
+                pick(lang, ["Rencontrer", "Meet", "Encontrar a"]),
+                if known {
+                    pick(
+                        lang,
+                        [" ♥ (déjà ami)", " ♥ (already a friend)", " ♥ (ya es amigo)"],
+                    )
+                } else {
+                    ""
+                }
             )
         }
         Command::PickUp { id } => {
@@ -712,6 +718,12 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             creature(*slot)
         ),
         Command::Leave => pick(lang, ["S'éloigner", "Walk away", "Alejarse"]).into(),
+        Command::Together { on: true } => {
+            pick(lang, ["Tous ensemble !", "All together!", "¡Todos juntos!"]).into()
+        }
+        Command::Together { on: false } => {
+            pick(lang, ["Un seul à la fois", "One at a time", "Uno a la vez"]).into()
+        }
         Command::Lead { slot } => format!(
             "{} {}",
             pick(lang, ["En tête :", "Lead:", "Al frente:"]),
@@ -883,6 +895,18 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("Your turn, {}!", name(*s, *stage)),
             Lang::Es => format!("¡Te toca, {}!", name(*s, *stage)),
         },
+        Event::Together { on: true } => pick(lang, [
+            "Toute l'équipe joue ensemble !",
+            "The whole team plays together!",
+            "¡Todo el equipo juega junto!",
+        ])
+        .into(),
+        Event::Together { on: false } => pick(lang, [
+            "Une seule créature joue à la fois.",
+            "One creature plays at a time.",
+            "Una sola criatura juega a la vez.",
+        ])
+        .into(),
         Event::Left => pick(lang, [
             "Vous vous éloignez tranquillement.",
             "You quietly walk away.",

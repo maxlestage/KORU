@@ -74,6 +74,11 @@ pub enum Command {
     },
     /// Battle: walk away. Always works, never costs anything.
     Leave,
+    /// In a battle: the team plays together (up to three creatures, each one attacking)
+    /// or only the creature in front.
+    Together {
+        on: bool,
+    },
     /// Put a creature of the team first.
     Lead {
         slot: usize,
@@ -192,6 +197,10 @@ pub enum Event {
         species: SpeciesId,
         stage: u8,
     },
+    /// The team plays together, or only the creature in front again.
+    Together {
+        on: bool,
+    },
     Left,
     AllTired,
     Rested,
@@ -276,6 +285,9 @@ pub struct Battle {
     pub at: Point,
     #[serde(default)]
     pub wild_id: u32,
+    /// The team plays together: the first three creatures that are not tired.
+    #[serde(default)]
+    pub together: bool,
 }
 
 /// A species in the bestiary.
@@ -584,6 +596,7 @@ impl Game {
             healed: false,
             at: w.at,
             wild_id: w.id,
+            together: false,
         });
         events.push(Event::Encounter {
             species: w.species,
@@ -999,6 +1012,13 @@ impl Game {
                 }
             }
             Command::UseItem { item, slot } => self.give_tea(item, slot, events)?,
+            Command::Together { on } => {
+                let battle = self.battle.as_mut().expect("in battle");
+                battle.together = on;
+                events.push(Event::Together { on });
+                // Calling the others costs no turn.
+                return Ok(());
+            }
             Command::Switch { slot } => {
                 if slot == ally || slot >= self.team.len() {
                     return Err(GameError::NoSuchSlot);
@@ -1053,6 +1073,24 @@ impl Game {
                 &mut self.rng,
             ))
         };
+        // Who plays: the creature in front, and when the team plays together, the next
+        // two that are not tired. The wild creature plays with one of them.
+        let fighters: Vec<usize> = if battle.together {
+            self.team
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| !c.is_tired())
+                .map(|(i, _)| i)
+                .take(3)
+                .collect()
+        } else {
+            vec![ally]
+        };
+        let aim = if fighters.len() > 1 {
+            *self.rng.pick(&fighters).unwrap_or(&ally)
+        } else {
+            ally
+        };
         if wild_move.is_some_and(|m| matches!(move_def(m).kind, MoveKind::Heal { .. })) {
             battle.healed = true;
         }
@@ -1076,7 +1114,7 @@ impl Game {
             let gentle = self.settings.gentle;
             let (user, target) = match side {
                 Side::Ally => (&mut self.team[ally], &mut battle.wild),
-                Side::Wild => (&mut battle.wild, &mut self.team[ally]),
+                Side::Wild => (&mut battle.wild, &mut self.team[aim]),
             };
             if user.is_tired() {
                 continue;
@@ -1136,13 +1174,50 @@ impl Game {
                 }
             }
         }
+        // The others of the team play too, each with its strongest move.
+        if ally_move.is_some() {
+            for &helper in fighters.iter().filter(|&&f| f != ally) {
+                let battle = self.battle.as_mut().expect("in battle");
+                if battle.wild.is_tired() || self.team[helper].is_tired() {
+                    break;
+                }
+                let user = &self.team[helper];
+                let mv = choose_move(user, &battle.wild, true, &mut self.rng);
+                let MoveKind::Damage { power } = move_def(mv).kind else {
+                    continue;
+                };
+                let effect = effectiveness(move_def(mv).element, battle.wild.element());
+                // Helpers play a little more softly than the creature in front.
+                let damage = damage(user, &battle.wild, mv, power, effect, &mut self.rng) * 0.7;
+                let damage = (damage.round() as u16).max(1).min(battle.wild.hp);
+                battle.wild.hp -= damage;
+                events.push(Event::Moved {
+                    side: Side::Ally,
+                    species: user.species,
+                    stage: user.stage,
+                    mv,
+                    damage,
+                    effect,
+                    guarded: false,
+                });
+                if battle.wild.is_tired() {
+                    events.push(Event::Tired {
+                        side: Side::Wild,
+                        species: battle.wild.species,
+                        stage: battle.wild.stage,
+                    });
+                }
+            }
+        }
         let battle = self.battle.as_mut().expect("in battle");
         if battle.wild.is_tired() && !battle.resting {
             // Calmed, not defeated: it rests, and can now be befriended easily.
             battle.resting = true;
             let level = battle.wild.level;
             self.journal.calmed += 1;
-            self.reward(ally, level, events);
+            for &f in &fighters {
+                self.reward(f, level, events);
+            }
         }
         if self.lead().is_none() {
             // Nothing is lost: back to the camp, everyone restored.
@@ -1332,6 +1407,11 @@ impl Game {
                         slot: ally,
                     });
                 }
+            }
+            if self.team.iter().filter(|c| !c.is_tired()).count() > 1 {
+                out.push(Command::Together {
+                    on: !battle.together,
+                });
             }
             for (slot, c) in self.team.iter().enumerate() {
                 if slot != ally && !c.is_tired() {
@@ -1582,6 +1662,57 @@ mod tests {
     }
 
     #[test]
+    fn the_whole_team_can_play_together() {
+        let mut game = Game::new(5);
+        game.team.push(Creature::new(SpeciesId::Ondo, 6));
+        game.team.push(Creature::new(SpeciesId::Braiso, 6));
+        game.battle = Some(Battle {
+            wild: Creature::new(SpeciesId::Lumi, 8),
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+            at: [0, 0],
+            wild_id: 0,
+            together: false,
+        });
+        assert!(game.actions().contains(&Command::Together { on: true }));
+        let events = game.apply(Command::Together { on: true }).unwrap();
+        assert_eq!(events, vec![Event::Together { on: true }]);
+        assert!(game.actions().contains(&Command::Together { on: false }));
+        // One command, three creatures play.
+        let events = game.apply(Command::Fight { slot: 0 }).unwrap();
+        let allies = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    Event::Moved {
+                        side: Side::Ally,
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert!(allies >= 2, "{events:?}");
+        // Until the wild creature rests: every creature that played learns from it.
+        let xp_before: Vec<u32> = game.team.iter().map(|c| c.xp).collect();
+        for _ in 0..40 {
+            if game.battle.as_ref().is_none_or(|b| b.resting) {
+                break;
+            }
+            let _ = game.apply(Command::Fight { slot: 0 });
+        }
+        let grew = game
+            .team
+            .iter()
+            .zip(&xp_before)
+            .filter(|(c, x)| c.xp != **x || c.level > 6)
+            .count();
+        assert!(grew >= 2);
+    }
+
+    #[test]
     fn befriending_is_deterministic_and_never_fails() {
         let mut game = Game::new(1);
         game.apply(Command::Go {
@@ -1596,6 +1727,7 @@ mod tests {
             healed: false,
             at: [0, 0],
             wild_id: 0,
+            together: false,
         });
         game.add_item(ItemId::SpicyBerry, 1);
         let events = game
@@ -1626,6 +1758,7 @@ mod tests {
             healed: false,
             at: [0, 0],
             wild_id: 0,
+            together: false,
         });
         let items = game.inventory.clone();
         let mut tired = false;
@@ -1653,6 +1786,7 @@ mod tests {
             healed: false,
             at: [0, 0],
             wild_id: 0,
+            together: false,
         });
         assert_eq!(game.apply(Command::Leave).unwrap(), vec![Event::Left]);
         assert!(game.battle.is_none());
@@ -1671,6 +1805,7 @@ mod tests {
                 healed: false,
                 at: [0, 0],
                 wild_id: 0,
+                together: false,
             });
             let before = game.team[0].hp;
             game.apply(Command::Befriend { item: None }).unwrap();
@@ -1709,28 +1844,26 @@ mod tests {
     }
 
     #[test]
-    fn the_windy_heights_open_after_an_evolution() {
+    fn the_whole_world_is_open_from_the_start() {
         let mut game = Game::new(4);
         for to in [PlaceId::Meadow, PlaceId::Grove] {
             game.apply(Command::Go { to }).unwrap();
         }
-        assert!(!game.actions().contains(&Command::Go { to: PlaceId::Lake }));
-        assert_eq!(
-            game.apply(Command::Go { to: PlaceId::Lake }),
-            Err(GameError::Locked)
-        );
-        game.quests.done = 3;
-        game.team[0].gain_xp(400);
-        game.team[0].bond = 40;
-        let events = game.apply(Command::Evolve { slot: 0 }).unwrap();
-        assert!(events.contains(&Event::PathOpened {
-            zone: Zone::WindyHeights
-        }));
+        // No wall: the windy heights are there to explore at once.
+        assert!(game.actions().contains(&Command::Go { to: PlaceId::Lake }));
         game.apply(Command::Go { to: PlaceId::Lake }).unwrap();
         assert!(
             game.actions().contains(&Command::Rest),
             "the lake is a camp"
         );
+        // And walking north from the grove never stops at a closed region.
+        let mut game = Game::new(4);
+        game.position = world::region(PlaceId::Grove).center;
+        game.place = PlaceId::Grove;
+        for _ in 0..200 {
+            let to = [game.position[0], game.position[1] + 15];
+            game.apply(Command::Walk { x: to[0], z: to[1] }).unwrap();
+        }
     }
 
     #[test]
@@ -1775,6 +1908,7 @@ mod tests {
             healed: false,
             at: [0, 0],
             wild_id: 0,
+            together: false,
         });
         let events = game.apply(Command::Reorder { from: 5, to: 2 }).unwrap();
         assert_eq!(events.len(), 1, "{events:?}");
@@ -1843,15 +1977,6 @@ mod tests {
                 ..
             }
         )));
-        // The Windy Heights are closed for now.
-        let lake = world::region(PlaceId::Lake).center;
-        assert_eq!(
-            game.apply(Command::Walk {
-                x: lake[0],
-                z: lake[1]
-            }),
-            Err(GameError::Locked)
-        );
         // Walking, not flying: one step at a time.
         assert_eq!(
             game.apply(Command::Walk { x: 99_999, z: 0 }),

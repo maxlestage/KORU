@@ -91,6 +91,17 @@ pub fn store(key: &str, value: Option<&str>) {
     }
 }
 
+/// Asks the browser to keep what the site stores (the saved game) even when space runs
+/// low, where it can.
+pub fn persist() {
+    if let Ok(storage) = js_sys::Reflect::get(&window().navigator(), &"storage".into())
+        && let Ok(persist) = js_sys::Reflect::get(&storage, &"persist".into())
+        && let Some(persist) = persist.dyn_ref::<js_sys::Function>()
+    {
+        let _ = persist.call0(&storage);
+    }
+}
+
 /// Pauses or plays every animation, and remembers it.
 pub fn set_calm(calm: bool) {
     if let Some(storage) = window().local_storage().ok().flatten() {
