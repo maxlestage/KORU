@@ -63,7 +63,7 @@ fn main() {
     shot(&game, &dir, "battle", Some((Anim::Shake, 0.1)));
 
     // The open world, from the camp and from the meadow.
-    let world = koru_view::open::open_world();
+    let world = koru_view::chunk::valley();
     let mut walker = Game::new(5);
     std::fs::write(
         dir.join("open-camp.png"),

@@ -132,9 +132,9 @@ fn scene(game: &Game, fx: &str, n: u32, lang: GameLang, t: &crate::i18n::Texts) 
         html.push_str(&format!(
             r#"<div class="gplace gplace--{:?}"><p class="gplace__zone">{}</p><p class="gplace__name">{}</p><p class="gplace__story">{}</p></div><ul class="gteam" aria-label="{}">"#,
             game.place,
-            text::zone(koru_core::data::place(game.place).zone, lang),
-            text::place(game.place, lang),
-            text::place_story(game.place, lang),
+            text::whereabouts(game, lang).0,
+            text::whereabouts(game, lang).1,
+            text::whereabouts(game, lang).2,
             t.play_team
         ));
         for c in &game.team {

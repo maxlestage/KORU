@@ -31,9 +31,9 @@ impl Detail {
     /// How far the world is drawn, in metres (the fog closes in at that distance).
     pub fn reach(self) -> f32 {
         match self {
-            Detail::Light => 65.0,
-            Detail::Medium => 95.0,
-            Detail::Rich => 130.0,
+            Detail::Light => 60.0,
+            Detail::Medium => 85.0,
+            Detail::Rich => 110.0,
         }
     }
 

@@ -75,7 +75,7 @@ fn game(shot: Shot) -> Game {
 }
 
 fn draw() -> Vec<(&'static str, Vec<u8>)> {
-    let world = koru_view::open::open_world();
+    let world = koru_view::chunk::valley();
     let world = &world;
     std::thread::scope(|scope| {
         let handles: Vec<_> = SHOTS
@@ -83,7 +83,11 @@ fn draw() -> Vec<(&'static str, Vec<u8>)> {
             .map(|(name, shot)| {
                 scope.spawn(move || {
                     let img = match shot {
-                        Shot::World => koru_view::render::aerial_image(world, WIDTH, HEIGHT),
+                        Shot::World => koru_view::render::aerial_image(
+                            &koru_view::open::open_world(),
+                            WIDTH,
+                            HEIGHT,
+                        ),
                         _ => koru_view::render::open_image(&game(*shot), world, WIDTH, HEIGHT, 2.0),
                     };
                     (*name, img.to_png())

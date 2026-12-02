@@ -105,9 +105,15 @@ static class Program
             if (tap == null || !tap.Contains("walk")) return Fail("tap: " + tap);
             string step = KoruNative.Take(KoruNative.koru_director_steer(director, 0f, 1f));
             if (step == null || !step.Contains("walk")) return Fail("steer: " + step);
-            IntPtr open = KoruNative.koru_view_open_world();
-            if (KoruNative.koru_view_part_count(open) < 50) return Fail("open world");
-            KoruNative.koru_view_free(open);
+            IntPtr valley = KoruNative.koru_view_valley();
+            if (KoruNative.koru_view_part_count(valley) < 10) return Fail("valley");
+            KoruNative.koru_view_free(valley);
+            var cell = new int[2];
+            // The chunk the director asks for next (or the one under the camp).
+            if (!KoruNative.koru_director_chunk_load(director, cell)) { cell[0] = 0; cell[1] = 0; }
+            IntPtr chunk = KoruNative.koru_view_chunk(cell[0], cell[1]);
+            if (KoruNative.koru_view_part_count(chunk) < 1) return Fail("chunk");
+            KoruNative.koru_view_free(chunk);
             KoruNative.koru_director_free(director);
         }
 

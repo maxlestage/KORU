@@ -93,8 +93,8 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
     });
     serde_json::json!({
         "place": game.place,
-        "place_name": text::place(game.place, g.lang),
-        "zone_name": text::zone(koru_core::data::place(game.place).zone, g.lang),
+        "place_name": text::whereabouts(game, g.lang).1,
+        "zone_name": text::whereabouts(game, g.lang).0,
         "in_battle": game.battle.is_some(),
         "team": game.team.iter().enumerate().map(|(i, c)| creature(g, c, button_list(g, game.team_actions(i)))).collect::<Vec<_>>(),
         "refuge": game.refuge.iter().enumerate().map(|(i, c)| creature(g, c, button_list(g, game.refuge_actions(i)))).collect::<Vec<_>>(),

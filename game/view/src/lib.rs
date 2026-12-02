@@ -7,6 +7,7 @@
 //! without a GPU, to check it all without Unity.
 
 pub mod anim;
+pub mod chunk;
 pub mod director;
 pub mod life;
 pub mod mesh;

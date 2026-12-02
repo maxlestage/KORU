@@ -251,7 +251,9 @@ pub fn stage_image(
 }
 
 /// The open world as the player sees it: from behind the team, the wild creatures and
-/// what lies around; in a battle, over the ally's shoulder, its attack in flight.
+/// what lies around; in a battle, over the ally's shoulder, its attack in flight. `world`
+/// is the valley's landmarks ([`crate::chunk::valley`]); the land around is added, by
+/// chunks.
 pub fn open_image(
     game: &koru_core::Game,
     world: &Model,
@@ -370,6 +372,10 @@ pub fn open_image(
         }
     };
     let around = [target[0], target[2] - 2.0];
+    // The land around, by chunks, as far as the fog lets see.
+    for (i, j) in crate::chunk::chunks_around(eye[0], eye[2] + 30.0, 110.0) {
+        owned.push((crate::chunk::chunk(i, j), Place::at([0.0; 3])));
+    }
     let grass = Model {
         parts: vec![crate::model::Part::fixed(
             "grass",

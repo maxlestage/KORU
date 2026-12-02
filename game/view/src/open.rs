@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::mesh::{Mesh, Place, Rgba, V3, hex, mix, normalize};
 use crate::model::{Environment, Model, Part};
-use crate::world::{Noise, decorate, look};
+use crate::world::{Noise, look};
 
 /// Decimetres of the game to metres of the scene.
 pub fn metres(p: [i32; 2]) -> [f32; 2] {
@@ -20,7 +20,7 @@ pub fn decimetres(x: f32, z: f32) -> [i32; 2] {
     [(x * 10.0).round() as i32, (z * 10.0).round() as i32]
 }
 
-fn centre(r: &Region) -> [f32; 2] {
+pub(crate) fn centre(r: &Region) -> [f32; 2] {
     metres(r.center)
 }
 
@@ -194,9 +194,24 @@ pub fn stream_water() -> Mesh {
     m
 }
 
-/// The height of the land at `(x, z)` (metres), with the bed and the banks of the stream
-/// dug in it: see [`land_height`].
+/// The height of the land at `(x, z)` (metres) anywhere: the valley (with its stream) and
+/// the wild lands around it, which go on endlessly.
 pub fn ground_height(x: f32, z: f32) -> f32 {
+    let v = valley_weight(x, z);
+    if v <= 0.0 {
+        return wild_height(x, z);
+    }
+    let h = valley_height(x, z);
+    if v >= 1.0 {
+        h
+    } else {
+        wild_height(x, z) + (h - wild_height(x, z)) * v
+    }
+}
+
+/// The height of the valley at `(x, z)` (metres), with the bed and the banks of the
+/// stream dug in it: see [`land_height`].
+fn valley_height(x: f32, z: f32) -> f32 {
     let h = land_height(x, z);
     let (d, level) = stream_at(x, z);
     // The pools at both ends are wider.
@@ -238,15 +253,107 @@ fn land_height(x: f32, z: f32) -> f32 {
         flat = flat.max(1.0 - smoothstep(rad * 0.45, rad * 0.85, d));
     }
     flat = flat.max(1.0 - smoothstep(1.8, 4.5, path_distance(x, z)));
-    let (min, max) = (metres(koru_core::world::MIN), metres(koru_core::world::MAX));
-    let edge = (x - min[0]).min(max[0] - x).min(z - min[1]).min(max[1] - z);
-    let walls = (1.0 - smoothstep(0.0, 8.0, edge)) * 6.0;
-    (1.0 - flat) * hills * (0.35 + n) * 1.4 + n * 0.15 - 0.08 + walls
+    (1.0 - flat) * hills * (0.35 + n) * 1.4 + n * 0.15 - 0.08
 }
 
-/// The colour of the land: the regions' grass in patches, dirt on the paths, rock on the
+/// How much of the valley shapes `(x, z)`: 1 inside, 0 in the wild lands, a soft blend
+/// over the 30 metres between.
+pub fn valley_weight(x: f32, z: f32) -> f32 {
+    let (min, max) = (metres(koru_core::world::MIN), metres(koru_core::world::MAX));
+    let outside_x = (min[0] - x).max(x - max[0]);
+    let outside_z = (min[1] - z).max(z - max[1]);
+    let edge = outside_x.max(outside_z);
+    1.0 - smoothstep(-10.0, 20.0, edge)
+}
+
+/// The level of the water of the lakes of the wild lands.
+pub const WATER: f32 = -0.45;
+
+/// The height of the wild lands at `(x, z)` (metres): plains and rolling hills, lakes
+/// where it is wet, mountains with their snow where the land rises.
+pub fn wild_height(x: f32, z: f32) -> f32 {
+    let [e, w, _] = koru_core::world::field(f64::from(x), f64::from(z));
+    let (e, w) = (e as f32, w as f32);
+    let noise = Noise(4243);
+    let n1 = noise.at(x * 0.05, z * 0.05);
+    let n2 = noise.at(x * 0.17, z * 0.17);
+    let mut h = 1.3 + (n1 - 0.5) * 2.6 + (n2 - 0.5) * 0.8;
+    h += smoothstep(0.42, 0.62, e) * 5.0 * (0.6 + n1);
+    let peaks = smoothstep(0.55, 0.85, e);
+    h += peaks * peaks * 34.0 * (0.7 + n2 * 0.6);
+    let lake = smoothstep(0.58, 0.68, w) * (1.0 - smoothstep(0.55, 0.65, e));
+    // Shallow lakes: one wades in them up to the knees.
+    h + (-0.95 - h) * lake
+}
+
+/// The colour of the land anywhere: the valley's, the wild lands', blended between.
+pub(crate) fn land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
+    let v = valley_weight(x, z);
+    if v <= 0.0 {
+        return wild_land(x, z, h, slope);
+    }
+    let c = valley_land(x, z, h, slope);
+    if v >= 1.0 {
+        c
+    } else {
+        mix(wild_land(x, z, h, slope), c, v)
+    }
+}
+
+/// The grass of each biome: low, high, and the tips of its blades.
+pub(crate) fn biome_grass(b: koru_core::world::Biome) -> (Rgba, Rgba) {
+    use koru_core::world::Biome::*;
+    match b {
+        Plains => (hex("#4fae58"), hex("#a8d86a")),
+        Forest => (hex("#2f7a4a"), hex("#5fae5a")),
+        Hills => (hex("#6a9a4a"), hex("#b8b878")),
+        Lakes => (hex("#3f9a5a"), hex("#8fd07a")),
+        Mountains => (hex("#5a8a5a"), hex("#9aa88a")),
+        Snow => (hex("#cfd8e0"), hex("#ffffff")),
+    }
+}
+
+/// The colour of the wild lands: the grass of the biome in patches, sand by the water,
+/// rock on the slopes and the heights, snow on the peaks.
+fn wild_land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
+    let b = koru_core::world::biome(decimetres(x, z)).unwrap_or(koru_core::world::Biome::Plains);
+    let patches = Noise(8);
+    let p = patches.at(x * 0.15, z * 0.15) * 0.65 + patches.at(x * 0.55, z * 0.55) * 0.35;
+    let (low, high) = biome_grass(b);
+    let mut c = mix(low, high, p * 0.7);
+    c = mix(c, mix(c, hex("#e8ff9a"), 0.3), smoothstep(0.65, 0.82, p));
+    // Sand on the shores, dark mud deep under the water.
+    c = mix(
+        c,
+        mix(hex("#d8c89a"), hex("#b8a070"), p),
+        1.0 - smoothstep(WATER + 0.2, WATER + 0.7, h),
+    );
+    c = mix(
+        c,
+        mix(hex("#3f6a6a"), hex("#557a70"), p),
+        1.0 - smoothstep(WATER - 0.9, WATER - 0.2, h),
+    );
+    // Rock on steep slopes and high up, snow on the peaks.
+    let rock = smoothstep(0.3, 0.55, slope).max(smoothstep(14.0, 22.0, h));
+    c = mix(c, mix(hex("#8a8a8e"), hex("#b4b0aa"), p), rock);
+    let snow =
+        smoothstep(20.0, 26.0, h + (p - 0.5) * 4.0).max(if b == koru_core::world::Biome::Snow {
+            0.85
+        } else {
+            0.0
+        });
+    c = mix(
+        c,
+        mix(hex("#f4f8ff"), hex("#ffffff"), p),
+        snow * (1.0 - smoothstep(0.55, 0.8, slope) * 0.5),
+    );
+    c[3] = 1.0;
+    c
+}
+
+/// The colour of the valley: the regions' grass in patches, dirt on the paths, rock on the
 /// slopes, snow at the top.
-fn land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
+fn valley_land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
     let w = weights(x, z);
     let patches = Noise(7);
     let p = patches.at(x * 0.18, z * 0.18) * 0.65 + patches.at(x * 0.6, z * 0.6) * 0.35;
@@ -275,133 +382,12 @@ fn land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
     c
 }
 
-/// The heights of the land, one per metre over the whole world.
-struct Heights {
-    min: [f32; 2],
-    nx: usize,
-    nz: usize,
-    h: Vec<f32>,
-}
-
-impl Heights {
-    fn new() -> Heights {
-        let (min, max) = (metres(koru_core::world::MIN), metres(koru_core::world::MAX));
-        let nx = (max[0] - min[0]).ceil() as usize + 1;
-        let nz = (max[1] - min[1]).ceil() as usize + 1;
-        let mut h = Vec::with_capacity(nx * nz);
-        for i in 0..nx {
-            for j in 0..nz {
-                h.push(ground_height(min[0] + i as f32, min[1] + j as f32));
-            }
-        }
-        Heights { min, nx, nz, h }
-    }
-
-    fn get(&self, i: usize, j: usize) -> f32 {
-        self.h[i.min(self.nx - 1) * self.nz + j.min(self.nz - 1)]
-    }
-
-    /// The height at `(x, z)`, between the four nearest metres.
-    fn at(&self, x: f32, z: f32) -> f32 {
-        let fx = (x - self.min[0]).clamp(0.0, (self.nx - 1) as f32);
-        let fz = (z - self.min[1]).clamp(0.0, (self.nz - 1) as f32);
-        let (i, j) = (fx as usize, fz as usize);
-        let (tx, tz) = (fx - i as f32, fz - j as f32);
-        let a = self.get(i, j) * (1.0 - tx) + self.get(i + 1, j) * tx;
-        let b = self.get(i, j + 1) * (1.0 - tx) + self.get(i + 1, j + 1) * tx;
-        a * (1.0 - tz) + b * tz
-    }
-}
-
-/// Soft shadows of the props on the land, one value per metre: every vertex of a prop
-/// standing above the ground darkens the spot where its shadow falls, then the whole is
-/// blurred. Trees leave a pool of shade, rocks a little contact shadow.
-fn shadows(heights: &Heights, props: &[&Mesh]) -> Vec<f32> {
-    let (nx, nz) = (heights.nx, heights.nz);
-    let mut v = vec![0.0f32; nx * nz];
-    // A high sun, a little from the front: shadows fall behind and to the side.
-    let sun = normalize([-0.35, -0.85, 0.4]);
-    for p in props.iter().flat_map(|m| &m.positions) {
-        let above = p[1] - heights.at(p[0], p[2]);
-        if above < 0.08 {
-            continue;
-        }
-        let k = above / -sun[1];
-        let (x, z) = (p[0] + sun[0] * k, p[2] + sun[2] * k);
-        let fx = x - heights.min[0];
-        let fz = z - heights.min[1];
-        if fx < 0.0 || fz < 0.0 {
-            continue;
-        }
-        let (i, j) = (fx.round() as usize, fz.round() as usize);
-        if i < nx && j < nz {
-            v[i * nz + j] += 1.0;
-        }
-    }
-    for _ in 0..2 {
-        let mut out = vec![0.0f32; nx * nz];
-        for i in 0..nx {
-            for j in 0..nz {
-                let mut sum = 0.0;
-                let mut n = 0.0;
-                for di in -1i32..=1 {
-                    for dj in -1i32..=1 {
-                        let (a, b) = (i as i32 + di, j as i32 + dj);
-                        if a >= 0 && b >= 0 && (a as usize) < nx && (b as usize) < nz {
-                            sum += v[a as usize * nz + b as usize];
-                            n += 1.0;
-                        }
-                    }
-                }
-                out[i * nz + j] = sum / n;
-            }
-        }
-        v = out;
-    }
-    v.iter().map(|s| 1.0 - (-s * 0.035).exp()).collect()
-}
-
-/// The land of the whole world: a smooth surface, one vertex per metre, darker in the
-/// shade of the props.
-fn terrain(heights: &Heights, shade: &[f32]) -> Mesh {
-    let (nx, nz) = (heights.nx, heights.nz);
-    let mut m = Mesh::default();
-    for i in 0..nx {
-        for j in 0..nz {
-            let (x, z) = (heights.min[0] + i as f32, heights.min[1] + j as f32);
-            let h = heights.get(i, j);
-            let dx = (heights.get(i + 1, j) - heights.get(i.saturating_sub(1), j)) / 2.0;
-            let dz = (heights.get(i, j + 1) - heights.get(i, j.saturating_sub(1))) / 2.0;
-            let n = normalize([-dx, 1.0, -dz]);
-            let mut c = land(x, z, h, 1.0 - n[1]);
-            // In the shade: darker, a little bluer.
-            let s = shade[i * nz + j] * 0.5;
-            c = [
-                c[0] * (1.0 - s),
-                c[1] * (1.0 - s * 0.9),
-                c[2] * (1.0 - s * 0.6),
-                1.0,
-            ];
-            m.positions.push([x, h, z]);
-            m.normals.push(n);
-            m.colors.push(c);
-        }
-    }
-    let row = nz as u32;
-    for i in 0..nx as u32 - 1 {
-        for j in 0..row - 1 {
-            let a = i * row + j;
-            // Facing up: cross(b - a, c - a) points up.
-            m.indices
-                .extend([a, a + 1, a + row, a + row, a + 1, a + row + 1]);
-        }
-    }
-    m
-}
-
 /// Whether nothing grows at `(x, z)`: the water of the lake and the river, the tent and
 /// the fire of the camp.
-fn bare(x: f32, z: f32) -> bool {
+pub(crate) fn bare(x: f32, z: f32) -> bool {
+    if !koru_core::world::in_valley(decimetres(x, z)) {
+        return ground_height(x, z) < WATER + 0.05;
+    }
     let place = koru_core::world::region_at(decimetres(x, z));
     let c = centre(region(place));
     // In the open world, the river's water is the stream.
@@ -431,12 +417,29 @@ pub fn grass_around(x: f32, z: f32, radius: f32, clear: &[[f32; 2]]) -> Mesh {
             if d > radius {
                 continue;
             }
-            let place = koru_core::world::region_at(decimetres(px, pz));
-            if place == PlaceId::Cave {
+            let spot = decimetres(px, pz);
+            let wild = koru_core::world::biome(spot);
+            let place = koru_core::world::region_at(spot);
+            if (wild.is_none() && place == PlaceId::Cave)
+                || wild == Some(koru_core::world::Biome::Snow)
+            {
                 continue;
             }
-            let rocky = matches!(place, PlaceId::Cliffs | PlaceId::Summit);
-            let path = path_distance(px, pz);
+            let h = ground_height(px, pz);
+            let rocky = match wild {
+                None => matches!(place, PlaceId::Cliffs | PlaceId::Summit),
+                Some(b) => {
+                    matches!(
+                        b,
+                        koru_core::world::Biome::Mountains | koru_core::world::Biome::Hills
+                    ) || h > 15.0
+                }
+            };
+            let path = if wild.is_none() {
+                path_distance(px, pz)
+            } else {
+                99.0
+            };
             let thick = density.at(px * 0.15, pz * 0.15);
             let chance = if path < 1.4 {
                 0.12
@@ -454,18 +457,24 @@ pub fn grass_around(x: f32, z: f32, radius: f32, clear: &[[f32; 2]]) -> Mesh {
                 .map(|c| ((px - c[0]).powi(2) + (pz - c[1]).powi(2)).sqrt())
                 .fold(f32::MAX, f32::min);
             let low = 0.3 + 0.7 * smoothstep(0.9, 2.2, open);
-            let l = look(place);
+            let (low_c, high_c) = match wild {
+                Some(b) => biome_grass(b),
+                None => {
+                    let l = look(place);
+                    (l.low, l.high)
+                }
+            };
             let edge = 1.0 - smoothstep(radius * 0.7, radius, d);
             let tall = if path < 1.4 { 0.5 } else { 1.0 };
-            let base = mix(l.low, hex("#1d5a2a"), 0.5);
+            let base = mix(low_c, hex("#1d5a2a"), 0.5);
             let tip = mix(
-                mix(l.high, hex("#b8e86a"), 0.35),
+                mix(high_c, hex("#b8e86a"), 0.35),
                 hex("#e0f080"),
                 noise.range(0.0, 0.35),
             );
             crate::nature::grass(
                 &mut m,
-                [px, ground_height(px, pz) - 0.03, pz],
+                [px, h - 0.03, pz],
                 noise.range(0.22, 0.46) * edge * tall * low,
                 base,
                 tip,
@@ -474,386 +483,6 @@ pub fn grass_around(x: f32, z: f32, radius: f32, clear: &[[f32; 2]]) -> Mesh {
         }
     }
     m
-}
-
-/// Meshes sorted in square chunks of the world, so that the engine draws only the ones
-/// near the camera.
-struct Chunks {
-    map: std::collections::BTreeMap<(i32, i32), Mesh>,
-}
-
-const CHUNK: f32 = 24.0;
-
-impl Chunks {
-    fn new() -> Chunks {
-        Chunks {
-            map: Default::default(),
-        }
-    }
-
-    /// The chunk where `p` stands.
-    fn at(&mut self, p: V3) -> &mut Mesh {
-        let key = ((p[0] / CHUNK).floor() as i32, (p[2] / CHUNK).floor() as i32);
-        self.map.entry(key).or_default()
-    }
-
-    fn add(&mut self, m: &Mesh, place: Place) {
-        self.at(place.at).add(m, place);
-    }
-
-    fn parts(self, name: &'static str) -> Vec<Part> {
-        self.map
-            .into_values()
-            .filter(|m| !m.positions.is_empty())
-            .map(|m| Part::fixed(name, m))
-            .collect()
-    }
-}
-
-/// The small things people left and the paths' furniture: a signpost where each path
-/// leaves a region's heart, lanterns along the paths (they glow at night), a fence along
-/// the way from the camp to the meadow, stepping stones across the stream.
-fn details(props: &mut Chunks) {
-    use crate::nature::*;
-    let mut noise = Noise(4711);
-    let yaw_to = |dx: f32, dz: f32| (-dx).atan2(-dz).to_degrees();
-    for p in &koru_core::data::PLACES {
-        let a = centre(region(p.id));
-        for n in p.neighbors {
-            let b = centre(region(*n));
-            let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
-            let len = (dx * dx + dz * dz).sqrt();
-            let (ux, uz) = (dx / len, dz / len);
-            let (sx, sz) = (-uz, ux);
-            // The signpost, beside the path, facing it.
-            let at = [a[0] + ux * 5.0 + sx * 1.8, a[1] + uz * 5.0 + sz * 1.8];
-            props.add(
-                &signpost(),
-                Place::at([at[0], ground_height(at[0], at[1]) - 0.05, at[1]]).rot([
-                    0.0,
-                    yaw_to(-sx, -sz),
-                    0.0,
-                ]),
-            );
-            // Lanterns from this end to the middle, one side then the other.
-            let mut d = 9.0;
-            let mut side = 1.0;
-            while d < len / 2.0 {
-                let at = [
-                    a[0] + ux * d + sx * 2.2 * side,
-                    a[1] + uz * d + sz * 2.2 * side,
-                ];
-                // Its arm reaches over the path.
-                let (tx, tz) = (-sx * side, -sz * side);
-                props.add(
-                    &lantern_post(),
-                    Place::at([at[0], ground_height(at[0], at[1]) - 0.05, at[1]]).rot([
-                        0.0,
-                        (-tz).atan2(tx).to_degrees(),
-                        0.0,
-                    ]),
-                );
-                d += 11.0;
-                side = -side;
-            }
-        }
-    }
-    // The fence along the way from the camp to the meadow, with gaps.
-    let (camp, meadow) = (
-        centre(region(PlaceId::Camp)),
-        centre(region(PlaceId::Meadow)),
-    );
-    let mut z = camp[1] + 7.0;
-    while z < meadow[1] - 8.0 {
-        for side in [-1.0f32, 1.0] {
-            if noise.rand() < 0.75 {
-                let x = camp[0] + side * 2.9;
-                props.add(
-                    &fence(3.4, &mut noise),
-                    Place::at([x, ground_height(x, z), z]).rot([0.0, -90.0, 0.0]),
-                );
-            }
-        }
-        z += 3.6;
-    }
-    // Stepping stones across the stream.
-    let line = stream();
-    for i in [14usize, 33, 47] {
-        let (p, level) = line[i.min(line.len() - 1)];
-        let q = line[(i + 1).min(line.len() - 1)].0;
-        let (dx, dz) = (q[0] - p[0], q[1] - p[1]);
-        let len = (dx * dx + dz * dz).sqrt().max(1e-3);
-        let (sx, sz) = (-dz / len, dx / len);
-        for k in [-1.5f32, -0.5, 0.5, 1.5] {
-            let stone = mix(hex("#8a95a5"), hex("#b0b8c0"), noise.rand());
-            props.add(
-                &mossy_rock(0.3, stone),
-                Place::at([p[0] + sx * k, level - 0.04, p[1] + sz * k])
-                    .rot([0.0, noise.range(0.0, 360.0), 0.0])
-                    .scale([1.0, 0.45, 1.0]),
-            );
-        }
-    }
-}
-
-/// The vegetation of the whole land, away from the paths and the water: grass everywhere,
-/// forests where a slow noise says so (broadleaf trees, birches, pines, trees in bloom or
-/// bearing fruit, with bushes, ferns and mushrooms underneath), flowers along the paths
-/// and in whole meadows, reeds on the banks and lilies on the lake; butterflies, as
-/// moving parts.
-fn cover() -> (Chunks, Chunks, Vec<Part>) {
-    use crate::nature::*;
-    let (min, max) = (metres(koru_core::world::MIN), metres(koru_core::world::MAX));
-    let mut noise = Noise(2026);
-    let density = Noise(31);
-    let woods = Noise(57);
-    let blooms = Noise(91);
-    let mut grassy = Chunks::new();
-    let mut props = Chunks::new();
-    let mut parts = Vec::new();
-    let petals = [
-        hex("#ffd45c"),
-        hex("#ff8a9c"),
-        hex("#c4b2ff"),
-        hex("#ffffff"),
-        hex("#7cc7ff"),
-        hex("#ff9a5a"),
-    ];
-    let step = 1.0f32;
-    let mut x = min[0] + 2.0;
-    while x < max[0] - 2.0 {
-        let mut z = min[1] + 2.0;
-        while z < max[1] - 2.0 {
-            let (px, pz) = (x + noise.range(-0.45, 0.45), z + noise.range(-0.45, 0.45));
-            z += step;
-            let path = path_distance(px, pz);
-            let place = koru_core::world::region_at(decimetres(px, pz));
-            let c = centre(region(place));
-            let h = ground_height(px, pz);
-            let at = [px, h - 0.02, pz];
-            // The water: lilies on it, reeds on its banks.
-            let stream = stream_at(px, pz).0;
-            let bank = if place == PlaceId::River {
-                None
-            } else {
-                crate::world::shore(place, px - c[0], pz - c[1] + 1.0)
-            };
-            let bank = bank.or_else(|| {
-                (stream > STREAM_HALF + 0.2 && stream < STREAM_HALF + 1.6).then_some(false)
-            });
-            match bank {
-                Some(true) => {
-                    if noise.rand() < 0.07 {
-                        props.add(
-                            &lily(&mut noise),
-                            Place::at([px, 0.47, pz]).rot([0.0, noise.range(0.0, 360.0), 0.0]),
-                        );
-                    }
-                    continue;
-                }
-                Some(false) if noise.rand() < 0.45 && path > 1.4 => {
-                    reeds(props.at(at), at, &mut noise);
-                }
-                _ => {}
-            }
-            if path < 1.6 || bare(px, pz) {
-                // Pebbles lining the paths.
-                if (1.2..1.6).contains(&path) && noise.rand() < 0.3 && place != PlaceId::Cave {
-                    let stone = mix(hex("#9a958c"), hex("#c8c2b4"), noise.rand());
-                    props.add(
-                        &mossy_rock(noise.range(0.05, 0.11), stone),
-                        Place::at(at).rot([0.0, noise.range(0.0, 360.0), 0.0]),
-                    );
-                }
-                continue;
-            }
-            let l = look(place);
-            let d = density.at(px * 0.15, pz * 0.15);
-            let wet = matches!(place, PlaceId::Lake | PlaceId::River);
-            let rocky = matches!(place, PlaceId::Cave | PlaceId::Cliffs | PlaceId::Summit);
-            if place == PlaceId::Cave {
-                if noise.rand() < 0.05 {
-                    props.add(
-                        &mossy_rock(noise.range(0.3, 0.9), hex("#5a5f73")),
-                        Place::at(at),
-                    );
-                }
-                continue;
-            }
-            let from_heart = ((px - c[0]).powi(2) + (pz - c[1]).powi(2)).sqrt();
-            // Grass nearly everywhere, thinner on the rocks.
-            let roll = noise.rand();
-            if roll < 0.8 * d + 0.35 && !(rocky && roll > 0.4) {
-                let base = mix(l.low, hex("#1d5a2a"), 0.45);
-                let tip = mix(l.high, hex("#b8e86a"), 0.35);
-                let tuft = grassy.at(at);
-                grass(tuft, at, noise.range(0.28, 0.5), base, tip, &mut noise);
-            }
-            let forest =
-                woods.at(px * 0.045, pz * 0.045) * 0.75 + woods.at(px * 0.14, pz * 0.14) * 0.25;
-            let wild = path > 3.5 && from_heart > 8.0;
-            let roll = noise.rand();
-            let spin = Place::at(at).rot([0.0, noise.range(0.0, 360.0), 0.0]);
-            if wild && forest > 0.5 {
-                // The woods.
-                if roll < 0.11 {
-                    let kind = noise.rand();
-                    let height = noise.range(2.2, 3.6);
-                    let mesh = match place {
-                        PlaceId::Cliffs | PlaceId::Summit | PlaceId::Lake => {
-                            if kind < 0.8 {
-                                pine(noise.range(3.5, 6.0), &mut noise)
-                            } else {
-                                birch(height + 0.6, &mut noise)
-                            }
-                        }
-                        PlaceId::Grove => {
-                            if kind < 0.55 {
-                                tree_detail(
-                                    height + 0.4,
-                                    mix(hex("#2f8a55"), l.high, 0.2),
-                                    &mut noise,
-                                    8,
-                                )
-                            } else if kind < 0.75 {
-                                birch(height + 0.8, &mut noise)
-                            } else {
-                                pine(noise.range(4.0, 6.5), &mut noise)
-                            }
-                        }
-                        PlaceId::River => {
-                            if kind < 0.4 {
-                                birch(height + 0.6, &mut noise)
-                            } else if kind < 0.8 {
-                                tree_detail(height, mix(hex("#3fa86a"), l.high, 0.3), &mut noise, 8)
-                            } else {
-                                pine(noise.range(3.5, 5.5), &mut noise)
-                            }
-                        }
-                        _ => {
-                            if kind < 0.5 {
-                                tree_detail(
-                                    height,
-                                    mix(hex("#3fa86a"), l.high, 0.35),
-                                    &mut noise,
-                                    8,
-                                )
-                            } else if kind < 0.72 {
-                                birch(height + 0.6, &mut noise)
-                            } else if kind < 0.86 {
-                                blossom(height - 0.3, &mut noise, false)
-                            } else {
-                                blossom(height - 0.3, &mut noise, true)
-                            }
-                        }
-                    };
-                    props.add(&mesh, spin);
-                } else if roll < 0.24 && !rocky {
-                    if (wet || place == PlaceId::Grove) && noise.rand() < 0.5 {
-                        props.add(&fern_clump(noise.range(0.6, 1.0), &mut noise), spin);
-                    } else {
-                        let color = mix(l.low, hex("#2f7a4f"), 0.4);
-                        let berries = noise.rand() < 0.25;
-                        props.add(
-                            &bush(noise.range(0.45, 0.85), color, berries, &mut noise),
-                            spin,
-                        );
-                    }
-                } else if roll < 0.28 {
-                    if wet || place == PlaceId::Grove {
-                        props.add(&mushroom(noise.range(0.2, 0.4)), Place::at(at));
-                    } else {
-                        props.add(&mossy_rock(noise.range(0.15, 0.4), hex("#8a95a5")), spin);
-                    }
-                } else if roll < 0.295 {
-                    props.add(&stump(noise.range(0.7, 1.1)), spin);
-                } else if roll < 0.305 {
-                    props.add(&fallen_log(noise.range(1.6, 2.8)), spin);
-                }
-                continue;
-            }
-            if !rocky && path < 3.0 {
-                // Along the paths: a border of flowers and a few bushes.
-                if roll < 0.2 {
-                    let color = petals[(noise.rand() * 6.0) as usize % 6];
-                    small_flowers(props.at(at), at, color, &mut noise);
-                } else if roll < 0.23 {
-                    let color = mix(l.low, hex("#2f7a4f"), 0.4);
-                    let berries = noise.rand() < 0.3;
-                    props.add(
-                        &bush(noise.range(0.35, 0.6), color, berries, &mut noise),
-                        spin,
-                    );
-                }
-                continue;
-            }
-            let meadow = blooms.at(px * 0.08, pz * 0.08);
-            if !rocky && meadow > 0.52 && roll < 0.45 {
-                // A meadow in bloom, mostly of one colour.
-                let main = petals[((meadow * 37.0) as usize) % 6];
-                let color = if noise.rand() < 0.75 {
-                    main
-                } else {
-                    hex("#ffffff")
-                };
-                small_flowers(props.at(at), at, color, &mut noise);
-            } else if roll < 0.04 && !rocky {
-                let color = petals[(noise.rand() * 6.0) as usize % 6];
-                flowers(props.at(at), at, color, &mut noise);
-            } else if roll < 0.055 {
-                props.add(&mossy_rock(noise.range(0.12, 0.35), hex("#8a95a5")), spin);
-            } else if roll < 0.085 && wild {
-                let color = mix(l.low, hex("#2f7a4f"), 0.4);
-                let berries = noise.rand() < 0.3;
-                props.add(
-                    &bush(noise.range(0.5, 0.9), color, berries, &mut noise),
-                    spin,
-                );
-            } else if roll < 0.1 + (forest - 0.3).max(0.0) * 0.15 && from_heart > 7.0 && path > 4.5
-            {
-                // A lone tree in the open.
-                let mesh = if matches!(place, PlaceId::Cliffs | PlaceId::Lake | PlaceId::Summit)
-                    || noise.rand() < 0.3
-                {
-                    pine(noise.range(3.0, 5.5), &mut noise)
-                } else if noise.rand() < 0.3 {
-                    let fruit = noise.rand() < 0.5;
-                    blossom(noise.range(2.0, 2.8), &mut noise, fruit)
-                } else {
-                    tree(
-                        noise.range(1.8, 3.0),
-                        mix(hex("#3fa86a"), l.high, 0.35),
-                        &mut noise,
-                    )
-                };
-                props.add(&mesh, spin);
-            } else if roll < 0.1015 + (forest - 0.3).max(0.0) * 0.15
-                && matches!(
-                    place,
-                    PlaceId::Meadow | PlaceId::Grove | PlaceId::Camp | PlaceId::River
-                )
-            {
-                let color = [
-                    hex("#ffd45c"),
-                    hex("#ff8a72"),
-                    hex("#7cc7ff"),
-                    hex("#c4b2ff"),
-                ][(noise.rand() * 4.0) as usize % 4];
-                let fly = [at[0], at[1] + noise.range(0.6, 1.4), at[2]];
-                let mesh = Mesh::default().with(&butterfly(color), Place::at(fly));
-                parts.push(Part::moving(
-                    "butterfly",
-                    fly,
-                    mesh,
-                    crate::anim::Anim::Float,
-                    noise.rand(),
-                    3.0,
-                ));
-            }
-        }
-        x += step;
-    }
-    (grassy, props, parts)
 }
 
 /// The sky of a region, for the engine to draw around the camera, far away: the dome
@@ -887,56 +516,7 @@ pub fn sky(place: PlaceId) -> Sky {
     }
 }
 
-/// The whole open world: the land, and the props of every region around its heart.
-pub fn open_world() -> Model {
-    // The props of each place stand around its clearing at (0, 1): here, the region's
-    // heart. Each region's props are one part, the engine draws them with an outline.
-    let mut regions = Vec::new();
-    let mut parts = Vec::new();
-    for r in &REGIONS {
-        let c = centre(r);
-        let origin = [c[0], c[1] - 1.0];
-        let l = look(r.place);
-        let mut noise = Noise(l.seed * 104_729);
-        let ground = |x: f32, z: f32| ground_height(origin[0] + x, origin[1] + z);
-        let (props, moving) = decorate(r.place, &l, &ground, &mut noise);
-        regions.push(Mesh::default().with(&props, Place::at([origin[0], 0.0, origin[1]])));
-        for mut p in moving {
-            // The river's own water: the stream takes its place in the open world.
-            if r.place == PlaceId::River && p.name == "water" {
-                continue;
-            }
-            p.pivot = [p.pivot[0] + origin[0], p.pivot[1], p.pivot[2] + origin[1]];
-            parts.push(p);
-        }
-    }
-    let (grass, mut props, butterflies) = cover();
-    details(&mut props);
-    parts.extend(butterflies);
-    let heights = Heights::new();
-    let casting: Vec<&Mesh> = regions.iter().chain(props.map.values()).collect();
-    let land = terrain(&heights, &shadows(&heights, &casting));
-    let mut chunked = vec![
-        Part::fixed("land", land),
-        Part::fixed("water", stream_water()),
-    ];
-    chunked.extend(regions.into_iter().map(|m| Part::fixed("props", m)));
-    chunked.extend(props.parts("props"));
-    chunked.extend(grass.parts("grass"));
-    parts.splice(0..0, chunked);
-    // Far away, all around: mountains in the haze.
-    let mut noise = Noise(77);
-    let (min, max) = (metres(koru_core::world::MIN), metres(koru_core::world::MAX));
-    let centre = [(min[0] + max[0]) / 2.0, (min[1] + max[1]) / 2.0];
-    parts.push(Part::fixed(
-        "far",
-        crate::nature::mountains(centre, 125.0, hex("#7f98b8"), hex("#eef4ff"), &mut noise),
-    ));
-    Model {
-        parts,
-        environment: Some(environment(PlaceId::Camp)),
-    }
-}
+pub use crate::chunk::{open_world, valley};
 
 /// The light of a region: sky, fog, sun and ambient.
 pub fn environment(place: PlaceId) -> Environment {
@@ -1170,10 +750,16 @@ mod tests {
             );
         }
         let world = open_world();
-        let v = world.vertex_count();
-        // Lush, but still light enough for a phone (the engine draws only nearby chunks).
-        assert!((50_000..1_500_000).contains(&v), "{v} vertices");
         assert!(world.parts.iter().filter(|p| p.name == "props").count() > 20);
+        // Lush, but light enough for a phone: the engines keep the valley and a few chunks.
+        let v = crate::chunk::valley().vertex_count();
+        assert!((10_000..600_000).contains(&v), "{v} vertices in the valley");
+        let near = crate::chunk::chunks_around(0.0, 33.0, 60.0);
+        let v: usize = near
+            .iter()
+            .map(|&(x, z)| crate::chunk::chunk(x, z).vertex_count())
+            .sum();
+        assert!((20_000..1_500_000).contains(&v), "{v} vertices nearby");
         let game = Game::new(3);
         let s = open_stage(&game);
         assert_eq!(s.team.len(), 1);

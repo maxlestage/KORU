@@ -225,6 +225,24 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   que le balayage : le monde se joue aussi sans viser.
 - Les Hauts Vents restent fermés tant qu'aucune créature n'a évolué.
 
+**Le monde n'a pas de bord.** Autour de la vallée s'étendent **les Terres sauvages**,
+générées à l'infini (jusqu'à 200 km dans chaque direction) à partir d'un bruit déterministe :
+la même graine donne toujours le même paysage. Six biomes s'y succèdent — plaines, forêts,
+collines, lacs, montagnes et neiges — chacun avec son relief, sa végétation (sapins
+enneigés, bouleaux, arbres fruitiers, nénuphars, roseaux…) et ses créatures. Plus on
+s'éloigne du campement, plus les créatures sauvages sont fortes (niveau 3 près de la
+vallée, jusqu'à 40 très loin), et des objets, Graines d'éveil comprises, attendent au sol.
+
+- **Les règles** ([`world.rs`](game/core/src/world.rs), [`game.rs`](game/core/src/game.rs)) :
+  `biome()`, et `wander()` qui fait apparaître créatures et objets autour du joueur et
+  oublie ceux restés loin derrière.
+- **La 3D par parcelles** ([`chunk.rs`](game/view/src/chunk.rs)) : le terrain est découpé
+  en parcelles de 32 m, construites à la demande. Le directeur dit quelles parcelles
+  charger et lesquelles oublier selon la position et la distance de vue
+  (`Director::chunk_work`) ; le navigateur et Unity (`koru_director_chunk_load`,
+  `koru_director_chunk_drop`, `koru_view_chunk`) n'en gardent que quelques-unes en
+  mémoire, quelle que soit la distance parcourue.
+
 **Les attaques se voient** : l'attaquant s'élance, des projectiles de son élément volent
 en arc jusqu'à la cible (feuilles, gouttes, étincelles, galets, orbes de lumière,
 tourbillons), puis éclatent à l'impact pendant que la cible est secouée. La chorégraphie
@@ -326,8 +344,11 @@ modelé. En combat, la caméra se rapproche pour bien les voir.
 - **La barre d'expérience** se voit en combat sous la créature de tête, et dans l'équipe.
 - **La Graine d'éveil** : on la trouve par terre (prairie, rivière, clairière, lac,
   sommet), plusieurs fois ; une créature qui la croque gagne un niveau (hors combat).
-- **Le personnage du joueur** : un jeune explorateur avec un sac à dos et une pousse
-  de fougère dans les cheveux, que l'équipe suit partout. Peau, cheveux, coiffure et
+- **Le personnage du joueur** : un jeune explorateur dessiné comme les créatures —
+  grosse tête ronde, mêmes grands yeux brillants, joues roses et sourire, cheveux
+  volumineux avec une frange et une pousse de fougère, écharpe rouge, moufles, bottes
+  rondes et sac à dos avec sa couverture roulée. La créature de tête marche à ses côtés,
+  jamais entre lui et la caméra. Peau, cheveux, coiffure (courte, longue, chignon) et
   tenue se choisissent dans les réglages.
 - **Se déplacer librement** : un joystick du côté de la main qui joue (et les flèches
   du clavier) fait marcher le personnage dans toutes les directions ; toucher le sol

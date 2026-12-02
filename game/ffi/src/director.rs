@@ -15,6 +15,8 @@ pub struct KoruDirector {
     director: Director,
     draws: Vec<Draw>,
     keys: Vec<CString>,
+    /// The chunks of land to load and to drop after the last step.
+    work: koru_view::director::ChunkWork,
 }
 
 /// A new director. Free it with [`koru_director_free`].
@@ -24,6 +26,7 @@ pub extern "C" fn koru_director_new() -> *mut KoruDirector {
         director: Director::new(),
         draws: Vec::new(),
         keys: Vec::new(),
+        work: Default::default(),
     }))
 }
 
@@ -69,6 +72,7 @@ pub unsafe extern "C" fn koru_director_step(
         return;
     };
     d.director.step(now, dt, aspect);
+    d.work = d.director.chunk_work(2);
     d.draws = d.director.draws();
     d.keys = d
         .draws
@@ -258,11 +262,67 @@ pub unsafe extern "C" fn koru_view_model(key: *const c_char) -> *mut KoruModel {
     boxed(unsafe { from_c(key) }.and_then(director::model))
 }
 
-/// The whole open world: the land, the water, the props by chunks, the grass far away,
-/// the moving decorations. Free with `koru_view_free`.
+/// The whole valley with its land, in one model (for pictures; engines stream chunks).
+/// Free with `koru_view_free`.
 #[unsafe(no_mangle)]
 pub extern "C" fn koru_view_open_world() -> *mut KoruModel {
     boxed(Some(koru_view::open::open_world()))
+}
+
+/// The valley's landmarks, always there: the props of the places, the stream, the
+/// signposts and lanterns. Free with `koru_view_free`.
+#[unsafe(no_mangle)]
+pub extern "C" fn koru_view_valley() -> *mut KoruModel {
+    boxed(Some(koru_view::chunk::valley()))
+}
+
+/// A chunk of land (32 m), the same every time. Free with `koru_view_free`.
+#[unsafe(no_mangle)]
+pub extern "C" fn koru_view_chunk(x: i32, z: i32) -> *mut KoruModel {
+    boxed(Some(koru_view::chunk::chunk(x, z)))
+}
+
+/// The next chunk of land to load after the last step: writes its two numbers and returns
+/// true, or false when there is none.
+///
+/// # Safety
+/// `director` comes from this library; `out` has room for 2 integers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_chunk_load(
+    director: *mut KoruDirector,
+    out: *mut i32,
+) -> bool {
+    let Some(d) = (unsafe { director.as_mut() }) else {
+        return false;
+    };
+    if out.is_null() || d.work.load.is_empty() {
+        return false;
+    }
+    let (x, z) = d.work.load.remove(0);
+    unsafe { ptr::copy_nonoverlapping([x, z].as_ptr(), out, 2) };
+    true
+}
+
+/// The next chunk of land to drop after the last step, as `koru_director_chunk_load`.
+///
+/// # Safety
+/// `director` comes from this library; `out` has room for 2 integers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_chunk_drop(
+    director: *mut KoruDirector,
+    out: *mut i32,
+) -> bool {
+    let Some(d) = (unsafe { director.as_mut() }) else {
+        return false;
+    };
+    if out.is_null() {
+        return false;
+    }
+    let Some((x, z)) = d.work.drop.pop() else {
+        return false;
+    };
+    unsafe { ptr::copy_nonoverlapping([x, z].as_ptr(), out, 2) };
+    true
 }
 
 /// How a part is drawn: writes 5 floats (gloss, fog, outline width in metres, the
@@ -352,9 +412,14 @@ mod tests {
             crate::koru_string_free(step);
             assert!(koru_director_steer(d, 0.0, 0.0).is_null());
             koru_director_show(d, game, now);
-            let world = koru_view_open_world();
-            assert!(crate::view::koru_view_part_count(world) > 50);
-            crate::view::koru_view_free(world);
+            let valley = koru_view_valley();
+            assert!(crate::view::koru_view_part_count(valley) > 10);
+            crate::view::koru_view_free(valley);
+            let mut cell = [0i32; 2];
+            assert!(koru_director_chunk_load(d, cell.as_mut_ptr()));
+            let chunk = koru_view_chunk(cell[0], cell[1]);
+            assert!(crate::view::koru_view_part_count(chunk) >= 1);
+            crate::view::koru_view_free(chunk);
             koru_director_free(d);
             crate::koru_game_free(game);
         }
