@@ -600,22 +600,60 @@ fn people<F: Fn(Command) + Copy + 'static>(
                 .child(picture(current.character))
                 .child(
                     p().class("gsetting__name")
-                        .child(strong().text(format!(
-                            "{} · {}",
-                            text::setting(key, gl),
-                            name(current.character)
-                        )))
+                        .child(strong().text(name(current.character)))
                         .child(span().text(text::setting_help(key, gl))),
+                ),
+        )
+        // Who to show: everyone, women or men (radio buttons; the page's style hides the
+        // others, nothing is redrawn).
+        .child(
+            div()
+                .class("gpeople__who")
+                .attr("role", "radiogroup")
+                .children(
+                    [
+                        ("all", ["Tous", "All", "Todos"]),
+                        ("f", ["Femmes", "Women", "Mujeres"]),
+                        ("m", ["Hommes", "Men", "Hombres"]),
+                    ]
+                    .into_iter()
+                    .map(|(id, words)| {
+                        let word = match gl {
+                            GameLang::Fr => words[0],
+                            GameLang::En => words[1],
+                            GameLang::Es => words[2],
+                        };
+                        let input = input()
+                            .attr("type", "radio")
+                            .attr("name", "gpeople-who")
+                            .attr("value", id)
+                            .attr("id", format!("gpeople-{id}"));
+                        let input = if id == "all" {
+                            input.attr("checked", "")
+                        } else {
+                            input
+                        };
+                        Node::from(
+                            label()
+                                .attr("for", format!("gpeople-{id}"))
+                                .child(input)
+                                .child(span().text(word)),
+                        )
+                    }),
                 ),
         )
         .child(div().class("gpeople__grid").attr("role", "group").children(
             current.choices(key).into_iter().map(|c| {
                 let n = c.settings.character;
+                let female = koru_view::people::everyone()
+                    .get(usize::from(n))
+                    .is_some_and(|p| p.female);
                 let command = Command::Settings {
                     settings: c.settings,
                 };
                 button()
                     .attr("type", "button")
+                    .attr("data-who", if female { "f" } else { "m" })
                     .attr("aria-pressed", c.selected.to_string())
                     .on_click(move |_e| play(command.clone()))
                     .child(picture(n))
