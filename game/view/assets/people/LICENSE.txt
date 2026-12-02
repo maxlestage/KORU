@@ -3,9 +3,9 @@ The models, textures and animations these files are made from are by Quaternius
 https://creativecommons.org/publicdomain/zero/1.0/
 
 - Universal Base Characters (standard version): heads, eyes, brows, hairstyles, beards.
-- Modular Character Outfits - Fantasy (standard version): ranger and peasant outfits.
 - Universal Animation Library (standard version): idle, walk and jog.
 
 people.bin and the JPEG textures are made from them by
-game/view/examples/import_people.rs (new cloth colours are dyed there).
-The sneakers are drawn in Rust (game/view/src/people.rs).
+game/view/examples/import_people.rs. The clothes (T-shirt, long sleeves, hoodie, jeans,
+joggers, shorts) are made there from the bodies, their cloth painted there; the hood and
+the sneakers are drawn in Rust (game/view/src/people.rs).

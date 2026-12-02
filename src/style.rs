@@ -480,7 +480,7 @@ button{font:inherit;color:inherit}
 .gpeople{grid-template-columns:1fr}
 .gpeople__now{display:flex;gap:.9rem;align-items:center;cursor:pointer;list-style:none}
 .gpeople__now::-webkit-details-marker{display:none}
-.gpeople__face{display:block;aspect-ratio:3/4;border-radius:.6rem;background-color:var(--bg);background-image:url(../people/everyone.jpg?v=1);background-size:1000% 2500%}
+.gpeople__face{display:block;aspect-ratio:3/4;border-radius:.6rem;background-color:var(--bg);background-image:url(../people/everyone.jpg?v=2);background-size:1000% 2500%}
 .gpeople__now .gpeople__face{width:4.5rem;flex:none;border:2px solid var(--fern);border-radius:.9rem}
 .gpeople__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(4.6rem,1fr));gap:.5rem;margin-top:.9rem;max-height:28rem;overflow-y:auto;overscroll-behavior:contain;padding:.2rem}
 .gpeople__grid button{display:grid;gap:.15rem;padding:.25rem;border-radius:.9rem;border:2px solid var(--line);background:var(--surface);color:var(--muted);font-weight:800;font-size:.75rem;cursor:pointer;min-height:2.9rem}

@@ -19,6 +19,12 @@ use serde_json::Value;
 type M = [[f32; 4]; 4];
 
 /// The animated translation and rotation of each node, by name.
+/// Room around a limb: the bone from one point to another, and the radius at both ends.
+type Room = Option<([f32; 3], [f32; 3], f32, f32)>;
+
+/// How a garment's cloth is painted: position and normal at rest, grain, noise → shade.
+type Cloth<'a> = &'a dyn Fn([f32; 3], [f32; 3], f32, f32) -> f32;
+
 type Moves = std::collections::HashMap<String, (Option<Vec<f32>>, Option<Vec<f32>>)>;
 
 const IDENTITY: M = [
@@ -390,6 +396,8 @@ struct Piece {
     uvs: Vec<[f32; 2]>,
     joints: Vec<[u8; 4]>,
     weights: Vec<[f32; 4]>,
+    /// The bone that carries each vertex most.
+    main: Vec<u8>,
     indices: Vec<u32>,
 }
 
@@ -482,6 +490,7 @@ fn pieces(
                 uvs: Vec::new(),
                 joints: Vec::new(),
                 weights: Vec::new(),
+                main: Vec::new(),
                 indices: Vec::new(),
             };
             let mut main = Vec::with_capacity(n);
@@ -514,6 +523,7 @@ fn pieces(
                 p.joints.push(js);
                 p.weights.push(ws);
                 main.push(names[sj[best.0]].clone());
+                p.main.push(map[best.0]);
             }
             for t in idx.chunks(3) {
                 let tri = [t[0] as usize, t[1] as usize, t[2] as usize];
@@ -538,6 +548,7 @@ fn compact(p: Piece) -> Piece {
         uvs: Vec::new(),
         joints: Vec::new(),
         weights: Vec::new(),
+        main: Vec::new(),
         indices: Vec::new(),
     };
     for &i in &p.indices {
@@ -549,6 +560,7 @@ fn compact(p: Piece) -> Piece {
             q.uvs.push(p.uvs[i]);
             q.joints.push(p.joints[i]);
             q.weights.push(p.weights[i]);
+            q.main.push(p.main[i]);
         }
         q.indices.push(map[i]);
     }
@@ -592,73 +604,389 @@ fn grey(img: &RgbImage) -> RgbImage {
     })
 }
 
-/// A lighter skin from a darker one, by the ratio of the two head textures.
-fn lighter(img: &RgbImage, dark: &RgbImage, light: &RgbImage) -> RgbImage {
-    let mean = |i: &RgbImage| {
-        let mut s = [0.0f64; 3];
-        for p in i.pixels() {
-            for k in 0..3 {
-                s[k] += p[k] as f64;
+/// Where the bones stand, at rest, in the game's space: the landmarks the clothes are cut
+/// and painted by.
+struct Marks {
+    at: std::collections::HashMap<String, [f32; 3]>,
+}
+
+impl Marks {
+    fn get(&self, b: &str) -> [f32; 3] {
+        self.at[b]
+    }
+    /// How far `p` is along the bone from `a` to `b` (0 at `a`, 1 at `b`).
+    fn along(&self, p: [f32; 3], a: &str, b: &str) -> f32 {
+        let (a, b) = (self.get(a), self.get(b));
+        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let l = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / l.max(1e-9)
+    }
+}
+
+/// A garment: the part of the body it covers (`keep`, by main bone and position at rest),
+/// smoothed (the muscles disappear under the cloth) and moved out along the normals by
+/// `offset` metres. It keeps the body's bones, weights and texture coordinates.
+/// How a garment hangs: its distance from the skin, how much it is smoothed, the least
+/// room it leaves around a limb (`room`: a bone from `a` to `b` and a radius at both ends),
+/// whether it drapes straight down the front and the back of the chest, and the height of
+/// a straight bottom hem.
+struct Fit<'a> {
+    offset: f32,
+    passes: usize,
+    room: &'a dyn Fn(&str, [f32; 3]) -> Room,
+    drape: Option<(f32, f32)>,
+    hem: Option<f32>,
+    /// A band of cloth hanging straight from the bottom edge, this long: the hips are
+    /// covered in one piece, not leg by leg.
+    skirt: Option<f32>,
+}
+
+#[allow(clippy::needless_range_loop)]
+fn shell(
+    body: &Piece,
+    bones: &[String],
+    name: &str,
+    slot: &str,
+    keep: &dyn Fn(&str, [f32; 3]) -> bool,
+    fit: &Fit<'_>,
+) -> Piece {
+    let (offset, passes) = (fit.offset, fit.passes);
+    let kept: Vec<bool> = (0..body.positions.len())
+        .map(|v| keep(&bones[usize::from(body.main[v])], body.positions[v]))
+        .collect();
+    let mut p = Piece {
+        name: name.to_owned(),
+        slot: slot.to_owned(),
+        positions: body.positions.clone(),
+        normals: body.normals.clone(),
+        uvs: body.uvs.clone(),
+        joints: body.joints.clone(),
+        weights: body.weights.clone(),
+        main: body.main.clone(),
+        indices: Vec::new(),
+    };
+    for t in body.indices.chunks(3) {
+        if t.iter().all(|&v| kept[v as usize]) {
+            p.indices.extend_from_slice(t);
+        }
+    }
+    let mut p = compact(p);
+    // Weld the copies of a vertex along the texture seams: they move together.
+    let mut weld: std::collections::HashMap<[i64; 3], usize> = std::collections::HashMap::new();
+    let mut group = Vec::with_capacity(p.positions.len());
+    for q in &p.positions {
+        let key = q.map(|x| (x * 20000.0).round() as i64);
+        let next = weld.len();
+        group.push(*weld.entry(key).or_insert(next));
+    }
+    let n = weld.len();
+    let mut pos = vec![[0.0f32; 3]; n];
+    for (v, &g) in group.iter().enumerate() {
+        pos[g] = p.positions[v];
+    }
+    let mut near: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for t in p.indices.chunks(3) {
+        let g = [
+            group[t[0] as usize],
+            group[t[1] as usize],
+            group[t[2] as usize],
+        ];
+        for (a, b) in [(g[0], g[1]), (g[1], g[2]), (g[2], g[0])] {
+            if !near[a].contains(&b) {
+                near[a].push(b);
+            }
+            if !near[b].contains(&a) {
+                near[b].push(a);
             }
         }
-        let n = (i.width() * i.height()) as f64;
-        [s[0] / n, s[1] / n, s[2] / n]
-    };
-    let (d, l) = (mean(dark), mean(light));
-    let ratio = [l[0] / d[0], l[1] / d[1], l[2] / d[2]];
-    RgbImage::from_fn(img.width(), img.height(), |x, y| {
-        let p = img.get_pixel(x, y);
-        image::Rgb([0, 1, 2].map(|k| (p[k] as f64 * ratio[k]).min(255.0) as u8))
-    })
-}
-
-fn hsv(p: &image::Rgb<u8>) -> (f32, f32, f32) {
-    let [r, g, b] = [p[0], p[1], p[2]].map(|c| c as f32 / 255.0);
-    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
-    let d = max - min;
-    let h = if d < 1e-6 {
-        0.0
-    } else if max == r {
-        60.0 * ((g - b) / d).rem_euclid(6.0)
-    } else if max == g {
-        60.0 * ((b - r) / d + 2.0)
-    } else {
-        60.0 * ((r - g) / d + 4.0)
-    };
-    (h, if max > 0.0 { d / max } else { 0.0 }, max)
-}
-
-fn from_hsv(h: f32, s: f32, v: f32) -> image::Rgb<u8> {
-    let c = v * s;
-    let x = c * (1.0 - ((h / 60.0).rem_euclid(2.0) - 1.0).abs());
-    let (r, g, b) = match (h.rem_euclid(360.0) / 60.0) as u32 {
-        0 => (c, x, 0.0),
-        1 => (x, c, 0.0),
-        2 => (0.0, c, x),
-        3 => (0.0, x, c),
-        4 => (x, 0.0, c),
-        _ => (c, 0.0, x),
-    };
-    let m = v - c;
-    image::Rgb([r, g, b].map(|u| ((u + m).clamp(0.0, 1.0) * 255.0) as u8))
-}
-
-/// A texture with the colours `pick` selects changed by `change` (hue, saturation, value).
-fn recolour(
-    img: &RgbImage,
-    pick: impl Fn(f32, f32, f32) -> bool,
-    change: impl Fn(f32, f32, f32) -> (f32, f32, f32),
-) -> RgbImage {
-    RgbImage::from_fn(img.width(), img.height(), |x, y| {
-        let p = img.get_pixel(x, y);
-        let (h, s, v) = hsv(p);
-        if pick(h, s, v) {
-            let (h, s, v) = change(h, s, v);
-            from_hsv(h, s.clamp(0.0, 1.0), v.clamp(0.0, 1.0))
-        } else {
-            *p
+    }
+    // The edges of the garment (its hems) stay where they are.
+    let mut edge_count: std::collections::HashMap<(usize, usize), u32> =
+        std::collections::HashMap::new();
+    for t in p.indices.chunks(3) {
+        let g = [
+            group[t[0] as usize],
+            group[t[1] as usize],
+            group[t[2] as usize],
+        ];
+        for (a, b) in [(g[0], g[1]), (g[1], g[2]), (g[2], g[0])] {
+            *edge_count.entry((a.min(b), a.max(b))).or_default() += 1;
         }
-    })
+    }
+    let mut hem = vec![false; n];
+    for ((a, b), c) in &edge_count {
+        if *c == 1 {
+            hem[*a] = true;
+            hem[*b] = true;
+        }
+    }
+    // Taubin smoothing: smooth without shrinking.
+    for pass in 0..passes * 2 {
+        let k = if pass % 2 == 0 { 0.5 } else { -0.53 };
+        let before = pos.clone();
+        for g in 0..n {
+            if hem[g] || near[g].is_empty() {
+                continue;
+            }
+            let mut m = [0.0f32; 3];
+            for &o in &near[g] {
+                for i in 0..3 {
+                    m[i] += before[o][i] / near[g].len() as f32;
+                }
+            }
+            for i in 0..3 {
+                pos[g][i] = before[g][i] + (m[i] - before[g][i]) * k;
+            }
+        }
+    }
+    // The bone of each welded vertex.
+    let mut main = vec![0u8; n];
+    for (v, &g) in group.iter().enumerate() {
+        main[g] = p.main[v];
+    }
+    let name_of = |g: usize| bones[usize::from(main[g])].as_str();
+    // Draping: the cloth falls straight from the chest (front) and the shoulder blades
+    // (back) down to the hem, instead of following the belly and the waist.
+    if let Some((low, high)) = fit.drape {
+        let bin = |x: f32| (x * 60.0).round() as i64;
+        let mut front: std::collections::HashMap<i64, Vec<(f32, f32)>> =
+            std::collections::HashMap::new();
+        let mut back: std::collections::HashMap<i64, Vec<(f32, f32)>> =
+            std::collections::HashMap::new();
+        for g in 0..n {
+            let b = name_of(g);
+            if !(b.starts_with("spine") || b == "pelvis" || b.starts_with("clavicle")) {
+                continue;
+            }
+            let q = pos[g];
+            if q[1] > low && q[1] < high {
+                let side = if q[2] < 0.0 { &mut front } else { &mut back };
+                side.entry(bin(q[0])).or_default().push((q[1], q[2]));
+            }
+        }
+        for g in 0..n {
+            let b = name_of(g);
+            if !(b.starts_with("spine") || b == "pelvis" || b.starts_with("clavicle")) {
+                continue;
+            }
+            let q = pos[g];
+            if q[1] <= low - 0.08 || q[1] >= high {
+                continue;
+            }
+            let k = bin(q[0]);
+            if q[2] < 0.0 {
+                if let Some(c) = front.get(&k) {
+                    let most = c
+                        .iter()
+                        .filter(|(y, _)| *y >= q[1])
+                        .map(|(_, z)| *z)
+                        .fold(q[2], f32::min);
+                    pos[g][2] = most;
+                }
+            } else if let Some(c) = back.get(&k) {
+                let most = c
+                    .iter()
+                    .filter(|(y, _)| *y >= q[1])
+                    .map(|(_, z)| *z)
+                    .fold(q[2], f32::max);
+                pos[g][2] = most;
+            }
+        }
+    }
+    // Room around the limbs: sleeves and trouser legs are tubes, not skin.
+    for g in 0..n {
+        if let Some((a, b, ra, rb)) = (fit.room)(name_of(g), pos[g]) {
+            let q = pos[g];
+            let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).max(1e-9);
+            let t = (((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1] + (q[2] - a[2]) * d[2]) / l)
+                .clamp(0.0, 1.0);
+            let c = [0, 1, 2].map(|i| a[i] + d[i] * t);
+            let r = [q[0] - c[0], q[1] - c[1], q[2] - c[2]];
+            let len = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+            let want = ra + (rb - ra) * t;
+            if len > 1e-5 && len < want {
+                pos[g] = [0, 1, 2].map(|i| c[i] + r[i] / len * want);
+            }
+        }
+    }
+    // Straight cuffs: the edge of a sleeve or a trouser leg lies across its limb.
+    let mut ends: std::collections::HashMap<u8, Vec<(usize, f32)>> =
+        std::collections::HashMap::new();
+    for g in 0..n {
+        if !hem[g] {
+            continue;
+        }
+        if let Some((a, b, _, _)) = (fit.room)(name_of(g), pos[g]) {
+            let q = pos[g];
+            let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).max(1e-9);
+            let t = ((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1] + (q[2] - a[2]) * d[2]) / l;
+            if t > 0.2 {
+                ends.entry(main[g]).or_default().push((g, t));
+            }
+        }
+    }
+    for (_, list) in ends {
+        let mean = list.iter().map(|(_, t)| t).sum::<f32>() / list.len() as f32;
+        for (g, t) in list {
+            if (t - mean).abs() < 0.2
+                && let Some((a, b, _, _)) = (fit.room)(name_of(g), pos[g])
+            {
+                let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                pos[g] = [0, 1, 2].map(|i| pos[g][i] + d[i] * (mean - t));
+            }
+        }
+    }
+    // A straight bottom hem.
+    if let Some(y) = fit.hem {
+        for g in 0..n {
+            if hem[g] && pos[g][1] < y + 0.06 {
+                pos[g][1] = y - 0.01;
+            }
+        }
+    }
+    // Normals of the smooth shape, turned the way the body's looked.
+    let mut normal = vec![[0.0f32; 3]; n];
+    for t in p.indices.chunks(3) {
+        let g = [
+            group[t[0] as usize],
+            group[t[1] as usize],
+            group[t[2] as usize],
+        ];
+        let (a, b, c) = (pos[g[0]], pos[g[1]], pos[g[2]]);
+        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        let f = [
+            u[1] * w[2] - u[2] * w[1],
+            u[2] * w[0] - u[0] * w[2],
+            u[0] * w[1] - u[1] * w[0],
+        ];
+        for &x in &g {
+            for i in 0..3 {
+                normal[x][i] += f[i];
+            }
+        }
+    }
+    for (v, &g) in group.iter().enumerate() {
+        let mut m = normal[g];
+        let l = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt().max(1e-9);
+        m = m.map(|x| x / l);
+        let old = p.normals[v];
+        if m[0] * old[0] + m[1] * old[1] + m[2] * old[2] < 0.0 {
+            m = m.map(|x| -x);
+        }
+        p.normals[v] = m;
+        p.positions[v] = [0, 1, 2].map(|i| pos[g][i] + m[i] * offset);
+    }
+    if let (Some(length), Some(cut)) = (fit.skirt, fit.hem) {
+        // The bottom edge, as one ring around the hips, in order.
+        let mut ring: Vec<usize> = Vec::new();
+        let mut seen = vec![false; n];
+        for (v, &g) in group.iter().enumerate() {
+            if hem[g] && !seen[g] && p.positions[v][1] < cut + 0.02 {
+                seen[g] = true;
+                ring.push(v);
+            }
+        }
+        if ring.len() > 8 {
+            let cx = ring.iter().map(|&v| p.positions[v][0]).sum::<f32>() / ring.len() as f32;
+            let cz = ring.iter().map(|&v| p.positions[v][2]).sum::<f32>() / ring.len() as f32;
+            let angle = |v: usize| (p.positions[v][2] - cz).atan2(p.positions[v][0] - cx);
+            ring.sort_by(|&a, &b| angle(a).total_cmp(&angle(b)));
+            let base = p.positions.len() as u32;
+            for (k, &v) in ring.iter().enumerate() {
+                let q = p.positions[v];
+                let out = [q[0] - cx, 0.0, q[2] - cz];
+                let l = (out[0] * out[0] + out[2] * out[2]).sqrt().max(1e-6);
+                let out = [out[0] / l, 0.0, out[2] / l];
+                for (dy, flare) in [(0.0, 0.0), (length, 0.012)] {
+                    p.positions
+                        .push([q[0] + out[0] * flare, q[1] - dy, q[2] + out[2] * flare]);
+                    p.normals.push(out);
+                    p.uvs.push(p.uvs[v]);
+                    p.joints.push(p.joints[v]);
+                    p.weights.push(p.weights[v]);
+                    p.main.push(p.main[v]);
+                }
+                let next = ((k + 1) % ring.len()) as u32;
+                let (a, b) = (base + k as u32 * 2, base + next * 2);
+                p.indices.extend([a, b, a + 1, b, b + 1, a + 1]);
+            }
+        }
+    }
+    p
+}
+
+fn hash2(x: i64, y: i64) -> f32 {
+    let mut h = (x.wrapping_mul(374_761_393) ^ y.wrapping_mul(668_265_263)) as u64;
+    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+    ((h ^ (h >> 16)) & 0xffff) as f32 / 65535.0
+}
+
+/// The cloth of a garment, painted where its triangles lie in the texture: shades of light
+/// grey (the colour comes from the character), with its seams, ribs, pockets and hems,
+/// placed by the position and normal of the body at rest.
+fn paint(pieces: &[&Piece], size: u32, cloth: Cloth<'_>) -> RgbImage {
+    let mut img = RgbImage::from_pixel(size, size, image::Rgb([235, 235, 235]));
+    let s = size as f32;
+    for p in pieces {
+        for t in p.indices.chunks(3) {
+            let v = [t[0] as usize, t[1] as usize, t[2] as usize];
+            let uv = v.map(|i| [p.uvs[i][0] * s, p.uvs[i][1] * s]);
+            let area = (uv[1][0] - uv[0][0]) * (uv[2][1] - uv[0][1])
+                - (uv[1][1] - uv[0][1]) * (uv[2][0] - uv[0][0]);
+            if area.abs() < 1e-9 {
+                continue;
+            }
+            let lo = [0, 1].map(|k| {
+                uv.iter()
+                    .map(|q| q[k])
+                    .fold(f32::MAX, f32::min)
+                    .floor()
+                    .max(0.0) as i64
+                    - 1
+            });
+            let hi = [0, 1].map(|k| {
+                (uv.iter().map(|q| q[k]).fold(f32::MIN, f32::max).ceil() as i64 + 1)
+                    .min(size as i64 - 1)
+            });
+            for y in lo[1].max(0)..=hi[1] {
+                for x in lo[0].max(0)..=hi[0] {
+                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let w0 = ((uv[1][0] - px) * (uv[2][1] - py)
+                        - (uv[1][1] - py) * (uv[2][0] - px))
+                        / area;
+                    let w1 = ((uv[2][0] - px) * (uv[0][1] - py)
+                        - (uv[2][1] - py) * (uv[0][0] - px))
+                        / area;
+                    let w2 = 1.0 - w0 - w1;
+                    // A pixel of margin: no seams between the islands.
+                    if w0 < -0.06 || w1 < -0.06 || w2 < -0.06 {
+                        continue;
+                    }
+                    let q = [0, 1, 2].map(|k| {
+                        p.positions[v[0]][k] * w0
+                            + p.positions[v[1]][k] * w1
+                            + p.positions[v[2]][k] * w2
+                    });
+                    let n = [0, 1, 2].map(|k| {
+                        p.normals[v[0]][k] * w0 + p.normals[v[1]][k] * w1 + p.normals[v[2]][k] * w2
+                    });
+                    let grain = hash2(x, y) * 0.5 + hash2(x / 3, y / 3) * 0.5;
+                    let g = cloth(q, n, grain, hash2(x + y, y - x)).clamp(0.0, 1.0);
+                    let c = (g * 255.0) as u8;
+                    img.put_pixel(x as u32, y as u32, image::Rgb([c, c, c]));
+                }
+            }
+        }
+    }
+    img
+}
+
+/// A soft line: 1 on the line at `d` = 0, fading over `width`.
+fn line(d: f32, width: f32) -> f32 {
+    (1.0 - d.abs() / width).max(0.0)
 }
 
 fn main() {
@@ -673,8 +1001,6 @@ fn main() {
     let base = ubc.join("Base Characters/Godot - UE");
     let textures = ubc.join("Base Characters/Textures");
     let hairs = ubc.join("Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)");
-    let fits = kits.join("outfits/Modular Character Outfits - Fantasy[Standard]");
-    let outfits = fits.join("Exports/glTF (Godot-Unreal)/Outfits");
     let anims =
         kits.join("ual/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb");
 
@@ -690,15 +1016,16 @@ fn main() {
     let ual_rest = ual.pose(None, 0.0);
     let ual_pelvis = ual_rest[uj[bones.iter().position(|b| b == "pelvis").unwrap()]][1][3];
 
-    // Each sex stands on the skeleton of its outfits: every piece is put on it, and the
-    // moves of the animation kit (rotations, and the hips scaled) are played on it.
+    // Each sex stands on the skeleton of its body: every piece is put on it, and the moves
+    // of the animation kit (rotations, and the hips scaled) are played on it.
     struct Skeleton {
         file: Gltf,
         nodes: Vec<usize>,
         rest: Vec<M>,
     }
+    let bodies = ["Superhero_Male_FullBody", "Superhero_Female_FullBody"];
     let skeleton = |file: &str| {
-        let g = Gltf::load(&outfits.join(file));
+        let g = Gltf::load(&base.join(format!("{file}.gltf")));
         let names = g.names();
         let nodes: Vec<usize> = bones
             .iter()
@@ -717,25 +1044,27 @@ fn main() {
             rest,
         }
     };
-    let skeletons = [skeleton("Male_Ranger.gltf"), skeleton("Female_Ranger.gltf")];
+    let skeletons = [skeleton(bodies[0]), skeleton(bodies[1])];
 
     let all = |_: &str| true;
     let any_cut = |_: &str, _: [f32; 3]| true;
     let mut list: Vec<Piece> = Vec::new();
-    for (k, (sex, file)) in [
-        ("m", "Superhero_Male_FullBody"),
-        ("f", "Superhero_Female_FullBody"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let path = base.join(format!("{file}.gltf"));
+    let mut clothes: Vec<(String, Vec<usize>)> = Vec::new();
+    for (k, sex) in ["m", "f"].into_iter().enumerate() {
+        let sk = &skeletons[k];
+        let marks = Marks {
+            at: bones
+                .iter()
+                .enumerate()
+                .map(|(i, b)| (b.clone(), apply(&mul(&TURN, &sk.rest[i]), [0.0; 3], 1.0)))
+                .collect(),
+        };
         let hair_slot = if sex == "m" { "hair_1" } else { "hair_2" };
         let mut ps = pieces(
-            &path,
+            &base.join(format!("{}.gltf", bodies[k])),
             &format!("{sex}_"),
             &bones,
-            &skeletons[k].rest,
+            &sk.rest,
             &all,
             &|m: &str| {
                 Some(match m {
@@ -744,17 +1073,327 @@ fn main() {
                     _ => format!("head_{sex}"),
                 })
             },
-            // Only the head of the body: the outfits are the rest.
-            &|bone: &str, _p: [f32; 3]| bone == "Head" || bone == "neck_01",
+            // The whole body but the feet: the sneakers are there.
+            &|bone: &str, _p: [f32; 3]| !(bone.starts_with("foot") || bone.starts_with("ball")),
         );
         for p in &mut ps {
             p.name = match p.slot.as_str() {
                 "eye" => format!("{sex}_eyes"),
                 s if s.starts_with("hair") => format!("{sex}_brows"),
-                _ => format!("{sex}_head"),
+                _ => format!("{sex}_body"),
             };
         }
+        let body = ps
+            .iter()
+            .find(|p| p.name.ends_with("_body"))
+            .expect("a body");
+        let (pelvis, neck, foot) = (
+            marks.get("pelvis")[1],
+            marks.get("neck_01")[1],
+            marks.get("foot_l")[1],
+        );
+        let side = |b: &str| b[b.len() - 2..].to_owned();
+        // A top goes round the body down to the hips, then hangs straight to its hem.
+        let cut_y = pelvis + 0.01;
+        let torso = |b: &str, p: [f32; 3]| {
+            ((b.starts_with("spine") || b.starts_with("clavicle") || b == "pelvis") && p[1] > cut_y)
+                || (b == "neck_01" && p[1] < neck + 0.012)
+        };
+        let upper = |b: &str, p: [f32; 3], reach: f32| {
+            b.starts_with("upperarm") && marks.along(p, b, &format!("lowerarm{}", side(b))) < reach
+        };
+        let fore = |b: &str, p: [f32; 3], reach: f32| {
+            b.starts_with("lowerarm") && marks.along(p, b, &format!("hand{}", side(b))) < reach
+        };
+        let waist = |b: &str, p: [f32; 3]| {
+            (b == "pelvis" && p[1] < pelvis + 0.12) || (b == "spine_01" && p[1] < pelvis + 0.12)
+        };
+        let at = |b: &str| marks.get(b);
+        let chest = (cut_y - 0.02, at("spine_03")[1] + 0.06);
+        // The room around the arms and the legs, by garment.
+        let arms = |up: (f32, f32), down: (f32, f32)| {
+            move |b: &str, _p: [f32; 3]| -> Room {
+                let s = &b[b.len() - 2..];
+                if b.starts_with("upperarm") {
+                    Some((at(b), at(&format!("lowerarm{s}")), up.0, up.1))
+                } else if b.starts_with("lowerarm") {
+                    Some((at(b), at(&format!("hand{s}")), down.0, down.1))
+                } else {
+                    None
+                }
+            }
+        };
+        let legs = |thigh: (f32, f32), calf: (f32, f32)| {
+            move |b: &str, _p: [f32; 3]| -> Room {
+                let s = &b[b.len() - 2..];
+                if b.starts_with("thigh") {
+                    Some((at(b), at(&format!("calf{s}")), thigh.0, thigh.1))
+                } else if b.starts_with("calf") {
+                    Some((at(b), at(&format!("foot{s}")), calf.0, calf.1))
+                } else {
+                    None
+                }
+            }
+        };
+        let tee_room = arms((0.07, 0.068), (0.0, 0.0));
+        let long_room = arms((0.056, 0.05), (0.048, 0.042));
+        let hoodie_room = arms((0.068, 0.062), (0.06, 0.05));
+        let jeans_room = legs((0.088, 0.072), (0.07, 0.066));
+        let joggers_room = legs((0.09, 0.074), (0.068, 0.05));
+        let shorts_room = legs((0.1, 0.096), (0.0, 0.0));
+        let made = [
+            shell(
+                body,
+                &bones,
+                &format!("{sex}_tee"),
+                &format!("tee_{sex}"),
+                &|b, p| torso(b, p) || upper(b, p, 0.48),
+                &Fit {
+                    offset: 0.012,
+                    passes: 18,
+                    room: &tee_room,
+                    drape: Some(chest),
+                    hem: Some(cut_y),
+                    skirt: Some(0.075),
+                },
+            ),
+            shell(
+                body,
+                &bones,
+                &format!("{sex}_long"),
+                &format!("long_{sex}"),
+                &|b, p| torso(b, p) || upper(b, p, 2.0) || fore(b, p, 0.93),
+                &Fit {
+                    offset: 0.012,
+                    passes: 18,
+                    room: &long_room,
+                    drape: Some(chest),
+                    hem: Some(cut_y),
+                    skirt: Some(0.075),
+                },
+            ),
+            shell(
+                body,
+                &bones,
+                &format!("{sex}_hoodie"),
+                &format!("hoodie_{sex}"),
+                &|b, p| torso(b, p) || upper(b, p, 2.0) || fore(b, p, 0.95),
+                &Fit {
+                    offset: 0.02,
+                    passes: 24,
+                    room: &hoodie_room,
+                    drape: Some(chest),
+                    hem: Some(cut_y),
+                    skirt: Some(0.085),
+                },
+            ),
+            shell(
+                body,
+                &bones,
+                &format!("{sex}_jeans"),
+                &format!("jeans_{sex}"),
+                &|b, p| {
+                    waist(b, p)
+                        || b.starts_with("thigh")
+                        || (b.starts_with("calf") && p[1] > foot + 0.05)
+                },
+                &Fit {
+                    offset: 0.008,
+                    passes: 12,
+                    room: &jeans_room,
+                    drape: None,
+                    hem: None,
+                    skirt: None,
+                },
+            ),
+            shell(
+                body,
+                &bones,
+                &format!("{sex}_joggers"),
+                &format!("joggers_{sex}"),
+                &|b, p| {
+                    waist(b, p)
+                        || b.starts_with("thigh")
+                        || (b.starts_with("calf") && p[1] > foot + 0.06)
+                },
+                &Fit {
+                    offset: 0.01,
+                    passes: 14,
+                    room: &joggers_room,
+                    drape: None,
+                    hem: None,
+                    skirt: None,
+                },
+            ),
+            shell(
+                body,
+                &bones,
+                &format!("{sex}_shorts"),
+                &format!("shorts_{sex}"),
+                &|b, p| {
+                    waist(b, p)
+                        || (b.starts_with("thigh")
+                            && marks.along(p, b, &format!("calf{}", side(b))) < 0.8)
+                },
+                &Fit {
+                    offset: 0.01,
+                    passes: 12,
+                    room: &shorts_room,
+                    drape: None,
+                    hem: None,
+                    skirt: None,
+                },
+            ),
+        ];
+        // Their cloth.
+        let fabric = |g: f32, base: f32| base + (g - 0.5) * 0.07;
+        let rib = |q: [f32; 3]| 0.5 + 0.5 * ((q[0] * 0.7 + q[2]) * 420.0).sin();
+        let neck_at = marks.get("neck_01");
+        let collar = |q: [f32; 3]| {
+            q[1] > neck - 0.035
+                && ((q[0] - neck_at[0]).powi(2) + (q[2] - neck_at[2]).powi(2)).sqrt() < 0.1
+        };
+        let side_seam = |n: [f32; 3]| {
+            if n[0].abs() > 0.9 && n[2].abs() < 0.08 {
+                1.0
+            } else {
+                0.0
+            }
+        };
+        let paints: [Cloth<'_>; 6] = [
+            // T-shirt: a ribbed collar, side seams, hems at the sleeves and the bottom.
+            &|q, n, g, _| {
+                let mut v = fabric(g, 0.92);
+                if collar(q) {
+                    v = 0.8 + rib(q) * 0.08;
+                }
+                v -= side_seam(n) * 0.1;
+                v
+            },
+            // Long sleeves: the same, with ribbed cuffs.
+            &|q, n, g, _| {
+                let mut v = fabric(g, 0.92);
+                if collar(q) {
+                    v = 0.8 + rib(q) * 0.08;
+                }
+                v -= side_seam(n) * 0.1;
+                let cuff = ["_l", "_r"].iter().any(|s| {
+                    let a = marks.along(q, &format!("lowerarm{s}"), &format!("hand{s}"));
+                    (0.8..1.0).contains(&a) && {
+                        let e = marks.get(&format!("lowerarm{s}"));
+                        let h = marks.get(&format!("hand{s}"));
+                        let mid = [0, 1, 2].map(|i| e[i] + (h[i] - e[i]) * a);
+                        ((q[0] - mid[0]).powi(2)
+                            + (q[1] - mid[1]).powi(2)
+                            + (q[2] - mid[2]).powi(2))
+                        .sqrt()
+                            < 0.07
+                    }
+                });
+                if cuff {
+                    v = 0.82 + rib(q) * 0.08;
+                }
+                v
+            },
+            // Hoodie: fleece, a kangaroo pocket, ribbed waistband and cuffs.
+            &|q, n, g, x| {
+                let mut v = fabric(g, 0.9) + (x - 0.5) * 0.03;
+                let front = n[2] < -0.35;
+                let (top, bottom) = (pelvis + 0.14, pelvis - 0.07);
+                let half = 0.1 + (top - q[1]).max(0.0) * 0.25;
+                if front && q[1] < top && q[1] > bottom && q[0].abs() < half {
+                    v -= 0.04;
+                    v -= line(q[1] - top, 0.004) * 0.25 + line(q[0].abs() - half, 0.004) * 0.2;
+                }
+                if q[1] < pelvis + 0.03 {
+                    v = 0.8 + rib(q) * 0.1;
+                }
+                if collar(q) {
+                    v -= 0.08;
+                }
+                let cuff = ["_l", "_r"]
+                    .iter()
+                    .any(|s| marks.along(q, &format!("lowerarm{s}"), &format!("hand{s}")) > 0.8);
+                if cuff && q[1] > pelvis - 0.4 && !front || cuff && q[1] > pelvis - 0.4 {
+                    v = v.min(0.82 + rib(q) * 0.1);
+                }
+                v -= side_seam(n) * 0.08;
+                v
+            },
+            // Jeans: twill, faded on the thighs, seams, pockets, a waistband with loops.
+            &|q, n, g, _| {
+                let twill = 0.5 + 0.5 * ((q[0] + q[1] + q[2]) * 900.0).sin();
+                let mut v = 0.74 + twill * 0.07 + (g - 0.5) * 0.08;
+                let thigh = q[1] > pelvis - 0.45 && q[1] < pelvis - 0.1 && n[2] < -0.4;
+                if thigh {
+                    v += 0.08;
+                }
+                let knee = (q[1] - (pelvis - 0.48)).abs() < 0.05 && n[2] < -0.3;
+                if knee {
+                    v += 0.04;
+                }
+                if side_seam(n) > 0.0 {
+                    v = 0.6;
+                }
+                if q[1] > pelvis + 0.085 {
+                    v = 0.68 + twill * 0.06;
+                    if n[2] < 0.0 && ((q[0].abs() * 30.0).fract() < 0.08) && q[0].abs() > 0.06 {
+                        v = 0.6;
+                    }
+                }
+                if q[1] < foot + 0.08 {
+                    v -= 0.05;
+                }
+                // Front pockets: a curved opening; back pockets: stitched patches.
+                let ax = q[0].abs();
+                if n[2] < -0.3 && q[1] > pelvis - 0.02 && q[1] < pelvis + 0.085 {
+                    let curve = 0.07 + (pelvis + 0.085 - q[1]) * 0.9;
+                    v -= line(ax - curve, 0.005) * 0.25;
+                }
+                if n[2] > 0.3
+                    && q[1] < pelvis + 0.02
+                    && q[1] > pelvis - 0.11
+                    && ax > 0.03
+                    && ax < 0.14
+                {
+                    v += 0.03;
+                    v += (line(q[1] - (pelvis + 0.02), 0.004)
+                        + line(ax - 0.03, 0.004)
+                        + line(ax - 0.14, 0.004))
+                        * 0.15;
+                }
+                v
+            },
+            // Joggers: fleece, a stripe down each side, ribbed cuffs and waistband.
+            &|q, n, g, _| {
+                let mut v = fabric(g, 0.86);
+                if n[0].abs() > 0.82 && n[2].abs() < 0.5 && q[1] < pelvis + 0.1 {
+                    v = 0.99;
+                }
+                if q[1] < foot + 0.14 || q[1] > pelvis + 0.08 {
+                    v = 0.78 + rib(q) * 0.1;
+                }
+                v
+            },
+            // Shorts: the same fleece, a side stripe and a hem.
+            &|q, n, g, _| {
+                let mut v = fabric(g, 0.88);
+                if n[0].abs() > 0.82 && n[2].abs() < 0.5 {
+                    v = 0.99;
+                }
+                if q[1] > pelvis + 0.08 {
+                    v = 0.78 + rib(q) * 0.1;
+                }
+                v
+            },
+        ];
+        for (garment, cloth) in made.iter().zip(paints) {
+            let img = paint(&[garment], 1024, cloth);
+            save_jpeg(&img, &out.join(format!("{}.jpg", garment.slot)));
+        }
+        clothes.push((sex.to_owned(), Vec::new()));
         list.extend(ps);
+        list.extend(made);
     }
     for (file, name) in [
         ("Hair_Buzzed", "m_hair_buzzed"),
@@ -779,81 +1418,28 @@ fn main() {
         }
         list.extend(ps);
     }
-    for (k, (sex, file)) in [("m", "Male"), ("f", "Female")].into_iter().enumerate() {
-        for outfit in ["Ranger", "Peasant"] {
-            let lower = outfit.to_lowercase();
-            let mut ps = pieces(
-                &outfits.join(format!("{file}_{outfit}.gltf")),
-                "",
-                &bones,
-                &skeletons[k].rest,
-                // Trousers are the peasant's (straight, clean over sneakers).
-                &|m: &str| {
-                    !(m.contains("Hood")
-                        || m.contains("Pauldron")
-                        || (outfit == "Ranger" && (m.contains("Legs") || m.contains("Feet"))))
-                },
-                &|m: &str| {
-                    Some(if m.contains("Regular") {
-                        format!("skin_{sex}")
-                    } else {
-                        lower.clone()
-                    })
-                },
-                // The shoes of the outfits give way to sneakers: what covers the shins
-                // stays, down to above the ankle.
-                &|bone: &str, p: [f32; 3]| {
-                    !(bone.starts_with("foot") || bone.starts_with("ball")) && p[1] > 0.13
-                },
-            );
-            for p in &mut ps {
-                let part = if p.name.contains("Arms") {
-                    "arms"
-                } else if p.name.contains("Legs") || p.name.contains("Feet") {
-                    "legs"
-                } else {
-                    "body"
-                };
-                p.name = format!("{sex}_{lower}_{part}");
-            }
-            list.extend(ps);
-        }
-    }
 
-    // Textures: the heads, the hands lighter or darker, the hair in grey, the outfits.
+    // Textures: the bodies (light and dark), the eyes, the hair in grey.
     let tex = |p: &str| rgb(&textures.join(p));
-    let heads = [
+    for (sex, light, dark) in [
         (
             "m",
-            tex("T_Superhero_Male_Ligh.png"),
-            tex("T_Superhero_Male_Dark.png"),
+            "T_Superhero_Male_Ligh.png",
+            "T_Superhero_Male_Dark.png",
         ),
         (
             "f",
-            tex("T_Superhero_Female_Light_BaseColor.png"),
-            tex("T_Superhero_Female_Dark_BaseColor.png"),
+            "T_Superhero_Female_Light_BaseColor.png",
+            "T_Superhero_Female_Dark_BaseColor.png",
         ),
-    ];
-    for (sex, light, dark) in &heads {
+    ] {
         save_jpeg(
-            &resized(light, 1024),
+            &resized(&tex(light), 1024),
             &out.join(format!("head_{sex}_light.jpg")),
         );
         save_jpeg(
-            &resized(dark, 1024),
+            &resized(&tex(dark), 1024),
             &out.join(format!("head_{sex}_dark.jpg")),
-        );
-        let skin = rgb(&fits.join(format!(
-            "Textures/Base/T_Regular_{}_Dark_BaseColor.png",
-            if *sex == "m" { "Male" } else { "Female" }
-        )));
-        save_jpeg(
-            &resized(&skin, 256),
-            &out.join(format!("skin_{sex}_dark.jpg")),
-        );
-        save_jpeg(
-            &resized(&lighter(&skin, dark, light), 256),
-            &out.join(format!("skin_{sex}_light.jpg")),
         );
     }
     save_jpeg(&resized(&tex("T_Eye_Brown.png"), 128), &out.join("eye.jpg"));
@@ -864,72 +1450,6 @@ fn main() {
             &out.join(format!("hair_{h}.jpg")),
         );
     }
-    // The outfits, and more colours of them: the ranger's green cloth dyed, the
-    // peasant's light shirt and dark trousers dyed.
-    let ranger = rgb(&fits.join("Textures/Ranger/T_Ranger_BaseColor.png"));
-    let peasant = rgb(&fits.join("Textures/Peasant/T_Peasant_BaseColor.png"));
-    let green = |h: f32, s: f32, _v: f32| (60.0..170.0).contains(&h) && s > 0.2;
-    let light = |_h: f32, s: f32, v: f32| s < 0.4 && v > 0.5;
-    let dark = |h: f32, s: f32, v: f32| v < 0.42 && (5.0..60.0).contains(&h) && s > 0.15;
-    let save = |img: &RgbImage, name: &str| {
-        save_jpeg(&resized(img, 512), &out.join(format!("{name}.jpg")))
-    };
-    save(&ranger, "ranger");
-    save(
-        &rgb(&fits.join("Textures/Ranger/T_Ranger_3_BaseColor.png")),
-        "ranger_3",
-    );
-    save(
-        &recolour(&ranger, green, |h, s, v| (h + 115.0, s * 0.9, v)),
-        "ranger_blue",
-    );
-    save(
-        &recolour(&ranger, green, |h, s, v| (h - 105.0, s, v * 0.95)),
-        "ranger_red",
-    );
-    save(
-        &recolour(&ranger, green, |h, s, v| (h + 160.0, s * 0.8, v)),
-        "ranger_purple",
-    );
-    save(
-        &recolour(&ranger, green, |h, s, v| (h, s * 0.12, v * 0.55)),
-        "ranger_black",
-    );
-    save(&peasant, "peasant");
-    save(
-        &rgb(&fits.join("Textures/Peasant/T_Peasant_2_BaseColor.png")),
-        "peasant_2",
-    );
-    save(
-        &recolour(&peasant, light, |_, s, v| (205.0, 0.3 + s * 0.3, v)),
-        "peasant_sky",
-    );
-    save(
-        &recolour(&peasant, light, |h, s, v| {
-            (h, s * 0.15, (v * 1.12).min(0.97))
-        }),
-        "peasant_white",
-    );
-    save(
-        &recolour(&peasant, light, |_, s, v| (95.0, 0.25 + s * 0.3, v * 0.92)),
-        "peasant_sage",
-    );
-    save(
-        &recolour(&peasant, dark, |_, s, v| (222.0, 0.35 + s * 0.3, v * 1.1)),
-        "pants_navy",
-    );
-    save(
-        &recolour(&peasant, dark, |h, s, v| (h, s * 0.2, v * 0.75)),
-        "pants_black",
-    );
-    save(
-        &recolour(&peasant, dark, |_, s, v| (70.0, 0.3 + s * 0.3, v * 1.05)),
-        "pants_olive",
-    );
-    save(
-        &recolour(&peasant, dark, |h, s, v| (h, s * 0.08, v * 1.5)),
-        "pants_grey",
-    );
 
     let clips: [(&str, &str, f32, usize); 3] = [
         ("idle", "Idle_Loop", 2.5, 10),
@@ -947,7 +1467,6 @@ fn main() {
     for b in &bones {
         text(&mut o, b);
     }
-    // For each sex: where each bone stands at rest, then the poses.
     for sk in &skeletons {
         for m in &sk.rest {
             for x in apply(&mul(&TURN, m), [0.0; 3], 1.0) {
@@ -1005,21 +1524,13 @@ fn main() {
     std::fs::write(out.join("people.bin"), &o).unwrap();
     for p in &list {
         println!(
-            "{:<16} {:<8} {:>6} vertices {:>6} triangles",
+            "{:<16} {:<10} {:>6} vertices {:>6} triangles",
             p.name,
             p.slot,
             p.positions.len(),
             p.indices.len() / 3
         );
     }
-    for (sk, sex) in skeletons.iter().zip(["m", "f"]) {
-        for b in ["foot_l", "ball_l", "Head", "pelvis"] {
-            let k = bones.iter().position(|x| x == b).unwrap();
-            println!(
-                "{sex} {b} at {:?}",
-                apply(&mul(&TURN, &sk.rest[k]), [0.0; 3], 1.0)
-            );
-        }
-    }
+    let _ = clothes;
     println!("{} pieces, {total} vertices, {} bytes", list.len(), o.len());
 }
