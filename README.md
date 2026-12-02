@@ -142,13 +142,40 @@ La CI compile le pont Rust pour iPhone (XCFramework, sur macOS), lance les tests
 Swift `KoruKit`, et compile les bibliothèques Android (`arm64-v8a`, `armeabi-v7a`,
 `x86_64`). Les fichiers produits se téléchargent depuis *Actions → (exécution) → Artifacts*.
 
-### Unity : la question du C#
+### Unity (`game/unity`)
 
-Unity appelle une bibliothèque native depuis des scripts C# (`[DllImport]`) : sans aucune
-ligne de C#, Unity ne peut pas appeler Rust. Le pont est donc réduit à sept fonctions en
-JSON, pour que la seule couche C# nécessaire soit une liaison minuscule, sans aucune
-logique de jeu, et qu'elle puisse être générée automatiquement. C'est à valider avec le
-prototype technique (phase 0).
+Unity ne peut appeler une bibliothèque native que depuis du C#. Le projet Unity est donc
+**écrit depuis Rust**, comme le site : [`game/ffi/src/unity.rs`](game/ffi/src/unity.rs)
+génère chaque fichier (`cargo run -p koru-ffi --bin koru-unity`), et un test vérifie
+qu'ils sont à jour. Aucun ne contient de règle du jeu :
+
+| Fichier généré | Rôle |
+|---|---|
+| `Assets/Koru/Generated/KoruNative.cs` | les sept fonctions de `koru.h`, rien d'autre |
+| `Assets/Koru/Generated/KoruClient.cs` | la partie en cours, libérée proprement |
+| `Assets/Koru/Generated/KoruDto.cs` | la forme du JSON envoyé par le jeu |
+| `Assets/Koru/Generated/KoruDriver.cs` | affiche ce que dit le jeu, boutons du côté de la main qui joue, vibrations, sauvegarde |
+| `Assets/Koru/Editor/KoruBuild.cs` | builds Android (IL2CPP, ARM64 + ARMv7) et iOS (projet Xcode) |
+| `Tests/Interop` | un programme .NET qui joue avec la vraie bibliothèque Rust (CI) |
+
+Version : **Unity 6.3 LTS** (`6000.3.29f1`). L'écran actuel est volontairement simple : il
+sert à valider le pont Unity ⇄ Rust sur les téléphones (phase 0) ; la présentation 3D et 2D
+viendra le remplacer, la logique restant en Rust.
+
+Le workflow [`unity.yml`](.github/workflows/unity.yml) compile la bibliothèque Rust pour
+Android et iOS, la place dans `Assets/Plugins`, puis, avec [GameCI](https://game.ci),
+produit un **APK Android** à installer directement et un **projet Xcode** pour iOS. Il
+faut pour cela les secrets `UNITY_LICENSE`, `UNITY_EMAIL` et `UNITY_PASSWORD` ; sans eux,
+seules les bibliothèques sont construites.
+
+### Le monde
+
+| Zone | Lieux | Créatures |
+|---|---|---|
+| La Clairière des fougères | campement, prairie, rivière, clairière, grotte | Pebbo, Lumi, Ondo, Braiso, Plumo |
+| Les Hauts Vents (après une évolution) | falaises, lac aux lucioles (second campement), sommet | Plumo, Pebbo, Lumi, Ondo, Braiso |
+
+Huit quêtes, de « Premiers pas » au « Journal complet » (se lier aux six espèces).
 
 ---
 

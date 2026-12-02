@@ -1,0 +1,125 @@
+# Builds the Unity project (game/unity) with the game logic in Rust:
+#   - the native library for Android (cargo-ndk) and iOS (macOS), from game/ffi;
+#   - with GameCI, an Android APK (installable directly) and an iOS Xcode project.
+#
+# Setup (GitHub → Settings → Secrets and variables → Actions), see game-ci.github.io:
+#   - secrets UNITY_LICENSE (the .ulf file content), UNITY_EMAIL, UNITY_PASSWORD
+# Without them, only the native libraries are built.
+#
+# Started by hand (Actions → Unity → Run workflow) and by pushes to master that touch
+# game/.
+
+name: Unity
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ["game/**"]
+
+env:
+  CARGO_TERM_COLOR: always
+  UNITY_VERSION: 6000.3.29f1
+
+jobs:
+  license:
+    name: Unity license
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.check.outputs.present }}
+    steps:
+      - id: check
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Unity license: only the native libraries are built (see the comments of unity.yml)."
+          fi
+
+  android-lib:
+    name: Native library (Android)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: game
+      - run: cargo install cargo-ndk --version 4.1.2 --locked
+      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" game/android/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unity-plugin-android
+          path: game/android/jniLibs
+
+  ios-lib:
+    name: Native library (iOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: game
+      - run: cargo build --manifest-path game/Cargo.toml -p koru-ffi --release --locked --target aarch64-apple-ios
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unity-plugin-ios
+          path: game/target/aarch64-apple-ios/release/libkoru.a
+
+  android:
+    name: Unity → Android APK
+    needs: [license, android-lib]
+    if: needs.license.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: unity-plugin-android
+          path: game/unity/Assets/Plugins/Android/libs
+      - uses: game-ci/unity-builder@v6
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: game/unity
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: Android
+          buildMethod: Koru.Editor.KoruBuild.BuildAndroid
+          buildName: KORU
+      - uses: actions/upload-artifact@v7
+        with:
+          name: KORU-android
+          path: build/Android
+
+  ios:
+    name: Unity → iOS Xcode project
+    needs: [license, ios-lib]
+    if: needs.license.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: unity-plugin-ios
+          path: game/unity/Assets/Plugins/iOS
+      - uses: game-ci/unity-builder@v6
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: game/unity
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: iOS
+          buildMethod: Koru.Editor.KoruBuild.BuildiOS
+          buildName: KORU
+      - uses: actions/upload-artifact@v7
+        with:
+          name: KORU-ios-xcode
+          path: build/iOS

@@ -12,6 +12,9 @@ pub enum QuestId {
     RiverSong,
     GrowTogether,
     DeepCave,
+    NightLights,
+    WindRider,
+    FullJournal,
 }
 
 /// What a quest asks.
@@ -21,6 +24,8 @@ pub enum Goal {
     Befriend(Option<SpeciesId>),
     Evolve,
     Calm(u32),
+    /// Befriend this many different species.
+    Journal(usize),
 }
 
 pub struct QuestDef {
@@ -29,7 +34,7 @@ pub struct QuestDef {
     pub reward: &'static [(ItemId, u16)],
 }
 
-pub const QUESTS: [QuestDef; 5] = [
+pub const QUESTS: [QuestDef; 8] = [
     QuestDef {
         id: QuestId::FirstSteps,
         goal: Goal::Visit(PlaceId::Meadow),
@@ -54,6 +59,21 @@ pub const QUESTS: [QuestDef; 5] = [
         id: QuestId::DeepCave,
         goal: Goal::Calm(10),
         reward: &[(ItemId::GreatTea, 2), (ItemId::SpicyBerry, 3)],
+    },
+    QuestDef {
+        id: QuestId::NightLights,
+        goal: Goal::Befriend(Some(SpeciesId::Lumi)),
+        reward: &[(ItemId::SweetBerry, 3), (ItemId::Tea, 2)],
+    },
+    QuestDef {
+        id: QuestId::WindRider,
+        goal: Goal::Visit(PlaceId::Summit),
+        reward: &[(ItemId::GreatTea, 2)],
+    },
+    QuestDef {
+        id: QuestId::FullJournal,
+        goal: Goal::Journal(6),
+        reward: &[(ItemId::GreatTea, 3), (ItemId::SweetBerry, 5)],
     },
 ];
 

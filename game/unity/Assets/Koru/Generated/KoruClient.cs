@@ -1,0 +1,36 @@
+// GENERATED from Rust (game/ffi/src/unity.rs) by `cargo run -p koru-ffi --bin koru-unity`.
+// Do not edit: change the Rust generator. No rule of the game lives here.
+using System;
+
+namespace Koru
+{
+    /// A game in progress, held by the Rust library. Everything is JSON.
+    public sealed class KoruClient : IDisposable
+    {
+        IntPtr game;
+
+        public KoruClient(ulong seed, string save, string language)
+        {
+            game = KoruNative.koru_game_new(seed, KoruNative.Utf8(string.IsNullOrEmpty(save) ? null : save), KoruNative.Utf8(language));
+            if (game == IntPtr.Zero) throw new InvalidOperationException("unreadable save");
+        }
+
+        /// Plays a command (the `command_json` of an action of the state).
+        public string Apply(string commandJson) { return KoruNative.Take(KoruNative.koru_game_apply(game, KoruNative.Utf8(commandJson))); }
+        public string State() { return KoruNative.Take(KoruNative.koru_game_state(game)); }
+        public string Save() { return KoruNative.Take(KoruNative.koru_game_save(game)); }
+        public bool SetLanguage(string code) { return KoruNative.koru_game_set_lang(game, KoruNative.Utf8(code)); }
+
+        public void Dispose()
+        {
+            if (game != IntPtr.Zero)
+            {
+                KoruNative.koru_game_free(game);
+                game = IntPtr.Zero;
+            }
+            GC.SuppressFinalize(this);
+        }
+
+        ~KoruClient() { Dispose(); }
+    }
+}

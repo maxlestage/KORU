@@ -1,0 +1,10 @@
+/Library/
+/Temp/
+/Obj/
+/Logs/
+/Builds/
+/UserSettings/
+/Assets/Plugins/
+/Assets/Plugins.meta
+/Tests/Interop/bin/
+/Tests/Interop/obj/

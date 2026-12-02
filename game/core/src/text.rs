@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::data::{Effect, Element, ItemId, MoveId, PlaceId, SpeciesId};
+use crate::data::{Effect, Element, ItemId, MoveId, PlaceId, SpeciesId, Zone};
 use crate::game::{Command, Event, Game, Side};
 use crate::quest::QuestId;
 
@@ -114,6 +114,13 @@ pub fn place(p: PlaceId, lang: Lang) -> &'static str {
             PlaceId::River => ["La rivière", "The river", "El río"],
             PlaceId::Grove => ["La clairière", "The grove", "El claro"],
             PlaceId::Cave => ["La grotte", "The cave", "La cueva"],
+            PlaceId::Cliffs => ["Les falaises", "The cliffs", "Los acantilados"],
+            PlaceId::Lake => [
+                "Le lac aux lucioles",
+                "Firefly lake",
+                "El lago de las luciérnagas",
+            ],
+            PlaceId::Summit => ["Le sommet", "The summit", "La cumbre"],
         },
     )
 }
@@ -147,6 +154,39 @@ pub fn place_story(p: PlaceId, lang: Lang) -> &'static str {
                 "It is cool. Eyes glow in the shadows.",
                 "Hace fresco. Unos ojos brillan en la sombra.",
             ],
+            PlaceId::Cliffs => [
+                "Le vent siffle entre les rochers. Des plumes tourbillonnent.",
+                "Wind whistles between the rocks. Feathers swirl.",
+                "El viento silba entre las rocas. Giran plumas.",
+            ],
+            PlaceId::Lake => [
+                "Mille lucioles dansent sur l'eau calme. On peut s'y reposer.",
+                "A thousand fireflies dance on still water. You can rest here.",
+                "Mil luciérnagas bailan sobre el agua tranquila. Aquí se puede descansar.",
+            ],
+            PlaceId::Summit => [
+                "Tout est là-haut : les nuages, le ciel et toi.",
+                "Everything is up here: the clouds, the sky and you.",
+                "Todo está aquí arriba: las nubes, el cielo y tú.",
+            ],
+        },
+    )
+}
+
+pub fn zone(z: Zone, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match z {
+            Zone::FernGlade => [
+                "La Clairière des fougères",
+                "The Fern Glade",
+                "El Claro de los helechos",
+            ],
+            Zone::WindyHeights => [
+                "Les Hauts Vents",
+                "The Windy Heights",
+                "Las Cumbres del viento",
+            ],
         },
     )
 }
@@ -167,6 +207,13 @@ pub fn quest_title(q: QuestId, lang: Lang) -> &'static str {
                 "Le cœur de la grotte",
                 "The heart of the cave",
                 "El corazón de la cueva",
+            ],
+            QuestId::NightLights => ["Lumières de la nuit", "Night lights", "Luces de la noche"],
+            QuestId::WindRider => ["Dans le vent", "Riding the wind", "En el viento"],
+            QuestId::FullJournal => [
+                "Le journal complet",
+                "The full journal",
+                "El diario completo",
             ],
         },
     )
@@ -200,6 +247,21 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Apaise 10 créatures sauvages.",
                 "Calm 10 wild creatures.",
                 "Calma a 10 criaturas salvajes.",
+            ],
+            QuestId::NightLights => [
+                "Lie-toi d'amitié avec Lumi, au lac aux lucioles.",
+                "Befriend Lumi, at firefly lake.",
+                "Hazte amigo de Lumi, en el lago de las luciérnagas.",
+            ],
+            QuestId::WindRider => [
+                "Grimpe jusqu'au sommet des Hauts Vents.",
+                "Climb to the summit of the Windy Heights.",
+                "Sube hasta la cumbre de las Cumbres del viento.",
+            ],
+            QuestId::FullJournal => [
+                "Lie-toi d'amitié avec les six espèces de créatures.",
+                "Befriend all six species of creatures.",
+                "Hazte amigo de las seis especies de criaturas.",
             ],
         },
     )
@@ -429,6 +491,11 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Es => format!("🏅 Misión cumplida: ¡{}!", quest_title(*quest, lang)),
         },
         Event::SettingsChanged => pick(lang, ["Réglages enregistrés.", "Settings saved.", "Ajustes guardados."]).into(),
+        Event::PathOpened { zone: z } => match lang {
+            Lang::Fr => format!("🗺️ Un nouveau chemin s'ouvre : {} !", zone(*z, lang)),
+            Lang::En => format!("🗺️ A new path opens: {}!", zone(*z, lang)),
+            Lang::Es => format!("🗺️ Se abre un nuevo camino: ¡{}!", zone(*z, lang)),
+        },
     }
 }
 

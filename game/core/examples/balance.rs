@@ -74,7 +74,7 @@ fn main() {
     let mut places: std::collections::BTreeMap<String, u32> = Default::default();
     for seed in 0..games {
         let mut game = Game::new(seed);
-        for tap in 0..400 {
+        for tap in 0..900 {
             let command = choose(&game, tap);
             *places.entry(format!("{:?}", game.place)).or_default() += 1;
             for e in game.apply(command).expect("valid") {
@@ -94,8 +94,8 @@ fn main() {
     }
     let n = games as f64;
     println!("{kinds:?}\n{places:?}");
-    println!("after 400 taps, on average:");
-    println!("  quests done      {:.1} / 5", quests as f64 / n);
+    println!("after 900 taps, on average:");
+    println!("  quests done      {:.1} / 8", quests as f64 / n);
     println!("  new friends      {:.1}", friends as f64 / n);
     println!("  lead level       {:.1}", f64::from(levels) / n);
     println!("  evolved          {:.1}", evolved as f64 / n);
