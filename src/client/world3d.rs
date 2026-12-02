@@ -204,10 +204,13 @@ impl Scene {
             let m = mul(&identity, &part_matrix(p, tf, calm, None));
             self.r.draw_styled(&p.mesh, &m, style(p.name, false));
         }
-        if let Some(mesh) = self.director.grass()
-            && let Some(g) = self.r.upload(&mesh)
-        {
-            self.grass = Some(g);
+        if let Some(mesh) = self.director.grass() {
+            // An empty patch (light scenery) removes the thick grass.
+            self.grass = if mesh.positions.is_empty() {
+                None
+            } else {
+                self.r.upload(&mesh)
+            };
         }
         if let Some(g) = &self.grass {
             self.r.draw_styled(g, &identity, Style::MATT);

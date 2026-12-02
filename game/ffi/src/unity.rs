@@ -846,7 +846,7 @@ namespace Koru
         readonly Dictionary<string, List<KoruModelView>> pools = new Dictionary<string, List<KoruModelView>>();
         readonly Dictionary<string, int> used = new Dictionary<string, int>();
         readonly float[] draw = new float[13];
-        readonly float[] lens = new float[7];
+        readonly float[] lens = new float[8];
         readonly float[] light = new float[27];
 
         /// Vibrations (the player's "haptics" setting).
@@ -971,6 +971,8 @@ namespace Koru
             view.transform.position = eye;
             if ((target - eye).sqrMagnitude > 0f) view.transform.rotation = Quaternion.LookRotation(target - eye);
             view.fieldOfView = lens[6];
+            // Nothing beyond the fog: lighter scenery draws less.
+            view.farClipPlane = lens[7];
 
             float t = (float)(now % 100000.0);
             if (world != null) world.Animate(t, calm);
@@ -1354,9 +1356,9 @@ static class Program
             IntPtr director = KoruNative.koru_director_new();
             KoruNative.koru_director_show(director, game.Handle, 0.0);
             for (int i = 1; i <= 20; i++) KoruNative.koru_director_step(director, i * 0.1, 0.1f, 0.6f);
-            var lens = new float[7];
+            var lens = new float[8];
             KoruNative.koru_director_camera(director, lens);
-            if (lens[6] < 50f) return Fail("camera");
+            if (lens[6] < 50f || lens[7] < 60f) return Fail("camera");
             var light = new float[27];
             KoruNative.koru_director_environment(director, light);
             if (light[10] <= light[9]) return Fail("light");

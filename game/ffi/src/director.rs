@@ -77,10 +77,11 @@ pub unsafe extern "C" fn koru_director_step(
         .collect();
 }
 
-/// Writes 7 floats: the eye (xyz), the point looked at (xyz), the vertical field of view.
+/// Writes 8 floats: the eye (xyz), the point looked at (xyz), the vertical field of view
+/// and the distance of the far clipping plane (the player's scenery detail).
 ///
 /// # Safety
-/// `director` comes from this library; `out` has room for 7 floats.
+/// `director` comes from this library; `out` has room for 8 floats.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn koru_director_camera(director: *const KoruDirector, out: *mut f32) {
     let Some(d) = (unsafe { director.as_ref() }) else {
@@ -90,7 +91,16 @@ pub unsafe extern "C" fn koru_director_camera(director: *const KoruDirector, out
         return;
     }
     let (eye, target, fov) = d.director.camera();
-    let v = [eye[0], eye[1], eye[2], target[0], target[1], target[2], fov];
+    let v = [
+        eye[0],
+        eye[1],
+        eye[2],
+        target[0],
+        target[1],
+        target[2],
+        fov,
+        d.director.far(),
+    ];
     unsafe { ptr::copy_nonoverlapping(v.as_ptr(), out, v.len()) };
 }
 
@@ -275,9 +285,9 @@ mod tests {
                 now += 0.1;
                 koru_director_step(d, now, 0.1, 0.6);
             }
-            let mut cam = [0f32; 7];
+            let mut cam = [0f32; 8];
             koru_director_camera(d, cam.as_mut_ptr());
-            assert!(cam[6] >= 50.0);
+            assert!(cam[6] >= 50.0 && cam[7] > 60.0);
             let mut env = [0f32; 27];
             koru_director_environment(d, env.as_mut_ptr());
             assert!(env[10] > env[9]);

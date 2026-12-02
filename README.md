@@ -322,6 +322,7 @@ trois langues, et affichés tels quels par le prototype web et par Unity :
 | Vitesse des textes | lente, normale, rapide, immédiate |
 | Vibrations | oui, non (le téléphone vibre aux moments importants) |
 | Réduire les animations | oui, non (seuls les mouvements utiles restent) |
+| Détails du décor | légers, moyens, riches : la portée de vue, l'herbe épaisse et la faune ; un écran plus calme et un téléphone moins sollicité (navigateur et Unity) |
 | Contraste élevé | oui, non (noir, blanc et jaune, bords nets) |
 | Mode doux | oui, non (les créatures sauvages jouent plus doucement) |
 

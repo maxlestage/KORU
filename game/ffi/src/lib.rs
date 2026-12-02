@@ -294,7 +294,7 @@ mod tests {
             assert_eq!(state["bestiary"].as_array().unwrap().len(), 6);
             assert_eq!(state["bestiary"][1]["name"], "Créature inconnue");
             let screen = state["settings_screen"].as_array().unwrap();
-            assert_eq!(screen.len(), 9);
+            assert_eq!(screen.len(), 10);
             assert_eq!(screen[0]["name"], "Main qui joue");
             assert_eq!(screen[1]["name"], "Balayage");
             assert_eq!(screen[0]["choices"][1]["selected"], true);

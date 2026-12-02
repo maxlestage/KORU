@@ -223,9 +223,11 @@ pub struct Director {
     flying: Vec<Flying>,
     bursts: Vec<Burst>,
     calm: bool,
+    /// How much scenery to show (the player's "scenery detail").
+    detail: koru_core::Detail,
     now: f64,
     /// Where the thick grass was last built around, and for which battle.
-    grass: Option<([f32; 2], Option<u32>)>,
+    grass: Option<([f32; 2], Option<u32>, koru_core::Detail)>,
     life: Vec<crate::life::Critter>,
 }
 
@@ -251,6 +253,7 @@ impl Director {
             calm: false,
             now: 0.0,
             grass: None,
+            detail: koru_core::Detail::Rich,
             life: crate::life::critters(),
         }
     }
@@ -265,6 +268,12 @@ impl Director {
         (self.camera.0, self.camera.1, self.fov)
     }
 
+    /// How far the camera sees, in metres: nothing further is drawn (the fog is closed by
+    /// then). Engines with a far clipping plane use it.
+    pub fn far(&self) -> f32 {
+        self.env.fog_end + 10.0
+    }
+
     /// Decorations stay still (the player's "reduce motion").
     pub fn calm(&self) -> bool {
         self.calm
@@ -273,6 +282,7 @@ impl Director {
     /// The game as it is now, and the effects of the last tap, at `now` (seconds).
     pub fn show(&mut self, game: &Game, effects: Vec<Effect>, now: f64) {
         self.calm = game.settings.reduce_motion;
+        self.detail = game.settings.detail;
         let stage = open_stage(game);
         // The team: the same creatures, in the same order.
         let keys: Vec<String> = stage
@@ -413,8 +423,14 @@ impl Director {
             a[1] + (b[1] - a[1]) * k,
             a[2] + (b[2] - a[2]) * k,
         ]);
-        self.env.fog_start += (target.fog_start - self.env.fog_start) * k;
-        self.env.fog_end += (target.fog_end - self.env.fog_end) * k;
+        // Less scenery: the fog closes in where the world stops being drawn.
+        let reach = self.detail.reach();
+        let (start, end) = (
+            target.fog_start.min(reach * 0.35),
+            target.fog_end.min(reach),
+        );
+        self.env.fog_start += (start - self.env.fog_start) * k;
+        self.env.fog_end += (end - self.env.fog_end) * k;
 
         // The team: the first one goes where the game says, the others follow.
         let lead_target = stage.battle.as_ref().map_or(stage.player, |b| b.ally);
@@ -481,8 +497,9 @@ impl Director {
         let at = [self.camera.1[0], self.camera.1[2] - 2.0];
         let battle = self.stage.as_ref().and_then(|s| s.battle.as_ref());
         let fight = battle.map(|b| b.wild.id);
-        let moved = self.grass.as_ref().is_none_or(|(c, f)| {
-            *f != fight || (c[0] - at[0]).powi(2) + (c[1] - at[1]).powi(2) > 16.0
+        let detail = self.detail;
+        let moved = self.grass.as_ref().is_none_or(|(c, f, d)| {
+            *f != fight || *d != detail || (c[0] - at[0]).powi(2) + (c[1] - at[1]).powi(2) > 16.0
         });
         if !moved {
             return None;
@@ -490,8 +507,13 @@ impl Director {
         let clear: Vec<[f32; 2]> = battle
             .map(|b| vec![[b.wild.at[0], b.wild.at[2]], [b.ally[0], b.ally[2]]])
             .unwrap_or_default();
-        self.grass = Some((at, fight));
-        Some(grass_around(at[0], at[1], 15.0, &clear))
+        self.grass = Some((at, fight, detail));
+        let radius = detail.grass();
+        if radius <= 0.0 {
+            // No thick grass: an empty patch replaces the last one.
+            return Some(Mesh::default());
+        }
+        Some(grass_around(at[0], at[1], radius, &clear))
     }
 
     /// Everything to draw now, apart from the land: the sky first, then the creatures,
@@ -522,7 +544,9 @@ impl Director {
             d.far = true;
             out.push(d);
         };
-        far(format!("sky:{place}:dome"), eye, [0.0; 3], 190.0);
+        // Inside the far clipping plane, whatever the detail.
+        let size = (self.far() * 0.9).min(190.0);
+        far(format!("sky:{place}:dome"), eye, [0.0; 3], size);
         let d = self.env.sun_direction;
         let l = normalize([-d[0], -d[1], -d[2]]);
         let l = if l[1] < 0.15 {
@@ -534,15 +558,18 @@ impl Director {
         let yaw = l[0].atan2(l[2]).to_degrees();
         far(
             format!("sky:{place}:sun"),
-            add(eye, [l[0] * 170.0, l[1] * 170.0, l[2] * 170.0]),
+            add(
+                eye,
+                [l[0] * size * 0.9, l[1] * size * 0.9, l[2] * size * 0.9],
+            ),
             [pitch, yaw, 0.0],
-            9.0,
+            9.0 * size / 190.0,
         );
         far(
             format!("sky:{place}:clouds"),
             [eye[0], 0.0, eye[2]],
             [0.0, tf * 0.4, 0.0],
-            1.0,
+            size / 190.0,
         );
         // The creatures.
         let actor = |a: &Actor, roll: f32| {
@@ -571,7 +598,7 @@ impl Director {
             let s = crate::life::spot(c, time, player);
             let to = sub(s.at, eye);
             let dist = dot(to, to).sqrt();
-            if s.hidden || dist > 70.0 || (dot(to, ahead) < 0.0 && dist > 3.0) {
+            if s.hidden || dist > self.detail.life() || (dot(to, ahead) < 0.0 && dist > 3.0) {
                 continue;
             }
             let mut d = draw(
@@ -769,6 +796,22 @@ mod tests {
         assert!(seen.contains("leaf:burst"), "{seen:?}");
         assert!(d.tap(195.0, 560.0, 390.0, 640.0).is_none());
         assert_eq!(style("land", false).detail, 1.0);
+        // Light scenery: no thick grass, a shorter view, the sky inside it.
+        let mut light = game.clone();
+        light.settings.detail = koru_core::Detail::Light;
+        d.show(&light, Vec::new(), now);
+        for _ in 0..40 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+        }
+        assert!(d.grass().is_some_and(|g| g.positions.is_empty()));
+        assert!(d.far() < 80.0);
+        assert!(
+            d.draws()
+                .iter()
+                .filter(|x| x.far)
+                .all(|x| x.scale < d.far())
+        );
         assert_eq!(style("dome", false), Style::FAR);
     }
 }
