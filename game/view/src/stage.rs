@@ -186,7 +186,9 @@ pub fn effects(events: &[Event]) -> Vec<Effect> {
             }
         };
         match event {
-            Event::Encounter { .. } => out.push(motion(Target::Wild, Anim::Hop, delay, 0.5)),
+            Event::Encounter { .. } | Event::RivalSends { .. } => {
+                out.push(motion(Target::Wild, Anim::Hop, delay, 0.5))
+            }
             Event::Moved {
                 side: s,
                 damage,
@@ -211,7 +213,7 @@ pub fn effects(events: &[Event]) -> Vec<Effect> {
                 });
                 if *damage > 0 {
                     let mut hit = motion(other(s), Anim::Shake, delay + 0.6, 0.45);
-                    hit.haptic = *s == Side::Wild;
+                    hit.haptic = *s != Side::Ally;
                     out.push(hit);
                     let burst: &'static str = match kind {
                         "leaf" => "leaf:burst",

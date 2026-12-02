@@ -76,7 +76,7 @@ fn effect(events: &[Event]) -> &'static str {
         "fx-evolve"
     } else if has(|e| matches!(e, Event::Befriended { .. })) {
         "fx-friend"
-    } else if has(|e| matches!(e, Event::Encounter { .. })) {
+    } else if has(|e| matches!(e, Event::Encounter { .. } | Event::RivalSends { .. })) {
         "fx-meet"
     } else if has(|e| matches!(e, Event::Trust { .. } | Event::Petted { .. })) {
         "fx-love"
@@ -315,9 +315,25 @@ pub fn play(props: &str) -> Node {
         .child(div().class("gquest gquest--story").attr("aria-live", "polite").html_dyn(move || {
             game.with(|g| {
                 format!(
-                    r#"<span class="gquest__icon" aria-hidden="true">📖</span><span><strong>{}</strong><br>{}</span>"#,
+                    r#"<span class="gquest__icon" aria-hidden="true">📖</span><span><strong>{}</strong> <small class="gquest__chapter">{}</small><br>{}</span>"#,
                     koru_core::tales::title(gl),
+                    koru_core::tales::chapter_label(g.story.chapter, gl),
                     koru_core::tales::goal(g.story.chapter, gl)
+                )
+            })
+        }))
+        // The story so far, to read again at one's own pace.
+        .child(details().class("grecap").html_dyn(move || {
+            game.with(|g| {
+                let lines = koru_core::tales::recap(g.story.chapter, gl);
+                let items: String = lines
+                    .iter()
+                    .map(|l| format!("<li>{}</li>", escape(l)))
+                    .collect();
+                format!(
+                    r#"<summary>{} ({})</summary><ol class="grecap__list">{items}</ol>"#,
+                    koru_core::tales::recap_title(gl),
+                    lines.len()
                 )
             })
         }))
@@ -580,9 +596,10 @@ fn haptic(events: &[Event]) -> u32 {
         matches!(
             e,
             Event::Moved {
-                side: koru_core::Side::Wild,
+                side: koru_core::Side::Wild | koru_core::Side::Rival,
                 ..
             } | Event::Encounter { .. }
+                | Event::RivalSends { .. }
         )
     }) {
         40
@@ -951,4 +968,12 @@ fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
             play(vec![c]);
         }
     });
+}
+
+/// Text made safe to put in HTML.
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }

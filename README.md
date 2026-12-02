@@ -333,18 +333,34 @@ et, dans le navigateur, des rides et des reflets suivent le courant.
 
 **Le réveil du Grand Koru** ([`story.rs`](game/core/src/story.rs), textes dans
 [`tales.rs`](game/core/src/tales.rs)) : la vieille fougère du cœur de la vallée ne se
-déroule plus. Mamie Aroha, au campement, envoie le joueur à la rencontre des gens du pays,
-sept chapitres, chacun demandant quelque chose qu'on fait de toute façon en jouant :
+déroule plus. Mamie Aroha, au campement, envoie le joueur à la rencontre des gens du pays ;
+son petit-fils **Kaï, le rival**, veut le réveiller le premier et barre la route quatre
+fois. Onze chapitres, chacun demandant quelque chose qu'on fait de toute façon en jouant :
 
 | Chapitre | Qui | Où | Ce qu'il faut |
 |---|---|---|---|
 | 1 | Mamie Aroha | le campement | lui parler |
-| 2 | Tama, le meunier | le village de **Brumeval**, au sud-ouest | une créature d'eau |
-| 3 | Lila, la cartographe | sa maison isolée sur la colline, à l'est | avoir vu le lac |
-| 4 | Le capitaine Rongo | la ville de **Port-Koru**, loin à l'ouest | une créature de tête niveau 8 |
-| 5 | Hine, la guérisseuse | le village de **Pierrefeu**, au nord | six espèces amies |
-| 6 | Le Gardien | sa cabane au-dessus du sommet | une créature qui a évolué |
-| 7 | Mamie Aroha | le campement | le dénouement |
+| 2 | **Kaï**, le rival | la prairie | le battre (1 créature, niv. 4, choisie faible face à la créature de tête) |
+| 3 | Tama, le meunier | le village de **Brumeval**, au sud-ouest | une créature d'eau |
+| 4 | Lila, la cartographe | sa maison isolée sur la colline, à l'est | avoir vu le lac |
+| 5 | **Kaï** | à l'ouest de chez Lila | le battre (2 créatures, niv. 9–10) |
+| 6 | Le capitaine Rongo | la ville de **Port-Koru**, loin à l'ouest | une créature de tête niveau 12 |
+| 7 | Hine, la guérisseuse | le village de **Pierrefeu**, au nord | huit espèces amies |
+| 8 | **Kaï** | au sud de Pierrefeu | le battre (3 créatures, niv. 15–16) |
+| 9 | Le Gardien | sa cabane sur la route du sommet | une créature qui a évolué |
+| 10 | **Kaï** | sous la cabane du Gardien | le battre (3 créatures, niv. 21–23) |
+| 11 | Mamie Aroha | le campement, avec Kaï | le dénouement |
+
+**Les combats contre Kaï** : « ⚔ Défier Kaï » lance le combat ; il envoie ses créatures
+l'une après l'autre (`Event::RivalSends`), chacune rapporte de l'expérience, et ses
+créatures sont ses amies : on ne peut pas les adopter. Perdre ne coûte rien (retour au
+campement, Kaï attend). Kaï grandit avec l'histoire, de la rivalité à l'amitié ; après le
+dénouement il reste près de sa grand-mère. Les parties sauvegardées avant Kaï reprennent
+au même endroit de l'histoire (`Story::upgraded`).
+
+Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
+tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
+si un message passe trop vite.
 
 Chaque chapitre a sa récompense ; rien ne peut être raté. Un **« ! » doré** flotte au-dessus
 de la personne à aller voir, le bandeau du haut dit où aller, et toucher quelqu'un fait

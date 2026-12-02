@@ -19,6 +19,7 @@ pub fn speaker(sp: Speaker, lang: Lang) -> &'static str {
         Speaker::Rongo => pick(lang, ["Capitaine Rongo", "Captain Rongo", "Capitán Rongo"]),
         Speaker::Hine => "Hine",
         Speaker::Keeper => pick(lang, ["Le Gardien", "The Keeper", "El Guardián"]),
+        Speaker::Kai => "Kaï",
     }
 }
 
@@ -114,12 +115,20 @@ fn thanks(chapter: u8, lang: Lang) -> &'static str {
         0 => pick(
             lang,
             [
-                "Te voilà enfin. Le Grand Koru, la vieille fougère du cœur de la vallée, ne se déroule plus, et les créatures s'inquiètent. Va voir Tama, le meunier de Brumeval, au sud-ouest : il saura par où commencer. Tiens, deux tisanes pour la route.",
-                "There you are at last. The Great Koru, the old fern at the heart of the valley, no longer unfurls, and the creatures are restless. Go and see Tama, the miller of Brumeval, to the south-west: he will know where to begin. Here, two teas for the road.",
-                "Por fin llegas. El Gran Koru, el viejo helecho del corazón del valle, ya no se despliega, y las criaturas están inquietas. Ve a ver a Tama, el molinero de Brumeval, al suroeste: sabrá por dónde empezar. Toma, dos tisanas para el camino.",
+                "Te voilà enfin. Le Grand Koru, la vieille fougère du cœur de la vallée, ne se déroule plus, et les créatures s'inquiètent. Mon petit-fils Kaï est déjà parti : il veut le réveiller le premier, tout seul, et il t'attend dans la prairie pour te mesurer. Sois gentil avec lui… et ne le laisse pas gagner. Tiens, deux tisanes pour la route.",
+                "There you are at last. The Great Koru, the old fern at the heart of the valley, no longer unfurls, and the creatures are restless. My grandson Kaï has already left: he wants to wake it first, all by himself, and he is waiting for you in the meadow to size you up. Be kind to him… and don't let him win. Here, two teas for the road.",
+                "Por fin llegas. El Gran Koru, el viejo helecho del corazón del valle, ya no se despliega, y las criaturas están inquietas. Mi nieto Kaï ya se ha ido: quiere despertarlo el primero, él solo, y te espera en la pradera para medirse contigo. Sé amable con él… y no le dejes ganar. Toma, dos tisanas para el camino.",
             ],
         ),
         1 => pick(
+            lang,
+            [
+                "Pff… Coup de chance. Mamie dit que la rivière boude : va voir Tama, le meunier de Brumeval, au sud-ouest. Moi, je file au lac. On se reverra !",
+                "Pff… Lucky shot. Grandma says the river is sulking: go and see Tama, the miller of Brumeval, to the south-west. I'm off to the lake. See you around!",
+                "Bah… Pura suerte. La abuela dice que el río está enfurruñado: ve a ver a Tama, el molinero de Brumeval, al suroeste. Yo me voy al lago. ¡Nos volveremos a ver!",
+            ],
+        ),
+        2 => pick(
             lang,
             [
                 "Une amie de l'eau ! Regarde comme la roue de mon moulin repart. L'eau de la vallée vient du lac, là-haut : Lila, la cartographe, connaît tous ses secrets. Sa maison est sur la colline, à l'est. Prends ces baies.",
@@ -127,15 +136,23 @@ fn thanks(chapter: u8, lang: Lang) -> &'static str {
                 "¡Una amiga del agua! Mira cómo vuelve a girar la rueda de mi molino. El agua del valle viene del lago, allá arriba: Lila, la cartógrafa, conoce todos sus secretos. Su casa está en la colina, al este. Toma estas bayas.",
             ],
         ),
-        2 => pick(
+        3 => pick(
             lang,
             [
-                "Tu as vu le lac de nuit, alors tu as vu ses lumières ! Elles descendent vers la mer, jusqu'à Port-Koru, loin à l'ouest. Le capitaine Rongo y a vu le même éclat qu'autrefois sur le Grand Koru. Voici une graine d'éveil.",
-                "You have seen the lake at night, so you have seen its lights! They drift down to the sea, all the way to Port-Koru, far to the west. Captain Rongo has seen there the same glow the Great Koru once had. Here is an awakening seed.",
-                "Has visto el lago de noche, ¡así que has visto sus luces! Bajan hacia el mar, hasta Port-Koru, lejos al oeste. El capitán Rongo ha visto allí el mismo brillo que tenía el Gran Koru. Aquí tienes una semilla del despertar.",
+                "Tu as vu le lac de nuit, alors tu as vu ses lumières ! Elles descendent vers la mer, jusqu'à Port-Koru, loin à l'ouest. Kaï est passé ce matin, il avait l'air pressé… Il doit encore traîner dehors. Voici une graine d'éveil.",
+                "You have seen the lake at night, so you have seen its lights! They drift down to the sea, all the way to Port-Koru, far to the west. Kaï came by this morning, he seemed in a hurry… He must still be around outside. Here is an awakening seed.",
+                "Has visto el lago de noche, ¡así que has visto sus luces! Bajan hacia el mar, hasta Port-Koru, lejos al oeste. Kaï pasó esta mañana, parecía tener prisa… Debe de seguir por ahí fuera. Aquí tienes una semilla del despertar.",
             ],
         ),
-        3 => pick(
+        4 => pick(
+            lang,
+            [
+                "Encore toi… Tes créatures te font confiance, ça se voit. Les miennes aussi, hein ! Le capitaine Rongo, à Port-Koru, a vu le même éclat qu'autrefois sur le Grand Koru. On verra qui arrive le premier !",
+                "You again… Your creatures trust you, anyone can see it. Mine too, all right! Captain Rongo, at Port-Koru, has seen the same glow the Great Koru once had. We'll see who gets there first!",
+                "Tú otra vez… Tus criaturas confían en ti, se nota. ¡Las mías también, eh! El capitán Rongo, en Port-Koru, ha visto el mismo brillo que tenía el Gran Koru. ¡Veremos quién llega primero!",
+            ],
+        ),
+        5 => pick(
             lang,
             [
                 "Voilà une équipe qui a de l'allure ! Cet éclat venait du nord, des montagnes, là où Hine, la guérisseuse de Pierrefeu, cueille ses herbes. Va la voir avec cette grande tisane.",
@@ -143,28 +160,44 @@ fn thanks(chapter: u8, lang: Lang) -> &'static str {
                 "¡Qué equipo tan elegante! Ese brillo venía del norte, de las montañas, donde Hine, la curandera de Pierrefeu, recoge sus hierbas. Ve a verla con esta gran tisana.",
             ],
         ),
-        4 => pick(
+        6 => pick(
             lang,
             [
-                "Tant d'amis différents… Le Grand Koru se nourrit de ces liens. Le Gardien vit dans une cabane au-dessus du sommet : il sait le réveiller, mais il ne parle qu'à ceux dont une créature a grandi. Prends ces baies piquantes.",
-                "So many different friends… The Great Koru feeds on these bonds. The Keeper lives in a hut above the summit: he knows how to wake it, but he only speaks to those whose creature has grown. Take these spicy berries.",
-                "Tantos amigos distintos… El Gran Koru se alimenta de esos lazos. El Guardián vive en una cabaña sobre la cumbre: sabe despertarlo, pero solo habla con quienes tienen una criatura que ha crecido. Toma estas bayas picantes.",
+                "Tant d'amis différents… Le Grand Koru se nourrit de ces liens. Le Gardien vit dans une cabane, sur la route du sommet : il sait le réveiller. Kaï est reparti par là il y a un moment, l'air sombre. Prends ces baies piquantes.",
+                "So many different friends… The Great Koru feeds on these bonds. The Keeper lives in a hut, on the road to the summit: he knows how to wake it. Kaï headed that way a while ago, looking gloomy. Take these spicy berries.",
+                "Tantos amigos distintos… El Gran Koru se alimenta de esos lazos. El Guardián vive en una cabaña, en el camino a la cumbre: sabe despertarlo. Kaï se fue por allí hace un rato, con mala cara. Toma estas bayas picantes.",
             ],
         ),
-        5 => pick(
+        7 => pick(
             lang,
             [
-                "Elle a grandi avec toi, et toi avec elle. C'est ce que le Grand Koru attendait. Retourne voir Mamie Aroha au campement : ensemble, vous le verrez se dérouler. Deux graines d'éveil, pour la suite.",
-                "It has grown with you, and you with it. That is what the Great Koru was waiting for. Go back to Grandma Aroha at the camp: together, you will see it unfurl. Two awakening seeds, for what comes next.",
-                "Ha crecido contigo, y tú con ella. Eso es lo que esperaba el Gran Koru. Vuelve con la abuela Aroha al campamento: juntas, lo veréis desplegarse. Dos semillas del despertar, para lo que viene.",
+                "… Je voulais le réveiller tout seul, pour que Mamie soit fière de moi. Mais le Gardien ne parle qu'à ceux dont une créature a grandi. Va le voir. Moi… je vais réfléchir.",
+                "… I wanted to wake it on my own, so that Grandma would be proud of me. But the Keeper only speaks to those whose creature has grown. Go and see him. Me… I need to think.",
+                "… Quería despertarlo yo solo, para que la abuela estuviera orgullosa de mí. Pero el Guardián solo habla con quienes tienen una criatura que ha crecido. Ve a verlo. Yo… tengo que pensar.",
+            ],
+        ),
+        8 => pick(
+            lang,
+            [
+                "Elle a grandi avec toi, et toi avec elle. C'est ce que le Grand Koru attendait. Mais un lien manque encore : celui entre toi et Kaï. Il t'attend en contrebas. Deux graines d'éveil, pour la suite.",
+                "It has grown with you, and you with it. That is what the Great Koru was waiting for. But one bond is still missing: the one between you and Kaï. He is waiting for you down below. Two awakening seeds, for what comes next.",
+                "Ha crecido contigo, y tú con ella. Eso es lo que esperaba el Gran Koru. Pero aún falta un lazo: el que hay entre tú y Kaï. Te espera ahí abajo. Dos semillas del despertar, para lo que viene.",
+            ],
+        ),
+        9 => pick(
+            lang,
+            [
+                "Tu as gagné. Et tu sais quoi ? Ça me fait plaisir. J'avais oublié pourquoi on fait tout ça : pour elles, pas pour gagner. Viens, on rentre voir Mamie au campement, tous les deux.",
+                "You won. And you know what? I'm glad. I had forgotten why we do all this: for them, not to win. Come on, let's go back to Grandma at the camp, the two of us.",
+                "Has ganado. ¿Y sabes qué? Me alegro. Había olvidado por qué hacemos todo esto: por ellas, no para ganar. Ven, volvamos con la abuela al campamento, los dos juntos.",
             ],
         ),
         _ => pick(
             lang,
             [
-                "Regarde… La fougère se déroule, et toute la vallée respire. Tu as rencontré tout le monde, et chacun t'a aidé. Le monde est grand : il reste des maisons isolées, des villages et des amis à trouver. Merci, petit explorateur.",
-                "Look… The fern is unfurling, and the whole valley breathes. You have met everyone, and everyone has helped you. The world is wide: there are still houses alone, villages and friends to find. Thank you, little explorer.",
-                "Mira… El helecho se despliega y todo el valle respira. Has conocido a todos, y todos te han ayudado. El mundo es grande: quedan casas aisladas, pueblos y amigos por encontrar. Gracias, pequeño explorador.",
+                "Regarde… Vous êtes revenus ensemble, Kaï et toi. La fougère se déroule, et toute la vallée respire. Tu as rencontré tout le monde, et chacun t'a aidé. Le monde est grand : il reste des maisons isolées, des villages, des créatures rares au fond des lacs. Merci, petit explorateur.",
+                "Look… You came back together, Kaï and you. The fern is unfurling, and the whole valley breathes. You have met everyone, and everyone has helped you. The world is wide: there are still houses alone, villages, rare creatures at the bottom of lakes. Thank you, little explorer.",
+                "Mira… Habéis vuelto juntos, Kaï y tú. El helecho se despliega y todo el valle respira. Has conocido a todos, y todos te han ayudado. El mundo es grande: quedan casas aisladas, pueblos, criaturas raras en el fondo de los lagos. Gracias, pequeño explorador.",
             ],
         ),
     }
@@ -175,12 +208,20 @@ fn ask(chapter: u8, lang: Lang) -> &'static str {
         1 => pick(
             lang,
             [
+                "Alors c'est toi que Mamie a choisi ? Moi, c'est Kaï. Montre-moi ce que vaut ton équipe !",
+                "So you're the one Grandma chose? I'm Kaï. Show me what your team is worth!",
+                "¿Así que tú eres a quien eligió la abuela? Soy Kaï. ¡Enséñame lo que vale tu equipo!",
+            ],
+        ),
+        2 => pick(
+            lang,
+            [
                 "Mamie Aroha t'envoie ? Ma roue ne tourne plus, la rivière boude. Reviens avec une créature d'eau, elle saura lui parler.",
                 "Grandma Aroha sent you? My wheel no longer turns, the river is sulking. Come back with a water creature: it will know how to talk to it.",
                 "¿Te envía la abuela Aroha? Mi rueda ya no gira, el río está enfurruñado. Vuelve con una criatura de agua: sabrá hablarle.",
             ],
         ),
-        2 => pick(
+        3 => pick(
             lang,
             [
                 "Tama t'a parlé du lac ? Alors va d'abord le voir, au nord de la vallée, et reviens me dire ce que tu y as vu.",
@@ -188,28 +229,52 @@ fn ask(chapter: u8, lang: Lang) -> &'static str {
                 "¿Tama te habló del lago? Entonces ve primero a verlo, al norte del valle, y vuelve a contarme lo que viste.",
             ],
         ),
-        3 => pick(
-            lang,
-            [
-                "Ho, moussaillon ! La route du nord est rude. Reviens quand ta créature de tête aura atteint le niveau 8.",
-                "Ahoy, young sailor! The road north is rough. Come back when the creature in front of your team has reached level 8.",
-                "¡Ah del barco, grumete! El camino del norte es duro. Vuelve cuando la criatura al frente de tu equipo llegue al nivel 8.",
-            ],
-        ),
         4 => pick(
             lang,
             [
-                "Les herbes ne poussent que là où les créatures sont heureuses. Lie-toi d'amitié avec six espèces différentes, puis reviens.",
-                "Herbs only grow where creatures are happy. Make friends with six different species, then come back.",
-                "Las hierbas solo crecen donde las criaturas son felices. Hazte amigo de seis especies distintas y luego vuelve.",
+                "Le lac ? J'y étais avant toi ! Cette fois, j'ai deux amis avec moi. Revanche !",
+                "The lake? I was there before you! This time I have two friends with me. Rematch!",
+                "¿El lago? ¡Yo llegué antes! Esta vez tengo dos amigos conmigo. ¡Revancha!",
             ],
         ),
         5 => pick(
             lang,
             [
+                "Ho, moussaillon ! La route du nord est rude. Reviens quand ta créature de tête aura atteint le niveau 12.",
+                "Ahoy, young sailor! The road north is rough. Come back when the creature in front of your team has reached level 12.",
+                "¡Ah del barco, grumete! El camino del norte es duro. Vuelve cuando la criatura al frente de tu equipo llegue al nivel 12.",
+            ],
+        ),
+        6 => pick(
+            lang,
+            [
+                "Les herbes ne poussent que là où les créatures sont heureuses. Lie-toi d'amitié avec huit espèces différentes, puis reviens.",
+                "Herbs only grow where creatures are happy. Make friends with eight different species, then come back.",
+                "Las hierbas solo crecen donde las criaturas son felices. Hazte amigo de ocho especies distintas y luego vuelve.",
+            ],
+        ),
+        7 => pick(
+            lang,
+            [
+                "Hine t'a dit la même chose qu'à moi, hein ? Le Gardien ne parlera qu'à l'un de nous deux. Ce sera moi !",
+                "Hine told you the same as me, right? The Keeper will only speak to one of us. It'll be me!",
+                "Hine te dijo lo mismo que a mí, ¿verdad? El Guardián solo hablará con uno de los dos. ¡Seré yo!",
+            ],
+        ),
+        8 => pick(
+            lang,
+            [
                 "Hmm. Pas encore. Fais grandir une créature avec toi — qu'elle évolue — et nous parlerons.",
                 "Hmm. Not yet. Grow a creature with you — let it evolve — and we will talk.",
                 "Hmm. Todavía no. Haz crecer a una criatura contigo —que evolucione— y hablaremos.",
+            ],
+        ),
+        9 => pick(
+            lang,
+            [
+                "Le Gardien t'a parlé, à toi. Pas grave. Un dernier combat, pour de vrai, avec tout ce qu'on a. Prêt ?",
+                "The Keeper spoke to you. Fine. One last battle, for real, with everything we've got. Ready?",
+                "El Guardián habló contigo. Da igual. Un último combate, de verdad, con todo lo que tenemos. ¿Listo?",
             ],
         ),
         _ => "…",
@@ -264,6 +329,14 @@ fn chat(sp: Speaker, lang: Lang) -> &'static str {
                 "Écoute le vent dans les fougères. Il raconte tout ce qui a été.",
                 "Listen to the wind in the ferns. It tells everything that has been.",
                 "Escucha el viento en los helechos. Cuenta todo lo que ha sido.",
+            ],
+        ),
+        Speaker::Kai => pick(
+            lang,
+            [
+                "La prochaine fois, c'est moi qui gagne. Enfin… on verra bien, tous les deux !",
+                "Next time, I win. Well… we'll see, the two of us!",
+                "La próxima vez, gano yo. Bueno… ¡ya veremos, los dos!",
             ],
         ),
     }
@@ -349,12 +422,20 @@ pub fn goal(chapter: u8, lang: Lang) -> &'static str {
         1 => pick(
             lang,
             [
+                "Kaï, le petit-fils de Mamie Aroha, t'attend dans la prairie : parle-lui.",
+                "Kaï, Grandma Aroha's grandson, is waiting for you in the meadow: talk to him.",
+                "Kaï, el nieto de la abuela Aroha, te espera en la pradera: habla con él.",
+            ],
+        ),
+        2 => pick(
+            lang,
+            [
                 "Va voir Tama, le meunier de Brumeval, au sud-ouest, avec une créature d'eau.",
                 "Go and see Tama, the miller of Brumeval, to the south-west, with a water creature.",
                 "Ve a ver a Tama, el molinero de Brumeval, al suroeste, con una criatura de agua.",
             ],
         ),
-        2 => pick(
+        3 => pick(
             lang,
             [
                 "Va voir le lac, puis Lila, dans sa maison sur la colline, à l'est.",
@@ -362,36 +443,60 @@ pub fn goal(chapter: u8, lang: Lang) -> &'static str {
                 "Ve al lago, y luego a Lila, en su casa de la colina, al este.",
             ],
         ),
-        3 => pick(
-            lang,
-            [
-                "Rejoins le capitaine Rongo à Port-Koru, loin à l'ouest (créature de tête niveau 8).",
-                "Meet Captain Rongo at Port-Koru, far to the west (creature in front at level 8).",
-                "Reúnete con el capitán Rongo en Port-Koru, lejos al oeste (criatura al frente nivel 8).",
-            ],
-        ),
         4 => pick(
             lang,
             [
-                "Va voir Hine à Pierrefeu, au nord, après t'être lié avec six espèces.",
-                "Go and see Hine at Pierrefeu, to the north, once friends with six species.",
-                "Ve a ver a Hine en Pierrefeu, al norte, tras hacerte amigo de seis especies.",
+                "Kaï veut sa revanche : il t'attend un peu à l'ouest de la maison de Lila.",
+                "Kaï wants a rematch: he is waiting a little west of Lila's house.",
+                "Kaï quiere la revancha: te espera un poco al oeste de la casa de Lila.",
             ],
         ),
         5 => pick(
             lang,
             [
-                "Monte à la cabane du Gardien, au-dessus du sommet, avec une créature qui a évolué.",
-                "Climb to the Keeper's hut, above the summit, with a creature that has evolved.",
-                "Sube a la cabaña del Guardián, sobre la cumbre, con una criatura que haya evolucionado.",
+                "Rejoins le capitaine Rongo à Port-Koru, loin à l'ouest (créature de tête niveau 12).",
+                "Meet Captain Rongo at Port-Koru, far to the west (creature in front at level 12).",
+                "Reúnete con el capitán Rongo en Port-Koru, lejos al oeste (criatura al frente nivel 12).",
             ],
         ),
         6 => pick(
             lang,
             [
-                "Retourne voir Mamie Aroha au campement.",
-                "Go back to Grandma Aroha at the camp.",
-                "Vuelve con la abuela Aroha al campamento.",
+                "Va voir Hine à Pierrefeu, au nord, après t'être lié avec huit espèces.",
+                "Go and see Hine at Pierrefeu, to the north, once friends with eight species.",
+                "Ve a ver a Hine en Pierrefeu, al norte, tras hacerte amigo de ocho especies.",
+            ],
+        ),
+        7 => pick(
+            lang,
+            [
+                "Kaï te barre la route, au sud de Pierrefeu : trois créatures, cette fois.",
+                "Kaï blocks your way, south of Pierrefeu: three creatures, this time.",
+                "Kaï te corta el paso, al sur de Pierrefeu: tres criaturas, esta vez.",
+            ],
+        ),
+        8 => pick(
+            lang,
+            [
+                "Va à la cabane du Gardien, sur la route du sommet, avec une créature qui a évolué.",
+                "Go to the Keeper's hut, on the road to the summit, with a creature that has evolved.",
+                "Ve a la cabaña del Guardián, en el camino a la cumbre, con una criatura que haya evolucionado.",
+            ],
+        ),
+        9 => pick(
+            lang,
+            [
+                "Dernier combat contre Kaï, en contrebas de la cabane du Gardien.",
+                "Last battle against Kaï, just below the Keeper's hut.",
+                "Último combate contra Kaï, justo debajo de la cabaña del Guardián.",
+            ],
+        ),
+        10 => pick(
+            lang,
+            [
+                "Retourne voir Mamie Aroha au campement, avec Kaï.",
+                "Go back to Grandma Aroha at the camp, with Kaï.",
+                "Vuelve con la abuela Aroha al campamento, con Kaï.",
             ],
         ),
         _ => pick(
@@ -403,6 +508,42 @@ pub fn goal(chapter: u8, lang: Lang) -> &'static str {
             ],
         ),
     }
+}
+
+/// Where the player is in the story: "Chapitre 3 / 11", or the epilogue once it is over.
+pub fn chapter_label(chapter: u8, lang: Lang) -> String {
+    let total = crate::story::CHAPTERS.len();
+    if usize::from(chapter) >= total {
+        return pick(lang, ["Épilogue", "Epilogue", "Epílogo"]).into();
+    }
+    let n = usize::from(chapter) + 1;
+    match lang {
+        Lang::Fr => format!("Chapitre {n} / {total}"),
+        Lang::En => format!("Chapter {n} / {total}"),
+        Lang::Es => format!("Capítulo {n} / {total}"),
+    }
+}
+
+/// The story so far, to read again: what each person said at the end of each chapter done.
+pub fn recap(chapter: u8, lang: Lang) -> Vec<String> {
+    crate::story::CHAPTERS
+        .iter()
+        .take(usize::from(chapter))
+        .enumerate()
+        .map(|(c, ch)| line(Role::Story(ch.speaker), Line::Thanks(c as u8), lang))
+        .collect()
+}
+
+/// The words of the button that opens the story so far.
+pub fn recap_title(lang: Lang) -> &'static str {
+    pick(
+        lang,
+        [
+            "Relire l'histoire",
+            "Read the story again",
+            "Releer la historia",
+        ],
+    )
 }
 
 /// The title of the story.
