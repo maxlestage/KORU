@@ -328,9 +328,12 @@ trois langues, et affichés tels quels par le prototype web et par Unity :
 
 ### Le site montre le jeu en 3D
 
-La section « Le monde de KORU en 3D » de la page d'accueil affiche des images rendues
-par le serveur avec la même présentation Rust que le jeu (`koru_view::render::stage_image`) :
-elles montrent toujours l'état réel du jeu.
+La section « Le monde de KORU en 3D » de la page d'accueil affiche six images du **monde
+ouvert** rendues par le serveur avec la même présentation Rust que le jeu
+(`koru_view::render::open_image` et `aerial_image`) : le campement, un combat avec son
+attaque en vol, la prairie, le long du ruisseau, le lac de nuit et le monde vu du ciel.
+Elles sont dessinées en tâche de fond au démarrage du serveur (moins d'une seconde) et
+montrent toujours l'état réel du jeu.
 
 ---
 

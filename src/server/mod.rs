@@ -264,6 +264,8 @@ pub fn app(site: Arc<Site>) -> App {
 
 /// `cargo run`: the server, on `PORT` (Heroku) or 3000.
 pub fn run() -> io::Result<()> {
+    // The 3D pictures of the gallery are drawn in the background, ready for the first visit.
+    gallery::prepare();
     crate::routes::set_base(&std::env::var("BASE_PATH").unwrap_or_default());
     let site = Arc::new(Site::new(true, std::env::var("SITE_URL").ok()));
     app(site).run()

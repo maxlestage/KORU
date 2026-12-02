@@ -738,10 +738,13 @@ fn gallery(ctx: &Ctx<'_>) -> Element {
     let shots = super::gallery::SHOTS
         .iter()
         .enumerate()
-        .map(|(i, (name, place))| {
-            let caption = match place {
-                Some(p) => koru_core::text::place(*p, gl).to_owned(),
-                None => t.gallery_battle.to_owned(),
+        .map(|(i, (name, shot))| {
+            use super::gallery::Shot;
+            let caption = match shot {
+                Shot::Place(p) => koru_core::text::place(*p, gl).to_owned(),
+                Shot::Stream => t.gallery_stream.to_owned(),
+                Shot::Battle => t.gallery_battle.to_owned(),
+                Shot::World => t.gallery_world.to_owned(),
             };
             figure()
                 .class("shot")

@@ -1,20 +1,32 @@
-//! « The world of KORU in 3D »: pictures of the game drawn on the server by the same Rust
-//! presentation as the game itself (koru-view), so they always show the real thing. They
-//! are drawn once, the first time they are asked for.
+//! « The world of KORU in 3D »: pictures of the open world drawn on the server by the same
+//! Rust presentation as the game itself (koru-view), so they always show the real thing.
+//! They are drawn once, in the background when the server starts.
 
 use std::sync::OnceLock;
 
 use koru_core::{Command, Creature, Game, PlaceId, SpeciesId};
-use koru_view::anim::Anim;
 
-/// The pictures: their file name and the place they show (`None`: a battle).
-pub const SHOTS: [(&str, Option<PlaceId>); 6] = [
-    ("meadow", Some(PlaceId::Meadow)),
-    ("battle", None),
-    ("lake", Some(PlaceId::Lake)),
-    ("cave", Some(PlaceId::Cave)),
-    ("summit", Some(PlaceId::Summit)),
-    ("camp", Some(PlaceId::Camp)),
+/// What a picture shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shot {
+    /// The open world at the heart of a place, the team on the path.
+    Place(PlaceId),
+    /// Along the stream, south of the river's heart.
+    Stream,
+    /// A battle, over the ally's shoulder, its attack in flight.
+    Battle,
+    /// The whole world from the sky.
+    World,
+}
+
+/// The pictures: their file name and what they show.
+pub const SHOTS: [(&str, Shot); 6] = [
+    ("camp", Shot::Place(PlaceId::Camp)),
+    ("battle", Shot::Battle),
+    ("meadow", Shot::Place(PlaceId::Meadow)),
+    ("stream", Shot::Stream),
+    ("lake", Shot::Place(PlaceId::Lake)),
+    ("world", Shot::World),
 ];
 
 pub const WIDTH: u32 = 432;
@@ -22,28 +34,34 @@ pub const HEIGHT: u32 = 768;
 
 static IMAGES: OnceLock<Vec<(&'static str, Vec<u8>)>> = OnceLock::new();
 
-/// A game with a team, at a place.
-fn game(place: Option<PlaceId>) -> Game {
+/// A game with a team, where the picture is taken.
+fn game(shot: Shot) -> Game {
     let mut game = Game::new(11);
     game.quests.done = 4;
     for (species, level) in [(SpeciesId::Ondo, 5), (SpeciesId::Braiso, 5)] {
         game.team.push(Creature::new(species, level));
     }
-    match place {
-        Some(PlaceId::Meadow) => {
-            for species in [
-                SpeciesId::Lumi,
-                SpeciesId::Plumo,
-                SpeciesId::Pebbo,
-                SpeciesId::Fernu,
-            ] {
-                game.team.push(Creature::new(species, 6));
+    let heart = |p: PlaceId| koru_core::world::region(p).center;
+    match shot {
+        Shot::Place(place) => {
+            if place == PlaceId::Meadow {
+                for species in [SpeciesId::Lumi, SpeciesId::Plumo] {
+                    game.team.push(Creature::new(species, 6));
+                }
             }
-            game.place = PlaceId::Meadow;
+            game.place = place;
+            game.position = heart(place);
         }
-        Some(p) => game.place = p,
-        None => {
+        Shot::Stream => {
             game.place = PlaceId::River;
+            game.position = [330, 500];
+        }
+        Shot::Battle => {
+            // Braiso in front: its sparks glow in flight.
+            game.team.swap(0, 2);
+            let _ = game.apply(Command::Go {
+                to: PlaceId::Meadow,
+            });
             for _ in 0..50 {
                 if game.battle.is_some() {
                     break;
@@ -51,19 +69,23 @@ fn game(place: Option<PlaceId>) -> Game {
                 let _ = game.apply(Command::Explore);
             }
         }
+        Shot::World => {}
     }
     game
 }
 
 fn draw() -> Vec<(&'static str, Vec<u8>)> {
+    let world = koru_view::open::open_world();
+    let world = &world;
     std::thread::scope(|scope| {
         let handles: Vec<_> = SHOTS
             .iter()
-            .map(|(name, place)| {
+            .map(|(name, shot)| {
                 scope.spawn(move || {
-                    let effect = place.is_none().then_some((Anim::Hop, 0.2));
-                    let img =
-                        koru_view::render::stage_image(&game(*place), WIDTH, HEIGHT, 1.3, effect);
+                    let img = match shot {
+                        Shot::World => koru_view::render::aerial_image(world, WIDTH, HEIGHT),
+                        _ => koru_view::render::open_image(&game(*shot), world, WIDTH, HEIGHT, 2.0),
+                    };
                     (*name, img.to_png())
                 })
             })
@@ -73,6 +95,13 @@ fn draw() -> Vec<(&'static str, Vec<u8>)> {
             .map(|h| h.join().expect("a picture is drawn"))
             .collect()
     })
+}
+
+/// Draws the pictures now, in the background, so that the first visitor does not wait.
+pub fn prepare() {
+    std::thread::spawn(|| {
+        IMAGES.get_or_init(draw);
+    });
 }
 
 /// A picture by its name (`meadow`…), as PNG.
