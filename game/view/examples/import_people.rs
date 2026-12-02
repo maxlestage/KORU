@@ -812,11 +812,12 @@ struct Fit<'a> {
     offset: f32,
     passes: usize,
     room: &'a dyn Fn(&str, [f32; 3]) -> Room,
-    drape: Option<(f32, f32)>,
+    /// From where to where the cloth drapes, and how much (1: straight down).
+    drape: Option<(f32, f32, f32)>,
     hem: Option<f32>,
     /// A band of cloth hanging straight from the bottom edge, this long: the hips are
     /// covered in one piece, not leg by leg.
-    skirt: Option<f32>,
+    skirt: Option<(f32, f32)>,
 }
 
 #[allow(clippy::needless_range_loop)]
@@ -925,7 +926,7 @@ fn shell(
     let name_of = |g: usize| bones[usize::from(main[g])].as_str();
     // Draping: the cloth falls straight from the chest (front) and the shoulder blades
     // (back) down to the hem, instead of following the belly and the waist.
-    if let Some((low, high)) = fit.drape {
+    if let Some((low, high, amount)) = fit.drape {
         let bin = |x: f32| (x * 60.0).round() as i64;
         let mut front: std::collections::HashMap<i64, Vec<(f32, f32)>> =
             std::collections::HashMap::new();
@@ -959,7 +960,7 @@ fn shell(
                         .filter(|(y, _)| *y >= q[1])
                         .map(|(_, z)| *z)
                         .fold(q[2], f32::min);
-                    pos[g][2] = most;
+                    pos[g][2] = q[2] + (most - q[2]) * amount;
                 }
             } else if let Some(c) = back.get(&k) {
                 let most = c
@@ -967,7 +968,7 @@ fn shell(
                     .filter(|(y, _)| *y >= q[1])
                     .map(|(_, z)| *z)
                     .fold(q[2], f32::max);
-                pos[g][2] = most;
+                pos[g][2] = q[2] + (most - q[2]) * amount;
             }
         }
     }
@@ -1057,7 +1058,7 @@ fn shell(
         p.normals[v] = m;
         p.positions[v] = [0, 1, 2].map(|i| pos[g][i] + m[i] * offset);
     }
-    if let (Some(length), Some(cut)) = (fit.skirt, fit.hem) {
+    if let (Some((length, spread)), Some(cut)) = (fit.skirt, fit.hem) {
         // The bottom edge, as one ring around the hips, in order.
         let mut ring: Vec<usize> = Vec::new();
         let mut seen = vec![false; n];
@@ -1078,7 +1079,13 @@ fn shell(
                 let out = [q[0] - cx, 0.0, q[2] - cz];
                 let l = (out[0] * out[0] + out[2] * out[2]).sqrt().max(1e-6);
                 let out = [out[0] / l, 0.0, out[2] / l];
-                for (dy, flare) in [(0.0, 0.0), (length, 0.012)] {
+                // A wide skirt falls in pleats: the flare alternates around the hem.
+                let pleat = if spread > 0.05 {
+                    if k % 2 == 0 { 1.18 } else { 0.82 }
+                } else {
+                    1.0
+                };
+                for (dy, flare) in [(0.0, 0.0), (length, spread * pleat)] {
                     p.positions
                         .push([q[0] + out[0] * flare, q[1] - dy, q[2] + out[2] * flare]);
                     p.normals.push(out);
@@ -1267,21 +1274,23 @@ fn main() {
             let part = b.trim_end_matches("_l").trim_end_matches("_r");
             match (part, male) {
                 ("upperarm", true) => (0.8, 0.8),
-                ("upperarm", false) => (0.84, 0.84),
+                ("upperarm", false) => (0.78, 0.78),
                 ("lowerarm", true) => (0.86, 0.86),
-                ("lowerarm", false) => (0.92, 0.92),
+                ("lowerarm", false) => (0.84, 0.84),
                 ("thigh", true) => (0.9, 0.9),
-                ("thigh", false) => (0.9, 0.9),
+                ("thigh", false) => (0.93, 0.93),
                 ("calf", true) => (0.9, 0.9),
                 ("calf", false) => (0.92, 0.92),
                 ("clavicle", true) => (0.82, 0.9),
-                ("clavicle", false) => (0.92, 0.95),
+                ("clavicle", false) => (0.84, 0.92),
                 ("spine_03", true) => (0.85, 0.86),
-                ("spine_03", false) => (0.92, 0.88),
+                ("spine_03", false) => (0.88, 0.95),
                 ("spine_02", true) => (0.93, 0.92),
-                ("spine_02", false) => (0.97, 0.97),
+                ("spine_02", false) => (0.86, 0.9),
                 ("neck_01", true) => (0.86, 0.9),
-                ("neck_01", false) => (0.95, 0.97),
+                ("neck_01", false) => (0.86, 0.9),
+                ("spine_01", false) => (0.88, 0.92),
+                ("pelvis", false) => (1.08, 1.02),
                 _ => (1.0, 1.0),
             }
         };
@@ -1315,6 +1324,8 @@ fn main() {
         };
         let at = |b: &str| marks.get(b);
         let chest = (cut_y - 0.02, at("spine_03")[1] + 0.06);
+        // Men's tops fall straight; women's follow the waist.
+        let drape = if sex == "m" { 1.0 } else { 0.25 };
         // The room around the arms and the legs, by garment.
         let arms = |up: (f32, f32), down: (f32, f32)| {
             move |b: &str, _p: [f32; 3]| -> Room {
@@ -1357,9 +1368,9 @@ fn main() {
                     offset: 0.012,
                     passes: 18,
                     room: &tee_room,
-                    drape: Some(chest),
+                    drape: Some((chest.0, chest.1, drape)),
                     hem: Some(cut_y),
-                    skirt: Some(0.075),
+                    skirt: Some((0.075, 0.012)),
                 },
             ),
             shell(
@@ -1372,9 +1383,9 @@ fn main() {
                     offset: 0.012,
                     passes: 18,
                     room: &long_room,
-                    drape: Some(chest),
+                    drape: Some((chest.0, chest.1, drape)),
                     hem: Some(cut_y),
-                    skirt: Some(0.075),
+                    skirt: Some((0.075, 0.012)),
                 },
             ),
             shell(
@@ -1387,9 +1398,9 @@ fn main() {
                     offset: 0.02,
                     passes: 24,
                     room: &hoodie_room,
-                    drape: Some(chest),
+                    drape: Some((chest.0, chest.1, drape)),
                     hem: Some(cut_y),
-                    skirt: Some(0.085),
+                    skirt: Some((0.085, 0.012)),
                 },
             ),
             shell(
@@ -1595,6 +1606,41 @@ fn main() {
         for (garment, cloth) in made.iter().zip(paints) {
             let img = paint(&[garment], 1024, cloth);
             save_jpeg(&img, &out.join(format!("{}.jpg", garment.slot)));
+        }
+        // A skirt, for the women: a waistband, then cloth flaring down to above the knees,
+        // pleated.
+        if sex == "f" {
+            let skirt = shell(
+                body,
+                &bones,
+                "f_skirt",
+                "skirt_f",
+                &|b, p| {
+                    (b == "pelvis" || b == "spine_01" || b.starts_with("thigh"))
+                        && p[1] > pelvis - 0.02
+                        && p[1] < pelvis + 0.1
+                },
+                &Fit {
+                    offset: 0.012,
+                    passes: 12,
+                    room: &|_, _| None,
+                    drape: None,
+                    hem: Some(pelvis - 0.02),
+                    skirt: Some((0.36, 0.11)),
+                },
+            );
+            let pleats = |q: [f32; 3], g: f32| {
+                let around = q[2].atan2(q[0]);
+                let pleat = 0.5 + 0.5 * (around * 26.0).sin();
+                let mut v = 0.86 + pleat * 0.08 + (g - 0.5) * 0.05;
+                if q[1] > pelvis + 0.06 {
+                    v = 0.8 + (g - 0.5) * 0.04;
+                }
+                v
+            };
+            let img = paint(&[&skirt], 512, &|q, _n, g, _| pleats(q, g));
+            save_jpeg(&img, &out.join("skirt_f.jpg"));
+            list.push(skirt);
         }
         clothes.push((sex.to_owned(), Vec::new()));
         list.extend(ps);
