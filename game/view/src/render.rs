@@ -529,6 +529,16 @@ mod tests {
     use koru_core::{Game, PlaceId};
 
     #[test]
+    fn draws_the_portrait_of_a_character() {
+        let img = crate::texture::image("person:12", 64).expect("a portrait");
+        assert_eq!((img.width, img.height), (64, 64));
+        // Not only sky: the character is in it.
+        let sky = &img.rgba[..4];
+        assert!(img.rgba.chunks(4).filter(|p| p != &sky).count() > 64 * 64 / 4);
+        assert!(crate::texture::image("person:250", 64).is_none());
+    }
+
+    #[test]
     fn renders_a_place_with_its_creature() {
         let game = Game::new(1);
         let s = stage::stage(&game);

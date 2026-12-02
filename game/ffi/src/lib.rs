@@ -312,6 +312,9 @@ mod tests {
             assert_eq!(state["bestiary"][1]["name"], "Créature inconnue");
             let screen = state["settings_screen"].as_array().unwrap();
             assert_eq!(screen.len(), 11);
+            // The character picker: 250 choices, its key as Unity reads it.
+            let character = screen.iter().find(|r| r["key"] == "character").unwrap();
+            assert_eq!(character["choices"].as_array().unwrap().len(), 250);
             assert_eq!(screen[0]["name"], "Main qui joue");
             assert_eq!(screen[1]["name"], "Balayage");
             assert_eq!(screen[0]["choices"][1]["selected"], true);
