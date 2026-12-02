@@ -480,6 +480,21 @@ pub fn unknown(lang: Lang) -> &'static str {
 /// their biome; then a sentence about it.
 pub fn whereabouts(game: &Game, lang: Lang) -> (&'static str, &'static str, &'static str) {
     use crate::world::Biome;
+    // In a village, a town, at a house: its name.
+    if let Some(s) = crate::story::settlement_at(game.position) {
+        return (
+            pick(
+                lang,
+                [
+                    "Les Terres sauvages",
+                    "The Wild Lands",
+                    "Las Tierras salvajes",
+                ],
+            ),
+            crate::tales::settlement(s.index, s.kind, lang),
+            crate::tales::settlement_kind(s.kind, lang),
+        );
+    }
     match game.biome() {
         None => (
             zone(crate::data::place(game.place).zone, lang),
@@ -718,6 +733,17 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             creature(*slot)
         ),
         Command::Leave => pick(lang, ["S'éloigner", "Walk away", "Alejarse"]).into(),
+        Command::Talk { id } => {
+            let who = game
+                .nearby_people()
+                .into_iter()
+                .find(|n| n.id == *id)
+                .map_or("?", |n| crate::tales::who(n.role, lang));
+            format!(
+                "{} {who}",
+                pick(lang, ["Parler à", "Talk to", "Hablar con"])
+            )
+        }
         Command::Together { on: true } => {
             pick(lang, ["Tous ensemble !", "All together!", "¡Todos juntos!"]).into()
         }
@@ -907,6 +933,12 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             "Una sola criatura juega a la vez.",
         ])
         .into(),
+        Event::Said { role, line, .. } => crate::tales::line(*role, *line, lang),
+        Event::StoryAdvanced { chapter } => format!(
+            "📖 {} — {}",
+            crate::tales::title(lang),
+            crate::tales::goal(*chapter, lang)
+        ),
         Event::Left => pick(lang, [
             "Vous vous éloignez tranquillement.",
             "You quietly walk away.",

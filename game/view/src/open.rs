@@ -272,6 +272,23 @@ pub const WATER: f32 = -0.45;
 /// The height of the wild lands at `(x, z)` (metres): plains and rolling hills, lakes
 /// where it is wet, mountains with their snow where the land rises.
 pub fn wild_height(x: f32, z: f32) -> f32 {
+    let raw = raw_wild_height(x, z);
+    // Where people live, the land is flat, and above the water.
+    let p = decimetres(x, z);
+    let mut h = raw;
+    for s in koru_core::story::settlements_near(p, 320) {
+        let (cx, cz) = (s.at[0] as f32 / 10.0, s.at[1] as f32 / 10.0);
+        let flat = raw_wild_height(cx, cz).max(WATER + 0.9);
+        let d = ((x - cx).powi(2) + (z - cz).powi(2)).sqrt();
+        let r = s.radius as f32 / 10.0;
+        let k = 1.0 - smoothstep(r, r + 30.0, d);
+        h += (flat - h) * k;
+    }
+    h
+}
+
+/// The land of the wild lands, before the villages flatten it.
+fn raw_wild_height(x: f32, z: f32) -> f32 {
     let [e, w, _] = koru_core::world::field(f64::from(x), f64::from(z));
     let (e, w) = (e as f32, w as f32);
     let noise = Noise(4243);
@@ -316,6 +333,25 @@ pub(crate) fn biome_grass(b: koru_core::world::Biome) -> (Rgba, Rgba) {
 /// The colour of the wild lands: the grass of the biome in patches, sand by the water,
 /// rock on the slopes and the heights, snow on the peaks.
 fn wild_land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
+    let c = wild_ground(x, z, h, slope);
+    // The beaten earth of the villages, the paved square of the town.
+    match koru_core::story::settlement_at(decimetres(x, z)) {
+        Some(s) => {
+            let (cx, cz) = (s.at[0] as f32 / 10.0, s.at[1] as f32 / 10.0);
+            let d = ((x - cx).powi(2) + (z - cz).powi(2)).sqrt() / (s.radius as f32 / 10.0);
+            let n = Noise(31).at(x * 0.4, z * 0.4);
+            let earth = match s.kind {
+                koru_core::story::SettlementKind::Town => mix(hex("#b9b0a0"), hex("#a39a8a"), n),
+                _ => mix(hex("#b8996a"), hex("#a88a5e"), n),
+            };
+            let k = (1.0 - smoothstep(0.55, 0.95, d)) * (0.75 + n * 0.25);
+            mix(c, earth, k)
+        }
+        None => c,
+    }
+}
+
+fn wild_ground(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
     let b = koru_core::world::biome(decimetres(x, z)).unwrap_or(koru_core::world::Biome::Plains);
     let patches = Noise(8);
     let p = patches.at(x * 0.15, z * 0.15) * 0.65 + patches.at(x * 0.55, z * 0.55) * 0.35;

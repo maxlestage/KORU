@@ -311,6 +311,16 @@ pub fn play(props: &str) -> Node {
                 });
             }
         })
+        // The story, while it goes on: who to see next.
+        .child(div().class("gquest gquest--story").attr("aria-live", "polite").html_dyn(move || {
+            game.with(|g| {
+                format!(
+                    r#"<span class="gquest__icon" aria-hidden="true">📖</span><span><strong>{}</strong><br>{}</span>"#,
+                    koru_core::tales::title(gl),
+                    koru_core::tales::goal(g.story.chapter, gl)
+                )
+            })
+        }))
         .child(div().class("gquest").attr("aria-live", "polite").html_dyn(move || {
             game.with(|g| match g.quests.active() {
                 Some(q) => format!(

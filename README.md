@@ -322,6 +322,35 @@ et, dans le navigateur, des rides et des reflets suivent le courant.
 |---|---|
 | ![Le monde vu du ciel](game/view/previews/world-aerial.png) | ![Le long du ruisseau](game/view/previews/open-stream.png) |
 
+### L'histoire et les gens du monde
+
+**Le réveil du Grand Koru** ([`story.rs`](game/core/src/story.rs), textes dans
+[`tales.rs`](game/core/src/tales.rs)) : la vieille fougère du cœur de la vallée ne se
+déroule plus. Mamie Aroha, au campement, envoie le joueur à la rencontre des gens du pays,
+sept chapitres, chacun demandant quelque chose qu'on fait de toute façon en jouant :
+
+| Chapitre | Qui | Où | Ce qu'il faut |
+|---|---|---|---|
+| 1 | Mamie Aroha | le campement | lui parler |
+| 2 | Tama, le meunier | le village de **Brumeval**, au sud-ouest | une créature d'eau |
+| 3 | Lila, la cartographe | sa maison isolée sur la colline, à l'est | avoir vu le lac |
+| 4 | Le capitaine Rongo | la ville de **Port-Koru**, loin à l'ouest | une créature de tête niveau 8 |
+| 5 | Hine, la guérisseuse | le village de **Pierrefeu**, au nord | six espèces amies |
+| 6 | Le Gardien | sa cabane au-dessus du sommet | une créature qui a évolué |
+| 7 | Mamie Aroha | le campement | le dénouement |
+
+Chaque chapitre a sa récompense ; rien ne peut être raté. Un **« ! » doré** flotte au-dessus
+de la personne à aller voir, le bandeau du haut dit où aller, et toucher quelqu'un fait
+marcher jusqu'à lui puis lui parler (`Command::Talk`).
+
+**Le monde est habité** : une ville (Port-Koru : place pavée, fontaine, marché, mairies,
+une vingtaine de maisons, un phare), des villages autour de leur puits, et des **maisons
+isolées** dans les Terres sauvages, toujours aux mêmes endroits, de plus en plus loin. Leurs
+habitants ont un nom et quelque chose à dire, qui change d'une fois à l'autre. Les
+maisons ([`village.rs`](game/view/src/village.rs)) ont huit styles (murs, colombages,
+toits, volets) ; la terre est aplanie sous les villages et rien n'y pousse ni n'y rôde.
+Les habitants sont des personnages parmi les 250, dessinés comme le joueur.
+
 ### Les créatures du joueur
 
 - **Une équipe de 7 créatures**, dans l'ordre que le joueur veut, **à tout moment** :

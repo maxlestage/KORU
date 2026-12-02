@@ -282,10 +282,12 @@ namespace Koru
             if (left) top.x = safe.x + pad * 2 + u * 1.8f;
             GUI.Box(top, GUIContent.none, panel);
             GUI.DrawTexture(new Rect(top.x + pad, top.y + pad, u * 1.3f, u * 1.3f), Image("logo", 96), ScaleMode.ScaleToFit);
-            if (state.quest != null && !string.IsNullOrEmpty(state.quest.title))
+            // The story first, while it goes on; then the quests of the journal.
+            var shown = state.story != null && !string.IsNullOrEmpty(state.story.goal) && !state.story_done ? state.story : state.quest;
+            if (shown != null && !string.IsNullOrEmpty(shown.title))
             {
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), state.quest.title, title);
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), state.quest.goal, small);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), shown.title, title);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), shown.goal, small);
             }
             var handRect = new Rect(left ? safe.x + pad : safe.xMax - pad - u * 1.8f, safe.y + pad, u * 1.8f, u * 2.1f);
             if (GUI.Button(handRect, left ? "◀" : "▶", button)) ToggleHand();

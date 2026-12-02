@@ -1241,6 +1241,16 @@ pub fn particle(name: &str) -> Option<Model> {
                     Place::at([0.0, 0.03, 0.0]).rot([180.0, 0.0, 0.0]),
                 )
         }
+        // Over the person the story leads to: a golden "!" that is seen from afar.
+        "talk" => {
+            let gold = glow(hex("#ffd45c"));
+            Mesh::default()
+                .with(
+                    &Mesh::frustum(0.07, 0.11, 0.42, gold, gold, 8),
+                    Place::at([0.0, 0.18, 0.0]),
+                )
+                .with(&Mesh::sphere(0.08, gold, 8), Place::at([0.0, 0.0, 0.0]))
+        }
         "sparkle" => {
             let gold = glow(hex("#ffe08a"));
             let mut m = Mesh::default();

@@ -177,7 +177,7 @@ namespace Koru
     [Serializable] public class KoruQuestDto { public string title; public string goal; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool scan; public int scan_ms; }
-    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruSettingsDto settings; public KoruActionDto[] actions; }
+    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
     [Serializable] public class KoruResultDto { public bool ok; public string error; public KoruEventDto[] events; public KoruEffectDto[] effects; public KoruStateDto state; }
@@ -469,10 +469,12 @@ namespace Koru
             if (left) top.x = safe.x + pad * 2 + u * 1.8f;
             GUI.Box(top, GUIContent.none, panel);
             GUI.DrawTexture(new Rect(top.x + pad, top.y + pad, u * 1.3f, u * 1.3f), Image("logo", 96), ScaleMode.ScaleToFit);
-            if (state.quest != null && !string.IsNullOrEmpty(state.quest.title))
+            // The story first, while it goes on; then the quests of the journal.
+            var shown = state.story != null && !string.IsNullOrEmpty(state.story.goal) && !state.story_done ? state.story : state.quest;
+            if (shown != null && !string.IsNullOrEmpty(shown.title))
             {
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), state.quest.title, title);
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), state.quest.goal, small);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), shown.title, title);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), shown.goal, small);
             }
             var handRect = new Rect(left ? safe.x + pad : safe.xMax - pad - u * 1.8f, safe.y + pad, u * 1.8f, u * 2.1f);
             if (GUI.Button(handRect, left ? "◀" : "▶", button)) ToggleHand();

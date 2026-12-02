@@ -133,6 +133,12 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "item": i, "name": text::item(*i, g.lang), "count": n,
         })).collect::<Vec<_>>(),
         "quest": quest,
+        // The story: its title, and what to do next.
+        "story": serde_json::json!({
+            "title": koru_core::tales::title(g.lang),
+            "goal": koru_core::tales::goal(game.story.chapter, g.lang),
+        }),
+        "story_done": game.story.done(),
         "settings": game.settings,
         "actions": actions,
     })

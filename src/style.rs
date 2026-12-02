@@ -372,6 +372,7 @@ button{font:inherit;color:inherit}
 .page-hero--play .pill{margin-bottom:1rem}
 .game{display:grid;gap:.85rem;max-width:42rem;margin:0 auto}
 .gquest{display:flex;gap:.75rem;align-items:flex-start;padding:.9rem 1rem;border-radius:var(--radius-sm);background:rgba(255,207,110,.1);border:1px solid rgba(255,207,110,.35);line-height:1.4}
+.gquest--story{border-color:rgba(255,212,92,.45);background:linear-gradient(135deg,rgba(255,212,92,.12),transparent)}
 .gquest strong{color:var(--sun)}
 .gquest__icon{font-size:1.5rem;line-height:1}
 .gstage{border-radius:var(--radius);overflow:hidden;border:1px solid var(--line)}
