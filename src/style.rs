@@ -226,6 +226,14 @@ button{font:inherit;color:inherit}
 .companion__actions{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
 .companion__actions .btn{padding-inline:.75rem;font-size:1rem;min-height:3.75rem}
 
+/* ---------- 3D gallery ---------- */
+.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
+.shot{margin:0;display:grid;gap:.45rem;text-align:center}
+.shot img{display:block;width:100%;height:auto;border-radius:1.4rem;border:3px solid rgba(255,255,255,.14);box-shadow:0 18px 40px -20px rgba(0,0,0,.8);background:#0f302c;transition:transform .45s var(--spring)}
+.shot:hover img{transform:translateY(-6px) rotate(-1deg)}
+.shot figcaption{font-weight:800;font-size:.92rem;color:var(--muted)}
+@media (min-width:64rem){.gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
 /* ---------- Accessibility ---------- */
 .hands{display:grid;gap:1.25rem;align-items:center;margin-bottom:2rem}
 .phone{position:relative;width:min(100%,19rem);aspect-ratio:9/16;margin-inline:auto;border-radius:2.4rem;padding:.7rem;background:linear-gradient(160deg,#20524a,#0c2b27);border:2px solid rgba(255,255,255,.18);box-shadow:0 30px 60px -30px rgba(0,0,0,.8),inset 0 0 0 6px rgba(0,0,0,.25)}
@@ -403,7 +411,7 @@ button{font:inherit;color:inherit}
 .glog li{color:var(--muted);line-height:1.4}
 .glog li.is-new{color:var(--text);font-weight:700;animation:rise .45s var(--ease)}
 .gpad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
-.game[data-hand="left"] .gpad{direction:rtl}
+.game[data-hand="right"] .gpad{direction:rtl}
 .gpad>*{direction:ltr}
 .gbtn{display:flex;align-items:center;gap:.5rem;min-height:3.5rem;padding:.6rem .85rem;border-radius:1.1rem;border:1px solid var(--line);background:var(--surface-2);font-weight:800;font-size:.95rem;text-align:left;line-height:1.2;cursor:pointer;transition:transform .25s var(--spring),background .2s;-webkit-tap-highlight-color:transparent}
 .gbtn span:last-child{min-width:0;overflow-wrap:anywhere}
@@ -456,6 +464,29 @@ button{font:inherit;color:inherit}
 .gchip--friend{background:rgba(255,138,156,.2)!important;border-color:rgba(255,138,156,.5)!important}
 .gbeast__story{font-size:.8rem;color:var(--muted);line-height:1.35}
 @media (min-width:40rem){.gbest{grid-template-columns:repeat(3,minmax(0,1fr))}.groster__team,.groster__refuge{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Accessibility settings, applied to the prototype */
+.gsettings{display:grid;gap:.75rem;padding-top:.75rem;border-top:1px solid var(--line)}
+.gsettings__list{display:grid;gap:.6rem}
+.gsetting{display:grid;gap:.4rem;padding:.7rem .8rem;border-radius:1rem;background:var(--surface);border:1px solid var(--line)}
+.gsetting__name{display:grid;gap:.1rem}
+.gsetting__name span{font-size:.85rem;color:var(--muted)}
+.gsetting .gseg{flex-wrap:wrap;border-radius:1.2rem;width:fit-content;max-width:100%}
+.game[data-hand="right"] .gsetting .gseg{justify-self:end}
+.game{--gscale:1.25}
+.game .gbtn{min-height:calc(2.8rem * var(--gscale));font-size:calc(.76rem * var(--gscale))}
+.game .gbtn--main{min-height:calc(3.4rem * var(--gscale));font-size:calc(.84rem * var(--gscale))}
+.game .gmini,.game .gseg button{min-height:calc(2.3rem * var(--gscale));font-size:calc(.7rem * var(--gscale))}
+.game[data-speed="slow"] .glog li.is-new{animation:type 2.4s steps(40) both}
+.game[data-speed="normal"] .glog li.is-new{animation:type 1.2s steps(40) both}
+.game[data-speed="fast"] .glog li.is-new{animation:type .5s steps(40) both}
+.game[data-speed="instant"] .glog li.is-new{animation:none}
+@keyframes type{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.game.is-calm *,.game.is-calm *::before,.game.is-calm *::after{animation:none!important;transition:none!important}
+.game.is-contrast{--line:rgba(255,255,255,.7);--muted:#ffffff}
+.game.is-contrast .gscene,.game.is-contrast .glog,.game.is-contrast .gcard,.game.is-contrast .gsetting,.game.is-contrast .gbeast,.game.is-contrast .gquest{background:#000!important;border:2px solid #fff}
+.game.is-contrast .gbtn{background:#000;color:#fff;border:2px solid #fff}
+.game.is-contrast .gbtn--main{background:#ffe14d;color:#000;border-color:#ffe14d}
+.game.is-contrast .gbtn .icon{color:currentColor}
 /* What follows each tap */
 .fx-meet .gfoe__art{animation:meet .7s var(--spring) both}
 .fx-hit .gfoe__art{animation:hit .5s ease both}

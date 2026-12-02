@@ -46,7 +46,87 @@ impl Default for Settings {
     }
 }
 
+/// A setting of the settings screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingKey {
+    Hand,
+    TextSpeed,
+    TargetScale,
+    Haptics,
+    ReduceMotion,
+    HighContrast,
+    Gentle,
+}
+
+impl SettingKey {
+    pub const ALL: [SettingKey; 7] = [
+        SettingKey::Hand,
+        SettingKey::TargetScale,
+        SettingKey::TextSpeed,
+        SettingKey::Haptics,
+        SettingKey::ReduceMotion,
+        SettingKey::HighContrast,
+        SettingKey::Gentle,
+    ];
+}
+
+/// One choice of a setting: the settings it leads to, and whether it is the current one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub settings: Settings,
+    pub selected: bool,
+}
+
 impl Settings {
+    /// Every value a setting can take, as the whole settings it leads to: the engine
+    /// shows one button per choice and sends the one tapped.
+    pub fn choices(&self, key: SettingKey) -> Vec<Choice> {
+        let with = |f: &dyn Fn(&mut Settings)| {
+            let mut s = self.clone();
+            f(&mut s);
+            Choice {
+                selected: s == *self,
+                settings: s,
+            }
+        };
+        match key {
+            SettingKey::Hand => [Hand::Left, Hand::Right]
+                .iter()
+                .map(|h| with(&|s| s.hand = *h))
+                .collect(),
+            SettingKey::TextSpeed => [
+                TextSpeed::Slow,
+                TextSpeed::Normal,
+                TextSpeed::Fast,
+                TextSpeed::Instant,
+            ]
+            .iter()
+            .map(|t| with(&|s| s.text_speed = *t))
+            .collect(),
+            SettingKey::TargetScale => [100u16, 125, 150, 175, 200]
+                .iter()
+                .map(|v| with(&|s| s.target_scale = *v))
+                .collect(),
+            SettingKey::Haptics => [true, false]
+                .iter()
+                .map(|v| with(&|s| s.haptics = *v))
+                .collect(),
+            SettingKey::ReduceMotion => [false, true]
+                .iter()
+                .map(|v| with(&|s| s.reduce_motion = *v))
+                .collect(),
+            SettingKey::HighContrast => [false, true]
+                .iter()
+                .map(|v| with(&|s| s.high_contrast = *v))
+                .collect(),
+            SettingKey::Gentle => [false, true]
+                .iter()
+                .map(|v| with(&|s| s.gentle = *v))
+                .collect(),
+        }
+    }
+
     /// The same settings, with values kept in their range.
     pub fn sanitized(mut self) -> Settings {
         self.target_scale = self.target_scale.clamp(100, 200);
@@ -60,6 +140,26 @@ impl Settings {
             TextSpeed::Normal => 30,
             TextSpeed::Fast => 12,
             TextSpeed::Instant => 0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_setting_offers_its_choices_with_one_selected() {
+        let s = Settings::default();
+        for key in SettingKey::ALL {
+            let choices = s.choices(key);
+            assert!(choices.len() >= 2, "{key:?}");
+            assert_eq!(choices.iter().filter(|c| c.selected).count(), 1, "{key:?}");
+            assert!(
+                choices
+                    .iter()
+                    .all(|c| c.settings.clone().sanitized() == c.settings)
+            );
         }
     }
 }

@@ -224,6 +224,27 @@ bouton `n/7` ouvre le même écran. Les boutons viennent du cœur du jeu (`Game:
 
 ![Une équipe de sept](game/view/previews/team-of-seven.png)
 
+### Les réglages d'accessibilité
+
+Sept réglages, définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
+trois langues, et affichés tels quels par le prototype web et par Unity :
+
+| Réglage | Choix |
+|---|---|
+| Main qui joue | gauche, droite : toutes les commandes passent de ce côté |
+| Taille des boutons | 100 à 200 % |
+| Vitesse des textes | lente, normale, rapide, immédiate |
+| Vibrations | oui, non (le téléphone vibre aux moments importants) |
+| Réduire les animations | oui, non (seuls les mouvements utiles restent) |
+| Contraste élevé | oui, non (noir, blanc et jaune, bords nets) |
+| Mode doux | oui, non (les créatures sauvages jouent plus doucement) |
+
+### Le site montre le jeu en 3D
+
+La section « Le monde de KORU en 3D » de la page d'accueil affiche des images rendues
+par le serveur avec la même présentation Rust que le jeu (`koru_view::render::stage_image`) :
+elles montrent toujours l'état réel du jeu.
+
 ---
 
 ## English

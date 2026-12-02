@@ -222,6 +222,11 @@ pub struct Texts {
     pub play_friend: S,
     pub play_owned: S,
     pub play_refuge_empty: S,
+    pub play_settings: S,
+    pub gallery_eyebrow: S,
+    pub gallery_title: S,
+    pub gallery_lead: S,
+    pub gallery_battle: S,
 }
 
 pub static FR: Texts = Texts {
@@ -641,6 +646,11 @@ pub static FR: Texts = Texts {
     play_friend: "Amie",
     play_owned: "avec toi",
     play_refuge_empty: "Le refuge est vide : tes nouveaux amis y viendront quand l'équipe est complète.",
+    play_settings: "Réglages d'accessibilité",
+    gallery_eyebrow: "Aperçu 3D",
+    gallery_title: "Le monde de KORU en 3D",
+    gallery_lead: "Ces images sont dessinées par le même code Rust que le jeu : les créatures et les lieux en 3D low-poly, avec leur lumière et leur brouillard.",
+    gallery_battle: "Un combat à la rivière",
 };
 
 pub static EN: Texts = Texts {
@@ -1048,6 +1058,11 @@ pub static EN: Texts = Texts {
     play_friend: "Friend",
     play_owned: "with you",
     play_refuge_empty: "The refuge is empty: new friends come here when the team is full.",
+    play_settings: "Accessibility settings",
+    gallery_eyebrow: "3D preview",
+    gallery_title: "The world of KORU in 3D",
+    gallery_lead: "These pictures are drawn by the same Rust code as the game: creatures and places in low-poly 3D, with their light and fog.",
+    gallery_battle: "A battle by the river",
 };
 
 pub static ES: Texts = Texts {
@@ -1464,6 +1479,11 @@ pub static ES: Texts = Texts {
     play_friend: "Amiga",
     play_owned: "contigo",
     play_refuge_empty: "El refugio está vacío: tus nuevos amigos vendrán cuando el equipo esté completo.",
+    play_settings: "Ajustes de accesibilidad",
+    gallery_eyebrow: "Vista 3D",
+    gallery_title: "El mundo de KORU en 3D",
+    gallery_lead: "Estas imágenes las dibuja el mismo código Rust que el juego: criaturas y lugares en 3D low-poly, con su luz y su niebla.",
+    gallery_battle: "Un combate en el río",
 };
 
 #[cfg(test)]

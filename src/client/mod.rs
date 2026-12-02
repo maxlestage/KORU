@@ -59,6 +59,11 @@ pub fn stored(key: &str) -> Option<String> {
         .flatten()
 }
 
+/// Vibrates the phone for `ms` milliseconds, where the browser can.
+pub fn vibrate(ms: u32) {
+    let _ = window().navigator().vibrate_with_duration(ms);
+}
+
 /// Keeps a value in the browser, or forgets it with `None`.
 pub fn store(key: &str, value: Option<&str>) {
     if let Some(storage) = window().local_storage().ok().flatten() {

@@ -231,13 +231,130 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
                 "The refuge is empty.",
                 "El refugio está vacío.",
             ],
+            "settings" => ["Réglages", "Settings", "Ajustes"],
             _ => ["", "", ""],
         },
     )
 }
 
+/// The name of a setting.
+pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
+    use crate::settings::SettingKey as K;
+    pick(
+        lang,
+        match key {
+            K::Hand => ["Main qui joue", "Playing hand", "Mano que juega"],
+            K::TextSpeed => [
+                "Vitesse des textes",
+                "Text speed",
+                "Velocidad de los textos",
+            ],
+            K::TargetScale => ["Taille des boutons", "Button size", "Tamaño de los botones"],
+            K::Haptics => ["Vibrations", "Vibrations", "Vibraciones"],
+            K::ReduceMotion => [
+                "Réduire les animations",
+                "Reduce motion",
+                "Reducir animaciones",
+            ],
+            K::HighContrast => ["Contraste élevé", "High contrast", "Alto contraste"],
+            K::Gentle => ["Mode doux", "Gentle mode", "Modo suave"],
+        },
+    )
+}
+
+/// The label of a choice of a setting.
+pub fn setting_value(
+    key: crate::settings::SettingKey,
+    s: &crate::settings::Settings,
+    lang: Lang,
+) -> String {
+    use crate::settings::{Hand, SettingKey as K, TextSpeed};
+    let on_off = |v: bool| {
+        pick(
+            lang,
+            if v {
+                ["Oui", "On", "Sí"]
+            } else {
+                ["Non", "Off", "No"]
+            },
+        )
+        .to_owned()
+    };
+    match key {
+        K::Hand => pick(
+            lang,
+            match s.hand {
+                Hand::Left => ["Gauche", "Left", "Izquierda"],
+                Hand::Right => ["Droite", "Right", "Derecha"],
+            },
+        )
+        .into(),
+        K::TextSpeed => pick(
+            lang,
+            match s.text_speed {
+                TextSpeed::Slow => ["Lente", "Slow", "Lenta"],
+                TextSpeed::Normal => ["Normale", "Normal", "Normal"],
+                TextSpeed::Fast => ["Rapide", "Fast", "Rápida"],
+                TextSpeed::Instant => ["Immédiate", "Instant", "Inmediata"],
+            },
+        )
+        .into(),
+        K::TargetScale => format!("{} %", s.target_scale),
+        K::Haptics => on_off(s.haptics),
+        K::ReduceMotion => on_off(s.reduce_motion),
+        K::HighContrast => on_off(s.high_contrast),
+        K::Gentle => on_off(s.gentle),
+    }
+}
+
+/// What a setting does, in one sentence.
+pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
+    use crate::settings::SettingKey as K;
+    pick(
+        lang,
+        match key {
+            K::Hand => [
+                "Les commandes se placent du côté de cette main.",
+                "Controls sit on the side of this hand.",
+                "Los controles se colocan del lado de esta mano.",
+            ],
+            K::TextSpeed => [
+                "À quelle vitesse les phrases apparaissent.",
+                "How fast sentences appear.",
+                "A qué velocidad aparecen las frases.",
+            ],
+            K::TargetScale => [
+                "Des boutons plus grands, plus faciles à toucher.",
+                "Bigger buttons, easier to tap.",
+                "Botones más grandes, más fáciles de tocar.",
+            ],
+            K::Haptics => [
+                "Le téléphone vibre aux moments importants.",
+                "The phone vibrates at important moments.",
+                "El teléfono vibra en los momentos importantes.",
+            ],
+            K::ReduceMotion => [
+                "Seuls les mouvements utiles restent.",
+                "Only useful movements remain.",
+                "Solo quedan los movimientos útiles.",
+            ],
+            K::HighContrast => [
+                "Des couleurs plus franches et des bords nets.",
+                "Stronger colours and sharp edges.",
+                "Colores más marcados y bordes nítidos.",
+            ],
+            K::Gentle => [
+                "Les créatures sauvages jouent plus doucement.",
+                "Wild creatures play more gently.",
+                "Las criaturas salvajes juegan con más suavidad.",
+            ],
+        },
+    )
+}
+
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 9] = [
+pub const UI_KEYS: [&str; 10] = [
+    "settings",
     "creatures",
     "team",
     "refuge",
@@ -629,6 +746,19 @@ pub fn describe(event: &Event, lang: Lang) -> String {
 mod tests {
     use super::*;
     use crate::game::Game;
+
+    #[test]
+    fn every_setting_is_named_in_every_language() {
+        let s = crate::settings::Settings::default();
+        for key in crate::settings::SettingKey::ALL {
+            for lang in Lang::ALL {
+                assert!(!setting(key, lang).is_empty() && !setting_help(key, lang).is_empty());
+                for c in s.choices(key) {
+                    assert!(!setting_value(key, &c.settings, lang).is_empty());
+                }
+            }
+        }
+    }
 
     #[test]
     fn every_interface_label_is_translated() {

@@ -82,6 +82,22 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
         "team": game.team.iter().enumerate().map(|(i, c)| creature(g, c, button_list(g, game.team_actions(i)))).collect::<Vec<_>>(),
         "refuge": game.refuge.iter().enumerate().map(|(i, c)| creature(g, c, button_list(g, game.refuge_actions(i)))).collect::<Vec<_>>(),
         "team_size": koru_core::game::TEAM_SIZE,
+        "text_delay_ms": game.settings.text_delay_ms(),
+        "settings_screen": koru_core::SettingKey::ALL.iter().map(|key| {
+            let choices: Vec<serde_json::Value> = game.settings.choices(*key).into_iter().map(|c| {
+                let label = text::setting_value(*key, &c.settings, g.lang);
+                let command = Command::Settings { settings: c.settings };
+                serde_json::json!({
+                    "label": label,
+                    "selected": c.selected,
+                    "command_json": serde_json::to_string(&command).expect("commands serialize"),
+                })
+            }).collect();
+            serde_json::json!({
+                "key": key, "name": text::setting(*key, g.lang), "help": text::setting_help(*key, g.lang),
+                "choices": choices,
+            })
+        }).collect::<Vec<_>>(),
         "labels": text::UI_KEYS.iter().map(|k| (k.to_string(), serde_json::Value::from(text::ui(k, g.lang)))).collect::<serde_json::Map<_, _>>(),
         "bestiary": game.bestiary().into_iter().map(|e| serde_json::json!({
             "key": e.species.key(),

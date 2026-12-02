@@ -36,6 +36,7 @@ async fn every_page_answers_in_its_language() {
     }
     assert_eq!(client.get("/fr/nowhere/").await.status(), 404);
     assert_eq!(client.get("/de/").await.status(), 404);
+    assert_eq!(client.get("/assets/3d/nowhere.png").await.status(), 404);
     assert_eq!(client.get("/fr/legal").await.status(), 301);
     for asset in [
         "/assets/koru.css",
@@ -51,6 +52,8 @@ async fn every_page_answers_in_its_language() {
         "/sw.js",
         "/sitemap.xml",
         "/robots.txt",
+        "/assets/3d/meadow.png",
+        "/assets/3d/battle.png",
     ] {
         assert_eq!(client.get(asset).await.status(), 200, "{asset}");
     }

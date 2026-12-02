@@ -132,13 +132,15 @@ namespace Koru
 
     [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; }
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; }
+    [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
+    [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; }
     [Serializable] public class KoruActionDto { public string label; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; }
-    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruSettingsDto settings; public KoruActionDto[] actions; }
+    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
     [Serializable] public class KoruResultDto { public bool ok; public string error; public KoruEventDto[] events; public KoruEffectDto[] effects; public KoruStateDto state; }
@@ -170,7 +172,11 @@ namespace Koru
         GUIStyle text, small, title, button, main, panel;
         float unit;
         bool roster;
+        bool settingsOpen;
         Vector2 rosterScroll;
+        Vector2 settingsScroll;
+        bool contrast;
+        float lineStart;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -231,6 +237,7 @@ namespace Koru
             Refresh(result.state);
             scene.Play(result.effects);
             foreach (var e in result.events) log.Add(Plain(e.text));
+            lineStart = Time.time;
             while (log.Count > 3) log.RemoveAt(0);
             File.WriteAllText(savePath, client.Save());
         }
@@ -278,8 +285,10 @@ namespace Koru
 
         void Styles(float u)
         {
-            if (text != null && Mathf.Approximately(unit, u)) return;
+            bool wantContrast = state.settings != null && state.settings.high_contrast;
+            if (text != null && Mathf.Approximately(unit, u) && contrast == wantContrast) return;
             unit = u;
+            contrast = wantContrast;
             var light = new Color(0.95f, 0.97f, 0.94f);
             text = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(u * 0.5f), wordWrap = true };
             text.normal.textColor = light;
@@ -287,9 +296,10 @@ namespace Koru
             small.normal.textColor = new Color(0.74f, 0.82f, 0.78f);
             title = new GUIStyle(text) { fontSize = Mathf.RoundToInt(u * 0.62f), fontStyle = FontStyle.Bold };
             panel = new GUIStyle { border = new RectOffset(32, 32, 32, 32) };
-            panel.normal.background = Image("panel", 96);
-            button = Sliced("button", "button_pressed", light, Mathf.RoundToInt(u * 0.5f));
-            main = Sliced("button_main", "button_pressed", new Color(0.02f, 0.14f, 0.1f), Mathf.RoundToInt(u * 0.52f));
+            panel.normal.background = Image(contrast ? "panel_contrast" : "panel", 96);
+            button = Sliced(contrast ? "button_contrast" : "button", "button_pressed", contrast ? Color.white : light, Mathf.RoundToInt(u * 0.5f));
+            main = Sliced(contrast ? "button_main_contrast" : "button_main", "button_pressed", contrast ? Color.black : new Color(0.02f, 0.14f, 0.1f), Mathf.RoundToInt(u * 0.52f));
+            if (contrast) small.normal.textColor = Color.white;
             main.fontStyle = FontStyle.Bold;
         }
 
@@ -332,6 +342,11 @@ namespace Koru
                 Roster(safe, u, pad, left, labels);
                 return;
             }
+            if (settingsOpen)
+            {
+                SettingsScreen(safe, u, pad, left, labels);
+                return;
+            }
 
             // Top: the quest, and the hand switch on the side of the other hand.
             var top = new Rect(safe.x + pad, safe.y + pad, safe.width - pad * 3 - u * 1.8f, u * 2.1f);
@@ -347,6 +362,8 @@ namespace Koru
             if (GUI.Button(handRect, left ? "◀" : "▶", button)) ToggleHand();
             var rosterRect = new Rect(handRect.x, handRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
             if (GUI.Button(rosterRect, (state.team != null ? state.team.Length : 0) + "/" + state.team_size, button)) roster = true;
+            var settingsRect = new Rect(handRect.x, rosterRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
+            if (GUI.Button(settingsRect, "Aa", button)) settingsOpen = true;
 
             float y = top.yMax + pad;
             GUI.Label(new Rect(safe.x + pad * 2, y, safe.width - pad * 4, u * 0.8f), state.zone_name + " · " + state.place_name, small);
@@ -371,7 +388,16 @@ namespace Koru
                 var r = new Rect(safe.x + pad, y, safe.width - pad * 2, u * (0.75f * log.Count + 0.5f));
                 GUI.Box(r, GUIContent.none, panel);
                 for (int i = 0; i < log.Count; i++)
-                    GUI.Label(new Rect(r.x + pad * 1.5f, r.y + pad * 0.7f + i * u * 0.75f, r.width - pad * 3, u * 0.8f), log[i], i == log.Count - 1 ? text : small);
+                {
+                    string line = log[i];
+                    // The last line appears at the speed the player chose.
+                    if (i == log.Count - 1 && state.text_delay_ms > 0)
+                    {
+                        int shown = Mathf.FloorToInt((Time.time - lineStart) * 1000f / state.text_delay_ms);
+                        if (shown < line.Length) line = line.Substring(0, Mathf.Max(0, shown));
+                    }
+                    GUI.Label(new Rect(r.x + pad * 1.5f, r.y + pad * 0.7f + i * u * 0.75f, r.width - pad * 3, u * 0.8f), line, i == log.Count - 1 ? text : small);
+                }
             }
 
             // Bottom: the buttons on the side of the hand that plays, the team on the other.
@@ -458,6 +484,45 @@ namespace Koru
                 GUI.Label(new Rect(r.x + u * 2.3f, r.y + pad * 0.5f, r.width - u * 2.5f, u * 0.8f), b.name + (b.seen ? "  ·  " + b.element : ""), text);
                 GUI.Label(new Rect(r.x + u * 2.3f, r.y + u * 0.8f, r.width - u * 2.5f, u * 1.5f), (badge.Length > 0 ? badge + " — " : "") + b.story, small);
                 y += u * 2.6f;
+            }
+            GUI.EndScrollView();
+        }
+
+        /// The accessibility settings: every choice comes from the game, the current one
+        /// is the main button.
+        void SettingsScreen(Rect safe, float u, float pad, bool left, KoruLabelsDto labels)
+        {
+            var area = new Rect(safe.x + pad, safe.y + pad, safe.width - pad * 2, safe.height - pad * 2);
+            GUI.Box(area, GUIContent.none, panel);
+            float bw = Mathf.Min(area.width * 0.4f, u * 5f);
+            var close = new Rect(left ? area.x + pad : area.xMax - pad - bw, area.y + pad, bw, u * 1.4f);
+            if (GUI.Button(close, labels.close ?? "×", main)) { settingsOpen = false; return; }
+            GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.settings, title);
+            var rows = state.settings_screen ?? new KoruSettingRowDto[0];
+            var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
+            float w = view.width - u * 0.6f;
+            float rowHeight = u * 4.1f;
+            settingsScroll = GUI.BeginScrollView(view, settingsScroll, new Rect(0, 0, w, rows.Length * rowHeight));
+            float y = 0f;
+            foreach (var row in rows)
+            {
+                GUI.Label(new Rect(0, y, w, u * 0.8f), row.name, text);
+                GUI.Label(new Rect(0, y + u * 0.75f, w, u * 0.8f), row.help, small);
+                var choices = row.choices ?? new KoruChoiceDto[0];
+                float cw = Mathf.Min(u * 3.4f, (w - pad * (choices.Length - 1)) / Mathf.Max(1, choices.Length));
+                float cx = left ? 0f : w - cw;
+                for (int i = 0; i < choices.Length; i++)
+                {
+                    int k = left ? i : choices.Length - 1 - i;
+                    if (GUI.Button(new Rect(cx, y + u * 1.7f, cw, u * 1.6f), choices[k].label, choices[k].selected ? main : button))
+                    {
+                        Play(choices[k].command_json);
+                        GUI.EndScrollView();
+                        return;
+                    }
+                    cx += left ? cw + pad : -(cw + pad);
+                }
+                y += rowHeight;
             }
             GUI.EndScrollView();
         }
