@@ -1268,139 +1268,227 @@ fn lock(
     );
 }
 
-/// The player's character: a young explorer drawn like the creatures, round and soft: a
-/// big head with large shining eyes, lashes and brows, rosy cheeks and a small smile;
-/// hair made of tapered locks (short with a curl on top, long to the shoulders, or a
-/// bun), a fern sprout; a short jacket with a scarf, stubby arms and legs, round boots,
-/// and on the back (what the camera sees most) a backpack with a flap, pockets and a
-/// rolled blanket. About 1.25 m tall, facing −Z. `walking`: legs and arms swing.
+/// A smooth limb: a tube through `path`, `radius(t)` along it, closed by round ends.
+fn limb(path: &[V3], radius: impl Fn(f32) -> f32, color: impl Fn(f32) -> Rgba, mesh: &mut Mesh) {
+    let n = path.len();
+    mesh.add(
+        &Mesh::sphere(radius(0.0), color(0.0), 12),
+        Place::at(path[0]),
+    );
+    mesh.add(
+        &Mesh::sphere(radius(1.0), color(1.0), 12),
+        Place::at(path[n - 1]),
+    );
+    mesh.add(&Mesh::tube(path, radius, color, 14), Place::at([0.0; 3]));
+}
+
+/// Points from `a` to `b`, bending `bow` towards `side` in the middle.
+fn bend(a: V3, b: V3, bow: V3, steps: usize) -> Vec<V3> {
+    (0..=steps)
+        .map(|k| {
+            let t = k as f32 / steps as f32;
+            let w = (std::f32::consts::PI * t).sin();
+            [
+                a[0] + (b[0] - a[0]) * t + bow[0] * w,
+                a[1] + (b[1] - a[1]) * t + bow[1] * w,
+                a[2] + (b[2] - a[2]) * t + bow[2] * w,
+            ]
+        })
+        .collect()
+}
+
+/// The player's character: a teenage explorer with human proportions (about 1.6 m, the
+/// head a seventh of it): a neck, shoulders, a waist, arms with elbows and hands, legs
+/// with knees, a face with a nose, ears, eyes, brows and lips, and real hair (short and
+/// swept, long to the shoulder blades, or tied in a bun). A field jacket with a collar
+/// and rolled sleeves, a belt, trousers, laced boots, and a backpack with its straps
+/// over the shoulders and a rolled blanket. Facing −Z. `walking`: legs and arms swing.
 pub fn avatar(look: Look, walking: bool) -> Model {
-    let skins = ["#ffe6d5", "#f7cfae", "#dfa57a", "#a96d45", "#6f4329"];
-    let hairs = ["#8a5232", "#2e2638", "#f4cf6e", "#e0703e", "#5d9cf0"];
-    let irises = ["#2fa89a", "#a8682a", "#3f8fe0", "#4aa04a", "#8a6ae0"];
+    let skins = ["#f6dcc8", "#eec3a0", "#d39c72", "#9c6440", "#5e3a24"];
+    let hairs = ["#6b3f24", "#221c24", "#e2bd68", "#b5532a", "#4f7fc8"];
+    let irises = ["#4a7a5a", "#5a3a24", "#3f78b8", "#4a8a4a", "#6a5aa8"];
     let outfits = [
-        ("#4fb878", "#2c5e48", "#f2d36b"),
-        ("#4f8fe0", "#2c4478", "#f59a4a"),
-        ("#f3954a", "#7a4a30", "#5fc0d8"),
-        ("#9c84e6", "#3e3470", "#ffd45c"),
+        ("#4e8f5e", "#3f4a5a", "#e7d7a8"),
+        ("#3f6fae", "#4a4038", "#e9e2d0"),
+        ("#c8763a", "#3a4450", "#f0e2c0"),
+        ("#7a62b8", "#3a3a48", "#e9dfc8"),
     ];
     let skin = hex(skins[usize::from(look.skin.min(4))]);
     let hair = hex(hairs[usize::from(look.hair.min(4))]);
     let iris = hex(irises[usize::from(look.hair.min(4))]);
-    let (jacket, pants, trim) = outfits[usize::from(look.outfit.min(3))];
-    let (jacket, pants, trim) = (hex(jacket), hex(pants), hex(trim));
-    let boots = hex("#7a4a2c");
-    let scarf = hex("#e8585a");
-    let pack = hex("#c98a4e");
-    let dark = hex("#2b1d2e");
+    let (jacket, pants, shirt) = outfits[usize::from(look.outfit.min(3))];
+    let (jacket, pants, shirt) = (hex(jacket), hex(pants), hex(shirt));
+    let shade = |c: Rgba, k: f32| mix(c, hex("#1a1420"), k);
+    let boots = hex("#6a4328");
+    let leather = hex("#8a5a34");
     let swing = if walking { Anim::Walk } else { Anim::None };
     let mut parts = Vec::new();
 
-    // Short legs and round boots with a light cuff, swinging from the hips.
+    // Legs: thigh, knee, shin, and a laced boot with a sole, swinging from the hip.
     for side in [-1.0f32, 1.0] {
         let x = side * 0.085;
+        let hip = [x, 0.8, 0.0];
         let mut leg = Mesh::default();
-        leg.add(
-            &Mesh::ellipsoid([0.07, 0.12, 0.07], pants, 14),
-            Place::at([x, 0.2, 0.0]),
+        limb(
+            &bend(hip, [x * 1.05, 0.45, -0.01], [0.0, 0.0, -0.012], 6),
+            |t| 0.074 - t * 0.02,
+            |_| pants,
+            &mut leg,
+        );
+        limb(
+            &bend(
+                [x * 1.05, 0.45, -0.01],
+                [x * 1.1, 0.12, 0.012],
+                [0.0, 0.0, 0.01],
+                6,
+            ),
+            |t| 0.054 - t * 0.012,
+            |_| pants,
+            &mut leg,
+        );
+        // The boot: a shaft, the foot, a sole, laces and a cuff.
+        limb(
+            &[[x * 1.1, 0.25, 0.008], [x * 1.1, 0.09, 0.008]],
+            |_| 0.05,
+            |_| boots,
+            &mut leg,
         );
         leg.add(
-            &Mesh::ellipsoid([0.08, 0.065, 0.11], boots, 16),
-            Place::at([x, 0.065, -0.025]),
+            &Mesh::ellipsoid([0.055, 0.045, 0.115], boots, 16),
+            Place::at([x * 1.1, 0.052, -0.04]),
         );
         leg.add(
-            &Mesh::ellipsoid([0.082, 0.022, 0.112], mix(boots, dark, 0.5), 16),
-            Place::at([x, 0.018, -0.025]),
+            &Mesh::ellipsoid([0.058, 0.016, 0.12], shade(boots, 0.55), 16),
+            Place::at([x * 1.1, 0.014, -0.04]),
         );
         leg.add(
-            &Mesh::ellipsoid([0.08, 0.026, 0.08], mix(boots, hex("#fff3dc"), 0.7), 14),
-            Place::at([x, 0.12, 0.0]),
+            &Mesh::ellipsoid([0.054, 0.016, 0.054], shade(boots, 0.25), 12),
+            Place::at([x * 1.1, 0.25, 0.008]),
         );
+        for k in 0..3 {
+            leg.add(
+                &Mesh::ellipsoid([0.026, 0.005, 0.006], hex("#e8dcc0"), 6),
+                Place::at([x * 1.1, 0.11 + k as f32 * 0.04, -0.047]),
+            );
+        }
         parts.push(Part::moving(
             if side < 0.0 { "leg_l" } else { "leg_r" },
-            [x, 0.3, 0.0],
+            hip,
             leg,
             swing,
             0.0,
-            side,
+            side * 0.7,
         ));
     }
 
-    // The body: a short jacket with a trimmed hem and buttons, a scarf knotted aside.
+    // The body: hips and trousers, a belt, the jacket (wider at the chest, narrow at
+    // the waist, flattened front to back), its collar over a light shirt, the neck.
     let mut body = Mesh::default();
+    let profile = |t: f32| {
+        // From the hips (t = 0, y 0.74) to the base of the neck (t = 1, y 1.31).
+        let y = 0.74 + t * 0.57;
+        let r = if y < 0.93 {
+            0.16 - (y - 0.74) * 0.12
+        } else if y < 1.2 {
+            0.137 + (y - 0.93) * 0.16
+        } else {
+            0.18 - (y - 1.2) * 1.0
+        };
+        r.max(0.05)
+    };
+    let torso: Vec<V3> = (0..=16)
+        .map(|k| [0.0, 0.74 + k as f32 * 0.57 / 16.0, 0.0])
+        .collect();
+    let mut trunk = Mesh::default();
+    trunk.add(
+        &Mesh::tube(
+            &torso,
+            profile,
+            |t| if t < 0.3 { pants } else { jacket },
+            20,
+        ),
+        Place::at([0.0; 3]),
+    );
+    trunk.add(
+        &Mesh::ellipsoid([0.16, 0.05, 0.16], pants, 18),
+        Place::at([0.0, 0.75, 0.0]),
+    );
+    body.add(&trunk, Place::at([0.0; 3]).scale([1.0, 1.0, 0.68]));
+    // The jacket's hem, open front with the shirt showing, and a belt.
     body.add(
-        &Mesh::ellipsoid([0.175, 0.19, 0.145], jacket, 22),
-        Place::at([0.0, 0.46, 0.0]),
+        &Mesh::ellipsoid([0.152, 0.03, 0.106], shade(jacket, 0.12), 20),
+        Place::at([0.0, 0.92, 0.0]),
     );
     body.add(
-        &Mesh::ellipsoid([0.19, 0.055, 0.158], mix(jacket, pants, 0.2), 20),
-        Place::at([0.0, 0.32, 0.0]),
+        &Mesh::ellipsoid([0.15, 0.022, 0.104], leather, 20),
+        Place::at([0.0, 0.88, 0.0]),
     );
     body.add(
-        &Mesh::ellipsoid([0.192, 0.02, 0.16], trim, 20),
-        Place::at([0.0, 0.29, 0.0]),
+        &Mesh::ellipsoid([0.022, 0.018, 0.008], hex("#e0b84a"), 8),
+        Place::at([0.0, 0.88, -0.104]),
     );
-    for y in [0.47f32, 0.39] {
-        body.add(
-            &Mesh::sphere(0.016, trim, 8),
-            Place::at([0.0, y, -0.148 + (0.47 - y) * 0.06]),
-        );
-    }
-    let ring: Vec<V3> = (0..=20)
+    // A zip down the front and a soft collar all around.
+    body.add(
+        &Mesh::ellipsoid([0.005, 0.15, 0.006], shade(jacket, 0.35), 8),
+        Place::at([0.0, 1.07, -0.101]),
+    );
+    let collar: Vec<V3> = (0..=20)
         .map(|k| {
             let a = std::f32::consts::TAU * k as f32 / 20.0;
-            [a.sin() * 0.115, 0.625, -a.cos() * 0.1]
+            let front = (-a.cos()).max(0.0);
+            [a.sin() * 0.072, 1.305 - front * 0.035, -a.cos() * 0.06]
         })
         .collect();
     body.add(
-        &Mesh::tube(&ring, |_| 0.042, |_| scarf, 10),
+        &Mesh::tube(&collar, |_| 0.017, |_| mix(shirt, jacket, 0.2), 8),
         Place::at([0.0; 3]),
     );
-    body.add(
-        &Mesh::sphere(0.04, mix(scarf, dark, 0.1), 10),
-        Place::at([0.075, 0.6, -0.1]),
+    limb(
+        &[[0.0, 1.29, 0.0], [0.0, 1.39, -0.005]],
+        |_| 0.043,
+        |_| skin,
+        &mut body,
     );
-    for (dx, tilt) in [(0.06f32, 10.0f32), (0.095, -16.0)] {
-        body.add(
-            &Mesh::ellipsoid([0.026, 0.055, 0.016], scarf, 10),
-            Place::at([dx, 0.55, -0.125]).rot([12.0, 0.0, tilt]),
-        );
-    }
-    // The backpack: a body, a flap with a buckle, side pockets, a blanket rolled on top.
+    // The backpack: body, flap, buckle, pocket, straps over the shoulders, a blanket.
+    let pack = hex("#b07a48");
     body.add(
-        &Mesh::ellipsoid([0.155, 0.17, 0.095], pack, 20),
-        Place::at([0.0, 0.46, 0.17]),
+        &Mesh::ellipsoid([0.13, 0.17, 0.07], pack, 18),
+        Place::at([0.0, 1.08, 0.165]),
     );
     body.add(
-        &Mesh::ellipsoid([0.158, 0.085, 0.1], mix(pack, dark, 0.22), 18),
-        Place::at([0.0, 0.565, 0.175]),
+        &Mesh::ellipsoid([0.132, 0.07, 0.075], shade(pack, 0.2), 16),
+        Place::at([0.0, 1.19, 0.17]),
     );
     body.add(
-        &Mesh::ellipsoid([0.03, 0.025, 0.012], hex("#ffd45c"), 8),
-        Place::at([0.0, 0.5, 0.272]),
+        &Mesh::ellipsoid([0.022, 0.018, 0.008], hex("#e0b84a"), 8),
+        Place::at([0.0, 1.13, 0.243]),
     );
     body.add(
-        &Mesh::ellipsoid([0.1, 0.06, 0.03], mix(pack, hex("#ffffff"), 0.12), 14),
-        Place::at([0.0, 0.38, 0.255]),
+        &Mesh::ellipsoid([0.09, 0.055, 0.03], mix(pack, hex("#ffffff"), 0.1), 14),
+        Place::at([0.0, 0.99, 0.228]),
     );
     for side in [-1.0f32, 1.0] {
+        let strap = [
+            [side * 0.08, 0.98, 0.1],
+            [side * 0.1, 1.2, 0.12],
+            [side * 0.11, 1.3, 0.05],
+            [side * 0.105, 1.29, -0.06],
+            [side * 0.095, 1.18, -0.115],
+            [side * 0.09, 1.0, -0.1],
+        ];
         body.add(
-            &Mesh::ellipsoid([0.04, 0.075, 0.06], mix(pack, dark, 0.12), 12),
-            Place::at([side * 0.155, 0.42, 0.18]),
-        );
-        body.add(
-            &Mesh::ellipsoid([0.032, 0.03, 0.15], mix(pack, dark, 0.3), 8),
-            Place::at([side * 0.11, 0.61, 0.04]),
+            &Mesh::tube(&strap, |_| 0.01, |_| shade(leather, 0.3), 6),
+            Place::at([0.0; 3]),
         );
     }
     body.add(
-        &Mesh::frustum(0.055, 0.055, 0.36, hex("#4f8fd0"), hex("#7ab0e6"), 14),
-        Place::at([-0.18, 0.68, 0.17]).rot([0.0, 0.0, -90.0]),
+        &Mesh::frustum(0.05, 0.05, 0.3, hex("#a04a3a"), hex("#c06a52"), 14),
+        Place::at([-0.15, 1.3, 0.16]).rot([0.0, 0.0, -90.0]),
     );
-    for x in [-0.1f32, 0.1] {
+    for x in [-0.08f32, 0.08] {
         body.add(
-            &Mesh::ellipsoid([0.012, 0.06, 0.06], mix(pack, dark, 0.35), 8),
-            Place::at([x, 0.68, 0.17]),
+            &Mesh::ellipsoid([0.01, 0.054, 0.054], shade(leather, 0.2), 8),
+            Place::at([x, 1.3, 0.16]),
         );
     }
     parts.push(Part::moving(
@@ -1409,237 +1497,235 @@ pub fn avatar(look: Look, walking: bool) -> Model {
         body,
         Anim::Breathe,
         0.0,
-        0.6,
+        0.25,
     ));
 
-    // The head, steady so that the eyes stay on it.
-    let c = [0.0f32, 0.93, 0.0];
-    let r = [0.29f32, 0.27, 0.27];
+    // The head: skull and jaw, ears, nose, lips, brows; then the hair.
+    let c = [0.0f32, 1.47, 0.0];
+    let r = [0.094f32, 0.118, 0.106];
     let mut head = Mesh::default();
-    head.add(&Mesh::ellipsoid(r, skin, 28), Place::at(c));
-    // Cheeks, a small smile and brows.
+    // One smooth shape: a round skull, the jaw narrowing to a soft chin.
+    let mut skull = Mesh::ellipsoid([r[0], r[1] * 1.04, r[2]], skin, 28);
+    for i in 0..skull.positions.len() {
+        let [x, y, z] = skull.positions[i];
+        let low = (-y / (r[1] * 1.04)).clamp(0.0, 1.0);
+        let sx = 1.0 - 0.3 * low.powf(1.4);
+        let sz = if z < 0.0 {
+            1.0 - 0.08 * low * low
+        } else {
+            1.0 - 0.18 * low
+        };
+        skull.positions[i] = [x * sx, y, z * sz];
+        let n = skull.normals[i];
+        skull.normals[i] = normalize([n[0] / sx, n[1], n[2] / sz]);
+    }
+    head.add(&skull, Place::at(c));
     for side in [-1.0f32, 1.0] {
         head.add(
-            &Mesh::ellipsoid([0.045, 0.024, 0.012], mix(hex("#ff7f9c"), skin, 0.35), 10),
-            Place::at(on_head(c, r, 1.83, side * 0.6, -0.003)).rot([0.0, side * -34.0, 0.0]),
+            &Mesh::ellipsoid([0.014, 0.03, 0.02], shade(skin, 0.06), 10),
+            Place::at([side * 0.092, c[1] - 0.01, 0.008]),
         );
-        let brow: Vec<V3> = (0..=6)
+        // A brow.
+        let brow: Vec<V3> = (0..=5)
             .map(|k| {
-                let t = k as f32 / 6.0;
-                on_head(
-                    c,
-                    r,
-                    1.2 - (t - 0.5).abs() * -0.0 - (0.25 - (t - 0.5).powi(2)) * 0.12,
-                    side * (0.2 + t * 0.26),
-                    0.004,
-                )
+                let t = k as f32 / 5.0;
+                [
+                    side * (0.016 + t * 0.036),
+                    c[1] + 0.034 + (std::f32::consts::PI * t).sin() * 0.006 - t * 0.003,
+                    -0.101 + t * t * 0.02,
+                ]
             })
             .collect();
         head.add(
             &Mesh::tube(
                 &brow,
-                |t| 0.009 * (1.0 - t * 0.5),
-                |_| mix(hair, dark, 0.45),
+                |t| 0.0045 * (1.0 - t * 0.4),
+                |_| shade(hair, 0.35),
                 5,
             ),
             Place::at([0.0; 3]),
         );
     }
-    let smile: Vec<V3> = (0..=8)
+    head.add(
+        &Mesh::ellipsoid([0.0085, 0.017, 0.011], shade(skin, 0.03), 10),
+        Place::at([0.0, c[1] - 0.026, -0.104]).rot([-14.0, 0.0, 0.0]),
+    );
+    let lips: Vec<V3> = (0..=6)
         .map(|k| {
-            let t = k as f32 / 8.0;
-            let dip = (std::f32::consts::PI * t).sin() * 0.05;
-            on_head(c, r, 1.98 + dip, (t - 0.5) * 0.2, 0.002)
+            let t = k as f32 / 6.0;
+            [
+                (t - 0.5) * 0.034,
+                c[1] - 0.068 - (std::f32::consts::PI * t).sin() * 0.004,
+                -0.094 + ((t - 0.5) * 2.0).powi(2) * 0.006,
+            ]
         })
         .collect();
     head.add(
-        &Mesh::tube(&smile, |_| 0.0075, |_| hex("#8a2f44"), 5),
+        &Mesh::tube(&lips, |_| 0.0042, |_| mix(hex("#b85a5a"), skin, 0.25), 5),
         Place::at([0.0; 3]),
     );
-    // Hair: a cap over the top and back, then locks: a fringe, the sides, the back.
-    head.add(
-        &Mesh::ellipsoid([0.302, 0.262, 0.288], mul_rgb(hair, 0.96), 24),
-        Place::at([0.0, c[1] + 0.06, 0.05]),
-    );
+    // Hair: a mass over the skull, a fringe swept to one side, locks around.
     let long = look.hair_style == 1;
-    for (k, phi) in [-0.78f32, -0.52, -0.26, 0.0, 0.26, 0.52, 0.78]
+    let hr = [r[0] + 0.004, r[1], r[2] + 0.002];
+    head.add(
+        &Mesh::ellipsoid([0.103, 0.108, 0.116], hair, 22),
+        Place::at([0.0, c[1] + 0.028, 0.014]),
+    );
+    for (k, phi) in [-0.85f32, -0.55, -0.25, 0.05, 0.35, 0.65]
         .iter()
         .enumerate()
     {
-        let end = [1.12f32, 1.24, 1.18, 1.3, 1.2, 1.26, 1.1][k];
+        let end = [1.05f32, 1.12, 1.08, 1.02, 0.98, 1.06][k];
         lock(
             c,
-            r,
-            (0.25, phi * 0.3),
-            (end, phi + 0.12),
-            0.07,
+            hr,
+            (0.2, phi * 0.4 - 0.3),
+            (end, phi + 0.28),
+            0.03,
             0.0,
             hair,
             &mut head,
         );
     }
     for side in [-1.0f32, 1.0] {
-        for (phi, end) in [(1.0f32, 1.88f32), (1.25, 1.98), (1.5, 1.93), (1.75, 2.0)] {
-            let fall = if long { 0.24 } else { 0.0 };
+        for (phi, end) in [(1.15f32, 1.75f32), (1.45, 1.8), (1.75, 1.78)] {
+            let fall = if long { 0.2 } else { 0.0 };
+            let w = if long { 0.042 } else { 0.03 };
             lock(
                 c,
-                r,
-                (0.35, side * phi * 0.6),
+                hr,
+                (0.3, side * phi * 0.6),
                 (end, side * phi),
-                0.085,
+                w,
                 fall,
                 hair,
                 &mut head,
             );
         }
-        for (phi, end) in [(2.0f32, 2.3f32), (2.28, 2.42), (2.56, 2.36), (2.84, 2.45)] {
-            let fall = if long { 0.12 } else { 0.0 };
+        for (phi, end) in [(2.05f32, 2.15f32), (2.35, 2.25), (2.65, 2.2), (2.95, 2.3)] {
+            let fall = if long { 0.24 } else { 0.0 };
+            let w = if long { 0.045 } else { 0.034 };
             lock(
                 c,
-                r,
-                (0.4, side * phi * 0.7),
+                hr,
+                (0.35, side * phi * 0.7),
                 (end, side * phi),
-                0.095,
+                w,
                 fall,
                 hair,
                 &mut head,
             );
         }
     }
-    lock(
-        c,
-        r,
-        (0.4, std::f32::consts::PI),
-        (2.48, std::f32::consts::PI),
-        0.1,
-        if long { 0.12 } else { 0.0 },
-        hair,
-        &mut head,
-    );
     if long {
-        // Long hair: a soft curtain down the back, under the locks.
         head.add(
-            &Mesh::ellipsoid([0.25, 0.2, 0.1], mul_rgb(hair, 0.94), 18),
-            Place::at([0.0, c[1] - 0.2, 0.19]),
+            &Mesh::ellipsoid([0.11, 0.17, 0.05], hair, 18),
+            Place::at([0.0, c[1] - 0.13, 0.08]),
+        );
+        for side in [-1.0f32, 1.0] {
+            head.add(
+                &Mesh::ellipsoid([0.035, 0.13, 0.06], hair, 14),
+                Place::at([side * 0.1, c[1] - 0.1, 0.03]),
+            );
+        }
+    }
+    if look.hair_style == 2 {
+        head.add(
+            &Mesh::sphere(0.048, hair, 14),
+            Place::at([0.0, c[1] + 0.07, 0.115]),
+        );
+        head.add(
+            &Mesh::ellipsoid([0.04, 0.04, 0.012], hex("#c84a4a"), 12),
+            Place::at([0.0, c[1] + 0.06, 0.08]).rot([-30.0, 0.0, 0.0]),
         );
     }
-    match look.hair_style {
-        2 => {
-            // A bun tied with a ribbon.
-            head.add(
-                &Mesh::sphere(0.115, hair, 16),
-                Place::at([0.0, c[1] + 0.3, 0.12]),
-            );
-            for side in [-1.0f32, 1.0] {
-                head.add(
-                    &Mesh::ellipsoid([0.06, 0.035, 0.02], scarf, 10),
-                    Place::at([side * 0.06, c[1] + 0.23, 0.14]).rot([0.0, 0.0, side * 25.0]),
-                );
-            }
-        }
-        1 => {}
-        _ => {
-            // A curl standing up on top.
-            let curl: Vec<V3> = (0..=10)
-                .map(|k| {
-                    let t = k as f32 / 10.0;
-                    let a = t * 4.2;
-                    [
-                        0.02 + a.sin() * 0.05 * t,
-                        c[1] + 0.27 + t * 0.12 - (1.0 - a.cos()) * 0.02 * t,
-                        0.0 - a.cos() * 0.02 * t,
-                    ]
-                })
-                .collect();
-            head.add(
-                &Mesh::tube(&curl, |t| 0.03 * (1.0 - t * 0.8), |_| hair, 7),
-                Place::at([0.0; 3]),
-            );
-        }
-    }
-    // A fern sprout: the koru, in the hair.
+    // A fern sprout tucked behind the ear: the koru.
     head.add(
-        &Mesh::ellipsoid([0.04, 0.075, 0.014], hex("#5fd38d"), 10),
-        Place::at([0.17, c[1] + 0.29, -0.04]).rot([0.0, 0.0, -28.0]),
+        &Mesh::ellipsoid([0.014, 0.034, 0.006], hex("#5fd38d"), 8),
+        Place::at([0.09, c[1] + 0.06, 0.01]).rot([0.0, 0.0, -30.0]),
     );
     head.add(
-        &Mesh::ellipsoid([0.032, 0.058, 0.014], hex("#2f9d63"), 10),
-        Place::at([0.23, c[1] + 0.25, -0.04]).rot([0.0, 0.0, -62.0]),
+        &Mesh::ellipsoid([0.012, 0.026, 0.006], hex("#2f9d63"), 8),
+        Place::at([0.108, c[1] + 0.045, 0.01]).rot([0.0, 0.0, -62.0]),
     );
     parts.push(Part::fixed("head", head));
 
-    // Large eyes drawn on the face: dark, a bright iris, a pupil, two glints, lashes.
+    // The eyes: white, a coloured iris, a pupil, a glint, an upper lid with lashes.
     for (side, name) in [(-1.0f32, "eye_l"), (1.0, "eye_r")] {
-        let at = on_head(c, r, 1.64, side * 0.36, -0.006);
+        let at = [side * 0.035, c[1] + 0.008, -0.094];
         let mut eye = Mesh::default();
         eye.add(
-            &Mesh::ellipsoid([0.05, 0.066, 0.018], dark, 16),
+            &Mesh::ellipsoid([0.019, 0.012, 0.008], hex("#fbf8f2"), 12),
             Place::at([0.0; 3]),
         );
-        let ring = Mesh::ellipsoid([0.04, 0.046, 0.01], iris, 14).paint(|p, c| {
-            let t = ((-p[1]) / 0.046).clamp(0.0, 1.0);
-            mix(c, hex("#ffffff"), t * 0.4)
-        });
-        eye.add(&ring, Place::at([0.0, -0.014, -0.011]));
         eye.add(
-            &Mesh::ellipsoid([0.019, 0.026, 0.008], hex("#120c18"), 10),
-            Place::at([0.0, -0.006, -0.017]),
+            &Mesh::ellipsoid([0.0105, 0.0105, 0.004], iris, 12),
+            Place::at([0.0, -0.001, -0.006]),
         );
         eye.add(
-            &Mesh::ellipsoid([0.019, 0.021, 0.008], glow(hex("#ffffff")), 10),
-            Place::at([-side * 0.016, 0.022, -0.021]),
+            &Mesh::ellipsoid([0.005, 0.005, 0.003], hex("#100c12"), 8),
+            Place::at([0.0, -0.001, -0.0085]),
         );
         eye.add(
-            &Mesh::sphere(0.008, glow(hex("#ffffff")), 6),
-            Place::at([side * 0.016, -0.03, -0.02]),
+            &Mesh::sphere(0.0028, glow(hex("#ffffff")), 6),
+            Place::at([-side * 0.004, 0.004, -0.0095]),
         );
-        let lash: Vec<V3> = (0..=8)
+        let lid: Vec<V3> = (0..=6)
             .map(|k| {
-                let a = std::f32::consts::PI * (0.08 + 0.84 * k as f32 / 8.0);
-                let x = -a.cos() * 0.054 * side;
-                let flick = if side * x > 0.035 {
-                    (side * x - 0.035) * 0.9
-                } else {
-                    0.0
-                };
-                [x, a.sin() * 0.066 + 0.004 + flick, -0.006]
+                let a = std::f32::consts::PI * k as f32 / 6.0;
+                let x = -a.cos() * 0.021 * side;
+                [x, a.sin() * 0.012 + 0.001, -0.004]
             })
             .collect();
         eye.add(
             &Mesh::tube(
-                &lash,
-                |t| 0.006 + 0.005 * if side < 0.0 { 1.0 - t } else { t },
-                |_| dark,
+                &lid,
+                |t| 0.0022 + 0.0018 * if side < 0.0 { 1.0 - t } else { t },
+                |_| hex("#2a1c20"),
                 5,
             ),
             Place::at([0.0; 3]),
         );
         let mut placed = Mesh::default();
-        placed.add(&eye, Place::at(at).rot([-8.0, side * -21.0, 0.0]));
+        placed.add(&eye, Place::at(at).rot([0.0, side * -14.0, 0.0]));
         parts.push(Part::moving(name, at, placed, Anim::Blink, 0.0, 1.0));
     }
 
-    // Stubby arms in sleeves, with round hands, swinging against the legs.
+    // Arms: shoulder, upper arm, elbow, forearm in a rolled sleeve, a hand.
     for side in [-1.0f32, 1.0] {
-        let shoulder = [side * 0.16, 0.58, 0.0];
-        let sleeve: Vec<V3> = (0..=6)
-            .map(|k| {
-                let t = k as f32 / 6.0;
-                [side * (0.16 + t * 0.075), 0.58 - t * 0.17, -t * 0.01]
-            })
-            .collect();
+        let shoulder = [side * 0.175, 1.255, 0.0];
+        let elbow = [side * 0.215, 1.0, 0.012];
+        let wrist = [side * 0.23, 0.79, -0.025];
         let mut arm = Mesh::default();
-        arm.add(
-            &Mesh::tube(&sleeve, |t| 0.058 - t * 0.008, |_| jacket, 12),
-            Place::at([0.0; 3]),
+        limb(
+            &bend(shoulder, elbow, [side * 0.006, 0.0, 0.0], 5),
+            |t| 0.054 - t * 0.012,
+            |_| jacket,
+            &mut arm,
+        );
+        limb(
+            &bend(elbow, [side * 0.222, 0.9, 0.0], [0.0; 3], 3),
+            |_| 0.043,
+            |_| jacket,
+            &mut arm,
         );
         arm.add(
-            &Mesh::ellipsoid([0.054, 0.02, 0.054], trim, 12),
-            Place::at([side * 0.235, 0.41, -0.01]),
+            &Mesh::ellipsoid([0.046, 0.02, 0.046], shade(jacket, 0.12), 12),
+            Place::at([side * 0.222, 0.9, 0.0]),
+        );
+        limb(
+            &bend([side * 0.222, 0.9, 0.0], wrist, [0.0; 3], 3),
+            |t| 0.034 - t * 0.008,
+            |_| skin,
+            &mut arm,
         );
         arm.add(
-            &Mesh::sphere(0.05, skin, 12),
-            Place::at([side * 0.24, 0.37, -0.012]),
+            &Mesh::ellipsoid([0.024, 0.045, 0.036], skin, 12),
+            Place::at([side * 0.233, 0.745, -0.03]),
+        );
+        arm.add(
+            &Mesh::ellipsoid([0.01, 0.022, 0.01], skin, 8),
+            Place::at([side * 0.222, 0.77, -0.06]).rot([20.0, 0.0, 0.0]),
         );
         parts.push(Part::moving(
             if side < 0.0 { "arm_l" } else { "arm_r" },
@@ -1647,47 +1733,20 @@ pub fn avatar(look: Look, walking: bool) -> Model {
             arm,
             swing,
             0.0,
-            -side * 0.8,
+            -side * 0.6,
         ));
     }
     parts.push(Part::fixed(
         "shadow",
         Mesh::default().with(
-            &Mesh::disc(0.3, glow(hex("#0d2a22")), 16),
+            &Mesh::disc(0.28, glow(hex("#0d2a22")), 16),
             Place::at([0.0, 0.01, 0.0]),
         ),
     ));
-    // Soft volume, as for the creatures: a touch darker towards the feet.
-    let parts = parts
-        .into_iter()
-        .map(|mut p| {
-            for i in 0..p.mesh.positions.len() {
-                let y = p.mesh.positions[i][1] + p.pivot[1];
-                let k = 0.86 + 0.2 * (y / 1.2).clamp(0.0, 1.0);
-                let c = &mut p.mesh.colors[i];
-                if c[3] > 0.0 {
-                    c[0] = (c[0] * k).min(1.0);
-                    c[1] = (c[1] * k).min(1.0);
-                    c[2] = (c[2] * k).min(1.0);
-                }
-            }
-            p
-        })
-        .collect();
     Model {
         parts,
         environment: None,
     }
-}
-
-/// A colour a little darker (or lighter, above 1).
-fn mul_rgb(c: Rgba, k: f32) -> Rgba {
-    [
-        (c[0] * k).min(1.0),
-        (c[1] * k).min(1.0),
-        (c[2] * k).min(1.0),
-        c[3],
-    ]
 }
 
 /// Each stage is a little bigger. Every part gets volume: lighter on top, darker
