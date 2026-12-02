@@ -26,6 +26,7 @@ pensé dès le premier jour pour les personnes hémiplégiques.
 | 🏝️ **Îlots WebAssembly** | Fernu, le compagnon interactif, et l'interrupteur d'animations sont des composants Rust rendus par le serveur puis hydratés dans le navigateur. |
 | 📲 **PWA** | Installable sur l'écran d'accueil, utilisable hors ligne, un manifeste par langue. Icônes PNG dessinées en Rust (resvg). |
 | 🌍 **Trois langues** | Français, anglais, espagnol. Une traduction incomplète ne compile pas. |
+| ⚡ **Léger sur le réseau** | Pages, styles et WebAssembly compressés en Brotli ou gzip (le jeu en WebAssembly passe de 931 à 371 Ko), les données des 250 personnages en gzip (1,47 Mo → 977 Ko), pour ouvrir le jeu plus vite sur un téléphone. |
 | 🔒 **Aucun traceur** | Pas de cookie, pas de mesure d'audience, aucune ressource externe ; une Content-Security-Policy stricte sur chaque page. |
 
 ## Structure

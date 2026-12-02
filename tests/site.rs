@@ -65,3 +65,36 @@ async fn every_page_answers_in_its_language() {
             .contains("\"/en/\"")
     );
 }
+
+#[tokio::test]
+async fn the_heavy_files_travel_compressed() {
+    use std::io::Read;
+    set_base("");
+    let site = Arc::new(Site::new(true, Some("https://koru.example".into())));
+    let mut app = app(site);
+    app.security(None);
+    let client = app.test().await;
+    // The characters' data: gzipped, and the same once unpacked.
+    let res = client
+        .request(paquets::prelude::Method::GET, "/people/people.bin")
+        .header("accept-encoding", "gzip, br")
+        .await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(res.header("content-encoding"), Some("gzip"));
+    let mut data = Vec::new();
+    flate2::read::GzDecoder::new(&res.bytes()[..])
+        .read_to_end(&mut data)
+        .unwrap();
+    assert_eq!(data, koru_view::people::data());
+    assert!(res.bytes().len() < data.len() * 3 / 4);
+    // Without asking for it: the plain bytes.
+    let plain = client.get("/people/people.bin").await;
+    assert_eq!(plain.header("content-encoding"), None);
+    assert_eq!(&plain.bytes()[..], koru_view::people::data());
+    // A page: Brotli.
+    let page = client
+        .request(paquets::prelude::Method::GET, "/fr/play/")
+        .header("accept-encoding", "br")
+        .await;
+    assert_eq!(page.header("content-encoding"), Some("br"));
+}
