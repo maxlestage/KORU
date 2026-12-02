@@ -370,7 +370,9 @@ impl Game {
                     region.center[1] + (angle.sin() * d) as i32,
                 ]
             };
-            while !here.wild.is_empty()
+            let table = crate::kin::wild_table(region.place);
+            let total: u32 = table.iter().map(|t| t.3).sum();
+            while !table.is_empty()
                 && self
                     .wilds
                     .iter()
@@ -378,7 +380,18 @@ impl Game {
                     .count()
                     < 5
             {
-                let (species, min, max) = *self.rng.pick(here.wild).expect("not empty");
+                let mut at = (self.rng.unit() * f64::from(total)) as u32;
+                let (species, min, max, _) = *table
+                    .iter()
+                    .find(|t| {
+                        if at < t.3 {
+                            true
+                        } else {
+                            at -= t.3;
+                            false
+                        }
+                    })
+                    .unwrap_or(&table[0]);
                 let level = self.rng.range(u32::from(min), u32::from(max)) as u8;
                 let at = spot(&mut self.rng);
                 let sex = crate::creature::Sex::of(species, self.rng.unit());

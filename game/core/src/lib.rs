@@ -31,6 +31,7 @@
 pub mod creature;
 pub mod data;
 pub mod game;
+pub mod kin;
 pub mod quest;
 pub mod rng;
 pub mod settings;

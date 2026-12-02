@@ -9,7 +9,7 @@ use paquets::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 
-use crate::art::{CREATURES, creature, icon};
+use crate::art::icon;
 use crate::i18n::Lang;
 
 /// The browser key of the save.
@@ -28,11 +28,7 @@ fn game_lang(lang: Lang) -> GameLang {
 
 /// The drawing of a species of the game.
 fn art(species: koru_core::SpeciesId, stage: u8, class: &str) -> String {
-    let c = CREATURES
-        .iter()
-        .find(|c| c.key == species.key())
-        .unwrap_or(&CREATURES[0]);
-    creature(c, usize::from(stage), class)
+    koru_view::creature_svg(species, stage, class)
 }
 
 fn bar(class: &str, value: u32, max: u32, label: &str) -> String {

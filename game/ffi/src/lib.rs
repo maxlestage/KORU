@@ -306,7 +306,7 @@ mod tests {
             let state = &result["state"];
             assert_eq!(state["zone_name"], "La Clairière des fougères");
             assert_eq!(state["team_size"], 7);
-            assert_eq!(state["bestiary"].as_array().unwrap().len(), 10);
+            assert_eq!(state["bestiary"].as_array().unwrap().len(), 150);
             assert!(state["team"][0]["xp_next"].as_u64().unwrap() > 0);
             assert!(["♂", "♀", "⚥"].contains(&state["team"][0]["sex_symbol"].as_str().unwrap()));
             assert_eq!(state["bestiary"][1]["name"], "Créature inconnue");

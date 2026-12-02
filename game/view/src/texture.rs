@@ -2,7 +2,6 @@
 //! drawings as the website), rasterised to RGBA in Rust for the engine to show.
 
 #[cfg(feature = "images")]
-use koru_core::SpeciesId;
 #[cfg(feature = "images")]
 use resvg::tiny_skia::{Pixmap, Transform};
 #[cfg(feature = "images")]
@@ -130,14 +129,11 @@ pub fn image(name: &str, size: u32) -> Option<Image> {
             let mut parts = name.strip_prefix("portrait:")?.split(':');
             let key = parts.next()?;
             let stage: usize = parts.next().unwrap_or("0").parse().ok()?;
-            let species = SpeciesId::ALL.into_iter().find(|s| s.key() == key)?;
-            let c = koru_art::CREATURES
-                .iter()
-                .find(|c| c.key == species.key())?;
+            let species = crate::species(key)?;
             format!(
                 r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><circle cx="60" cy="60" r="58" fill="{}" fill-opacity="0.25"/>{}</svg>"##,
-                c.colors.0,
-                koru_art::creature_body(c, stage.min(2))
+                crate::creature_colors(species).0,
+                crate::creature_svg_body(species, stage.min(2) as u8)
             )
         }
     };
@@ -147,6 +143,7 @@ pub fn image(name: &str, size: u32) -> Option<Image> {
 #[cfg(all(test, feature = "images"))]
 mod tests {
     use super::*;
+    use koru_core::SpeciesId;
 
     #[test]
     fn draws_every_image_and_portrait() {

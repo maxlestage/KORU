@@ -303,7 +303,7 @@ pub static FR: Texts = Texts {
 
     creatures_eyebrow: "Créatures",
     creatures_title: "Des compagnons qui grandissent avec toi",
-    creatures_lead: "Un aperçu des premières créatures du prototype. Les designs évolueront, leur douceur restera.",
+    creatures_lead: "Dix des 150 créatures du jeu, chacune en trois stades d'évolution : à toi de découvrir les autres en explorant.",
     companion_title: "Essaie avec Fernu",
     companion_text: "Une seule main suffit : touche les boutons pour gagner sa confiance et le faire évoluer.",
     pet: "Caresser",
@@ -706,7 +706,7 @@ pub static EN: Texts = Texts {
 
     creatures_eyebrow: "Creatures",
     creatures_title: "Companions that grow with you",
-    creatures_lead: "A first look at the creatures of the prototype. The designs will change; their gentleness will stay.",
+    creatures_lead: "Ten of the 150 creatures of the game, each with three stages of evolution: discover the others as you explore.",
     companion_title: "Try it with Fernu",
     companion_text: "One hand is enough: tap the buttons to earn its trust and help it evolve.",
     pet: "Pet",
@@ -1100,7 +1100,7 @@ pub static ES: Texts = Texts {
 
     creatures_eyebrow: "Criaturas",
     creatures_title: "Compañeros que crecen contigo",
-    creatures_lead: "Un primer vistazo a las criaturas del prototipo. Los diseños cambiarán; su ternura se quedará.",
+    creatures_lead: "Diez de las 150 criaturas del juego, cada una con tres etapas de evolución: descubre las demás explorando.",
     companion_title: "Pruébalo con Fernu",
     companion_text: "Basta una sola mano: toca los botones para ganarte su confianza y hacerlo evolucionar.",
     pet: "Acariciar",

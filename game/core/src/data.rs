@@ -261,27 +261,52 @@ pub enum SpeciesId {
     Ruisso,
     Mousso,
     Ventou,
+    /// One of the 140 species built from their number (see [`crate::kin`]).
+    Kin(u16),
 }
 
 impl SpeciesId {
-    pub const ALL: [SpeciesId; 10] = [
-        SpeciesId::Fernu,
-        SpeciesId::Pebbo,
-        SpeciesId::Lumi,
-        SpeciesId::Ondo,
-        SpeciesId::Braiso,
-        SpeciesId::Plumo,
-        SpeciesId::Glimmi,
-        SpeciesId::Ruisso,
-        SpeciesId::Mousso,
-        SpeciesId::Ventou,
-    ];
+    /// The 150 species of the game: the ten drawn by hand, then the 140 others.
+    pub const ALL: [SpeciesId; 150] = {
+        let mut all = [SpeciesId::Fernu; 150];
+        let named = [
+            SpeciesId::Fernu,
+            SpeciesId::Pebbo,
+            SpeciesId::Lumi,
+            SpeciesId::Ondo,
+            SpeciesId::Braiso,
+            SpeciesId::Plumo,
+            SpeciesId::Glimmi,
+            SpeciesId::Ruisso,
+            SpeciesId::Mousso,
+            SpeciesId::Ventou,
+        ];
+        let mut i = 0;
+        while i < named.len() {
+            all[i] = named[i];
+            i += 1;
+        }
+        let mut k = 0;
+        while k < crate::kin::COUNT as usize {
+            all[named.len() + k] = SpeciesId::Kin(k as u16);
+            k += 1;
+        }
+        all
+    };
 
     pub fn def(self) -> &'static Species {
-        SPECIES
-            .iter()
-            .find(|s| s.id == self)
-            .expect("every species is defined")
+        match self {
+            SpeciesId::Kin(i) => &crate::kin::kin(i).species,
+            _ => SPECIES
+                .iter()
+                .find(|s| s.id == self)
+                .expect("every species is defined"),
+        }
+    }
+
+    /// One of the ten drawn by hand.
+    pub fn is_named(self) -> bool {
+        !matches!(self, SpeciesId::Kin(_))
     }
 
     /// A stable key for the engine's assets (`fernu`, `ondo`…).

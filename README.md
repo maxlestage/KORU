@@ -299,15 +299,25 @@ et, dans le navigateur, des rides et des reflets suivent le courant.
   remplacement (la créature sauvage joue son tour), déplacer les autres est libre.
 - **Le refuge** accueille les autres ; hors combat, une créature y va ou en revient d'un
   geste.
-- **Le bestiaire** liste les dix espèces : inconnue (silhouette), vue ou amie, avec sa
+- **Le bestiaire** liste les 150 espèces : inconnue (silhouette), vue ou amie, avec sa
   description, son élément et combien voyagent avec le joueur.
-- **Dix espèces** : Fernu, Pebbo, Lumi, Ondo, Braiso, Plumo, et quatre nouvelles,
-  Glimmi (papillon de nuit lanterne, lumière), Ruisso (loutre, eau), Mousso (hérisson
-  moussu, pierre) et Ventou (boule de duvet de pissenlit, air). **Cinq créatures
+- **150 espèces en tout.** Dix sont dessinées à la main : Fernu, Pebbo, Lumi, Ondo,
+  Braiso, Plumo, Glimmi (papillon de nuit lanterne), Ruisso (loutre), Mousso (hérisson
+  moussu) et Ventou (boule de duvet de pissenlit). Les **140 autres** sont construites
+  par [`kin.rs`](game/core/src/kin.rs) à partir de leur numéro, toujours de la même
+  façon : élément (autant d'espèces pour chacun), silhouette (ronde, ovale, rocher,
+  flottante, duvet, trapue, oiseau, allongée), oreilles, crête, ailes, dos (piquants,
+  carapace, mousse), queue, motifs et couleurs ; trois noms d'évolution, une description
+  en français, anglais et espagnol, des statistiques, des attaques de son élément, ses
+  deux lieux de vie et ses sexes. Le même « look » donne leur modèle 3D (`model.rs`) et
+  leur portrait 2D (`koru-art`). Dans chaque lieu, les espèces dessinées à la main
+  restent plus fréquentes. **Cinq créatures
   sauvages** se promènent dans chaque région ouverte (le campement reste calme).
 - **Mâle ♂, femelle ♀ ou les deux ⚥** : chaque créature a le sien, tiré selon son
   espèce (les créatures de pierre sont plus souvent les deux). Il s'affiche partout
   (combat, équipe, refuge) ; les anciennes sauvegardes en reçoivent un au chargement.
+![Quarante-huit des 140 espèces construites](game/view/previews/kin-sheet.png)
+
 - **La barre d'expérience** se voit en combat sous la créature de tête, et dans l'équipe.
 - **La Graine d'éveil** : on la trouve par terre (prairie, rivière, clairière, lac,
   sommet), plusieurs fois ; une créature qui la croque gagne un niveau (hors combat).

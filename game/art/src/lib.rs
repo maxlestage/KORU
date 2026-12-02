@@ -228,3 +228,291 @@ pub fn creature_body(c: &Creature, stage: usize) -> String {
         r#"{shadow}<g class="cr__all" transform="translate(60 108) scale({scale}) translate(-60 -108)">{inner}</g>"#
     )
 }
+
+/// The shape of a built species, as the game describes it (`koru_core::kin::Look`), for a
+/// drawing in the same style as the hand-drawn creatures.
+pub struct Shape<'a> {
+    /// 0 round, 1 egg, 2 rock, 3 floating, 4 puff, 5 low, 6 bird, 7 long.
+    pub body: u8,
+    /// 0 none, 1 leaves, 2 round, 3 pointed.
+    pub ears: u8,
+    /// 0 none, 1 koru, 2 fluffy, 3 flame, 4 fin.
+    pub tail: u8,
+    /// 0 none, 1 horn, 2 leaf, 3 flame, 4 crystal, 5 antennae.
+    pub crest: u8,
+    /// 0 none, 1 small, 2 big.
+    pub wings: u8,
+    /// 0 none, 1 spikes, 2 shell, 3 moss.
+    pub back: u8,
+    /// 0 plain, 1 spots, 2 stripes.
+    pub pattern: u8,
+    /// Body, belly, accent.
+    pub colors: (&'a str, &'a str, &'a str),
+    /// Its name, for the class of the drawing.
+    pub key: &'a str,
+}
+
+/// The drawing of a built species, wrapped like [`creature`].
+pub fn shape(s: &Shape<'_>, stage: usize, class: &str) -> String {
+    format!(
+        r#"<svg class="cr cr--{} {class}" viewBox="0 0 120 120" aria-hidden="true" focusable="false">{}</svg>"#,
+        s.key,
+        shape_body(s, stage)
+    )
+}
+
+/// The drawing of a built species at a stage (0, 1 or 2), in a 120 × 120 box.
+pub fn shape_body(s: &Shape<'_>, stage: usize) -> String {
+    let (body, belly, accent) = s.colors;
+    let shadow = r##"<ellipse class="cr__shadow" cx="60" cy="108" rx="30" ry="5" fill="#000" opacity=".22"/>"##;
+    // Centre, radii, the top of the head and the height of the eyes.
+    let (cx, cy, rx, ry) = match s.body {
+        1 => (60.0, 66.0, 30.0, 38.0),
+        2 => (60.0, 76.0, 38.0, 26.0),
+        3 => (60.0, 56.0, 28.0, 28.0),
+        4 => (60.0, 64.0, 32.0, 32.0),
+        5 => (60.0, 80.0, 40.0, 22.0),
+        6 => (60.0, 66.0, 30.0, 30.0),
+        7 => (60.0, 64.0, 27.0, 38.0),
+        _ => (60.0, 70.0, 34.0, 32.0),
+    };
+    let top = cy - ry;
+    let eye_y = cy - ry * 0.2;
+    let mut back = String::new();
+    let mut front = String::new();
+    // Wings and tails stand behind the body.
+    if s.wings > 0 {
+        let w = if s.wings == 2 { 30.0 } else { 20.0 } + stage as f64 * 3.0;
+        let c = if s.wings == 2 { belly } else { accent };
+        back.push_str(&format!(
+            r##"<ellipse class="cr__wing" cx="{}" cy="{}" rx="{w}" ry="{}" fill="{c}" opacity=".85"/><ellipse class="cr__wing cr__wing--r" cx="{}" cy="{}" rx="{w}" ry="{}" fill="{c}" opacity=".85"/>"##,
+            cx - rx - w * 0.5,
+            cy - 6.0,
+            w * 0.55,
+            cx + rx + w * 0.5,
+            cy - 6.0,
+            w * 0.55
+        ));
+    }
+    match s.tail {
+        1 => back.push_str(&format!(
+            r##"<path class="cr__tail" d="{}" fill="none" stroke="{accent}" stroke-width="5" stroke-linecap="round"/>"##,
+            koru_path(cx + rx + 6.0, cy - 4.0, 10.0 + stage as f64 * 2.0, 1.6)
+        )),
+        2 => back.push_str(&format!(
+            r##"<circle class="cr__tail" cx="{}" cy="{}" r="12" fill="{belly}"/>"##,
+            cx + rx + 2.0,
+            cy + ry * 0.4
+        )),
+        3 => back.push_str(&format!(
+            r##"<path class="cr__flame" d="M{x} {y} q14 -10 10 -30 q-4 12 -12 14 q2 -10 -6 -18 q2 16 -6 20z" fill="#ff8a3a"/>"##,
+            x = cx + rx - 4.0,
+            y = cy + ry * 0.5
+        )),
+        4 => back.push_str(&format!(
+            r##"<path class="cr__fin" d="M{x} {y} q16 -14 24 -4 q-6 4 -2 14 q-10 0 -22 -10z" fill="{accent}"/>"##,
+            x = cx + rx - 6.0,
+            y = cy + ry * 0.3
+        )),
+        _ => {}
+    }
+    if s.back == 2 {
+        back.push_str(&format!(
+            r##"<ellipse cx="{cx}" cy="{}" rx="{}" ry="{}" fill="{accent}"/>"##,
+            cy - 4.0,
+            rx + 4.0,
+            ry * 0.8
+        ));
+    }
+    // Ears on top.
+    for (side, class) in [(-1.0, "cr__ear"), (1.0, "cr__ear cr__ear--r")] {
+        let x = cx + side * rx * 0.55;
+        let y = top + 8.0;
+        match s.ears {
+            1 => back.push_str(&format!(
+                r##"<path class="{class}" d="M{x} {y} q{} -12 {} -24 q{} 8 {} 22z" fill="{accent}"/>"##,
+                side * -14.0,
+                side * -10.0,
+                side * 12.0,
+                side * 10.0
+            )),
+            2 => back.push_str(&format!(
+                r##"<circle class="{class}" cx="{x}" cy="{}" r="9" fill="{body}"/><circle cx="{x}" cy="{}" r="4.5" fill="{belly}"/>"##,
+                y - 4.0,
+                y - 4.0
+            )),
+            3 => back.push_str(&format!(
+                r##"<path class="{class}" d="M{} {y} L{} {} L{} {y}z" fill="{body}"/><path d="M{} {} L{} {} L{} {}z" fill="{accent}"/>"##,
+                x - 8.0,
+                x + side * 4.0,
+                y - 22.0,
+                x + 8.0,
+                x - 4.0,
+                y - 2.0,
+                x + side * 3.0,
+                y - 15.0,
+                x + 4.0,
+                y - 2.0
+            )),
+            _ => {}
+        }
+    }
+    // The crest.
+    let grow = stage as f64 * 3.0;
+    match s.crest {
+        1 => back.push_str(&format!(
+            r##"<path d="M{} {} L{cx} {} L{} {}z" fill="{accent}"/>"##,
+            cx - 6.0,
+            top + 4.0,
+            top - 16.0 - grow,
+            cx + 6.0,
+            top + 4.0
+        )),
+        2 => back.push_str(&format!(
+            r##"<path class="cr__leaf" d="M{cx} {} q-8 -16 4 -22 q6 12 -4 22z" fill="{accent}"/>"##,
+            top + 4.0
+        )),
+        3 => back.push_str(&format!(
+            r##"<path class="cr__flame" d="M{cx} {} q12 10 8 22 h-16 q-4 -12 8 -22z" fill="#ff8a3a"/><path class="cr__flame cr__flame--2" d="M{cx} {} q6 6 4 13 h-8 q-2 -7 4 -13z" fill="#ffd27a"/>"##,
+            top - 18.0 - grow,
+            top - 8.0 - grow
+        )),
+        4 => back.push_str(&format!(
+            r##"<path class="cr__glow" d="M{cx} {} l7 12 l-7 10 l-7 -10z" fill="#bfe8ff" stroke="#fff" stroke-width="1.5"/>"##,
+            top - 18.0 - grow
+        )),
+        5 => back.push_str(&format!(
+            r##"<path d="M{} {} q-6 -12 -14 -14 M{} {} q6 -12 14 -14" fill="none" stroke="{accent}" stroke-width="2.5" stroke-linecap="round"/><circle cx="{}" cy="{}" r="3.5" fill="{accent}"/><circle cx="{}" cy="{}" r="3.5" fill="{accent}"/>"##,
+            cx - 6.0,
+            top + 4.0,
+            cx + 6.0,
+            top + 4.0,
+            cx - 20.0,
+            top - 10.0,
+            cx + 20.0,
+            top - 10.0
+        )),
+        _ => {}
+    }
+    // The body itself.
+    let core = match s.body {
+        2 => format!(
+            r##"<path class="cr__body" d="M{} {} q-6 -34 22 -46 q30 -10 46 8 q12 18 6 38 q-4 8 -36 8 q-34 0 -38 -8z" fill="{body}"/>"##,
+            cx - 38.0,
+            cy + 18.0
+        ),
+        3 => format!(
+            r##"<circle class="cr__glow" cx="{cx}" cy="{cy}" r="{}" fill="{body}" opacity=".18"/><circle class="cr__body" cx="{cx}" cy="{cy}" r="{rx}" fill="{body}"/>"##,
+            rx + 14.0
+        ),
+        4 => {
+            let mut puffs = String::new();
+            for i in 0..10 {
+                let a = i as f64 / 10.0 * std::f64::consts::TAU;
+                puffs.push_str(&format!(
+                    r##"<circle cx="{:.1}" cy="{:.1}" r="10" fill="{body}"/>"##,
+                    cx + a.cos() * rx * 0.95,
+                    cy + a.sin() * ry * 0.95
+                ));
+            }
+            format!(
+                r##"{puffs}<circle class="cr__body" cx="{cx}" cy="{cy}" r="{rx}" fill="{body}"/>"##
+            )
+        }
+        _ => format!(
+            r##"<ellipse class="cr__body" cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="{body}"/>"##
+        ),
+    };
+    front.push_str(&core);
+    if s.back == 3 {
+        front.push_str(&format!(
+            r##"<path d="M{} {} q{} -{} {} 0 q-6 6 -{} 2z" fill="#5fae5a"/>"##,
+            cx - rx * 0.95,
+            cy - ry * 0.1,
+            rx * 0.95,
+            ry * 1.1,
+            rx * 1.9,
+            rx * 1.8
+        ));
+    }
+    if s.back == 1 {
+        for i in 0..7 {
+            let a = std::f64::consts::PI * (1.1 + 0.8 * i as f64 / 6.0);
+            let (x, y) = (cx + a.cos() * rx, cy + a.sin() * ry);
+            front.push_str(&format!(
+                r##"<path d="M{:.1} {:.1} l{:.1} {:.1} l{:.1} {:.1}z" fill="{accent}"/>"##,
+                x - 4.0,
+                y + 2.0,
+                a.cos() * 12.0 + 4.0,
+                a.sin() * 12.0 - 2.0,
+                4.0 - a.cos() * 12.0 + 0.0,
+                2.0 - a.sin() * 12.0
+            ));
+        }
+    }
+    front.push_str(&format!(
+        r##"<ellipse cx="{cx}" cy="{}" rx="{}" ry="{}" fill="{belly}"/>"##,
+        cy + ry * 0.35,
+        rx * 0.6,
+        ry * 0.45
+    ));
+    match s.pattern {
+        1 => {
+            for (dx, dy) in [(-0.6, -0.5), (0.55, -0.45), (-0.75, 0.1), (0.7, 0.15)] {
+                front.push_str(&format!(
+                    r##"<circle cx="{:.1}" cy="{:.1}" r="3.5" fill="{accent}" opacity=".7"/>"##,
+                    cx + rx * dx,
+                    cy + ry * dy
+                ));
+            }
+        }
+        2 => {
+            for k in 0..3 {
+                let y = cy - ry * 0.65 + k as f64 * 6.0;
+                front.push_str(&format!(
+                    r##"<path d="M{:.1} {y:.1} q{:.1} -5 {:.1} 0" fill="none" stroke="{accent}" stroke-width="3" stroke-linecap="round" opacity=".7"/>"##,
+                    cx - rx * 0.4,
+                    rx * 0.4,
+                    rx * 0.8
+                ));
+            }
+        }
+        _ => {}
+    }
+    front.push_str(&format!(
+        r##"<ellipse cx="{}" cy="{}" rx="7" ry="4" fill="#fff" opacity=".4"/>"##,
+        cx - rx * 0.35,
+        cy - ry * 0.55
+    ));
+    let spread = (rx * 0.32).min(12.0);
+    front.push_str(&eyes(cx - spread, cx + spread, eye_y, 4.8));
+    front.push_str(&cheeks(cx - spread - 7.0, cx + spread + 7.0, eye_y + 10.0));
+    if s.body == 6 {
+        front.push_str(&format!(
+            r##"<path d="M{} {} l4 6 l4 -6z" fill="#ffb347"/>"##,
+            cx - 4.0,
+            eye_y + 8.0
+        ));
+    } else {
+        front.push_str(&smile(cx, eye_y + 11.0));
+    }
+    if s.body != 3 {
+        front.push_str(&format!(
+            r##"<ellipse cx="{}" cy="{}" rx="8" ry="4.5" fill="{accent}"/><ellipse cx="{}" cy="{}" rx="8" ry="4.5" fill="{accent}"/>"##,
+            cx - rx * 0.45,
+            cy + ry - 1.0,
+            cx + rx * 0.45,
+            cy + ry - 1.0
+        ));
+    }
+    if stage >= 2 {
+        front.push_str(&format!(
+            r##"<circle class="cr__glow" cx="{cx}" cy="{}" r="3.5" fill="#ffd27a"/>"##,
+            top - 24.0
+        ));
+    }
+    let scale = 1.0 + stage as f64 * 0.06;
+    format!(
+        r#"{shadow}<g class="cr__all" transform="translate(60 108) scale({scale}) translate(-60 -108)">{back}{front}</g>"#
+    )
+}
