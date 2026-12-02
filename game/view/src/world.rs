@@ -76,14 +76,14 @@ pub(crate) fn look(place: PlaceId) -> Look {
     match place {
         PlaceId::Camp => l(
             1,
-            "#5a7a3a",
-            "#8a6a4a",
+            "#4f9a52",
+            "#a6c86a",
             2.2,
-            "#2a2450",
-            "#f3a86b",
-            "#ffd2a0",
-            "#6a5a7a",
-            [0.6, -0.5, 0.6],
+            "#3f8ad8",
+            "#d6ecff",
+            "#fff0d2",
+            "#8aa0bc",
+            [0.6, -0.6, 0.55],
         ),
         PlaceId::Meadow => l(
             2,
@@ -184,6 +184,15 @@ fn from_clearing(x: f32, z: f32) -> f32 {
     (x.powi(2) + ((z - 1.0) * 0.8).powi(2)).sqrt()
 }
 
+/// Whether nothing grows at `(x, z)` (around the clearing at `(0, 1)`): under the water,
+/// the tent or the fire.
+pub(crate) fn bare(place: PlaceId, x: f32, z: f32) -> bool {
+    let near = |cx: f32, cz: f32, r: f32| (x - cx).powi(2) + (z - cz).powi(2) < r * r;
+    wet(place, x, z)
+        || (place == PlaceId::Camp
+            && (near(-2.4, 3.4, 1.8) || near(1.8, 2.4, 0.75) || near(2.75, 2.6, 0.7)))
+}
+
 /// Whether `(x, z)` is under the water of the place.
 fn wet(place: PlaceId, x: f32, z: f32) -> bool {
     match place {
@@ -269,8 +278,8 @@ fn cover(place: PlaceId, look: &Look, ground: &dyn Fn(f32, f32) -> f32) -> Mesh 
     let mut noise = Noise(look.seed * 613 + 1);
     let density = Noise(look.seed * 17 + 3);
     let rocky = matches!(place, PlaceId::Cliffs | PlaceId::Summit);
-    let base = mix(look.low, hex("#1f4a30"), 0.35);
-    let tip = mix(look.high, hex("#e8ffb0"), 0.3);
+    let base = mix(look.low, hex("#1d5a2a"), 0.45);
+    let tip = mix(look.high, hex("#b8e86a"), 0.35);
     let step = 0.5f32;
     let mut x = -15.0f32;
     while x < 15.0 {
@@ -279,12 +288,9 @@ fn cover(place: PlaceId, look: &Look, ground: &dyn Fn(f32, f32) -> f32) -> Mesh 
             let (px, pz) = (x + noise.range(-0.22, 0.22), z + noise.range(-0.22, 0.22));
             z += step;
             let d = from_clearing(px, pz);
-            let near_camp = place == PlaceId::Camp
-                && (((px + 2.4).powi(2) + (pz - 3.2).powi(2)).sqrt() < 1.4
-                    || ((px - 1.8).powi(2) + (pz - 2.4).powi(2)).sqrt() < 0.8);
             // The clearing stays bare, but for short tufts in front of the creatures.
             let front = pz < -0.4 && d > 1.2;
-            if (d < 2.3 && !front) || near_camp || wet(place, px, pz) {
+            if (d < 2.3 && !front) || bare(place, px, pz) {
                 continue;
             }
             let y = ground(px, pz);
@@ -430,33 +436,20 @@ pub(crate) fn decorate(
     let count = |n: usize| 0..n;
     match id {
         PlaceId::Camp => {
+            let tent_at = [-2.4, ground(-2.4, 3.4) - 0.03, 3.4];
             statics.add(
-                &Mesh::cone(1.1, 1.5, hex("#e8d8b0"), hex("#f3e8c8"), 4).faceted(),
-                Place::at([-2.4, 0.0, 3.2]).rot([0.0, 20.0, 0.0]),
+                &crate::nature::tent(),
+                Place::at(tent_at).rot([0.0, 25.0, 0.0]),
             );
-            for (i, angle) in [0.0f32, 60.0, 120.0].iter().enumerate() {
-                statics.add(
-                    &Mesh::frustum(0.07, 0.07, 0.7, hex("#6b4a3a"), hex("#8a6a4a"), 6),
-                    Place::at([1.8, 0.05, 2.4]).rot([90.0, *angle + i as f32, 0.0]),
-                );
-            }
-            let mut fire = Mesh::default();
-            fire.add(
-                &Mesh::cone(0.28, 0.6, glow(hex("#ff7a3a")), glow(hex("#ffd27a")), 8),
-                Place::at([1.8, 0.05, 2.4]),
+            let fire_at = [1.8, ground(1.8, 2.4) + 0.02, 2.4];
+            let (ring, flames) = crate::nature::campfire(noise);
+            statics.add(&ring, Place::at(fire_at));
+            statics.add(
+                &crate::nature::log_seat(),
+                Place::at([fire_at[0] + 0.95, ground(2.75, 2.6), 2.6]).rot([0.0, 70.0, 0.0]),
             );
-            fire.add(
-                &Mesh::cone(0.16, 0.42, glow(hex("#ffe08a")), glow(hex("#ffffff")), 6),
-                Place::at([1.85, 0.05, 2.35]),
-            );
-            parts.push(Part::moving(
-                "fire",
-                [1.8, 0.05, 2.4],
-                fire,
-                Anim::Flicker,
-                0.0,
-                1.0,
-            ));
+            let fire = Mesh::default().with(&flames, Place::at(fire_at));
+            parts.push(Part::moving("fire", fire_at, fire, Anim::Flicker, 0.0, 1.0));
             for _ in count(5) {
                 let at = spot(noise, ground, 4.0, 9.0);
                 statics.add(

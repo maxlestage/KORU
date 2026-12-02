@@ -910,6 +910,8 @@ namespace Koru
                     pending.RemoveAt(i);
                 }
             }
+            // The grass sways in the wind, unless motions are reduced.
+            Shader.SetGlobalFloat("_KoruWind", Calm ? 0f : 1f);
             if (place != null) place.Animate(t, Calm);
             foreach (var actor in actors.Values)
             {
@@ -946,7 +948,8 @@ namespace Koru
 const SHADER: &str = r##"// The shading of KORU, the same as the WebGL renderer and the previews: linear colours,
 // light from the sky and the ground, a soft toon sun, a glossy highlight (_Gloss), a rim
 // light, glowing colours (vertex alpha 0), the fog of the place, a filmic tone curve, and
-// a dark outline (_Outline, in metres) drawn from the back of a slightly bigger hull.
+// a dark outline (_Outline, in metres) drawn from the back of a slightly bigger hull, and
+// grass swaying in the wind (_KoruWind).
 Shader "Koru/Toon"
 {
     Properties
@@ -968,6 +971,7 @@ Shader "Koru/Toon"
         float4 _KoruFogRange;
         float _Gloss;
         float _Outline;
+        float _KoruWind;
 
         struct appdata
         {
@@ -1047,9 +1051,16 @@ Shader "Koru/Toon"
             v2f vert(appdata v)
             {
                 v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
+                float3 w = mul(unity_ObjectToWorld, v.vertex).xyz;
+                // Grass: the tips (alpha just under 1) sway in gusts of wind.
+                float sway = saturate((1 - v.color.a) * 100) * step(0.98, v.color.a) * _KoruWind;
+                float t = _Time.y;
+                float gust = sin(t * 1.7 + w.x * 0.45 + w.z * 0.3) * 0.5 + 0.5;
+                w.x += sway * (sin(t * 2.3 + w.x * 1.3 + w.z * 0.7) * 0.05 + gust * 0.08);
+                w.z += sway * cos(t * 1.9 + w.z * 1.1) * 0.04;
+                o.pos = UnityWorldToClipPos(w);
                 o.normal = UnityObjectToWorldNormal(v.normal);
-                o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.world = w;
                 o.color = v.color;
                 return o;
             }
@@ -1070,7 +1081,7 @@ Shader "Koru/Toon"
                 float rim = pow(1 - max(dot(n, v), 0), 3);
                 float3 sun = Lin(_KoruSun.rgb);
                 float3 lit = base * (hemi * 0.42 + sun * diff * 1.3) + sun * spec * 0.55 + (sun * diff + hemi) * rim * 0.22;
-                float3 rgb = lerp(base * 1.15, lit, i.color.a);
+                float3 rgb = lerp(base * 1.15, lit, i.color.a > 0.98 ? 1 : i.color.a);
                 return fixed4(Finish(rgb, i.world), 1);
             }
             ENDCG

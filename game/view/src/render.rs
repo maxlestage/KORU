@@ -273,7 +273,15 @@ pub fn open_image(
         owned.push((crate::open::item_model(l.item), Place::at(l.at)));
     }
     let p = s.player;
-    let eye = [p[0], p[1] + 7.2, p[2] - 9.2];
+    let (eye, target) = crate::open::follow_camera(p);
+    let grass = Model {
+        parts: vec![crate::model::Part::fixed(
+            "grass",
+            crate::open::grass_around(p[0], p[2], 16.0, &[]),
+        )],
+        environment: None,
+    };
+    owned.push((grass, Place::at([0.0; 3])));
     let sky = crate::open::sky(s.place);
     let sky = Model {
         parts: vec![crate::model::Part::fixed("sky", sky.dome)],
@@ -298,8 +306,8 @@ pub fn open_image(
     }));
     let camera = Camera {
         position: eye,
-        target: [p[0], p[1] + 0.5, p[2] + 3.6],
-        fov: 50.0,
+        target,
+        fov: crate::open::field_of_view(width as f32 / height as f32),
     };
     render(&env, &camera, &instances, width, height, time)
 }

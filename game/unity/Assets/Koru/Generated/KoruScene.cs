@@ -197,6 +197,8 @@ namespace Koru
                     pending.RemoveAt(i);
                 }
             }
+            // The grass sways in the wind, unless motions are reduced.
+            Shader.SetGlobalFloat("_KoruWind", Calm ? 0f : 1f);
             if (place != null) place.Animate(t, Calm);
             foreach (var actor in actors.Values)
             {

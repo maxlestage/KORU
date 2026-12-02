@@ -134,6 +134,8 @@ struct Scene {
     down: Option<(f32, f32)>,
     /// The sky of each region: dome, sun, clouds.
     skies: HashMap<koru_core::PlaceId, (GpuMesh, GpuMesh, GpuMesh)>,
+    /// Thick grass around the player, where it was built around, and for which battle.
+    grass: Option<(GpuMesh, [f32; 2], Option<u32>)>,
 }
 
 /// How each part is drawn, by its name.
@@ -143,6 +145,7 @@ fn style(name: &str, creature: bool) -> Style {
         fog,
         outline,
         near,
+        detail: 0.0,
     };
     if creature {
         return if name == "shadow" {
@@ -152,7 +155,11 @@ fn style(name: &str, creature: bool) -> Style {
         };
     }
     match name {
-        "props" => style(0.0, 1.0, 0.03, 6.0),
+        "land" => Style {
+            detail: 1.0,
+            ..Style::MATT
+        },
+        "props" => style(0.0, 1.0, 0.03, 5.0),
         "far" => style(0.0, 0.45, 0.0, 0.0),
         "water" => style(0.9, 1.0, 0.0, 0.0),
         "fire" | "crystal" | "item" => style(0.6, 1.0, 0.012, 0.0),
@@ -345,7 +352,10 @@ impl Scene {
         let lead_target = stage.battle.as_ref().map_or(stage.player, |b| b.ally);
         for i in 0..self.team.len() {
             if i == 0 {
-                self.team[0].walk(lead_target, 4.5, dt);
+                // Quicker from far away: the battle starts without waiting.
+                let d = sub(lead_target, self.team[0].at);
+                let far = dot([d[0], 0.0, d[2]], [d[0], 0.0, d[2]]).sqrt();
+                self.team[0].walk(lead_target, 4.5f32.max(far * 2.5), dt);
             } else {
                 let ahead = self.team[i - 1].at;
                 let d = sub(ahead, self.team[i].at);
@@ -383,7 +393,7 @@ impl Scene {
             Some(b) => (b.camera, b.target),
             None => {
                 let p = self.team.first().map_or(stage.player, |a| a.at);
-                (add(p, [0.0, 7.2, -9.2]), add(p, [0.0, 0.5, 3.6]))
+                koru_view::open::follow_camera(p)
             }
         };
         let kc = (dt * 2.5).min(1.0);
@@ -432,6 +442,28 @@ impl Scene {
                 &mul(base, &self.part_matrix(p, t)),
                 style(p.name, creature),
             );
+        }
+    }
+
+    /// Thick grass around the camera's focus, built again when it has moved a few metres.
+    fn draw_grass(&mut self, identity: &Mat4) {
+        let at = [self.camera.1[0], self.camera.1[2] - 2.0];
+        let battle = self.stage.as_ref().and_then(|s| s.battle.as_ref());
+        let fight = battle.map(|b| b.wild.id);
+        let moved = self.grass.as_ref().is_none_or(|(_, c, f)| {
+            *f != fight || (c[0] - at[0]).powi(2) + (c[1] - at[1]).powi(2) > 16.0
+        });
+        if moved {
+            let clear: Vec<[f32; 2]> = battle
+                .map(|b| vec![[b.wild.at[0], b.wild.at[2]], [b.ally[0], b.ally[2]]])
+                .unwrap_or_default();
+            let mesh = koru_view::open::grass_around(at[0], at[1], 15.0, &clear);
+            if let Some(g) = self.r.upload(&mesh) {
+                self.grass = Some((g, at, fight));
+            }
+        }
+        if let Some((g, _, _)) = &self.grass {
+            self.r.draw_styled(g, identity, Style::MATT);
         }
     }
 
@@ -515,7 +547,9 @@ impl Scene {
             self.canvas.set_width(w);
             self.canvas.set_height(h);
         }
-        let vp = view_projection(self.camera.0, self.camera.1, 50.0, w as f32 / h as f32);
+        let aspect = w as f32 / h as f32;
+        let fov = koru_view::open::field_of_view(aspect);
+        let vp = view_projection(self.camera.0, self.camera.1, fov, aspect);
         self.r
             .begin(w as i32, h as i32, &self.env, &vp, self.camera.0);
         let identity = trs([0.0; 3], [0.0; 3], [1.0; 3]);
@@ -523,10 +557,12 @@ impl Scene {
         if let Some(place) = self.stage.as_ref().map(|s| s.place) {
             self.draw_sky(place);
         }
+        self.r.wind(tf, if self.calm { 0.0 } else { 1.0 });
         for p in &self.world.parts {
             let m = mul(&identity, &self.part_matrix(p, tf));
             self.r.draw_styled(&p.mesh, &m, style(p.name, false));
         }
+        self.draw_grass(&identity);
         let team: Vec<_> = self
             .team
             .iter()
@@ -628,7 +664,8 @@ impl Scene {
             self.canvas.client_width() as f32,
             self.canvas.client_height() as f32,
         );
-        let vp = view_projection(self.camera.0, self.camera.1, 50.0, cw / ch);
+        let fov = koru_view::open::field_of_view(cw / ch);
+        let vp = view_projection(self.camera.0, self.camera.1, fov, cw / ch);
         let screen = |p: V3| -> Option<(f32, f32)> {
             let c = [
                 vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12],
@@ -682,7 +719,7 @@ impl Scene {
         let f = normalize(sub(self.camera.1, self.camera.0));
         let r = normalize(cross([0.0, 1.0, 0.0], f));
         let u = cross(f, r);
-        let tan = (50.0f32.to_radians() / 2.0).tan();
+        let tan = (fov.to_radians() / 2.0).tan();
         let (nx, ny) = (x / cw * 2.0 - 1.0, 1.0 - y / ch * 2.0);
         let dir = normalize(add(
             f,
@@ -699,7 +736,12 @@ impl Scene {
         while d < 140.0 {
             let p = add(self.camera.0, [dir[0] * d, dir[1] * d, dir[2] * d]);
             if p[1] <= ground_height(p[0], p[2]) {
-                let at = decimetres(p[0], p[2]);
+                // Far taps (near the horizon) walk at most 20 m in their direction.
+                let from = stage.player;
+                let (dx, dz) = (p[0] - from[0], p[2] - from[2]);
+                let len = (dx * dx + dz * dz).sqrt();
+                let k = if len > 20.0 { 20.0 / len } else { 1.0 };
+                let at = decimetres(from[0] + dx * k, from[2] + dz * k);
                 return Some(vec![Command::Walk { x: at[0], z: at[1] }]);
             }
             d += 0.25;
@@ -736,6 +778,7 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
             on_tap: Rc::new(on_tap),
             down: None,
             skies: HashMap::new(),
+            grass: None,
         })
     });
     on::<PointerEvent>(&canvas, "pointerdown", true, |e| {

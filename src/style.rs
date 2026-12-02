@@ -508,6 +508,8 @@ button{font:inherit;color:inherit}
 .ghint{display:none}
 .gstage:has(.gworld.is-live) .ghint{display:block;position:absolute;left:.75rem;right:.75rem;bottom:.6rem;margin:0;padding:.4rem .7rem;border-radius:.8rem;background:rgba(6,25,26,.7);font-size:.8rem;font-weight:700;color:var(--muted);pointer-events:none;text-align:center}
 .gstage:has(.gworld.is-live):has(.gfoe) .ghint{display:none}
+.gstage:has(.gworld.is-live) .ghint{animation:ghint-out .8s ease 7s forwards}
+@keyframes ghint-out{to{opacity:0;transform:translateY(.4rem)}}
 /* What follows each tap */
 .fx-meet .gfoe__art{animation:meet .7s var(--spring) both}
 .fx-hit .gfoe__art{animation:hit .5s ease both}
