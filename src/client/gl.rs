@@ -115,7 +115,9 @@ void main() {
         float diff = smoothstep(-0.2, 0.25, ndl) * 0.72 + smoothstep(0.45, 0.7, ndl) * 0.28;
         vec3 hemi = mix(lin(u_ground), lin(u_sky), n.y * 0.5 + 0.5);
         vec3 h = normalize(l + v);
-        float spec = smoothstep(0.55, 0.7, pow(max(dot(n, h), 0.0), 32.0)) * u_gloss;
+        // A crisp highlight and a soft sheen, like a glazed figurine.
+        float ndh = max(dot(n, h), 0.0);
+        float spec = (smoothstep(0.6, 0.78, pow(ndh, 40.0)) * 0.8 + pow(ndh, 8.0) * 0.25) * u_gloss;
         float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
         vec3 sun = lin(u_sun);
         vec3 lit = base * (hemi * 0.42 + sun * diff * 1.3)

@@ -125,15 +125,38 @@ pub fn creature(c: &Creature, stage: usize, class: &str) -> String {
     )
 }
 
-/// The eyes, shared by every creature: they blink with `.cr__eye`.
-fn eyes(lx: f64, rx: f64, y: f64, r: f64) -> String {
+/// A colour `#rrggbb` mixed toward black by `k` (0 to 1).
+fn darker(color: &str, k: f64) -> String {
+    let v = u32::from_str_radix(color.trim_start_matches('#'), 16).unwrap_or(0x808080);
+    let c = |shift: u32| (f64::from((v >> shift) & 0xff) * (1.0 - k)).round() as u32;
+    format!("#{:02x}{:02x}{:02x}", c(16), c(8), c(0))
+}
+
+/// The eyes, shared by every creature: they blink with `.cr__eye`. Dark, with a coloured
+/// iris low down, a pupil and two glints, like a drawn character.
+fn eyes(lx: f64, rx: f64, y: f64, r: f64, iris: &str) -> String {
+    let one = |x: f64, glint: f64| {
+        format!(
+            r##"<g class="cr__eye"><ellipse cx="{x}" cy="{y}" rx="{r}" ry="{ry}" fill="#1b2430"/><ellipse cx="{x}" cy="{iy}" rx="{ir}" ry="{iry}" fill="{iris}"/><ellipse cx="{x}" cy="{py}" rx="{pr}" ry="{pry}" fill="#0a0e16"/><circle cx="{gx}" cy="{gy}" r="{g}" fill="#fff"/><circle cx="{sx}" cy="{sy}" r="{s}" fill="#fff" opacity=".9"/></g>"##,
+            ry = r * 1.25,
+            iy = y + r * 0.42,
+            ir = r * 0.8,
+            iry = r * 0.72,
+            py = y + r * 0.2,
+            pr = r * 0.42,
+            pry = r * 0.55,
+            gx = x + glint * r * 0.35,
+            gy = y - r * 0.45,
+            g = r * 0.42,
+            sx = x - glint * r * 0.35,
+            sy = y + r * 0.62,
+            s = r * 0.18,
+        )
+    };
     format!(
-        r##"<g class="cr__eyes"><g class="cr__eye"><ellipse cx="{lx}" cy="{y}" rx="{r}" ry="{ry}" fill="#1b2430"/><circle cx="{gx}" cy="{gy}" r="{g}" fill="#fff"/></g><g class="cr__eye"><ellipse cx="{rx}" cy="{y}" rx="{r}" ry="{ry}" fill="#1b2430"/><circle cx="{hx}" cy="{gy}" r="{g}" fill="#fff"/></g></g>"##,
-        ry = r * 1.2,
-        gx = lx + r * 0.35,
-        hx = rx + r * 0.35,
-        gy = y - r * 0.45,
-        g = r * 0.42,
+        r#"<g class="cr__eyes">{}{}</g>"#,
+        one(lx, 1.0),
+        one(rx, 1.0)
     )
 }
 
@@ -153,6 +176,7 @@ fn smile(x: f64, y: f64) -> String {
 /// The drawing of a creature at a stage of evolution (0, 1 or 2), in a 120 × 120 box.
 pub fn creature_body(c: &Creature, stage: usize) -> String {
     let (body, belly, accent) = c.colors;
+    let iris = darker(body, 0.45);
     let shadow = r##"<ellipse class="cr__shadow" cx="60" cy="108" rx="30" ry="5" fill="#000" opacity=".22"/>"##;
     let inner = match c.key {
         "fernu" => {
@@ -168,7 +192,7 @@ pub fn creature_body(c: &Creature, stage: usize) -> String {
             let tail = koru_path(96.0, 62.0, 11.0 + stage as f64 * 2.0, 1.6);
             format!(
                 r##"<path class="cr__tail" d="{tail}" fill="none" stroke="{accent}" stroke-width="5" stroke-linecap="round"/><path class="cr__ear" d="M36 44 q-18 -10 -14 -26 q14 6 20 20z" fill="{accent}"/><path class="cr__ear cr__ear--r" d="M84 44 q18 -10 14 -26 q-14 6 -20 20z" fill="{accent}"/>{crown}<ellipse class="cr__body" cx="60" cy="70" rx="34" ry="32" fill="{body}"/><ellipse cx="60" cy="82" rx="20" ry="16" fill="{belly}"/><ellipse cx="48" cy="52" rx="8" ry="5" fill="#fff" opacity=".35"/>{}{}{}<ellipse cx="44" cy="100" rx="8" ry="5" fill="{accent}"/><ellipse cx="76" cy="100" rx="8" ry="5" fill="{accent}"/>"##,
-                eyes(49.0, 71.0, 64.0, 5.0),
+                eyes(49.0, 71.0, 64.0, 5.0, &iris),
                 cheeks(42.0, 78.0, 74.0),
                 smile(60.0, 76.0)
             )
@@ -179,50 +203,59 @@ pub fn creature_body(c: &Creature, stage: usize) -> String {
         ),
         "lumi" => format!(
             r##"<circle class="cr__glow" cx="60" cy="62" r="44" fill="{body}" opacity=".18"/><path class="cr__wing" d="M42 50 q-30 -26 -30 4 q6 16 30 6z" fill="#fff" opacity=".75"/><path class="cr__wing cr__wing--r" d="M78 50 q30 -26 30 4 q-6 16 -30 6z" fill="#fff" opacity=".75"/><path d="M52 30 q-6 -14 -14 -14 M68 30 q6 -14 14 -14" fill="none" stroke="{accent}" stroke-width="2.5" stroke-linecap="round"/><circle cx="38" cy="16" r="3.5" fill="{body}"/><circle cx="82" cy="16" r="3.5" fill="{body}"/><circle class="cr__body" cx="60" cy="64" r="28" fill="{body}"/><circle cx="60" cy="72" r="16" fill="{belly}"/><ellipse cx="50" cy="50" rx="7" ry="4" fill="#fff" opacity=".5"/>{}{}{}"##,
-            eyes(51.0, 69.0, 60.0, 4.5),
+            eyes(51.0, 69.0, 60.0, 4.5, &iris),
             cheeks(44.0, 76.0, 70.0),
             smile(60.0, 72.0)
         ),
         "ondo" => format!(
             r##"<path d="M30 40 q10 -24 34 -20 q-10 4 -8 12 q12 -10 26 -2 q-14 0 -16 10z" fill="{accent}"/><path class="cr__body" d="M60 26 q36 0 38 46 q2 30 -38 30 q-40 0 -38 -30 q2 -46 38 -46z" fill="{body}"/><ellipse cx="60" cy="82" rx="22" ry="16" fill="{belly}"/><path class="cr__fin" d="M24 84 q-16 4 -18 16 q14 2 22 -8z" fill="{accent}"/><path class="cr__fin cr__fin--r" d="M96 84 q16 4 18 16 q-14 2 -22 -8z" fill="{accent}"/><ellipse cx="46" cy="44" rx="8" ry="5" fill="#fff" opacity=".4"/>{}{}{}<circle class="cr__bubble" cx="100" cy="40" r="5" fill="none" stroke="{belly}" stroke-width="2"/><circle class="cr__bubble cr__bubble--2" cx="108" cy="24" r="3" fill="none" stroke="{belly}" stroke-width="2"/>"##,
-            eyes(49.0, 71.0, 62.0, 5.0),
+            eyes(49.0, 71.0, 62.0, 5.0, &iris),
             cheeks(42.0, 78.0, 72.0),
             smile(60.0, 74.0)
         ),
         "braiso" => format!(
             r##"<path class="cr__flame" d="M60 6 q16 18 10 30 q12 -6 10 -18 q18 22 4 40 h-48 q-14 -18 4 -40 q-2 12 10 18 q-6 -12 10 -30z" fill="{accent}"/><path class="cr__flame cr__flame--2" d="M60 22 q10 12 6 22 q8 -4 6 -10 q8 14 -2 24 h-20 q-10 -10 -2 -24 q-2 6 6 10 q-4 -10 6 -22z" fill="#ffd27a"/><ellipse class="cr__body" cx="60" cy="72" rx="32" ry="30" fill="{body}"/><ellipse cx="60" cy="84" rx="18" ry="14" fill="{belly}"/><path d="M28 70 q-14 -2 -16 -14 q12 -2 18 8z M92 70 q14 -2 16 -14 q-12 -2 -18 8z" fill="{body}"/><ellipse cx="48" cy="56" rx="7" ry="4" fill="#fff" opacity=".35"/>{}{}{}<ellipse cx="46" cy="101" rx="8" ry="4.5" fill="{accent}"/><ellipse cx="74" cy="101" rx="8" ry="4.5" fill="{accent}"/>"##,
-            eyes(49.0, 71.0, 68.0, 5.0),
+            eyes(49.0, 71.0, 68.0, 5.0, &iris),
             cheeks(42.0, 78.0, 78.0),
             smile(60.0, 80.0)
         ),
         "glimmi" => format!(
             r##"<circle class="cr__glow" cx="60" cy="60" r="46" fill="{accent}" opacity=".16"/><path class="cr__wing" d="M44 58 q-34 -34 -36 -6 q-2 24 34 16z" fill="{body}" opacity=".85"/><path class="cr__wing cr__wing--r" d="M76 58 q34 -34 36 -6 q2 24 -34 16z" fill="{body}" opacity=".85"/><circle cx="22" cy="50" r="6" fill="{accent}"/><circle cx="98" cy="50" r="6" fill="{accent}"/><path d="M42 76 q-22 8 -18 22 q14 0 20 -14z" fill="{belly}" opacity=".9"/><path d="M78 76 q22 8 18 22 q-14 0 -20 -14z" fill="{belly}" opacity=".9"/><path d="M54 34 q-8 -16 -18 -18 M66 34 q8 -16 18 -18" fill="none" stroke="{accent}" stroke-width="3" stroke-linecap="round"/><circle cx="36" cy="16" r="4" fill="{accent}"/><circle cx="84" cy="16" r="4" fill="{accent}"/><ellipse class="cr__body" cx="60" cy="66" rx="24" ry="30" fill="{body}"/><ellipse cx="60" cy="78" rx="14" ry="16" fill="{belly}"/><path d="M50 84 h20 M52 92 h16" stroke="{body}" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="52" cy="48" rx="6" ry="4" fill="#fff" opacity=".5"/>{}{}{}"##,
-            eyes(51.0, 69.0, 60.0, 4.8),
+            eyes(51.0, 69.0, 60.0, 4.8, &iris),
             cheeks(44.0, 76.0, 70.0),
             smile(60.0, 71.0)
         ),
         "ruisso" => format!(
             r##"<path class="cr__tail" d="M84 92 q28 -2 24 -26 q-2 -10 -10 -8 q6 14 -16 24z" fill="{body}"/><ellipse class="cr__body" cx="60" cy="72" rx="30" ry="32" fill="{body}"/><ellipse cx="60" cy="82" rx="19" ry="20" fill="{belly}"/><circle cx="34" cy="42" r="8" fill="{body}"/><circle cx="86" cy="42" r="8" fill="{body}"/><circle cx="34" cy="42" r="4" fill="{belly}"/><circle cx="86" cy="42" r="4" fill="{belly}"/><ellipse cx="60" cy="68" rx="14" ry="10" fill="{belly}"/><ellipse cx="60" cy="64" rx="4.5" ry="3.2" fill="#3a2a22"/><path d="M48 68 h-14 M48 72 h-12 M72 68 h14 M72 72 h12" stroke="#3a2a22" stroke-width="1.4" stroke-linecap="round" opacity=".6"/><ellipse cx="46" cy="96" rx="9" ry="6" fill="{body}"/><ellipse cx="74" cy="96" rx="9" ry="6" fill="{body}"/><circle cx="60" cy="98" r="7" fill="#c8ccd4"/><circle class="cr__bubble" cx="102" cy="36" r="5" fill="none" stroke="{accent}" stroke-width="2"/><ellipse cx="48" cy="50" rx="7" ry="4" fill="#fff" opacity=".35"/>{}{}"##,
-            eyes(49.0, 71.0, 56.0, 4.6),
+            eyes(49.0, 71.0, 56.0, 4.6, &iris),
             cheeks(40.0, 80.0, 70.0)
         ),
         "mousso" => format!(
             r##"<path d="M22 82 q-4 -44 38 -50 q42 6 38 50z" fill="{accent}"/><path d="M26 62 l-8 -10 l12 2z M36 44 l-6 -12 l12 6z M52 34 l-2 -14 l10 10z M68 34 l2 -14 l6 14z M84 44 l6 -12 l2 14z M94 62 l8 -10 l-12 2z" fill="#3f8f4a"/><circle cx="72" cy="30" r="9" fill="#e8584a"/><circle cx="68" cy="28" r="2" fill="#fff"/><circle cx="76" cy="31" r="1.6" fill="#fff"/><rect x="70" y="36" width="4" height="8" rx="2" fill="#f4ead8"/><ellipse class="cr__body" cx="60" cy="80" rx="34" ry="24" fill="{body}"/><ellipse cx="60" cy="88" rx="22" ry="14" fill="{belly}"/><ellipse cx="60" cy="82" rx="5" ry="3.5" fill="#3a2a22"/>{}{}<ellipse cx="42" cy="102" rx="8" ry="4.5" fill="{body}"/><ellipse cx="78" cy="102" rx="8" ry="4.5" fill="{body}"/>"##,
-            eyes(48.0, 72.0, 72.0, 4.6),
+            eyes(48.0, 72.0, 72.0, 4.6, &iris),
             cheeks(40.0, 80.0, 82.0)
         ),
         "ventou" => format!(
             r##"<g class="cr__glow" fill="none" stroke="{accent}" stroke-width="2.4" stroke-linecap="round"><path d="M60 26 v-14 M38 32 l-8 -10 M82 32 l8 -10 M28 50 l-14 -4 M92 50 l14 -4 M26 72 l-14 4 M94 72 l14 4"/></g><g fill="{belly}"><circle cx="60" cy="10" r="4"/><circle cx="29" cy="20" r="4"/><circle cx="91" cy="20" r="4"/><circle cx="12" cy="45" r="4"/><circle cx="108" cy="45" r="4"/><circle cx="11" cy="77" r="4"/><circle cx="109" cy="77" r="4"/></g><circle class="cr__body" cx="60" cy="62" r="34" fill="{body}"/><circle cx="46" cy="44" r="12" fill="{belly}"/><circle cx="76" cy="46" r="10" fill="{belly}"/><circle cx="60" cy="80" r="16" fill="{belly}"/><path d="M50 98 q-10 6 -14 4 q4 -8 14 -8z M70 98 q10 6 14 4 q-4 -8 -14 -8z" fill="#5fae5a"/>{}{}{}"##,
-            eyes(50.0, 70.0, 62.0, 4.6),
+            eyes(50.0, 70.0, 62.0, 4.6, &iris),
             cheeks(42.0, 78.0, 72.0),
             smile(60.0, 74.0)
         ),
         _ => format!(
             r##"<path d="M58 22 q-6 -16 6 -20 q0 10 4 14 q4 -8 12 -6 q-8 6 -10 14z" fill="{accent}"/><path class="cr__wing" d="M30 62 q-26 -6 -26 18 q16 6 30 -4z" fill="{belly}"/><path class="cr__wing cr__wing--r" d="M90 62 q26 -6 26 18 q-16 6 -30 -4z" fill="{belly}"/><circle class="cr__body" cx="60" cy="64" r="32" fill="{body}"/><ellipse cx="60" cy="78" rx="20" ry="16" fill="{belly}"/><path d="M56 70 l4 6 l4 -6z" fill="#ffb347"/><ellipse cx="48" cy="46" rx="8" ry="5" fill="#fff" opacity=".4"/>{}{}<path d="M48 96 v8 M72 96 v8" stroke="#ffb347" stroke-width="3" stroke-linecap="round"/>"##,
-            eyes(49.0, 71.0, 60.0, 5.0),
+            eyes(49.0, 71.0, 60.0, 5.0, &iris),
             cheeks(42.0, 78.0, 70.0)
         ),
     };
+    // A soft outline around the body.
+    let inner = inner.replacen(
+        r#"class="cr__body""#,
+        &format!(
+            r#"class="cr__body" stroke="{}" stroke-width="2.2""#,
+            darker(body, 0.35)
+        ),
+        1,
+    );
     let scale = 1.0 + stage as f64 * 0.06;
     format!(
         r#"{shadow}<g class="cr__all" transform="translate(60 108) scale({scale}) translate(-60 -108)">{inner}</g>"#
@@ -264,6 +297,8 @@ pub fn shape(s: &Shape<'_>, stage: usize, class: &str) -> String {
 /// The drawing of a built species at a stage (0, 1 or 2), in a 120 × 120 box.
 pub fn shape_body(s: &Shape<'_>, stage: usize) -> String {
     let (body, belly, accent) = s.colors;
+    let iris = darker(body, 0.45);
+    let outline = darker(body, 0.35);
     let shadow = r##"<ellipse class="cr__shadow" cx="60" cy="108" rx="30" ry="5" fill="#000" opacity=".22"/>"##;
     // Centre, radii, the top of the head and the height of the eyes.
     let (cx, cy, rx, ry) = match s.body {
@@ -423,7 +458,17 @@ pub fn shape_body(s: &Shape<'_>, stage: usize) -> String {
             r##"<ellipse class="cr__body" cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="{body}"/>"##
         ),
     };
+    let core = core.replacen(
+        r#"class="cr__body""#,
+        &format!(r#"class="cr__body" stroke="{outline}" stroke-width="2.2""#),
+        1,
+    );
     front.push_str(&core);
+    // A sheen of light high on the body, and shade low down.
+    let id = format!("sh-{}-{stage}", s.key);
+    front.push_str(&format!(
+        r##"<defs><radialGradient id="{id}" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".16"/></radialGradient></defs><ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="url(#{id})"/>"##
+    ));
     if s.back == 3 {
         front.push_str(&format!(
             r##"<path d="M{} {} q{} -{} {} 0 q-6 6 -{} 2z" fill="#5fae5a"/>"##,
@@ -485,7 +530,7 @@ pub fn shape_body(s: &Shape<'_>, stage: usize) -> String {
         cy - ry * 0.55
     ));
     let spread = (rx * 0.32).min(12.0);
-    front.push_str(&eyes(cx - spread, cx + spread, eye_y, 4.8));
+    front.push_str(&eyes(cx - spread, cx + spread, eye_y, 4.8, &iris));
     front.push_str(&cheeks(cx - spread - 7.0, cx + spread + 7.0, eye_y + 10.0));
     if s.body == 6 {
         front.push_str(&format!(

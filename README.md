@@ -318,6 +318,11 @@ et, dans le navigateur, des rides et des reflets suivent le courant.
   (combat, équipe, refuge) ; les anciennes sauvegardes en reçoivent un au chargement.
 ![Quarante-huit des 140 espèces construites](game/view/previews/kin-sheet.png)
 
+**Le soin des créatures** : de grands yeux dessinés (iris de la couleur de la créature,
+pupille, deux reflets), un reflet brillant et doux sur le corps, une petite mèche et des
+coussinets pour les espèces construites ; en 2D, les mêmes yeux, un contour doux et un
+modelé. En combat, la caméra se rapproche pour bien les voir.
+
 - **La barre d'expérience** se voit en combat sous la créature de tête, et dans l'équipe.
 - **La Graine d'éveil** : on la trouve par terre (prairie, rivière, clairière, lac,
   sommet), plusieurs fois ; une créature qui la croque gagne un niveau (hors combat).
