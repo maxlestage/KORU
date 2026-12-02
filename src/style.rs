@@ -494,6 +494,20 @@ button{font:inherit;color:inherit}
 .gchoose .icon{width:calc(1.6rem * var(--gscale));height:calc(1.6rem * var(--gscale))}
 .gchoose:active{transform:scale(.97)}
 @media (min-width:64rem){.gscan{bottom:1rem}}
+/* The open world in 3D: the canvas, with the 2D scene as a light overlay */
+.gstage{position:relative}
+.gworld{display:none}
+.gworld.is-live{display:block;width:100%;height:min(64vh,34rem);touch-action:manipulation;cursor:pointer;background:#0f3a46}
+.gstage:has(.gworld.is-live) .goverlay{position:absolute;inset:0;pointer-events:none}
+.gstage:has(.gworld.is-live) .gscene{min-height:0;height:100%;background:none!important;padding:.75rem;align-content:space-between}
+.gstage:has(.gworld.is-live) .gfoe__art,.gstage:has(.gworld.is-live) .gally__art,.gstage:has(.gworld.is-live) .gteam,.gstage:has(.gworld.is-live) .gplace__story{display:none}
+.gstage:has(.gworld.is-live) .gplace{text-align:left}
+.gstage:has(.gworld.is-live) .gplace__name{font-size:1.05rem;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.gstage:has(.gworld.is-live) .gfoe,.gstage:has(.gworld.is-live) .gally{padding:.5rem .7rem;border-radius:1rem;background:rgba(6,25,26,.72);backdrop-filter:blur(6px)}
+.gstage:has(.gworld.is-live) .gally{justify-self:start;width:min(100%,13rem)}
+.ghint{display:none}
+.gstage:has(.gworld.is-live) .ghint{display:block;position:absolute;left:.75rem;right:.75rem;bottom:.6rem;margin:0;padding:.4rem .7rem;border-radius:.8rem;background:rgba(6,25,26,.7);font-size:.8rem;font-weight:700;color:var(--muted);pointer-events:none;text-align:center}
+.gstage:has(.gworld.is-live):has(.gfoe) .ghint{display:none}
 /* What follows each tap */
 .fx-meet .gfoe__art{animation:meet .7s var(--spring) both}
 .fx-hit .gfoe__art{animation:hit .5s ease both}

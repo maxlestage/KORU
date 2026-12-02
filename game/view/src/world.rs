@@ -9,10 +9,10 @@ use crate::mesh::{Mesh, Place, Rgba, V3, glow, hex, koru_path, mix};
 use crate::model::{Environment, Model, Part};
 
 /// A small deterministic noise.
-struct Noise(u64);
+pub(crate) struct Noise(pub(crate) u64);
 
 impl Noise {
-    fn hash(&self, x: i32, z: i32) -> f32 {
+    pub(crate) fn hash(&self, x: i32, z: i32) -> f32 {
         let mut h = self.0
             ^ (x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
             ^ (z as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
@@ -23,7 +23,7 @@ impl Noise {
     }
 
     /// Smooth value noise in 0..1.
-    fn at(&self, x: f32, z: f32) -> f32 {
+    pub(crate) fn at(&self, x: f32, z: f32) -> f32 {
         let (xi, zi) = (x.floor() as i32, z.floor() as i32);
         let (fx, fz) = (x - x.floor(), z - z.floor());
         let s = |t: f32| t * t * (3.0 - 2.0 * t);
@@ -47,20 +47,20 @@ impl Noise {
 }
 
 /// The look of a place.
-struct Look {
-    seed: u64,
-    low: Rgba,
-    high: Rgba,
+pub(crate) struct Look {
+    pub(crate) seed: u64,
+    pub(crate) low: Rgba,
+    pub(crate) high: Rgba,
     /// How tall the relief around the clearing is.
-    hills: f32,
-    sky_top: &'static str,
-    sky_horizon: &'static str,
-    sun: &'static str,
-    ambient: &'static str,
-    sun_direction: V3,
+    pub(crate) hills: f32,
+    pub(crate) sky_top: &'static str,
+    pub(crate) sky_horizon: &'static str,
+    pub(crate) sun: &'static str,
+    pub(crate) ambient: &'static str,
+    pub(crate) sun_direction: V3,
 }
 
-fn look(place: PlaceId) -> Look {
+pub(crate) fn look(place: PlaceId) -> Look {
     let l = |seed, low, high, hills, sky_top, sky_horizon, sun, ambient, sun_direction| Look {
         seed,
         low: hex(low),
@@ -211,7 +211,7 @@ fn ground(place: PlaceId, look: &Look, noise: &Noise) -> Mesh {
 }
 
 /// The sky: a big sphere, its colour from the horizon to the top, glowing.
-fn sky(look: &Look) -> Mesh {
+pub(crate) fn sky(look: &Look) -> Mesh {
     let (top, horizon) = (glow(hex(look.sky_top)), glow(hex(look.sky_horizon)));
     Mesh::sphere(90.0, top, 24).paint(move |p, _| {
         let t = (p[1] / 90.0).clamp(0.0, 1.0).powf(0.6);
@@ -295,23 +295,28 @@ fn cloud(noise: &mut Noise) -> Mesh {
 }
 
 /// Places a prop at `(x, z)` on the ground, away from the clearing.
-fn spot(noise: &mut Noise, look: &Look, ground_noise: &Noise, min: f32, max: f32) -> V3 {
+fn spot(noise: &mut Noise, ground: &dyn Fn(f32, f32) -> f32, min: f32, max: f32) -> V3 {
     loop {
         let angle = noise.range(-1.3, 1.3) + std::f32::consts::FRAC_PI_2;
         let d = noise.range(min, max);
         let (x, z) = (angle.cos() * d * 1.3, angle.sin() * d + 1.0);
         if z > -3.0 {
-            return [x, height(ground_noise, look.hills, x, z) - 0.05, z];
+            return [x, ground(x, z) - 0.05, z];
         }
     }
 }
 
 /// The model of a place, with its environment (sky, light, camera).
-pub fn place(id: PlaceId) -> Model {
-    let look = look(id);
-    let ground_noise = Noise(look.seed * 7919);
-    let mut noise = Noise(look.seed * 104_729);
-    let mut statics = ground(id, &look, &ground_noise);
+/// The props of a place around its clearing (at `(0, 1)`), standing on `ground`: still
+/// ones merged in one mesh, moving ones as parts.
+pub(crate) fn decorate(
+    id: PlaceId,
+    look: &Look,
+    ground: &dyn Fn(f32, f32) -> f32,
+    noise: &mut Noise,
+) -> (Mesh, Vec<Part>) {
+    let _ = look;
+    let mut statics = Mesh::default();
     let mut parts: Vec<Part> = Vec::new();
     let fern_c = hex("#4fcf8a");
 
@@ -346,9 +351,9 @@ pub fn place(id: PlaceId) -> Model {
                 1.0,
             ));
             for _ in count(5) {
-                let at = spot(&mut noise, &look, &ground_noise, 4.0, 9.0);
+                let at = spot(noise, ground, 4.0, 9.0);
                 statics.add(
-                    &tree(noise.range(1.4, 2.4), hex("#3f8a5a"), &mut noise),
+                    &tree(noise.range(1.4, 2.4), hex("#3f8a5a"), noise),
                     Place::at(at),
                 );
             }
@@ -360,19 +365,16 @@ pub fn place(id: PlaceId) -> Model {
                 (4, 8)
             };
             for _ in count(trees) {
-                let at = spot(&mut noise, &look, &ground_noise, 4.0, 11.0);
+                let at = spot(noise, ground, 4.0, 11.0);
                 let leaves = if id == PlaceId::Grove {
                     hex("#2f9d63")
                 } else {
                     hex("#5fbf6a")
                 };
-                statics.add(
-                    &tree(noise.range(1.6, 3.0), leaves, &mut noise),
-                    Place::at(at),
-                );
+                statics.add(&tree(noise.range(1.6, 3.0), leaves, noise), Place::at(at));
             }
             for i in count(ferns) {
-                let at = spot(&mut noise, &look, &ground_noise, 2.8, 8.0);
+                let at = spot(noise, ground, 2.8, 8.0);
                 let f = fern(noise.range(0.3, 0.6), fern_c);
                 let mesh = Mesh::default()
                     .with(&f, Place::at(at).rot([0.0, noise.range(0.0, 360.0), 0.0]));
@@ -387,7 +389,7 @@ pub fn place(id: PlaceId) -> Model {
             }
             if id == PlaceId::Meadow {
                 for _ in count(40) {
-                    let at = spot(&mut noise, &look, &ground_noise, 1.5, 9.0);
+                    let at = spot(noise, ground, 1.5, 9.0);
                     let petals = [
                         hex("#ffd45c"),
                         hex("#ff8a9c"),
@@ -432,20 +434,20 @@ pub fn place(id: PlaceId) -> Model {
                 );
             }
             for _ in count(5) {
-                let at = spot(&mut noise, &look, &ground_noise, 5.0, 11.0);
+                let at = spot(noise, ground, 5.0, 11.0);
                 statics.add(
-                    &tree(noise.range(1.5, 2.6), hex("#3f9a63"), &mut noise),
+                    &tree(noise.range(1.5, 2.6), hex("#3f9a63"), noise),
                     Place::at([at[0] - 2.0, at[1], at[2]]),
                 );
             }
         }
         PlaceId::Cave => {
             for _ in count(16) {
-                let at = spot(&mut noise, &look, &ground_noise, 3.5, 8.0);
+                let at = spot(noise, ground, 3.5, 8.0);
                 statics.add(&rock(noise.range(0.6, 1.6), hex("#4a4f63")), Place::at(at));
             }
             for i in count(9) {
-                let at = spot(&mut noise, &look, &ground_noise, 2.6, 6.0);
+                let at = spot(noise, ground, 2.6, 6.0);
                 let color = [hex("#7cc7ff"), hex("#c4b2ff"), hex("#6fe09a")][i % 3];
                 let mesh = Mesh::default().with(
                     &crystal(noise.range(0.4, 1.0), color),
@@ -463,7 +465,7 @@ pub fn place(id: PlaceId) -> Model {
         }
         PlaceId::Cliffs => {
             for _ in count(10) {
-                let at = spot(&mut noise, &look, &ground_noise, 7.0, 13.0);
+                let at = spot(noise, ground, 7.0, 13.0);
                 let h = noise.range(2.0, 5.0);
                 statics.add(
                     &Mesh::frustum(
@@ -484,7 +486,7 @@ pub fn place(id: PlaceId) -> Model {
                     noise.range(4.0, 7.0),
                     noise.range(10.0, 18.0),
                 ];
-                let mesh = Mesh::default().with(&cloud(&mut noise), Place::at(at));
+                let mesh = Mesh::default().with(&cloud(noise), Place::at(at));
                 parts.push(Part::moving(
                     "cloud",
                     at,
@@ -532,7 +534,7 @@ pub fn place(id: PlaceId) -> Model {
                 ));
             }
             for _ in count(14) {
-                let at = spot(&mut noise, &look, &ground_noise, 2.8, 6.0);
+                let at = spot(noise, ground, 2.8, 6.0);
                 statics.add(
                     &Mesh::cone(
                         0.03,
@@ -564,7 +566,7 @@ pub fn place(id: PlaceId) -> Model {
                     noise.range(-1.5, 0.5),
                     noise.range(6.0, 20.0),
                 ];
-                let mesh = Mesh::default().with(&cloud(&mut noise), Place::at(at).uniform(1.5));
+                let mesh = Mesh::default().with(&cloud(noise), Place::at(at).uniform(1.5));
                 parts.push(Part::moving(
                     "cloud",
                     at,
@@ -576,6 +578,17 @@ pub fn place(id: PlaceId) -> Model {
             }
         }
     }
+    (statics, parts)
+}
+
+pub fn place(id: PlaceId) -> Model {
+    let look = look(id);
+    let ground_noise = Noise(look.seed * 7919);
+    let mut noise = Noise(look.seed * 104_729);
+    let mut statics = ground(id, &look, &ground_noise);
+    let height_here = |x: f32, z: f32| height(&ground_noise, look.hills, x, z);
+    let (props, mut parts) = decorate(id, &look, &height_here, &mut noise);
+    statics.add(&props, Place::at([0.0; 3]));
     parts.insert(0, Part::fixed("ground", statics));
     parts.insert(0, Part::fixed("sky", sky(&look)));
     let fog = mix(hex(look.sky_horizon), hex(look.sky_top), 0.25);

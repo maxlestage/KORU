@@ -1,8 +1,11 @@
 //! The 2D interface: panels, buttons, gauges and the portraits of the creatures (the same
 //! drawings as the website), rasterised to RGBA in Rust for the engine to show.
 
+#[cfg(feature = "images")]
 use koru_core::SpeciesId;
+#[cfg(feature = "images")]
 use resvg::tiny_skia::{Pixmap, Transform};
+#[cfg(feature = "images")]
 use resvg::usvg::{Options, Tree};
 
 /// An image: `width × height` pixels, RGBA with straight alpha, rows from the top.
@@ -25,6 +28,7 @@ impl Image {
         }
     }
 
+    #[cfg(feature = "images")]
     pub fn to_png(&self) -> Vec<u8> {
         let mut pixmap = Pixmap::new(self.width, self.height).expect("non-empty");
         for (i, px) in self.rgba.chunks(4).enumerate() {
@@ -36,6 +40,7 @@ impl Image {
 }
 
 /// An SVG drawing at `size × size` pixels.
+#[cfg(feature = "images")]
 pub fn rasterise(svg: &str, size: u32) -> Image {
     let tree = Tree::from_str(svg, &Options::default()).expect("valid drawing");
     let mut pixmap = Pixmap::new(size, size).expect("non-empty");
@@ -60,6 +65,7 @@ pub fn rasterise(svg: &str, size: u32) -> Image {
     }
 }
 
+#[cfg(feature = "images")]
 fn rounded(fill: &str, stroke: &str, defs: &str) -> String {
     format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs>{defs}</defs><rect x="2" y="2" width="92" height="92" rx="30" fill="{fill}" stroke="{stroke}" stroke-width="2"/></svg>"#
@@ -84,6 +90,7 @@ pub const NAMES: [&str; 12] = [
 
 /// An interface image by name, or a portrait: `portrait:<species>:<stage>`. Panels and
 /// buttons are drawn to be stretched in nine slices (borders of 32 px at 96 px).
+#[cfg(feature = "images")]
 pub fn image(name: &str, size: u32) -> Option<Image> {
     let gradient = |id: &str, a: &str, b: &str| {
         format!(
@@ -135,7 +142,7 @@ pub fn image(name: &str, size: u32) -> Option<Image> {
     Some(rasterise(&svg, size.clamp(16, 1024)))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "images"))]
 mod tests {
     use super::*;
 

@@ -132,6 +132,10 @@ pub struct Effect {
     pub duration: f32,
     /// Vibrate the phone (when the player allows it).
     pub haptic: bool,
+    /// An attack's projectiles (`leaf`, `drop`, `spark`, `pebble`, `orb`, `gust`,
+    /// `star`): `count` of them fly from `source` to `target` in `duration` seconds.
+    pub projectile: Option<&'static str>,
+    pub source: Option<Target>,
 }
 
 fn motion(target: Target, anim: Anim, delay: f32, duration: f32) -> Effect {
@@ -143,6 +147,8 @@ fn motion(target: Target, anim: Anim, delay: f32, duration: f32) -> Effect {
         delay,
         duration,
         haptic: false,
+        projectile: None,
+        source: None,
     }
 }
 
@@ -155,6 +161,8 @@ fn particles(target: Target, name: &'static str, count: u32, delay: f32) -> Effe
         delay,
         duration: 1.3,
         haptic: false,
+        projectile: None,
+        source: None,
     }
 }
 
@@ -180,15 +188,48 @@ pub fn effects(events: &[Event]) -> Vec<Effect> {
         match event {
             Event::Encounter { .. } => out.push(motion(Target::Wild, Anim::Hop, delay, 0.5)),
             Event::Moved {
-                side: s, damage, ..
+                side: s,
+                damage,
+                mv,
+                effect,
+                ..
             } => {
-                out.push(motion(side(s), Anim::Hop, delay, 0.5));
+                // The attacker springs forward, its element flies to the target, and bursts.
+                let kind = crate::model::projectile_of(koru_core::data::move_def(*mv).element);
+                let strong = *effect == koru_core::data::Effect::Strong;
+                out.push(motion(side(s), Anim::Lunge, delay, 0.5));
+                out.push(Effect {
+                    target: other(s),
+                    anim: None,
+                    particles: None,
+                    count: if strong { 6 } else { 4 },
+                    delay: delay + 0.15,
+                    duration: 0.45,
+                    haptic: false,
+                    projectile: Some(kind),
+                    source: Some(side(s)),
+                });
                 if *damage > 0 {
-                    let mut hit = motion(other(s), Anim::Shake, delay + 0.3, 0.45);
+                    let mut hit = motion(other(s), Anim::Shake, delay + 0.6, 0.45);
                     hit.haptic = *s == Side::Wild;
                     out.push(hit);
+                    let burst: &'static str = match kind {
+                        "leaf" => "leaf:burst",
+                        "drop" => "drop:burst",
+                        "spark" => "spark:burst",
+                        "pebble" => "pebble:burst",
+                        "orb" => "orb:burst",
+                        "gust" => "gust:burst",
+                        _ => "star:burst",
+                    };
+                    out.push(particles(
+                        other(s),
+                        burst,
+                        if strong { 8 } else { 5 },
+                        delay + 0.6,
+                    ));
                 }
-                delay += 0.7;
+                delay += 1.0;
             }
             Event::Healed { side: s, .. } => {
                 out.push(particles(side(s), "sparkle", 4, delay));
@@ -281,5 +322,22 @@ mod tests {
             .unwrap();
         let fx = effects(&events);
         assert!(fx.iter().any(|e| e.particles == Some("heart")));
+        // An attack: a spring forward, its element flying, a burst on the target.
+        let mut game = Game::new(9);
+        game.apply(Command::Go {
+            to: PlaceId::Meadow,
+        })
+        .unwrap();
+        while game.battle.is_none() {
+            game.apply(Command::Explore).unwrap();
+        }
+        let events = game.apply(Command::Fight { slot: 1 }).unwrap();
+        let fx = effects(&events);
+        assert!(fx.iter().any(|e| e.anim == Some(Anim::Lunge as u32)));
+        assert!(
+            fx.iter()
+                .any(|e| e.projectile == Some("leaf") && e.source == Some(Target::Ally))
+        );
+        assert!(fx.iter().any(|e| e.particles == Some("leaf:burst")));
     }
 }

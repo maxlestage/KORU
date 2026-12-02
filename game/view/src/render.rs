@@ -218,6 +218,60 @@ pub fn stage_image(
     render(&env, &s.camera, &instances, width, height, time)
 }
 
+/// The open world as the player sees it: from behind the team, the wild creatures and
+/// what lies around. `models` keeps the built models between pictures.
+pub fn open_image(
+    game: &koru_core::Game,
+    world: &Model,
+    width: u32,
+    height: u32,
+    time: f32,
+) -> Image {
+    let s = crate::open::open_stage(game);
+    let env = crate::open::environment(s.place);
+    let mut owned: Vec<(Model, Place)> = Vec::new();
+    for (i, w) in s.team.iter().enumerate() {
+        // The team walks behind the player, in a small arc.
+        let behind = [0.0f32, -0.9, 0.9, -1.8, 1.8, -2.7, 2.7][i.min(6)];
+        let at = [w.at[0] + behind, w.at[1], w.at[2] - (i as f32) * 0.9];
+        let at = [at[0], crate::open::ground_height(at[0], at[2]), at[2]];
+        if let Some(sp) = crate::species(w.species) {
+            owned.push((
+                crate::model::creature(sp, w.stage),
+                Place::at(at).rot([0.0, 180.0, 0.0]),
+            ));
+        }
+    }
+    for w in &s.wilds {
+        if let Some(sp) = crate::species(w.species) {
+            owned.push((
+                crate::model::creature(sp, w.stage),
+                Place::at(w.at).rot([0.0, 200.0, 0.0]),
+            ));
+        }
+    }
+    for l in &s.loot {
+        owned.push((crate::open::item_model(l.item), Place::at(l.at)));
+    }
+    let mut instances = vec![Instance {
+        model: world,
+        place: Place::at([0.0; 3]),
+        effect: None,
+    }];
+    instances.extend(owned.iter().map(|(m, p)| Instance {
+        model: m,
+        place: *p,
+        effect: None,
+    }));
+    let p = s.player;
+    let camera = Camera {
+        position: [p[0], p[1] + 5.5, p[2] - 8.5],
+        target: [p[0], p[1] + 0.8, p[2] + 3.0],
+        fov: 50.0,
+    };
+    render(&env, &camera, &instances, width, height, time)
+}
+
 fn to_u8(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }

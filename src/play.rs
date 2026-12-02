@@ -6,6 +6,8 @@
 use koru_core::text::{self, Lang as GameLang};
 use koru_core::{Command, Event, Game, Hand, ItemId};
 use paquets::prelude::*;
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::JsCast;
 
 use crate::art::{CREATURES, creature, icon};
 use crate::i18n::Lang;
@@ -188,7 +190,12 @@ pub fn play(props: &str) -> Node {
         }
         fx.update(|f| *f = (effect(&events), f.1 + 1));
         log.update(|l| {
-            l.extend(events.iter().map(|e| text::describe(e, gl)));
+            l.extend(
+                events
+                    .iter()
+                    .map(|e| text::describe(e, gl))
+                    .filter(|line| !line.is_empty()),
+            );
             let extra = l.len().saturating_sub(LOG);
             l.drain(..extra);
         });
@@ -196,12 +203,25 @@ pub fn play(props: &str) -> Node {
         scan_start.set(now.get());
         #[cfg(target_arch = "wasm32")]
         {
+            let effects = koru_view::stage::effects(&events);
+            game.with(|g| crate::client::world3d::show(g, effects));
             game.with(|g| crate::client::store(SAVE_KEY, Some(&g.save())));
             if game.with(|g| g.settings.haptics) {
                 let pattern = haptic(&events);
                 if pattern > 0 {
                     crate::client::vibrate(pattern);
                 }
+            }
+        }
+    };
+
+    // A tap in the 3D world: the first of its commands the game accepts.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))]
+    let play_first = move |commands: Vec<Command>| {
+        for c in commands {
+            if game.with(|g| g.clone().apply(c.clone()).is_ok()) {
+                play(c);
+                return;
             }
         }
     };
@@ -227,6 +247,7 @@ pub fn play(props: &str) -> Node {
                 {
                     game.set(saved);
                     log.set(vec![t.play_welcome_back.to_owned()]);
+                    game.with(|g| crate::client::world3d::show(g, Vec::new()));
                 }
                 // The clock of scanning: only ticks while scanning is on.
                 crate::client::every(200, move || {
@@ -246,10 +267,29 @@ pub fn play(props: &str) -> Node {
                 None => format!(r#"<span class="gquest__icon" aria-hidden="true">🏆</span><span><strong>{}</strong></span>"#, t.play_all_done),
             })
         }))
-        .child(div().class("gstage").html_dyn(move || {
-            let (class, n) = fx.get();
-            game.with(|g| scene(g, class, n, gl, t))
-        }))
+        .child(
+            div()
+                .class("gstage")
+                // The open world in 3D (WebGL 2); without it, the 2D scene below stays.
+                .child(
+                    canvas()
+                        .class("gworld")
+                        .attr("aria-label", t.play_world)
+                        .on_mount(move |_el| {
+                            #[cfg(target_arch = "wasm32")]
+                            if let Ok(canvas) = _el.clone().dyn_into::<web_sys::HtmlCanvasElement>()
+                                && crate::client::world3d::start(canvas, play_first)
+                            {
+                                game.with(|g| crate::client::world3d::show(g, Vec::new()));
+                            }
+                        }),
+                )
+                .child(div().class("goverlay").html_dyn(move || {
+                    let (class, n) = fx.get();
+                    game.with(|g| scene(g, class, n, gl, t))
+                }))
+                .child(p().class("ghint").text(t.play_hint)),
+        )
         .child(ol().class("glog").attr("aria-live", "polite").attr("aria-label", t.play_story).children_dyn(move || {
             log.with(|l| {
                 let last = l.len().saturating_sub(1);

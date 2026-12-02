@@ -13,7 +13,7 @@ final class KoruKitTests: XCTestCase {
         let go = try XCTUnwrap(state.actions.first { $0.command.type == "go" })
         let (events, after) = try game.play(go.command)
         XCTAssertEqual(after.place, "Meadow")
-        XCTAssertTrue(events.first?.text.contains("La prairie") ?? false)
+        XCTAssertTrue(events.contains { $0.text.contains("La prairie") })
 
         let saved = game.save()
         let again = try KoruGame(save: saved, language: "es")

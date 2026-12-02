@@ -9,6 +9,7 @@
 pub mod anim;
 pub mod mesh;
 pub mod model;
+pub mod open;
 pub mod render;
 pub mod stage;
 pub mod texture;

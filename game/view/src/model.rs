@@ -534,7 +534,32 @@ pub fn particle(name: &str) -> Option<Model> {
             }
             m
         }
-        _ => return None,
+        _ => {
+            // The projectiles of attacks: `leaf`, `drop`, `spark`, `pebble`, `orb`, `gust`,
+            // `star`, which spin while they fly; with `:burst`, the same rising and fading.
+            let (kind, burst) = match name.split_once(':') {
+                Some((k, "burst")) => (k, true),
+                Some(_) => return None,
+                None => (name, false),
+            };
+            let mesh = projectile(kind)?;
+            let (anim, amount) = if burst {
+                (Anim::Rise, 0.7)
+            } else {
+                (Anim::Spin, 30.0)
+            };
+            return Some(Model {
+                parts: vec![Part::moving(
+                    "projectile",
+                    [0.0; 3],
+                    mesh,
+                    anim,
+                    0.0,
+                    amount,
+                )],
+                environment: None,
+            });
+        }
     };
     Some(Model {
         parts: vec![Part::moving(
@@ -547,6 +572,118 @@ pub fn particle(name: &str) -> Option<Model> {
         )],
         environment: None,
     })
+}
+
+/// The projectile of an element's attacks.
+fn projectile(kind: &str) -> Option<Mesh> {
+    let mut m = Mesh::default();
+    match kind {
+        "leaf" => {
+            for (i, a) in [0.0f32, 120.0, 240.0].iter().enumerate() {
+                let c = if i == 1 {
+                    hex("#9af5ba")
+                } else {
+                    hex("#4fcf8a")
+                };
+                m.add(
+                    &Mesh::ellipsoid([0.12, 0.045, 0.02], c, 8),
+                    Place::at([0.0; 3]).rot([0.0, *a, 30.0]),
+                );
+            }
+        }
+        "drop" => {
+            let c = glow(hex("#7cc7ff"));
+            m.add(&Mesh::sphere(0.09, c, 10), Place::at([0.0; 3]));
+            m.add(
+                &Mesh::cone(0.075, 0.14, c, glow(hex("#d4ecff")), 8),
+                Place::at([0.0, 0.04, 0.0]),
+            );
+            m.add(
+                &Mesh::sphere(0.04, glow(hex("#ffffff")), 6),
+                Place::at([0.03, 0.03, -0.06]),
+            );
+        }
+        "spark" => {
+            for e in [[0.0, 0.0, 0.0], [90.0, 0.0, 0.0], [0.0, 0.0, 90.0]] {
+                m.add(
+                    &Mesh::cone(0.05, 0.2, glow(hex("#ff7a3a")), glow(hex("#ffe08a")), 6),
+                    Place::at([0.0, -0.1, 0.0]).rot(e),
+                );
+            }
+            m.add(
+                &Mesh::sphere(0.07, glow(hex("#fff3bf")), 8),
+                Place::at([0.0; 3]),
+            );
+        }
+        "pebble" => {
+            m.add(
+                &Mesh::ellipsoid([0.11, 0.08, 0.1], hex("#8a95a5"), 5).faceted(),
+                Place::at([0.0; 3]),
+            );
+            m.add(
+                &Mesh::ellipsoid([0.06, 0.05, 0.06], hex("#b8c2cf"), 4).faceted(),
+                Place::at([0.1, 0.05, 0.0]),
+            );
+        }
+        "orb" => {
+            m.add(
+                &Mesh::sphere(0.1, glow(hex("#fff3a8")), 12),
+                Place::at([0.0; 3]),
+            );
+            for a in [0.0f32, 90.0] {
+                m.add(
+                    &Mesh::ellipsoid([0.2, 0.015, 0.015], glow(hex("#ffffff")), 6),
+                    Place::at([0.0; 3]).rot([0.0, a, 45.0]),
+                );
+            }
+        }
+        "gust" => {
+            let path: Vec<V3> = (0..=24)
+                .map(|i| {
+                    let t = i as f32 / 24.0;
+                    let a = t * std::f32::consts::TAU * 1.3;
+                    [
+                        a.cos() * 0.15 * (1.0 - t * 0.5),
+                        t * 0.12 - 0.06,
+                        a.sin() * 0.15 * (1.0 - t * 0.5),
+                    ]
+                })
+                .collect();
+            m.add(
+                &Mesh::tube(
+                    &path,
+                    |t| 0.025 * (1.0 - t * 0.5),
+                    |_| glow(hex("#f4f8ff")),
+                    5,
+                ),
+                Place::at([0.0; 3]),
+            );
+        }
+        "star" => {
+            for z in [0.0f32, 72.0, 144.0, 216.0, 288.0] {
+                m.add(
+                    &Mesh::cone(0.035, 0.14, glow(hex("#ffffff")), glow(hex("#ffe08a")), 5),
+                    Place::at([0.0; 3]).rot([0.0, 0.0, z]),
+                );
+            }
+        }
+        _ => return None,
+    }
+    Some(m)
+}
+
+/// The projectile of a move: by its element; `star` for moves without one.
+pub fn projectile_of(element: Option<koru_core::Element>) -> &'static str {
+    use koru_core::Element::*;
+    match element {
+        Some(Plant) => "leaf",
+        Some(Water) => "drop",
+        Some(Fire) => "spark",
+        Some(Stone) => "pebble",
+        Some(Light) => "orb",
+        Some(Air) => "gust",
+        None => "star",
+    }
 }
 
 #[cfg(test)]
@@ -582,5 +719,10 @@ mod tests {
             }
         }
         assert!(particle("heart").is_some() && particle("nope").is_none());
+        for kind in ["leaf", "drop", "spark", "pebble", "orb", "gust", "star"] {
+            assert!(particle(kind).is_some(), "{kind}");
+            assert!(particle(&format!("{kind}:burst")).is_some(), "{kind}");
+        }
+        assert!(particle("leaf:nope").is_none());
     }
 }

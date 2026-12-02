@@ -520,6 +520,32 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             lower_first(place(*to, lang))
         ),
         Command::Explore => pick(lang, ["Explorer", "Explore", "Explorar"]).into(),
+        Command::Walk { .. } => pick(lang, ["Marcher", "Walk", "Caminar"]).into(),
+        Command::Approach { id } => {
+            let who = game
+                .wilds
+                .iter()
+                .find(|w| w.id == *id)
+                .map(|w| species(w.species, 0))
+                .unwrap_or("?");
+            format!(
+                "{} {who}",
+                pick(lang, ["Rencontrer", "Meet", "Encontrar a"])
+            )
+        }
+        Command::PickUp { id } => {
+            let what = game
+                .loot
+                .iter()
+                .find(|l| l.id == *id)
+                .map(|l| item(l.item, lang))
+                .unwrap_or("?");
+            format!(
+                "{} : {}",
+                pick(lang, ["Ramasser", "Pick up", "Recoger"]),
+                lower_first(what)
+            )
+        }
         Command::Rest => pick(lang, ["Se reposer", "Rest", "Descansar"]).into(),
         Command::Pet { slot } => format!(
             "{} {}",
@@ -752,6 +778,8 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Es => format!("🏅 Misión cumplida: ¡{}!", quest_title(*quest, lang)),
         },
         Event::SettingsChanged => pick(lang, ["Réglages enregistrés.", "Settings saved.", "Ajustes guardados."]).into(),
+        // Walking is seen, not told.
+        Event::Walked { .. } => String::new(),
         Event::Reordered { species: s, stage, position } => match lang {
             Lang::Fr => format!("{} passe en place {}.", name(*s, *stage), position + 1),
             Lang::En => format!("{} moves to place {}.", name(*s, *stage), position + 1),
@@ -818,6 +846,9 @@ mod tests {
             }
             let command = rng.pick(&actions).unwrap().clone();
             for event in game.apply(command).unwrap() {
+                if matches!(event, Event::Walked { .. }) {
+                    continue;
+                }
                 for lang in Lang::ALL {
                     assert!(!describe(&event, lang).trim().is_empty(), "{event:?}");
                 }
