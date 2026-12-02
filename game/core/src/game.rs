@@ -74,6 +74,8 @@ pub enum Command {
     },
     /// Battle: walk away. Always works, never costs anything.
     Leave,
+    /// In the deep water of a lake: dive, and meet what lives there.
+    Dive,
     /// Talk with someone of the world (a person of the story or someone who lives there).
     Talk {
         id: u32,
@@ -201,6 +203,8 @@ pub enum Event {
         species: SpeciesId,
         stage: u8,
     },
+    /// The player dives under the surface.
+    Dived,
     /// Someone says something.
     Said {
         id: u32,
@@ -491,11 +495,7 @@ impl Game {
             };
             let elements = biome.elements();
             let element = elements[usize::from(self.rng.chance(0.5))];
-            let kin: Vec<SpeciesId> = SpeciesId::ALL
-                .into_iter()
-                .filter(|s| s.def().element == element)
-                .collect();
-            let Some(species) = self.rng.pick(&kin).copied() else {
+            let Some(species) = self.pick_species(element, false) else {
                 continue;
             };
             let level = self.rng.range(level.saturating_sub(2).max(1), level + 2) as u8;
@@ -624,6 +624,49 @@ impl Game {
             species: w.species,
             level: w.level,
         });
+        Ok(())
+    }
+
+    /// A species of this element for the wild lands; `deep`: one found by diving.
+    fn pick_species(&mut self, element: crate::data::Element, _deep: bool) -> Option<SpeciesId> {
+        let kin: Vec<SpeciesId> = SpeciesId::ALL
+            .into_iter()
+            .filter(|s| s.def().element == element)
+            .collect();
+        self.rng.pick(&kin).copied()
+    }
+
+    /// Diving in the deep water of a lake: what lives under the surface comes to see.
+    fn dive(&mut self, events: &mut Vec<Event>) -> Result<(), GameError> {
+        if !world::deep_water(self.position) {
+            return Err(GameError::NotNow);
+        }
+        if self.lead().is_none() {
+            return Err(GameError::Tired);
+        }
+        let species = self
+            .pick_species(crate::data::Element::Water, true)
+            .ok_or(GameError::NotNow)?;
+        let from_home = world::distance(self.position, world::region(PlaceId::Camp).center);
+        let level = (4.0 + f64::from(from_home) / 40.0).min(42.0) as u32;
+        let level = self.rng.range(level.saturating_sub(1).max(1), level + 2) as u8;
+        events.push(Event::Dived);
+        self.petted = false;
+        self.journal.explorations += 1;
+        self.journal.seen.insert(species);
+        let mut wild = Creature::new(species, level);
+        wild.sex = Some(crate::creature::Sex::of(species, self.rng.unit()));
+        self.battle = Some(Battle {
+            wild,
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+            at: self.position,
+            wild_id: 0,
+            together: false,
+        });
+        events.push(Event::Encounter { species, level });
         Ok(())
     }
 
@@ -899,6 +942,7 @@ impl Game {
             }
             Command::Approach { id } => self.meet(id, events)?,
             Command::Talk { id } => self.talk(id, events)?,
+            Command::Dive => self.dive(events)?,
             Command::PickUp { id } => self.pick_up(id, events)?,
             Command::Explore => {
                 if self.lead().is_none() {
@@ -1536,6 +1580,10 @@ impl Game {
         if !self.petted && !self.team.is_empty() {
             out.push(Command::Pet { slot: 0 });
         }
+        // In deep water: dive.
+        if self.lead().is_some() && world::deep_water(self.position) {
+            out.push(Command::Dive);
+        }
         // The people around: talk with them.
         for n in self.nearby_people().into_iter().take(2) {
             out.push(Command::Talk { id: n.id });
@@ -1836,6 +1884,26 @@ mod tests {
             )
             .contains('“')
         );
+    }
+
+    #[test]
+    fn one_can_dive_in_a_lake_and_meet_what_lives_there() {
+        let mut game = Game::new(12);
+        // A lake of the wild lands, deep in its middle.
+        let lake = (0..400)
+            .flat_map(|i| (0..400).map(move |j| [-20_000 + i * 100, -20_000 + j * 100]))
+            .find(|p| world::deep_water(*p))
+            .expect("a lake");
+        game.position = lake;
+        assert!(game.actions().contains(&Command::Dive));
+        let events = game.apply(Command::Dive).unwrap();
+        assert_eq!(events[0], Event::Dived);
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.wild.element(), crate::data::Element::Water);
+        // Not on dry land.
+        let mut game = Game::new(12);
+        assert!(!game.actions().contains(&Command::Dive));
+        assert_eq!(game.apply(Command::Dive), Err(GameError::NotNow));
     }
 
     #[test]

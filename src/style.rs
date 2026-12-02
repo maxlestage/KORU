@@ -518,7 +518,7 @@ button{font:inherit;color:inherit}
 /* The open world in 3D: the canvas, with the 2D scene as a light overlay */
 .gstage{position:relative}
 .gworld{display:none}
-.gworld.is-live{display:block;width:100%;height:min(64vh,34rem);touch-action:manipulation;cursor:pointer;background:#0f3a46}
+.gworld.is-live{display:block;width:100%;height:min(64vh,34rem);touch-action:pan-y;cursor:pointer;background:#0f3a46}
 .gstage:has(.gworld.is-live) .goverlay{position:absolute;inset:0;pointer-events:none}
 .gstage:has(.gworld.is-live) .gscene{min-height:0;height:100%;background:none!important;padding:.75rem;align-content:space-between}
 .gstage:has(.gworld.is-live) .gfoe__art,.gstage:has(.gworld.is-live) .gally__art,.gstage:has(.gworld.is-live) .gteam,.gstage:has(.gworld.is-live) .gplace__story{display:none}

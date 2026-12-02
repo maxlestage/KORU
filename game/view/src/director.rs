@@ -12,8 +12,8 @@ use crate::anim::Anim;
 use crate::mesh::{Mesh, V3, add, cross, dot, mix, normalize, sub};
 use crate::model::{Environment, Model, Part};
 use crate::open::{
-    OpenStage, decimetres, environment, field_of_view, follow_camera, grass_around, ground_height,
-    item_model, open_stage,
+    OpenStage, decimetres, environment, field_of_view, follow_camera, follow_camera_around,
+    grass_around, ground_height, item_model, open_stage,
 };
 use crate::stage::{Effect, Target};
 
@@ -223,6 +223,8 @@ pub struct Director {
     /// The player's character, and how it looks.
     avatar: Actor,
     character: u8,
+    /// How far the player turned the camera around the character (degrees).
+    orbit: f32,
     /// The people around, and who the story leads to.
     people: Vec<koru_core::story::Npc>,
     story_speaker: Option<koru_core::story::Speaker>,
@@ -230,6 +232,8 @@ pub struct Director {
     friends: std::collections::BTreeSet<String>,
     /// Whether the character walked during the last step.
     walking: bool,
+    /// In deep water: the character swims.
+    swimming: bool,
     /// Metres walked (the step of the walk cycle), and the pace in metres per second.
     stride: f32,
     pace: f32,
@@ -274,9 +278,11 @@ impl Director {
             avatar: Actor::new(String::new(), [0.0; 3]),
             character: 0,
             friends: std::collections::BTreeSet::new(),
+            orbit: 0.0,
             people: Vec::new(),
             story_speaker: None,
             walking: false,
+            swimming: false,
             stride: 0.0,
             pace: 0.0,
             wilds: BTreeMap::new(),
@@ -515,6 +521,12 @@ impl Director {
         let moved = sub(self.avatar.at, before);
         let step = dot([moved[0], 0.0, moved[2]], [moved[0], 0.0, moved[2]]).sqrt();
         self.walking = step > 0.4 * dt.max(1e-3);
+        // Deep water: swimming, the back just above the surface (lower when treading).
+        let a = self.avatar.at;
+        self.swimming = swimming_at(a);
+        if self.swimming {
+            self.avatar.at[1] = crate::open::WATER - if self.walking { 0.12 } else { 0.22 };
+        }
         if step < 2.0 {
             self.stride += step;
         }
@@ -589,7 +601,7 @@ impl Director {
             Some(b) => (b.camera, b.target),
             None => {
                 let p = self.avatar.at;
-                follow_camera(p)
+                follow_camera_around(p, self.orbit)
             }
         };
         let kc = (dt * 2.5).min(1.0);
@@ -601,6 +613,11 @@ impl Director {
             ]
         };
         self.camera = (towards(self.camera.0, eye), towards(self.camera.1, look));
+    }
+
+    /// Turns the camera around the character by `degrees` (a drag across the screen).
+    pub fn orbit(&mut self, degrees: f32) {
+        self.orbit = (self.orbit + degrees).rem_euclid(360.0);
     }
 
     /// The chunks of land to load and to drop: those within sight around the place the
@@ -716,7 +733,13 @@ impl Director {
         );
         // The creatures.
         let actor = |a: &Actor, roll: f32| {
-            let mut d = draw(a.key.clone(), a.at, [0.0, a.yaw, roll], 1.0, tf);
+            // In deep water, creatures float at the surface.
+            let at = if swimming_at(a.at) {
+                [a.at[0], crate::open::WATER - 0.25, a.at[2]]
+            } else {
+                a.at
+            };
+            let mut d = draw(a.key.clone(), at, [0.0, a.yaw, roll], 1.0, tf);
             d.creature = true;
             d.effect = a.effect.map(|(anim, start)| (anim, (t - start) as f32));
             d
@@ -871,9 +894,21 @@ impl Director {
     /// not slide.
     fn pose(&self, now: f64) -> crate::people::Pose {
         use crate::people::{
-            IDLE_FRAMES, IDLE_SECONDS, JOG_FRAMES, JOG_STRIDE, Pose, WALK_FRAMES, WALK_STRIDE,
+            FLOAT_FRAMES, FLOAT_SECONDS, IDLE_FRAMES, IDLE_SECONDS, JOG_FRAMES, JOG_STRIDE, Pose,
+            SWIM_FRAMES, SWIM_STRIDE, WALK_FRAMES, WALK_STRIDE,
         };
         let frame = |cycle: f32, n: u8| ((cycle.rem_euclid(1.0)) * f32::from(n)) as u8 % n;
+        if self.swimming {
+            return if self.walking {
+                Pose::Swim(frame(self.stride / SWIM_STRIDE, SWIM_FRAMES))
+            } else {
+                Pose::Float(if self.calm {
+                    0
+                } else {
+                    frame((now as f32) / FLOAT_SECONDS, FLOAT_FRAMES)
+                })
+            };
+        }
         if !self.walking {
             // Still, in calm mode.
             Pose::Idle(if self.calm {
@@ -1022,6 +1057,12 @@ impl Director {
         }
         None
     }
+}
+
+/// Whether the water is deep enough to swim at `p` (the lakes of the wild lands).
+pub fn swimming_at(p: V3) -> bool {
+    ground_height(p[0], p[2]) < crate::open::WATER - 0.6
+        && !koru_core::world::in_valley(decimetres(p[0], p[2]))
 }
 
 #[cfg(test)]

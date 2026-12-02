@@ -87,6 +87,7 @@ namespace Koru
         [DllImport(Lib)] public static extern IntPtr koru_director_draw(IntPtr director, uint index, [Out] float[] draw);
         [DllImport(Lib)] public static extern IntPtr koru_director_grass(IntPtr director);
         [DllImport(Lib)] public static extern IntPtr koru_director_tap(IntPtr director, float x, float y, float width, float height);
+        [DllImport(Lib)] public static extern void koru_director_orbit(IntPtr director, float degrees);
         [DllImport(Lib)] public static extern IntPtr koru_director_steer(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
         [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
@@ -328,13 +329,22 @@ namespace Koru
 
         /// A tap on the world itself, not on a button (the buttons take their taps first):
         /// Rust's director says what it means; the first command the game accepts is played.
+        float lastX;
+
         void WorldTap()
         {
             var e = Event.current;
             if (e.type == EventType.MouseDown && e.button == 0)
             {
                 downAt = e.mousePosition;
+                lastX = e.mousePosition.x;
                 down = true;
+            }
+            else if (e.type == EventType.MouseDrag && e.button == 0 && down)
+            {
+                // A drag across the world turns the camera around the character.
+                if ((e.mousePosition - downAt).magnitude > unit * 0.5f) scene.Orbit((e.mousePosition.x - lastX) * 0.35f);
+                lastX = e.mousePosition.x;
             }
             else if (e.type == EventType.MouseUp && e.button == 0 && down)
             {
@@ -1040,6 +1050,12 @@ namespace Koru
         {
             if (director == IntPtr.Zero) return null;
             return KoruNative.Take(KoruNative.koru_director_steer(director, x, y));
+        }
+
+        /// Turns the camera around the character (a drag across the world).
+        public void Orbit(float degrees)
+        {
+            if (director != IntPtr.Zero) KoruNative.koru_director_orbit(director, degrees);
         }
 
         static Color C(float[] e, int i)

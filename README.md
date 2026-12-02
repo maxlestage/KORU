@@ -228,6 +228,13 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Toucher une créature** fait marcher jusqu'à elle ; un combat ne commence qu'avec le
   bouton « Rencontrer ». Au-dessus d'une espèce déjà amie flotte un cœur, et son bouton
   le dit (« ♥ déjà ami »).
+- **Nager et plonger** : les lacs des Terres sauvages ont un fond ; là où on n'a plus pied,
+  le personnage nage (crawl en avançant, sur place à l'arrêt, animations de la bibliothèque
+  libre de Quaternius) et les créatures flottent. « Plonger » fait rencontrer ce qui vit
+  sous l'eau (`Command::Dive`).
+- **La caméra tourne** : glisser le doigt sur le monde fait tourner la caméra autour du
+  personnage, dans le navigateur comme dans Unity (`koru_director_orbit`) ; le joystick
+  suit la direction de la caméra.
 - **Tous ensemble** : en combat, jusqu'à trois créatures de l'équipe jouent en même
   temps (la première avec l'attaque choisie, les autres avec leur meilleure), la
   créature sauvage joue avec l'une d'elles, et toutes gagnent de l'expérience.

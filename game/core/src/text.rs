@@ -733,6 +733,7 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             creature(*slot)
         ),
         Command::Leave => pick(lang, ["S'éloigner", "Walk away", "Alejarse"]).into(),
+        Command::Dive => pick(lang, ["Plonger", "Dive", "Bucear"]).into(),
         Command::Talk { id } => {
             let who = game
                 .nearby_people()
@@ -931,6 +932,12 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             "Une seule créature joue à la fois.",
             "One creature plays at a time.",
             "Una sola criatura juega a la vez.",
+        ])
+        .into(),
+        Event::Dived => pick(lang, [
+            "🌊 Tu plonges… Quelque chose bouge dans l'eau bleue !",
+            "🌊 You dive… Something moves in the blue water!",
+            "🌊 Te sumerges… ¡Algo se mueve en el agua azul!",
         ])
         .into(),
         Event::Said { role, line, .. } => crate::tales::line(*role, *line, lang),

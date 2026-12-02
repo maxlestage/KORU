@@ -141,13 +141,22 @@ namespace Koru
 
         /// A tap on the world itself, not on a button (the buttons take their taps first):
         /// Rust's director says what it means; the first command the game accepts is played.
+        float lastX;
+
         void WorldTap()
         {
             var e = Event.current;
             if (e.type == EventType.MouseDown && e.button == 0)
             {
                 downAt = e.mousePosition;
+                lastX = e.mousePosition.x;
                 down = true;
+            }
+            else if (e.type == EventType.MouseDrag && e.button == 0 && down)
+            {
+                // A drag across the world turns the camera around the character.
+                if ((e.mousePosition - downAt).magnitude > unit * 0.5f) scene.Orbit((e.mousePosition.x - lastX) * 0.35f);
+                lastX = e.mousePosition.x;
             }
             else if (e.type == EventType.MouseUp && e.button == 0 && down)
             {

@@ -92,6 +92,8 @@ struct Scene {
     last: f64,
     on_tap: Rc<dyn Fn(Vec<Command>)>,
     down: Option<(f32, f32)>,
+    /// Where the finger was at the last move of a drag, and whether it became a drag.
+    drag: Option<(f32, bool)>,
 }
 
 thread_local! {
@@ -263,15 +265,41 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
             last: now(),
             on_tap: Rc::new(on_tap),
             down: None,
+            drag: None,
         })
     });
     on::<PointerEvent>(&canvas, "pointerdown", true, |e| {
         SCENE.with(|s| {
             if let Some(scene) = s.borrow_mut().as_mut() {
                 scene.down = Some((e.offset_x() as f32, e.offset_y() as f32));
+                scene.drag = Some((e.offset_x() as f32, false));
             }
         });
     });
+    // A drag across the world turns the camera around the character.
+    on::<PointerEvent>(&canvas, "pointermove", true, |e| {
+        SCENE.with(|s| {
+            if let Some(scene) = s.borrow_mut().as_mut()
+                && let (Some((last, _)), Some((x0, y0))) = (scene.drag, scene.down)
+            {
+                let x = e.offset_x() as f32;
+                let moved = (x - x0).abs() + (e.offset_y() as f32 - y0).abs() >= 14.0;
+                if moved {
+                    scene.director.orbit((x - last) * 0.45);
+                }
+                scene.drag = Some((x, moved));
+            }
+        });
+    });
+    for end in ["pointercancel", "pointerleave"] {
+        on::<PointerEvent>(&canvas, end, true, |_| {
+            SCENE.with(|s| {
+                if let Some(scene) = s.borrow_mut().as_mut() {
+                    scene.drag = None;
+                }
+            });
+        });
+    }
     on::<PointerEvent>(&canvas, "pointerup", true, |e| {
         let (x, y) = (e.offset_x() as f32, e.offset_y() as f32);
         // The scene is released before the game plays: the game shows itself on it.

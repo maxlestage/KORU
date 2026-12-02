@@ -15,6 +15,11 @@ pub const COUNT: u16 = 250;
 pub const IDLE_FRAMES: u8 = 10;
 pub const WALK_FRAMES: u8 = 16;
 pub const JOG_FRAMES: u8 = 12;
+pub const SWIM_FRAMES: u8 = 12;
+pub const FLOAT_FRAMES: u8 = 10;
+/// Metres covered by one stroke cycle, and seconds of treading water.
+pub const SWIM_STRIDE: f32 = 1.4;
+pub const FLOAT_SECONDS: f32 = 3.333;
 /// Metres covered by one cycle (two steps) of the walk and of the jog.
 pub const WALK_STRIDE: f32 = 1.5;
 pub const JOG_STRIDE: f32 = 2.4;
@@ -27,6 +32,9 @@ pub enum Pose {
     Idle(u8),
     Walk(u8),
     Jog(u8),
+    /// Swimming forward, and treading water.
+    Swim(u8),
+    Float(u8),
 }
 
 impl Pose {
@@ -38,6 +46,12 @@ impl Pose {
         }
         if let Some(n) = s.strip_prefix("walk") {
             return Some(Pose::Walk(num(n, WALK_FRAMES)));
+        }
+        if let Some(n) = s.strip_prefix("swim") {
+            return Some(Pose::Swim(num(n, SWIM_FRAMES)));
+        }
+        if let Some(n) = s.strip_prefix("float") {
+            return Some(Pose::Float(num(n, FLOAT_FRAMES)));
         }
         if let Some(n) = s.strip_prefix("jog").or_else(|| s.strip_prefix("run")) {
             return Some(Pose::Jog(num(n, JOG_FRAMES)));
@@ -51,6 +65,8 @@ impl Pose {
             Pose::Idle(f) => format!("idle{f}"),
             Pose::Walk(f) => format!("walk{f}"),
             Pose::Jog(f) => format!("jog{f}"),
+            Pose::Swim(f) => format!("swim{f}"),
+            Pose::Float(f) => format!("float{f}"),
         }
     }
 }
@@ -193,6 +209,8 @@ struct Sex {
     idle: Vec<Vec<Bone>>,
     walk: Vec<Vec<Bone>>,
     jog: Vec<Vec<Bone>>,
+    swim: Vec<Vec<Bone>>,
+    float: Vec<Vec<Bone>>,
 }
 
 struct Kit {
@@ -247,6 +265,7 @@ fn read(b: &[u8]) -> Option<Kit> {
         let rest: Vec<V3> = (0..nb).map(|_| [r.f32(), r.f32(), r.f32()]).collect();
         let clips = r.u32();
         let (mut idle, mut walk, mut jog) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut swim, mut float) = (Vec::new(), Vec::new());
         for _ in 0..clips {
             let name = r.text();
             let frames = r.u32();
@@ -266,6 +285,8 @@ fn read(b: &[u8]) -> Option<Kit> {
             match name.as_str() {
                 "idle" => idle = all,
                 "walk" => walk = all,
+                "swim" => swim = all,
+                "float" => float = all,
                 _ => jog = all,
             }
         }
@@ -274,6 +295,8 @@ fn read(b: &[u8]) -> Option<Kit> {
             idle,
             walk,
             jog,
+            swim,
+            float,
         }
     };
     let sexes = [sex(), sex()];
@@ -411,6 +434,8 @@ pub fn model(n: u16, pose: Pose) -> Option<Model> {
         Pose::Idle(f) => sex.idle.get(usize::from(f)),
         Pose::Walk(f) => sex.walk.get(usize::from(f)),
         Pose::Jog(f) => sex.jog.get(usize::from(f)),
+        Pose::Swim(f) => sex.swim.get(usize::from(f)),
+        Pose::Float(f) => sex.float.get(usize::from(f)),
     };
     let bones = frames.or(sex.idle.first())?;
     let s = if who.female { "f" } else { "m" };

@@ -2063,10 +2063,12 @@ fn main() {
         );
     }
 
-    let clips: [(&str, &str, f32, usize); 3] = [
+    let clips: [(&str, &str, f32, usize); 5] = [
         ("idle", "Idle_Loop", 2.5, 10),
         ("walk", "Walk_Loop", 1.333, 16),
         ("jog", "Jog_Fwd_Loop", 0.933, 12),
+        ("swim", "Swim_Fwd_Loop", 1.333, 12),
+        ("float", "Swim_Idle_Loop", 3.333, 10),
     ];
     // The moment of the walk when the feet are closest.
     let feet = [

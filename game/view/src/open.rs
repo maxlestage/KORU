@@ -299,8 +299,8 @@ fn raw_wild_height(x: f32, z: f32) -> f32 {
     let peaks = smoothstep(0.55, 0.85, e);
     h += peaks * peaks * 34.0 * (0.7 + n2 * 0.6);
     let lake = smoothstep(0.58, 0.68, w) * (1.0 - smoothstep(0.55, 0.65, e));
-    // Shallow lakes: one wades in them up to the knees.
-    h + (-0.95 - h) * lake
+    // Lakes: wading at the shore, swimming in the middle.
+    h + (-2.4 - h) * lake
 }
 
 /// The colour of the land anywhere: the valley's, the wild lands', blended between.
@@ -575,9 +575,18 @@ pub fn environment(place: PlaceId) -> Environment {
 /// The camera while exploring: low behind the player, looking ahead, so that the land
 /// rises to the horizon and the sky shows. Returns the eye and the point looked at.
 pub fn follow_camera(player: V3) -> (V3, V3) {
-    let (x, z) = (player[0], player[2] - 6.4);
+    follow_camera_around(player, 0.0)
+}
+
+/// The camera behind the player, turned `yaw` degrees around them (0: looking along +Z).
+pub fn follow_camera_around(player: V3, yaw: f32) -> (V3, V3) {
+    let (s, c) = yaw.to_radians().sin_cos();
+    let (x, z) = (player[0] - s * 6.4, player[2] - c * 6.4);
     let y = (player[1] + 3.4).max(ground_height(x, z) + 1.4);
-    ([x, y, z], [player[0], player[1] + 1.0, player[2] + 3.2])
+    (
+        [x, y, z],
+        [player[0] + s * 3.2, player[1] + 1.0, player[2] + c * 3.2],
+    )
 }
 
 /// The vertical field of view for a screen of this width / height: wider on a phone held

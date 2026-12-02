@@ -109,6 +109,9 @@ KoruModel *koru_director_grass(KoruDirector *director);
 char *koru_director_tap(const KoruDirector *director, float x, float y, float width, float height);
 /* A joystick step (x, y from -1 to 1, right and up): a command (JSON) or NULL.
    Free with koru_string_free. */
+
+/* Turns the camera around the character by `degrees` (a drag across the world). */
+void koru_director_orbit(KoruDirector *director, float degrees);
 char *koru_director_steer(const KoruDirector *director, float x, float y);
 /* A model by its key ("creature:fernu:1", "life:rabbit", "sky:Meadow:dome"…). */
 KoruModel *koru_view_model(const char *key);
