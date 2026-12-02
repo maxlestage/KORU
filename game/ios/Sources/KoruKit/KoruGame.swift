@@ -101,6 +101,9 @@ public struct KoruSettings: Codable, Equatable, Sendable {
     public var reduceMotion: Bool
     public var highContrast: Bool
     public var gentle: Bool
+    /// Scanning (switch access): buttons light up in turn, one big button chooses.
+    public var scan: Bool?
+    public var scanMs: Int?
 }
 
 /// What the screen shows.

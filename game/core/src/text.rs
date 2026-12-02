@@ -232,6 +232,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
                 "El refugio está vacío.",
             ],
             "settings" => ["Réglages", "Settings", "Ajustes"],
+            "scan_choose" => ["Choisir", "Choose", "Elegir"],
             _ => ["", "", ""],
         },
     )
@@ -258,6 +259,12 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
             ],
             K::HighContrast => ["Contraste élevé", "High contrast", "Alto contraste"],
             K::Gentle => ["Mode doux", "Gentle mode", "Modo suave"],
+            K::Scan => ["Balayage", "Scanning", "Barrido"],
+            K::ScanSpeed => [
+                "Vitesse du balayage",
+                "Scanning speed",
+                "Velocidad del barrido",
+            ],
         },
     )
 }
@@ -304,6 +311,21 @@ pub fn setting_value(
         K::ReduceMotion => on_off(s.reduce_motion),
         K::HighContrast => on_off(s.high_contrast),
         K::Gentle => on_off(s.gentle),
+        K::Scan => on_off(s.scan),
+        K::ScanSpeed => {
+            let speed = match s.scan_ms {
+                0..=1200 => ["Rapide", "Fast", "Rápido"],
+                1201..=2000 => ["Normal", "Normal", "Normal"],
+                _ => ["Lent", "Slow", "Lento"],
+            };
+            let seconds = format!("{:.1}", f32::from(s.scan_ms) / 1000.0);
+            let seconds = if lang == Lang::En {
+                seconds
+            } else {
+                seconds.replace('.', ",")
+            };
+            format!("{} · {seconds} s", pick(lang, speed))
+        }
     }
 }
 
@@ -348,13 +370,24 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Wild creatures play more gently.",
                 "Las criaturas salvajes juegan con más suavidad.",
             ],
+            K::Scan => [
+                "Les boutons s'allument tour à tour : un seul grand bouton choisit celui qui brille. Rien à viser.",
+                "Buttons light up one after another: one big button chooses the lit one. Nothing to aim at.",
+                "Los botones se iluminan uno tras otro: un solo botón grande elige el iluminado. Nada que apuntar.",
+            ],
+            K::ScanSpeed => [
+                "Combien de temps chaque bouton reste allumé.",
+                "How long each button stays lit.",
+                "Cuánto tiempo queda iluminado cada botón.",
+            ],
         },
     )
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 10] = [
+pub const UI_KEYS: [&str; 11] = [
     "settings",
+    "scan_choose",
     "creatures",
     "team",
     "refuge",

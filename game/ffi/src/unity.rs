@@ -134,12 +134,12 @@ namespace Koru
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; }
     [Serializable] public class KoruActionDto { public string label; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
-    [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; }
+    [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool scan; public int scan_ms; }
     [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
@@ -177,6 +177,7 @@ namespace Koru
         Vector2 settingsScroll;
         bool contrast;
         float lineStart;
+        float scanStart;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -238,6 +239,7 @@ namespace Koru
             scene.Play(result.effects);
             foreach (var e in result.events) log.Add(Plain(e.text));
             lineStart = Time.time;
+            scanStart = Time.time;
             while (log.Count > 3) log.RemoveAt(0);
             File.WriteAllText(savePath, client.Save());
         }
@@ -316,14 +318,25 @@ namespace Koru
             if (tex != null) GUI.DrawTexture(r, tex, ScaleMode.ScaleToFit);
         }
 
+        /// The other hand: the choice the game offers in its settings, not one built here.
         void ToggleHand()
         {
-            var s = state.settings;
-            string hand = s.hand == "Left" ? "Right" : "Left";
-            Play("{\"type\":\"settings\",\"settings\":{\"hand\":\"" + hand + "\",\"text_speed\":\"" + s.text_speed
-                + "\",\"target_scale\":" + s.target_scale + ",\"haptics\":" + (s.haptics ? "true" : "false")
-                + ",\"reduce_motion\":" + (s.reduce_motion ? "true" : "false") + ",\"high_contrast\":" + (s.high_contrast ? "true" : "false")
-                + ",\"gentle\":" + (s.gentle ? "true" : "false") + "}}");
+            foreach (var row in state.settings_screen ?? new KoruSettingRowDto[0])
+            {
+                if (row.key != "hand") continue;
+                foreach (var choice in row.choices ?? new KoruChoiceDto[0])
+                {
+                    if (!choice.selected) { Play(choice.command_json); return; }
+                }
+            }
+        }
+
+        /// While scanning, the button lit now.
+        int Lit(int count)
+        {
+            if (state.settings == null || !state.settings.scan || count == 0) return -1;
+            float ms = Mathf.Max(600, state.settings.scan_ms);
+            return Mathf.FloorToInt((Time.time - scanStart) * 1000f / ms) % count;
         }
 
         void OnGUI()
@@ -406,10 +419,22 @@ namespace Koru
             float bh = u * 1.5f;
             float bx = left ? safe.x + pad : safe.xMax - pad - bw;
             float by = safe.yMax - pad - bh;
-            int shown = 0;
-            for (int i = actions.Length - 1; i >= 0 && shown < 6; i--, shown++)
+            int lit = Lit(Mathf.Min(actions.Length, 6));
+            if (lit >= 0)
             {
-                if (GUI.Button(new Rect(bx, by, bw, bh), Plain(actions[i].label), i == 0 ? main : button))
+                // Scanning: one big button along the bottom chooses the lit one.
+                var choose = new Rect(safe.x + pad, safe.yMax - pad - u * 2.4f, safe.width - pad * 2, u * 2.4f);
+                if (GUI.Button(choose, labels.scan_choose, main))
+                {
+                    Play(actions[lit].command_json);
+                    return;
+                }
+                by = choose.y - pad - bh;
+            }
+            for (int i = Mathf.Min(actions.Length, 6) - 1; i >= 0; i--)
+            {
+                var style = lit >= 0 ? (i == lit ? main : button) : (i == 0 ? main : button);
+                if (GUI.Button(new Rect(bx, by, bw, bh), Plain(actions[i].label), style))
                 {
                     Play(actions[i].command_json);
                     break;

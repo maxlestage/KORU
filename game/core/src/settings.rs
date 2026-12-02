@@ -30,6 +30,11 @@ pub struct Settings {
     pub high_contrast: bool,
     /// Gentle mode: wild creatures hit softly. Nothing is ever lost anyway.
     pub gentle: bool,
+    /// Scanning (switch access): the buttons light up one after the other, and one big
+    /// button chooses the lit one. Nothing needs aiming.
+    pub scan: bool,
+    /// How long each button stays lit while scanning, in milliseconds.
+    pub scan_ms: u16,
 }
 
 impl Default for Settings {
@@ -42,6 +47,8 @@ impl Default for Settings {
             reduce_motion: false,
             high_contrast: false,
             gentle: false,
+            scan: false,
+            scan_ms: 1500,
         }
     }
 }
@@ -57,11 +64,15 @@ pub enum SettingKey {
     ReduceMotion,
     HighContrast,
     Gentle,
+    Scan,
+    ScanSpeed,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 7] = [
+    pub const ALL: [SettingKey; 9] = [
         SettingKey::Hand,
+        SettingKey::Scan,
+        SettingKey::ScanSpeed,
         SettingKey::TargetScale,
         SettingKey::TextSpeed,
         SettingKey::Haptics,
@@ -124,12 +135,21 @@ impl Settings {
                 .iter()
                 .map(|v| with(&|s| s.gentle = *v))
                 .collect(),
+            SettingKey::Scan => [false, true]
+                .iter()
+                .map(|v| with(&|s| s.scan = *v))
+                .collect(),
+            SettingKey::ScanSpeed => [2500u16, 1500, 1000]
+                .iter()
+                .map(|v| with(&|s| s.scan_ms = *v))
+                .collect(),
         }
     }
 
     /// The same settings, with values kept in their range.
     pub fn sanitized(mut self) -> Settings {
         self.target_scale = self.target_scale.clamp(100, 200);
+        self.scan_ms = self.scan_ms.clamp(600, 5000);
         self
     }
 
