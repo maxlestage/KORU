@@ -301,14 +301,7 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
                 "Velocidad del barrido",
             ],
             K::Detail => ["Détails du décor", "Scenery detail", "Detalle del paisaje"],
-            K::Skin => [
-                "Peau du personnage",
-                "Character's skin",
-                "Piel del personaje",
-            ],
-            K::Hair => ["Cheveux", "Hair", "Pelo"],
-            K::HairStyle => ["Coiffure", "Hairstyle", "Peinado"],
-            K::Outfit => ["Tenue", "Outfit", "Ropa"],
+            K::Character => ["Personnage", "Character", "Personaje"],
         },
     )
 }
@@ -356,47 +349,11 @@ pub fn setting_value(
         K::HighContrast => on_off(s.high_contrast),
         K::Gentle => on_off(s.gentle),
         K::Scan => on_off(s.scan),
-        K::Skin => pick(
-            lang,
-            [
-                ["Très claire", "Very light", "Muy clara"],
-                ["Claire", "Light", "Clara"],
-                ["Mate", "Tan", "Morena"],
-                ["Brune", "Brown", "Oscura"],
-                ["Foncée", "Dark", "Muy oscura"],
-            ][usize::from(s.skin.min(4))],
-        )
-        .into(),
-        K::Hair => pick(
-            lang,
-            [
-                ["Châtains", "Brown", "Castaño"],
-                ["Noirs", "Black", "Negro"],
-                ["Blonds", "Blond", "Rubio"],
-                ["Roux", "Red", "Pelirrojo"],
-                ["Bleus", "Blue", "Azul"],
-            ][usize::from(s.hair.min(4))],
-        )
-        .into(),
-        K::HairStyle => pick(
-            lang,
-            [
-                ["Courts", "Short", "Corto"],
-                ["Longs", "Long", "Largo"],
-                ["Chignon", "Bun", "Moño"],
-            ][usize::from(s.hair_style.min(2))],
-        )
-        .into(),
-        K::Outfit => pick(
-            lang,
-            [
-                ["Verte", "Green", "Verde"],
-                ["Bleue", "Blue", "Azul"],
-                ["Orange", "Orange", "Naranja"],
-                ["Violette", "Purple", "Morada"],
-            ][usize::from(s.outfit.min(3))],
-        )
-        .into(),
+        K::Character => match lang {
+            Lang::Fr => format!("Personnage {}", u16::from(s.character) + 1),
+            Lang::En => format!("Character {}", u16::from(s.character) + 1),
+            Lang::Es => format!("Personaje {}", u16::from(s.character) + 1),
+        },
         K::Detail => pick(
             lang,
             match s.detail {
@@ -479,10 +436,10 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Less scenery: a calmer screen and a lighter load for the phone.",
                 "Menos paisaje: una pantalla más tranquila y menos carga para el teléfono.",
             ],
-            K::Skin | K::Hair | K::HairStyle | K::Outfit => [
-                "L'allure de ton personnage, qui explore avec ses créatures.",
-                "How your character looks, exploring with the creatures.",
-                "El aspecto de tu personaje, que explora con sus criaturas.",
+            K::Character => [
+                "Choisis ton personnage parmi 250 jeunes explorateurs et exploratrices.",
+                "Choose your character among 250 young explorers.",
+                "Elige tu personaje entre 250 jóvenes exploradores y exploradoras.",
             ],
         },
     )

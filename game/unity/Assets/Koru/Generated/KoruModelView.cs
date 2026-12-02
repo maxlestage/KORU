@@ -55,6 +55,18 @@ namespace Koru
                 mesh.vertices = p;
                 mesh.normals = nn;
                 mesh.colors = c;
+                // Textured parts (the characters): their coordinates, from the bottom here.
+                int texture = KoruNative.koru_view_part_texture(model, i);
+                if (texture >= 0)
+                {
+                    var uvs = new float[v * 2];
+                    if (KoruNative.koru_view_part_uvs(model, i, uvs))
+                    {
+                        var uv = new Vector2[v];
+                        for (int k = 0; k < v; k++) uv[k] = new Vector2(uvs[k * 2], 1f - uvs[k * 2 + 1]);
+                        mesh.uv = uv;
+                    }
+                }
                 mesh.triangles = tris;
                 mesh.RecalculateBounds();
                 var part = new GameObject("Part " + i);
@@ -63,7 +75,7 @@ namespace Koru
                 part.transform.localPosition = pivot;
                 part.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = part.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = KoruMaterials.Get(model, i, creature, far);
+                renderer.sharedMaterial = KoruMaterials.Get(model, i, creature, far, texture);
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
                 parts.Add(part.transform);
@@ -151,7 +163,24 @@ namespace Koru
         static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
         static readonly float[] style = new float[5];
 
-        public static Material Get(IntPtr model, uint part, bool creature, bool far)
+        static readonly Dictionary<int, Texture2D> textures = new Dictionary<int, Texture2D>();
+
+        /// A texture of the library (a JPEG picture), decoded once.
+        static Texture2D LoadTexture(int index)
+        {
+            Texture2D t;
+            if (textures.TryGetValue(index, out t)) return t;
+            uint size = KoruNative.koru_view_texture_size((uint)index);
+            var bytes = new byte[size];
+            t = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+            if (size > 0 && KoruNative.koru_view_texture_copy((uint)index, bytes)) t.LoadImage(bytes);
+            t.wrapMode = TextureWrapMode.Repeat;
+            t.filterMode = FilterMode.Trilinear;
+            textures[index] = t;
+            return t;
+        }
+
+        public static Material Get(IntPtr model, uint part, bool creature, bool far, int texture)
         {
             if (!KoruNative.koru_view_part_style(model, part, creature, style))
             {
@@ -162,7 +191,7 @@ namespace Koru
                 style[1] = 0f;
                 style[2] = 0f;
             }
-            string key = style[0] + "|" + style[1] + "|" + style[2] + "|" + style[3] + "|" + style[4] + "|" + far;
+            string key = style[0] + "|" + style[1] + "|" + style[2] + "|" + style[3] + "|" + style[4] + "|" + far + "|" + texture;
             Material material;
             if (cache.TryGetValue(key, out material)) return material;
             if (shader == null) shader = Shader.Find("Koru/Toon");
@@ -172,6 +201,7 @@ namespace Koru
             material.SetFloat("_Outline", style[2]);
             material.SetFloat("_Near", style[3]);
             material.SetFloat("_Detail", style[4]);
+            if (texture >= 0) material.mainTexture = LoadTexture(texture);
             if (far)
             {
                 // The sky: drawn first, without depth, so that everything stands before it.

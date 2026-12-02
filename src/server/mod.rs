@@ -160,6 +160,38 @@ fn picture(site: &Site, req: &Request) -> Response {
     }
 }
 
+/// `/people/…`: the characters' data and textures for the browser, and the sheet of their
+/// portraits for the picker (`/people/everyone.jpg`).
+fn people(site: &Site, req: &Request) -> Response {
+    let file = req.path().rsplit('/').next().unwrap_or("");
+    let (kind, body): (&str, Option<Vec<u8>>) = match file {
+        "people.bin" => (
+            "application/octet-stream",
+            Some(koru_view::people::data().to_vec()),
+        ),
+        "everyone.jpg" => ("image/jpeg", everyone().map(<[u8]>::to_vec)),
+        _ => (
+            "image/jpeg",
+            file.strip_suffix(".jpg")
+                .and_then(koru_view::textures::bytes)
+                .map(<[u8]>::to_vec),
+        ),
+    };
+    match body {
+        Some(b) => asset(kind, b),
+        None => not_found(site, req),
+    }
+}
+
+/// The portraits of all the characters on one sheet (10 columns of 96 × 128), drawn once.
+pub fn everyone() -> Option<&'static [u8]> {
+    use std::sync::OnceLock;
+    static SHEET: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+    SHEET
+        .get_or_init(|| koru_view::render::portraits(10, 96, 128).map(|i| i.to_jpeg(80)))
+        .as_deref()
+}
+
 /// The PNG icons and the Open Graph image, drawn once at startup.
 fn png(site: &Site, req: &Request) -> Response {
     let name = req.path().rsplit('/').next().unwrap_or("");
@@ -230,6 +262,7 @@ pub fn app(site: Arc<Site>) -> App {
     route(&mut app, "/assets/og.png", &site, png);
     route(&mut app, "/icons/:file", &site, png);
     route(&mut app, "/assets/3d/:file", &site, picture);
+    route(&mut app, "/people/:file", &site, people);
     route(&mut app, "/favicon.ico", &site, png);
     route(&mut app, "/sitemap.xml", &site, sitemap);
     route(&mut app, "/robots.txt", &site, robots);

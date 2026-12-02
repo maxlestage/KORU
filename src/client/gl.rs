@@ -1,19 +1,24 @@
 //! A small WebGL 2 renderer, in Rust: the meshes of koru-view with the toon shading of the
-//! game (the same formulas as the Unity shader and the previews), fog, no textures.
+//! game (the same formulas as the Unity shader and the previews), fog, and the textures
+//! of the characters, fetched from the server.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
 
 use js_sys::{Float32Array, Uint32Array};
 use koru_view::mesh::{Mesh, V3, cross, dot, normalize, rotate, sub};
 use koru_view::model::Environment;
 use wasm_bindgen::JsCast;
 use web_sys::{
-    HtmlCanvasElement, WebGl2RenderingContext as Gl2, WebGlProgram, WebGlShader,
-    WebGlUniformLocation, WebGlVertexArrayObject,
+    HtmlCanvasElement, HtmlImageElement, WebGl2RenderingContext as Gl2, WebGlProgram, WebGlShader,
+    WebGlTexture, WebGlUniformLocation, WebGlVertexArrayObject,
 };
 
 const VERTEX: &str = r#"#version 300 es
 in vec3 a_pos;
 in vec3 a_normal;
 in vec4 a_color;
+in vec2 a_uv;
 uniform mat4 u_model;
 uniform mat4 u_vp;
 uniform float u_outline;
@@ -22,6 +27,7 @@ uniform float u_wind;
 out vec3 v_normal;
 out vec3 v_world;
 out vec4 v_color;
+out vec2 v_uv;
 void main() {
     vec3 n = normalize(mat3(u_model) * a_normal);
     vec4 w = u_model * vec4(a_pos, 1.0);
@@ -35,6 +41,7 @@ void main() {
     v_world = w.xyz;
     v_normal = n;
     v_color = a_color;
+    v_uv = a_uv;
     gl_Position = u_vp * w;
 }
 "#;
@@ -44,6 +51,8 @@ precision highp float;
 in vec3 v_normal;
 in vec3 v_world;
 in vec4 v_color;
+in vec2 v_uv;
+uniform sampler2D u_tex;
 uniform vec3 u_sun_dir;
 uniform vec3 u_sun;
 uniform vec3 u_sky;
@@ -81,7 +90,7 @@ void main() {
         float pattern = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
         if (pattern > (dist - u_near * 0.4) / (u_near * 0.6)) discard;
     }
-    vec3 base = lin(v_color.rgb);
+    vec3 base = lin(v_color.rgb * texture(u_tex, v_uv).rgb);
     if (u_detail > 1.5) {
         // Water: ripples drifting with the current, and glints of light.
         vec2 q = v_world.xz;
@@ -234,6 +243,7 @@ pub fn view_projection(eye: V3, target: V3, fov: f32, aspect: f32) -> Mat4 {
 pub struct GpuMesh {
     vao: WebGlVertexArrayObject,
     count: i32,
+    texture: Option<&'static str>,
 }
 
 pub struct Renderer {
@@ -256,6 +266,9 @@ pub struct Renderer {
     u_fog: Option<WebGlUniformLocation>,
     u_fog_range: Option<WebGlUniformLocation>,
     u_eye: Option<WebGlUniformLocation>,
+    /// White: what untextured meshes (and textures still on their way) show.
+    white: Option<WebGlTexture>,
+    textures: RefCell<HashMap<&'static str, WebGlTexture>>,
 }
 
 fn shader(gl: &Gl2, kind: u32, source: &str) -> Option<WebGlShader> {
@@ -279,6 +292,7 @@ impl Renderer {
         gl.bind_attrib_location(&program, 0, "a_pos");
         gl.bind_attrib_location(&program, 1, "a_normal");
         gl.bind_attrib_location(&program, 2, "a_color");
+        gl.bind_attrib_location(&program, 3, "a_uv");
         gl.link_program(&program);
         if gl
             .get_program_parameter(&program, Gl2::LINK_STATUS)
@@ -295,7 +309,12 @@ impl Renderer {
             gl.link_program(&p);
             Some(p)
         })();
+        let white = blank(&gl);
+        gl.use_program(Some(&program));
+        gl.uniform1i(gl.get_uniform_location(&program, "u_tex").as_ref(), 0);
         Some(Renderer {
+            white,
+            textures: RefCell::new(HashMap::new()),
             vignette,
             u_sky: u("u_sky"),
             u_ground: u("u_ground"),
@@ -320,6 +339,45 @@ impl Renderer {
 
     /// Sends a mesh to the graphics card.
     pub fn upload(&self, mesh: &Mesh) -> Option<GpuMesh> {
+        self.upload_textured(mesh, None)
+    }
+
+    /// The texture of this name: white at first, then the picture once it has arrived.
+    fn texture(&self, name: &'static str) -> Option<WebGlTexture> {
+        if let Some(t) = self.textures.borrow().get(name) {
+            return Some(t.clone());
+        }
+        let t = blank(&self.gl)?;
+        self.textures.borrow_mut().insert(name, t.clone());
+        let image = HtmlImageElement::new().ok()?;
+        let (gl, tex, img) = (self.gl.clone(), t.clone(), image.clone());
+        let loaded = wasm_bindgen::closure::Closure::once_into_js(move || {
+            gl.bind_texture(Gl2::TEXTURE_2D, Some(&tex));
+            let _ = gl.tex_image_2d_with_u32_and_u32_and_html_image_element(
+                Gl2::TEXTURE_2D,
+                0,
+                Gl2::RGBA as i32,
+                Gl2::RGBA,
+                Gl2::UNSIGNED_BYTE,
+                &img,
+            );
+            gl.generate_mipmap(Gl2::TEXTURE_2D);
+            gl.tex_parameteri(
+                Gl2::TEXTURE_2D,
+                Gl2::TEXTURE_MIN_FILTER,
+                Gl2::LINEAR_MIPMAP_LINEAR as i32,
+            );
+        });
+        image.set_onload(Some(loaded.unchecked_ref()));
+        image.set_src(&format!(
+            "../../people/{name}.jpg?v={}",
+            koru_view::textures::VERSION
+        ));
+        Some(t)
+    }
+
+    /// Sends a mesh to the graphics card, with the texture laid over its colours.
+    pub fn upload_textured(&self, mesh: &Mesh, texture: Option<&'static str>) -> Option<GpuMesh> {
         let gl = &self.gl;
         let vao = gl.create_vertex_array()?;
         gl.bind_vertex_array(Some(&vao));
@@ -337,6 +395,10 @@ impl Renderer {
         attribute(0, 3, mesh.positions.as_flattened());
         attribute(1, 3, mesh.normals.as_flattened());
         attribute(2, 4, mesh.colors.as_flattened());
+        let textured = texture.is_some() && mesh.uvs.len() == mesh.positions.len();
+        if textured {
+            attribute(3, 2, mesh.uvs.as_flattened());
+        }
         let indices = gl.create_buffer();
         gl.bind_buffer(Gl2::ELEMENT_ARRAY_BUFFER, indices.as_ref());
         gl.buffer_data_with_array_buffer_view(
@@ -348,6 +410,7 @@ impl Renderer {
         Some(GpuMesh {
             vao,
             count: mesh.indices.len() as i32,
+            texture: texture.filter(|_| textured),
         })
     }
 
@@ -393,6 +456,12 @@ impl Renderer {
         gl.uniform1f(self.u_near.as_ref(), style.near);
         gl.uniform1f(self.u_detail.as_ref(), style.detail);
         gl.bind_vertex_array(Some(&mesh.vao));
+        let texture = match mesh.texture {
+            Some(name) => self.texture(name),
+            None => self.white.clone(),
+        };
+        gl.active_texture(Gl2::TEXTURE0);
+        gl.bind_texture(Gl2::TEXTURE_2D, texture.as_ref());
         if style.outline > 0.0 {
             // Front faces turn clockwise on screen: hide them, keep the hull's back.
             gl.enable(Gl2::CULL_FACE);
@@ -443,4 +512,30 @@ impl Renderer {
         gl.enable(Gl2::DEPTH_TEST);
         gl.use_program(Some(&self.program));
     }
+}
+
+/// A texture of one white pixel, repeating.
+fn blank(gl: &Gl2) -> Option<WebGlTexture> {
+    let t = gl.create_texture()?;
+    gl.bind_texture(Gl2::TEXTURE_2D, Some(&t));
+    let _ = gl.tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
+        Gl2::TEXTURE_2D,
+        0,
+        Gl2::RGBA as i32,
+        1,
+        1,
+        0,
+        Gl2::RGBA,
+        Gl2::UNSIGNED_BYTE,
+        Some(&[255, 255, 255, 255]),
+    );
+    for (p, v) in [
+        (Gl2::TEXTURE_MIN_FILTER, Gl2::LINEAR),
+        (Gl2::TEXTURE_MAG_FILTER, Gl2::LINEAR),
+        (Gl2::TEXTURE_WRAP_S, Gl2::REPEAT),
+        (Gl2::TEXTURE_WRAP_T, Gl2::REPEAT),
+    ] {
+        gl.tex_parameteri(Gl2::TEXTURE_2D, p, v as i32);
+    }
+    Some(t)
 }

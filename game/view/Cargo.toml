@@ -13,8 +13,12 @@ koru-art = { path = "../art" }
 serde.workspace = true
 serde_json.workspace = true
 resvg = { version = "0.50", default-features = false, optional = true }
+image = { version = "0.25", default-features = false, features = ["jpeg"], optional = true }
 
 [features]
 default = ["images"]
 ## The 2D interface images and PNG encoding (resvg). Not needed by the browser bundle.
-images = ["dep:resvg"]
+images = ["dep:resvg", "dep:image"]
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

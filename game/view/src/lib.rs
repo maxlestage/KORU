@@ -9,15 +9,16 @@
 pub mod anim;
 pub mod chunk;
 pub mod director;
-pub mod human;
 pub mod life;
 pub mod mesh;
 pub mod model;
 pub mod nature;
 pub mod open;
+pub mod people;
 pub mod render;
 pub mod stage;
 pub mod texture;
+pub mod textures;
 pub mod world;
 
 use koru_core::{PlaceId, SpeciesId};

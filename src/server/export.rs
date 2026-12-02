@@ -112,6 +112,14 @@ pub async fn export(out: &Path, base_path: &str, site_url: Option<String>) -> io
             .iter()
             .map(|(name, _)| format!("/assets/3d/{name}.png")),
     );
+    // The characters: their data, textures and portraits.
+    files.push("/people/people.bin".to_owned());
+    files.push("/people/everyone.jpg".to_owned());
+    files.extend(
+        koru_view::textures::NAMES
+            .iter()
+            .map(|n| format!("/people/{n}.jpg")),
+    );
     for file in files {
         write(&file, &get(file.clone(), 200).await?)?;
     }

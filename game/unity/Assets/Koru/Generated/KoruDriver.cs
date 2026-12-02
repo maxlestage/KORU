@@ -461,6 +461,29 @@ namespace Koru
                 GUI.Label(new Rect(0, y, w, u * 0.8f), row.name, text);
                 GUI.Label(new Rect(0, y + u * 0.75f, w, u * 0.8f), row.help, small);
                 var choices = row.choices ?? new KoruChoiceDto[0];
+                if (choices.Length > 6)
+                {
+                    // Many choices (the 250 characters): the previous one, this one, the next.
+                    int now = 0;
+                    for (int i = 0; i < choices.Length; i++) if (choices[i].selected) now = i;
+                    int before = (now + choices.Length - 1) % choices.Length;
+                    int after = (now + 1) % choices.Length;
+                    float aw = u * 1.6f;
+                    float lw = Mathf.Min(u * 5f, w - aw * 2f - pad * 2f);
+                    float x0 = left ? 0f : w - (aw * 2f + lw + pad * 2f);
+                    GUI.Button(new Rect(x0 + aw + pad, y + u * 1.7f, lw, u * 1.6f), choices[now].label, main);
+                    int go = -1;
+                    if (GUI.Button(new Rect(x0, y + u * 1.7f, aw, u * 1.6f), "◀", button)) go = before;
+                    if (GUI.Button(new Rect(x0 + aw + lw + pad * 2f, y + u * 1.7f, aw, u * 1.6f), "▶", button)) go = after;
+                    if (go >= 0)
+                    {
+                        Play(choices[go].command_json);
+                        GUI.EndScrollView();
+                        return;
+                    }
+                    y += rowHeight;
+                    continue;
+                }
                 float cw = Mathf.Min(u * 3.4f, (w - pad * (choices.Length - 1)) / Mathf.Max(1, choices.Length));
                 float cx = left ? 0f : w - cw;
                 for (int i = 0; i < choices.Length; i++)

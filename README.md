@@ -344,19 +344,31 @@ modelé. En combat, la caméra se rapproche pour bien les voir.
 - **La barre d'expérience** se voit en combat sous la créature de tête, et dans l'équipe.
 - **La Graine d'éveil** : on la trouve par terre (prairie, rivière, clairière, lac,
   sommet), plusieurs fois ; une créature qui la croque gagne un niveau (hors combat).
-- **Le personnage du joueur** : un jeune randonneur aux vraies proportions humaines
-  (1,62 m), en low-poly comme le reste du monde, tiré du modèle « Animated Human » de
-  Quaternius (domaine public, CC0, dans [`game/view/assets/human`](game/view/assets/human)).
-  Il marche et court avec une vraie animation (genoux, coudes, balancement des bras) :
-  [`import_human.rs`](game/view/examples/import_human.rs) convertit le modèle en un petit
-  fichier (maillage, os, 1 pose debout, 12 images de marche, 10 de course), et
-  [`human.rs`](game/view/src/human.rs) pose chaque image en Rust (skinning), la peint aux
-  couleurs choisies (peau, cheveux, tenue), lui met des bottes, une coiffure (courte,
-  longue, chignon) et un sac à dos qui suivent les os. Le directeur choisit l'image selon
-  la distance parcourue, pour que les pieds ne glissent pas, et passe à la course quand le
-  personnage va vite : le navigateur et Unity n'affichent que des modèles.
-  La créature de tête marche à ses côtés, jamais entre lui et la caméra. Peau, cheveux, coiffure (courte, longue, chignon) et
-  tenue se choisissent dans les réglages.
+- **250 personnages au choix** : de jeunes explorateurs et exploratrices, de vrais
+  humains (visages, yeux, sourcils et barbes texturés, vraies coiffures, mains), faits des
+  pièces des kits humains de Quaternius (domaine public, CC0 : « Universal Base
+  Characters », « Modular Character Outfits – Fantasy » et « Universal Animation
+  Library », dans [`game/view/assets/people`](game/view/assets/people)). Chaque personnage
+  combine un sexe, une teinte de peau, une coiffure et sa couleur (et parfois une barbe),
+  une tunique ou une chemise de couleur, un pantalon et des **baskets basses façon Dunk**
+  (semelle blanche, empiècements de couleur au bout, au talon, le long de la semelle et
+  autour des lacets ; sans aucune marque), en douze coloris.
+  - [`import_people.rs`](game/view/examples/import_people.rs) convertit les kits : chaque
+    pièce posée sur le squelette de son sexe, les textures en JPEG (et de nouvelles
+    couleurs de tissu), et les mouvements de l'animation reciblés (rotations des
+    articulations, hanches à l'échelle) : 10 images de respiration, 16 de marche, 12 de
+    course.
+  - [`people.rs`](game/view/src/people.rs) assemble les 250 personnages (toujours les
+    mêmes, tous différents), pose chaque image en Rust (skinning) et dessine les baskets.
+    Le directeur choisit l'image selon la distance parcourue, pour que les pieds ne
+    glissent pas, et passe à la course quand le personnage va vite.
+  - Les textures arrivent dans les moteurs : le WebGL du site (chargées depuis le serveur,
+    blanches en attendant) et Unity (`koru_view_part_texture`, `koru_view_part_uvs`,
+    `koru_view_texture_copy`, décodées par `Texture2D.LoadImage`) ; l'aperçu logiciel les
+    échantillonne pixel par pixel.
+  - On choisit son personnage dans les réglages : une grille des 250 portraits (une seule
+    image, dessinée par le serveur) sur le site, « ◀ ▶ » dans Unity.
+  - La créature de tête marche à ses côtés, jamais entre lui et la caméra.
 - **Se déplacer librement** : un joystick du côté de la main qui joue (et les flèches
   du clavier) fait marcher le personnage dans toutes les directions ; toucher le sol
   marche aussi jusqu'à l'endroit touché. Le même directeur Rust traduit le joystick
@@ -370,7 +382,7 @@ bouton `n/7` ouvre le même écran. Les boutons viennent du cœur du jeu (`Game:
 
 ### Les réglages d'accessibilité
 
-Neuf réglages, définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
+Dix réglages d'accessibilité (et le choix du personnage), définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
 trois langues, et affichés tels quels par le prototype web et par Unity :
 
 | Réglage | Choix |

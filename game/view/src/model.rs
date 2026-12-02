@@ -11,6 +11,8 @@ use crate::mesh::{Mesh, Place, Rgba, V3, glow, hex, koru_path, mix, rotate};
 #[derive(Clone, Debug)]
 pub struct Part {
     pub name: &'static str,
+    /// The texture laid over the colours (see [`crate::textures`]), if any.
+    pub texture: Option<&'static str>,
     pub pivot: V3,
     pub mesh: Mesh,
     pub anim: Anim,
@@ -22,6 +24,7 @@ impl Part {
     pub fn fixed(name: &'static str, mesh: Mesh) -> Part {
         Part {
             name,
+            texture: None,
             pivot: [0.0; 3],
             mesh,
             anim: Anim::None,
@@ -31,6 +34,14 @@ impl Part {
     }
 
     /// A moving part. `mesh` is given in model space and moved around `pivot`.
+    /// A fixed part with a texture.
+    pub fn textured(name: &'static str, texture: &'static str, mesh: Mesh) -> Part {
+        Part {
+            texture: Some(texture),
+            ..Part::fixed(name, mesh)
+        }
+    }
+
     pub fn moving(
         name: &'static str,
         pivot: V3,
@@ -43,6 +54,7 @@ impl Part {
         local.add(&mesh, Place::at([-pivot[0], -pivot[1], -pivot[2]]));
         Part {
             name,
+            texture: None,
             pivot,
             mesh: local,
             anim,
@@ -1167,34 +1179,15 @@ fn kin(look: &koru_core::kin::Look, stage: u8, body: &mut Mesh, parts: &mut Vec<
     false
 }
 
-/// The look of the player's character, as chosen in the settings.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Look {
-    pub skin: u8,
-    pub hair: u8,
-    pub hair_style: u8,
-    pub outfit: u8,
-}
-
-impl Look {
-    pub fn of(s: &koru_core::Settings) -> Look {
-        Look {
-            skin: s.skin,
-            hair: s.hair,
-            hair_style: s.hair_style,
-            outfit: s.outfit,
-        }
-    }
-}
-
-/// The player's character, standing or in the middle of a walk: see [`crate::human`].
-pub fn avatar(look: Look, walking: bool) -> Model {
-    crate::human::avatar(
-        look,
+/// The player's character, standing or in the middle of a walk: see [`crate::people`].
+/// `None` while its data is not there (in the browser).
+pub fn avatar(character: u8, walking: bool) -> Option<Model> {
+    crate::people::model(
+        u16::from(character),
         if walking {
-            crate::human::Pose::Walk(2)
+            crate::people::Pose::Walk(4)
         } else {
-            crate::human::Pose::Idle
+            crate::people::Pose::Idle(0)
         },
     )
 }

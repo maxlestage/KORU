@@ -107,6 +107,8 @@ pub struct Mesh {
     pub normals: Vec<V3>,
     pub colors: Vec<Rgba>,
     pub indices: Vec<u32>,
+    /// Texture coordinates, for a textured part; empty otherwise.
+    pub uvs: Vec<[f32; 2]>,
 }
 
 impl Mesh {
@@ -144,6 +146,14 @@ impl Mesh {
             self.positions.push(add(rotate(p, place.euler), place.at));
             self.normals.push(normalize(rotate(n, place.euler)));
             self.colors.push(other.colors[i]);
+        }
+        if !other.uvs.is_empty() || !self.uvs.is_empty() {
+            self.uvs.resize(base as usize, [0.0; 2]);
+            if other.uvs.is_empty() {
+                self.uvs.resize(self.positions.len(), [0.0; 2]);
+            } else {
+                self.uvs.extend_from_slice(&other.uvs);
+            }
         }
         self.indices.extend(other.indices.iter().map(|i| i + base));
     }

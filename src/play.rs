@@ -260,6 +260,8 @@ pub fn play(props: &str) -> Node {
     // The bestiary changes only when a species is met or befriended: not at every step.
     // With 150 species, redrawing it at each step of the joystick would be costly.
     let beasts = memo(move || game.with(|g| g.bestiary()));
+    // The settings screen changes with the settings only, not at every step.
+    let settings = memo(move || game.with(|g| g.settings.clone()));
 
     div()
         .class("game")
@@ -474,12 +476,14 @@ pub fn play(props: &str) -> Node {
                 .attr("aria-label", t.play_settings)
                 .child(h2().class("groster__title").text(t.play_settings))
                 .child(div().class("gsettings__list").children_dyn(move || {
-                    let rows: Vec<SettingRow> = game.with(|g| {
+                    let current = settings.get();
+                    let picker = people(&current, play, gl);
+                    let rows: Vec<SettingRow> = {
                         koru_core::SettingKey::ALL
                             .iter()
+                            .filter(|key| **key != koru_core::SettingKey::Character)
                             .map(|key| {
-                                let choices = g
-                                    .settings
+                                let choices = current
                                     .choices(*key)
                                     .into_iter()
                                     .map(|c| {
@@ -490,8 +494,8 @@ pub fn play(props: &str) -> Node {
                                 (text::setting(*key, gl).to_owned(), text::setting_help(*key, gl).to_owned(), choices)
                             })
                             .collect()
-                    });
-                    rows.into_iter()
+                    };
+                    std::iter::once(picker).chain(rows.into_iter()
                         .map(|(name, help, choices)| {
                             div()
                                 .class("gsetting")
@@ -506,7 +510,7 @@ pub fn play(props: &str) -> Node {
                                     },
                                 )))
                                 .into()
-                        })
+                        }))
                         .collect()
                 }))
                 .child(
@@ -557,6 +561,68 @@ fn haptic(events: &[Event]) -> u32 {
     } else {
         0
     }
+}
+
+/// The character picker: the current character, and the 250 to choose from (their
+/// portraits come from the server as they scroll into view).
+fn people<F: Fn(Command) + Copy + 'static>(
+    current: &koru_core::Settings,
+    play: F,
+    gl: GameLang,
+) -> Node {
+    let key = koru_core::SettingKey::Character;
+    let name = |n: u8| {
+        let mut s = current.clone();
+        s.character = n;
+        text::setting_value(key, &s, gl)
+    };
+    // Each portrait is a window on the sheet of all of them (10 columns, 25 rows).
+    let picture = |n: u8| {
+        let (col, row) = (u32::from(n) % 10, u32::from(n) / 10);
+        span()
+            .class("gpeople__face")
+            .attr("role", "img")
+            .attr("aria-label", name(n))
+            .attr(
+                "style",
+                format!(
+                    "background-position:{:.4}% {:.4}%",
+                    col as f32 * 100.0 / 9.0,
+                    row as f32 * 100.0 / 24.0
+                ),
+            )
+    };
+    details()
+        .class("gsetting gpeople")
+        .child(
+            summary()
+                .class("gpeople__now")
+                .child(picture(current.character))
+                .child(
+                    p().class("gsetting__name")
+                        .child(strong().text(format!(
+                            "{} · {}",
+                            text::setting(key, gl),
+                            name(current.character)
+                        )))
+                        .child(span().text(text::setting_help(key, gl))),
+                ),
+        )
+        .child(div().class("gpeople__grid").attr("role", "group").children(
+            current.choices(key).into_iter().map(|c| {
+                let n = c.settings.character;
+                let command = Command::Settings {
+                    settings: c.settings,
+                };
+                button()
+                    .attr("type", "button")
+                    .attr("aria-pressed", c.selected.to_string())
+                    .on_click(move |_e| play(command.clone()))
+                    .child(picture(n))
+                    .child(span().text(format!("{}", u16::from(n) + 1)))
+            }),
+        ))
+        .into()
 }
 
 /// A row of the settings screen: name, help, and its choices (command, label, selected).

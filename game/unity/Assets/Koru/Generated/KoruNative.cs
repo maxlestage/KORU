@@ -32,6 +32,10 @@ namespace Koru
         [DllImport(Lib)] public static extern uint koru_view_part_index_count(IntPtr model, uint part);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_info(IntPtr model, uint part, [Out] float[] info);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_copy(IntPtr model, uint part, [Out] float[] positions, [Out] float[] normals, [Out] float[] colors, [Out] uint[] indices);
+        [DllImport(Lib)] public static extern int koru_view_part_texture(IntPtr model, uint part);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_uvs(IntPtr model, uint part, [Out] float[] uvs);
+        [DllImport(Lib)] public static extern uint koru_view_texture_size(uint index);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_texture_copy(uint index, [Out] byte[] bytes);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_environment(IntPtr model, [Out] float[] environment);
         [DllImport(Lib)] public static extern void koru_view_free(IntPtr model);
         [DllImport(Lib)] public static extern void koru_view_pose(uint anim, float phase, float amount, float time, [MarshalAs(UnmanagedType.I1)] bool calm, [Out] float[] pose);
