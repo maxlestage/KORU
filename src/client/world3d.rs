@@ -163,6 +163,9 @@ struct Scene {
     skies: HashMap<koru_core::PlaceId, (GpuMesh, GpuMesh, GpuMesh)>,
     /// Thick grass around the player, where it was built around, and for which battle.
     grass: Option<(GpuMesh, [f32; 2], Option<u32>)>,
+    /// The animals of the land, and their models once built.
+    life: Vec<koru_view::life::Critter>,
+    beasts: HashMap<koru_view::life::Kind, GpuModel>,
 }
 
 /// How each part is drawn, by its name.
@@ -498,6 +501,48 @@ impl Scene {
         }
     }
 
+    /// The animals near the camera, where they are now. In calm mode they stay still.
+    fn draw_life(&mut self, t: f64) {
+        let time = if self.calm {
+            0.0
+        } else {
+            (t % 100_000.0) as f32
+        };
+        let player = self
+            .team
+            .first()
+            .map(|a| [a.at[0], a.at[2]])
+            .unwrap_or([0.0, 0.0]);
+        let (eye, ahead) = (self.camera.0, normalize(sub(self.camera.1, self.camera.0)));
+        let mut seen = Vec::new();
+        for c in &self.life {
+            // A first cut on the home, then the exact spot.
+            let home = sub([c.home[0], eye[1], c.home[1]], eye);
+            if dot(home, home).sqrt() > 80.0 + c.range {
+                continue;
+            }
+            let s = koru_view::life::spot(c, time, player);
+            let to = sub(s.at, eye);
+            let d = dot(to, to).sqrt();
+            if s.hidden || d > 70.0 || (dot(to, ahead) < 0.0 && d > 3.0) {
+                continue;
+            }
+            seen.push((c.kind, s));
+        }
+        for (kind, s) in seen {
+            if !self.beasts.contains_key(&kind) {
+                let m = upload(&self.r, &koru_view::life::model(kind));
+                self.beasts.insert(kind, m);
+            }
+            let Some(m) = self.beasts.get(&kind) else {
+                continue;
+            };
+            let size = kind.size();
+            let base = trs(s.at, [s.tilt, s.yaw, 0.0], [size; 3]);
+            self.draw_model_as(m, &base, time, true);
+        }
+    }
+
     /// The sky of the region, far behind everything, around the camera.
     fn draw_sky(&mut self, place: koru_core::PlaceId) {
         if !self.skies.contains_key(&place) {
@@ -625,6 +670,7 @@ impl Scene {
         {
             self.draw_actor(&f.0, f.1, f.2, if f.3 { 14.0 } else { 0.0 }, f.4, t);
         }
+        self.draw_life(t);
         let loot: Vec<_> = self
             .stage
             .as_ref()
@@ -818,6 +864,8 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
             down: None,
             skies: HashMap::new(),
             grass: None,
+            life: koru_view::life::critters(),
+            beasts: HashMap::new(),
         })
     });
     on::<PointerEvent>(&canvas, "pointerdown", true, |e| {
