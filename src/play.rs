@@ -76,7 +76,7 @@ fn effect(events: &[Event]) -> &'static str {
         "fx-evolve"
     } else if has(|e| matches!(e, Event::Befriended { .. })) {
         "fx-friend"
-    } else if has(|e| matches!(e, Event::Encounter { .. })) {
+    } else if has(|e| matches!(e, Event::Encounter { .. } | Event::RivalSends { .. })) {
         "fx-meet"
     } else if has(|e| matches!(e, Event::Trust { .. } | Event::Petted { .. })) {
         "fx-love"
@@ -580,9 +580,10 @@ fn haptic(events: &[Event]) -> u32 {
         matches!(
             e,
             Event::Moved {
-                side: koru_core::Side::Wild,
+                side: koru_core::Side::Wild | koru_core::Side::Rival,
                 ..
             } | Event::Encounter { .. }
+                | Event::RivalSends { .. }
         )
     }) {
         40

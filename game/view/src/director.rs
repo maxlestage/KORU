@@ -334,7 +334,7 @@ impl Director {
             .map(|w| format!("creature:{}:{}", w.species, w.stage))
             .collect();
         self.character = game.settings.character;
-        self.people = koru_core::story::npcs_near(game.position, 900);
+        self.people = koru_core::story::people_near(game.position, 900, game.story.chapter);
         self.story_speaker = game.story.current().map(|c| c.speaker);
         self.friends = game
             .journal

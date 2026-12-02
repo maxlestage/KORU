@@ -757,15 +757,26 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         Command::Leave => pick(lang, ["S'éloigner", "Walk away", "Alejarse"]).into(),
         Command::Dive => pick(lang, ["Plonger", "Dive", "Bucear"]).into(),
         Command::Talk { id } => {
-            let who = game
-                .nearby_people()
-                .into_iter()
-                .find(|n| n.id == *id)
-                .map_or("?", |n| crate::tales::who(n.role, lang));
-            format!(
-                "{} {who}",
-                pick(lang, ["Parler à", "Talk to", "Hablar con"])
-            )
+            let npc = game.nearby_people().into_iter().find(|n| n.id == *id);
+            let who = npc.map_or("?", |n| crate::tales::who(n.role, lang));
+            // Kaï in one of his chapters: a challenge, not a chat.
+            let challenge = npc.is_some_and(|n| {
+                game.story.current().is_some_and(|c| {
+                    matches!(c.need, crate::story::Need::Rival(_))
+                        && n.role == crate::story::Role::Story(c.speaker)
+                })
+            });
+            if challenge {
+                format!(
+                    "⚔ {} {who}",
+                    pick(lang, ["Défier", "Challenge", "Desafiar a"])
+                )
+            } else {
+                format!(
+                    "{} {who}",
+                    pick(lang, ["Parler à", "Talk to", "Hablar con"])
+                )
+            }
         }
         Command::Together { on: true } => {
             pick(lang, ["Tous ensemble !", "All together!", "¡Todos juntos!"]).into()
@@ -823,6 +834,10 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             name(s, stage),
             pick(lang, ["sauvage", "(wild)", "salvaje"])
         ),
+        Side::Rival => match lang {
+            Lang::En => format!("Kaï's {}", name(s, stage)),
+            _ => format!("{} de Kaï", name(s, stage)),
+        },
     };
     match event {
         Event::Arrived { place: p, first_time } => {
@@ -837,6 +852,11 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Fr => format!("Tu trouves {count} × {}.", lower_first(item(*i, lang))),
             Lang::En => format!("You find {count} × {}.", lower_first(item(*i, lang))),
             Lang::Es => format!("Encuentras {count} × {}.", lower_first(item(*i, lang))),
+        },
+        Event::RivalSends { species: s, stage, level } => match lang {
+            Lang::Fr => format!("Kaï envoie {} (niv. {level}) !", name(*s, *stage)),
+            Lang::En => format!("Kaï sends out {} (lv. {level})!", name(*s, *stage)),
+            Lang::Es => format!("¡Kaï saca a {} (nv. {level})!", name(*s, *stage)),
         },
         Event::Encounter { species: s, level } => match lang {
             Lang::Fr => format!("{} (niv. {level}) s'approche, curieux !", name(*s, 0)),
@@ -873,6 +893,9 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             (Side::Wild, Lang::Fr) => format!("{} est fatigué et se pose. Tends-lui la main !", name(*s, *stage)),
             (Side::Wild, Lang::En) => format!("{} is tired and settles down. Reach out to it!", name(*s, *stage)),
             (Side::Wild, Lang::Es) => format!("{} está cansado y se sienta. ¡Tiéndele la mano!", name(*s, *stage)),
+            (Side::Rival, Lang::Fr) => format!("{} est fatigué et retourne auprès de Kaï.", who(*side, *s, *stage)),
+            (Side::Rival, Lang::En) => format!("{} is tired and goes back to Kaï.", who(*side, *s, *stage)),
+            (Side::Rival, Lang::Es) => format!("{} está cansado y vuelve con Kaï.", who(*side, *s, *stage)),
             (Side::Ally, Lang::Fr) => format!("{} a besoin de repos.", name(*s, *stage)),
             (Side::Ally, Lang::En) => format!("{} needs a rest.", name(*s, *stage)),
             (Side::Ally, Lang::Es) => format!("{} necesita descansar.", name(*s, *stage)),

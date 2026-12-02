@@ -114,6 +114,8 @@ pub enum Command {
 pub enum Side {
     Ally,
     Wild,
+    /// One of the rival's creatures: it is his friend, not a wild one.
+    Rival,
 }
 
 /// Something that happened, for the engine to animate and the player to read.
@@ -205,6 +207,12 @@ pub enum Event {
     },
     /// The player dives under the surface.
     Dived,
+    /// The rival sends one of his creatures.
+    RivalSends {
+        species: SpeciesId,
+        stage: u8,
+        level: u8,
+    },
     /// Someone says something.
     Said {
         id: u32,
@@ -306,6 +314,10 @@ pub struct Battle {
     /// The team plays together: the first three creatures that are not tired.
     #[serde(default)]
     pub together: bool,
+    /// Against the rival: the creatures he has left to send. His creatures are his
+    /// friends: they cannot be befriended.
+    #[serde(default)]
+    pub rival: Option<Vec<Creature>>,
 }
 
 /// A species in the bestiary.
@@ -619,6 +631,7 @@ impl Game {
             at: w.at,
             wild_id: w.id,
             together: false,
+            rival: None,
         });
         events.push(Event::Encounter {
             species: w.species,
@@ -681,6 +694,7 @@ impl Game {
             at: self.position,
             wild_id: 0,
             together: false,
+            rival: None,
         });
         events.push(Event::Encounter { species, level });
         Ok(())
@@ -700,12 +714,14 @@ impl Game {
             Need::LeadLevel(l) => self.team.first().is_some_and(|c| c.level >= l),
             Need::Species(n) => self.journal.befriended.len() >= n,
             Need::Evolved => self.team.iter().chain(&self.refuge).any(|c| c.stage > 0),
+            // Won by beating him: talking only starts the battle.
+            Need::Rival(_) => false,
         }
     }
 
     /// The people within reach, nearest first.
     pub fn nearby_people(&self) -> Vec<crate::story::Npc> {
-        crate::story::npcs_near(self.position, world::REACH)
+        crate::story::people_near(self.position, world::REACH, self.story.chapter)
     }
 
     fn talk(&mut self, id: u32, events: &mut Vec<Event>) -> Result<(), GameError> {
@@ -741,6 +757,21 @@ impl Game {
                         });
                         return Ok(());
                     }
+                    if let crate::story::Need::Rival(n) = ch.need {
+                        if self.battle.is_some() {
+                            return Err(GameError::NotNow);
+                        }
+                        events.push(Event::Said {
+                            id,
+                            role: npc.role,
+                            line: Line::Ask(chapter),
+                        });
+                        // With a team all tired, he only boasts: rest first.
+                        if self.lead().is_some() {
+                            self.rival_battle(n, events);
+                        }
+                        return Ok(());
+                    }
                     Line::Ask(chapter)
                 }
                 _ => Line::Chat(sp),
@@ -752,6 +783,59 @@ impl Game {
             line,
         });
         Ok(())
+    }
+
+    /// Kaï sends his first creature; the others follow when it is tired.
+    fn rival_battle(&mut self, n: u8, events: &mut Vec<Event>) {
+        let lead = self
+            .lead()
+            .map_or(crate::data::Element::Plant, |l| self.team[l].element());
+        let mut rest = crate::story::rival_team(n, lead);
+        let first = rest.remove(0);
+        events.push(Event::RivalSends {
+            species: first.species,
+            stage: first.stage,
+            level: first.level,
+        });
+        self.battle = Some(Battle {
+            wild: first,
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+            at: self.position,
+            wild_id: 0,
+            together: false,
+            rival: Some(rest),
+        });
+    }
+
+    /// The last of Kaï's creatures is tired: the chapter is won.
+    fn rival_beaten(&mut self, events: &mut Vec<Event>) {
+        use crate::story::{CHAPTERS, Line, Role, Speaker};
+        let chapter = self.story.chapter;
+        let Some(ch) = self.story.current() else {
+            return;
+        };
+        if ch.speaker != Speaker::Kai {
+            return;
+        }
+        events.push(Event::Said {
+            id: crate::story::rival(chapter).map_or(0, |k| k.id),
+            role: Role::Story(Speaker::Kai),
+            line: Line::Thanks(chapter),
+        });
+        self.story.chapter += 1;
+        for (item, count) in CHAPTERS[usize::from(chapter)].reward {
+            self.add_item(*item, *count);
+            events.push(Event::Gained {
+                item: *item,
+                count: *count,
+            });
+        }
+        events.push(Event::StoryAdvanced {
+            chapter: self.story.chapter,
+        });
     }
 
     fn pick_up(&mut self, id: u32, events: &mut Vec<Event>) -> Result<(), GameError> {
@@ -1115,6 +1199,9 @@ impl Game {
                         .ok_or(GameError::NoSuchSlot)?,
                 );
             }
+            Command::Befriend { .. } if self.battle.as_ref().is_some_and(|b| b.rival.is_some()) => {
+                return Err(GameError::NotNow);
+            }
             Command::Befriend { item } => {
                 if let Some(item) = item {
                     if !item.is_berry() {
@@ -1211,6 +1298,25 @@ impl Game {
     /// The moves of a turn: guarding first, then by speed. A wild creature that rests
     /// does not act.
     fn play_turn(&mut self, ally_move: Option<MoveId>, events: &mut Vec<Event>) {
+        let start = events.len();
+        let rival = self.battle.as_ref().is_some_and(|b| b.rival.is_some());
+        self.play_turn_inner(ally_move, events);
+        // Against Kaï, his creatures are told as his, not as wild ones.
+        if rival {
+            for e in &mut events[start..] {
+                if let Event::Moved { side, .. }
+                | Event::Tired { side, .. }
+                | Event::Guarding { side, .. }
+                | Event::Healed { side, .. } = e
+                    && *side == Side::Wild
+                {
+                    *side = Side::Rival;
+                }
+            }
+        }
+    }
+
+    fn play_turn_inner(&mut self, ally_move: Option<MoveId>, events: &mut Vec<Event>) {
         let Some(ally) = self.lead() else { return };
         let battle = self.battle.as_mut().expect("in battle");
         battle.turn += 1;
@@ -1258,14 +1364,14 @@ impl Game {
         for side in order {
             let mv = match side {
                 Side::Ally => ally_move,
-                Side::Wild => wild_move,
+                Side::Wild | Side::Rival => wild_move,
             };
             let Some(mv) = mv else { continue };
             let battle = self.battle.as_mut().expect("in battle");
             let gentle = self.settings.gentle;
             let (user, target) = match side {
                 Side::Ally => (&mut self.team[ally], &mut battle.wild),
-                Side::Wild => (&mut battle.wild, &mut self.team[aim]),
+                Side::Wild | Side::Rival => (&mut battle.wild, &mut self.team[aim]),
             };
             if user.is_tired() {
                 continue;
@@ -1291,7 +1397,7 @@ impl Game {
                 MoveKind::Damage { power } => {
                     let other = match side {
                         Side::Ally => Side::Wild,
-                        Side::Wild => Side::Ally,
+                        Side::Wild | Side::Rival => Side::Ally,
                     };
                     let guarded = guard[other as usize];
                     let effect =
@@ -1366,6 +1472,34 @@ impl Game {
             }
         }
         let battle = self.battle.as_mut().expect("in battle");
+        // Against the rival: the next of his creatures, or the win.
+        if battle.wild.is_tired()
+            && let Some(rest) = battle.rival.as_mut()
+        {
+            let level = battle.wild.level;
+            let next = (!rest.is_empty()).then(|| rest.remove(0));
+            match next {
+                Some(c) => {
+                    events.push(Event::RivalSends {
+                        species: c.species,
+                        stage: c.stage,
+                        level: c.level,
+                    });
+                    battle.wild = c;
+                    battle.healed = false;
+                }
+                None => {
+                    self.battle = None;
+                }
+            }
+            for &f in &fighters {
+                self.reward(f, level, events);
+            }
+            if self.battle.is_none() {
+                self.rival_beaten(events);
+            }
+            return;
+        }
         if battle.wild.is_tired() && !battle.resting {
             // Calmed, not defeated: it rests, and can now be befriended easily.
             battle.resting = true;
@@ -1549,12 +1683,15 @@ impl Game {
             if !battle.resting {
                 out.extend((0..self.team[ally].moves.len()).map(|slot| Command::Fight { slot }));
             }
-            out.push(Command::Befriend { item: None });
-            for berry in ItemId::ALL
-                .into_iter()
-                .filter(|i| i.is_berry() && self.count(*i) > 0)
-            {
-                out.push(Command::Befriend { item: Some(berry) });
+            // The rival's creatures are his friends: no reaching out to them.
+            if battle.rival.is_none() {
+                out.push(Command::Befriend { item: None });
+                for berry in ItemId::ALL
+                    .into_iter()
+                    .filter(|i| i.is_berry() && self.count(*i) > 0)
+                {
+                    out.push(Command::Befriend { item: Some(berry) });
+                }
             }
             if self.team[ally].hp < self.team[ally].max_hp() {
                 for tea in teas {
@@ -1666,6 +1803,7 @@ impl Game {
                 c.sex = Some(crate::creature::Sex::of(c.species, game.rng.unit()));
             }
         }
+        game.story = game.story.upgraded();
         if game.team.is_empty() {
             return Err(LoadError::Invalid("no creature in the team".into()));
         }
@@ -1832,7 +1970,11 @@ mod tests {
         use crate::story::{Line, Speaker, speaker_at};
         let mut game = Game::new(9);
         let talk = |game: &mut Game, sp: Speaker| {
-            game.position = speaker_at(sp);
+            game.position = if sp == Speaker::Kai {
+                crate::story::rival_at(game.story.chapter)
+            } else {
+                speaker_at(sp)
+            };
             let id = game
                 .nearby_people()
                 .into_iter()
@@ -1848,24 +1990,63 @@ mod tests {
                 _ => None,
             })
         };
+        // Win every battle against Kaï, his creatures one after the other.
+        let beat_kai = |game: &mut Game| {
+            let chapter = game.story.chapter;
+            let events = talk(game, Speaker::Kai);
+            assert_eq!(said(&events), Some(Line::Ask(chapter)));
+            assert!(game.battle.as_ref().is_some_and(|b| b.rival.is_some()));
+            assert!(!game.actions().contains(&Command::Befriend { item: None }));
+            game.team[0].level = game.team[0].level.max(40);
+            game.team[0].restore();
+            let mut sent = 0;
+            for _ in 0..200 {
+                if game.battle.is_none() {
+                    break;
+                }
+                game.team[0].restore();
+                let events = game.apply(Command::Fight { slot: 0 }).unwrap();
+                sent += events
+                    .iter()
+                    .filter(|e| matches!(e, Event::RivalSends { .. }))
+                    .count();
+            }
+            assert!(game.battle.is_none(), "the battle against Kaï ends");
+            assert_eq!(
+                sent + 1,
+                crate::story::rival_team(
+                    match chapter {
+                        1 => 0,
+                        4 => 1,
+                        7 => 2,
+                        _ => 3,
+                    },
+                    crate::data::Element::Plant
+                )
+                .len()
+            );
+            assert_eq!(game.story.chapter, chapter + 1);
+        };
         // Mamie Aroha starts it.
         let events = talk(&mut game, Speaker::Aroha);
         assert_eq!(said(&events), Some(Line::Thanks(0)));
         assert_eq!(game.story.chapter, 1);
+        // Her grandson Kaï, the rival, is waiting.
+        beat_kai(&mut game);
         // Tama asks for a creature of water first.
         let events = talk(&mut game, Speaker::Tama);
-        assert_eq!(said(&events), Some(Line::Ask(1)));
+        assert_eq!(said(&events), Some(Line::Ask(2)));
         game.team.push(Creature::new(SpeciesId::Ondo, 5));
         let events = talk(&mut game, Speaker::Tama);
-        assert_eq!(said(&events), Some(Line::Thanks(1)));
-        assert!(events.contains(&Event::StoryAdvanced { chapter: 2 }));
+        assert_eq!(said(&events), Some(Line::Thanks(2)));
+        assert!(events.contains(&Event::StoryAdvanced { chapter: 3 }));
         // Someone out of turn just chats.
         let events = talk(&mut game, Speaker::Hine);
         assert_eq!(said(&events), Some(Line::Chat(Speaker::Hine)));
         // To the end.
         game.journal.visited.insert(PlaceId::Lake);
         talk(&mut game, Speaker::Lila);
-        game.team[0].level = 9;
+        beat_kai(&mut game);
         talk(&mut game, Speaker::Rongo);
         for s in [
             SpeciesId::Braiso,
@@ -1875,14 +2056,22 @@ mod tests {
             SpeciesId::Fernu,
             SpeciesId::Pebbo,
             SpeciesId::Glimmi,
+            SpeciesId::Mousso,
         ] {
             game.journal.befriended.insert(s);
         }
         talk(&mut game, Speaker::Hine);
+        beat_kai(&mut game);
         game.team[0].stage = 1;
         talk(&mut game, Speaker::Keeper);
+        beat_kai(&mut game);
         talk(&mut game, Speaker::Aroha);
         assert!(game.story.done());
+        // Kaï stays by his grandmother.
+        let kai = crate::story::rival(game.story.chapter).expect("Kaï at the camp");
+        game.position = kai.at;
+        let events = game.apply(Command::Talk { id: kai.id }).unwrap();
+        assert_eq!(said(&events), Some(Line::Chat(Speaker::Kai)));
         // And it is saved.
         let back = Game::load(&game.save()).unwrap();
         assert!(back.story.done());
@@ -1941,6 +2130,7 @@ mod tests {
             at: [0, 0],
             wild_id: 0,
             together: false,
+            rival: None,
         });
         assert!(game.actions().contains(&Command::Together { on: true }));
         let events = game.apply(Command::Together { on: true }).unwrap();
@@ -1994,6 +2184,7 @@ mod tests {
             at: [0, 0],
             wild_id: 0,
             together: false,
+            rival: None,
         });
         game.add_item(ItemId::SpicyBerry, 1);
         let events = game
@@ -2025,6 +2216,7 @@ mod tests {
             at: [0, 0],
             wild_id: 0,
             together: false,
+            rival: None,
         });
         let items = game.inventory.clone();
         let mut tired = false;
@@ -2053,6 +2245,7 @@ mod tests {
             at: [0, 0],
             wild_id: 0,
             together: false,
+            rival: None,
         });
         assert_eq!(game.apply(Command::Leave).unwrap(), vec![Event::Left]);
         assert!(game.battle.is_none());
@@ -2072,6 +2265,7 @@ mod tests {
                 at: [0, 0],
                 wild_id: 0,
                 together: false,
+                rival: None,
             });
             let before = game.team[0].hp;
             game.apply(Command::Befriend { item: None }).unwrap();
@@ -2175,6 +2369,7 @@ mod tests {
             at: [0, 0],
             wild_id: 0,
             together: false,
+            rival: None,
         });
         let events = game.apply(Command::Reorder { from: 5, to: 2 }).unwrap();
         assert_eq!(events.len(), 1, "{events:?}");
