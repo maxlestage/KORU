@@ -272,6 +272,23 @@ pub const WATER: f32 = -0.45;
 /// The height of the wild lands at `(x, z)` (metres): plains and rolling hills, lakes
 /// where it is wet, mountains with their snow where the land rises.
 pub fn wild_height(x: f32, z: f32) -> f32 {
+    let raw = raw_wild_height(x, z);
+    // Where people live, the land is flat, and above the water.
+    let p = decimetres(x, z);
+    let mut h = raw;
+    for s in koru_core::story::settlements_near(p, 320) {
+        let (cx, cz) = (s.at[0] as f32 / 10.0, s.at[1] as f32 / 10.0);
+        let flat = raw_wild_height(cx, cz).max(WATER + 0.9);
+        let d = ((x - cx).powi(2) + (z - cz).powi(2)).sqrt();
+        let r = s.radius as f32 / 10.0;
+        let k = 1.0 - smoothstep(r, r + 30.0, d);
+        h += (flat - h) * k;
+    }
+    h
+}
+
+/// The land of the wild lands, before the villages flatten it.
+fn raw_wild_height(x: f32, z: f32) -> f32 {
     let [e, w, _] = koru_core::world::field(f64::from(x), f64::from(z));
     let (e, w) = (e as f32, w as f32);
     let noise = Noise(4243);
@@ -282,8 +299,8 @@ pub fn wild_height(x: f32, z: f32) -> f32 {
     let peaks = smoothstep(0.55, 0.85, e);
     h += peaks * peaks * 34.0 * (0.7 + n2 * 0.6);
     let lake = smoothstep(0.58, 0.68, w) * (1.0 - smoothstep(0.55, 0.65, e));
-    // Shallow lakes: one wades in them up to the knees.
-    h + (-0.95 - h) * lake
+    // Lakes: wading at the shore, swimming in the middle.
+    h + (-2.4 - h) * lake
 }
 
 /// The colour of the land anywhere: the valley's, the wild lands', blended between.
@@ -316,6 +333,25 @@ pub(crate) fn biome_grass(b: koru_core::world::Biome) -> (Rgba, Rgba) {
 /// The colour of the wild lands: the grass of the biome in patches, sand by the water,
 /// rock on the slopes and the heights, snow on the peaks.
 fn wild_land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
+    let c = wild_ground(x, z, h, slope);
+    // The beaten earth of the villages, the paved square of the town.
+    match koru_core::story::settlement_at(decimetres(x, z)) {
+        Some(s) => {
+            let (cx, cz) = (s.at[0] as f32 / 10.0, s.at[1] as f32 / 10.0);
+            let d = ((x - cx).powi(2) + (z - cz).powi(2)).sqrt() / (s.radius as f32 / 10.0);
+            let n = Noise(31).at(x * 0.4, z * 0.4);
+            let earth = match s.kind {
+                koru_core::story::SettlementKind::Town => mix(hex("#b9b0a0"), hex("#a39a8a"), n),
+                _ => mix(hex("#b8996a"), hex("#a88a5e"), n),
+            };
+            let k = (1.0 - smoothstep(0.55, 0.95, d)) * (0.75 + n * 0.25);
+            mix(c, earth, k)
+        }
+        None => c,
+    }
+}
+
+fn wild_ground(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
     let b = koru_core::world::biome(decimetres(x, z)).unwrap_or(koru_core::world::Biome::Plains);
     let patches = Noise(8);
     let p = patches.at(x * 0.15, z * 0.15) * 0.65 + patches.at(x * 0.55, z * 0.55) * 0.35;
@@ -539,9 +575,18 @@ pub fn environment(place: PlaceId) -> Environment {
 /// The camera while exploring: low behind the player, looking ahead, so that the land
 /// rises to the horizon and the sky shows. Returns the eye and the point looked at.
 pub fn follow_camera(player: V3) -> (V3, V3) {
-    let (x, z) = (player[0], player[2] - 6.4);
+    follow_camera_around(player, 0.0)
+}
+
+/// The camera behind the player, turned `yaw` degrees around them (0: looking along +Z).
+pub fn follow_camera_around(player: V3, yaw: f32) -> (V3, V3) {
+    let (s, c) = yaw.to_radians().sin_cos();
+    let (x, z) = (player[0] - s * 6.4, player[2] - c * 6.4);
     let y = (player[1] + 3.4).max(ground_height(x, z) + 1.4);
-    ([x, y, z], [player[0], player[1] + 1.0, player[2] + 3.2])
+    (
+        [x, y, z],
+        [player[0] + s * 3.2, player[1] + 1.0, player[2] + c * 3.2],
+    )
 }
 
 /// The vertical field of view for a screen of this width / height: wider on a phone held

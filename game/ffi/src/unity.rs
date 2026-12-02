@@ -87,6 +87,7 @@ namespace Koru
         [DllImport(Lib)] public static extern IntPtr koru_director_draw(IntPtr director, uint index, [Out] float[] draw);
         [DllImport(Lib)] public static extern IntPtr koru_director_grass(IntPtr director);
         [DllImport(Lib)] public static extern IntPtr koru_director_tap(IntPtr director, float x, float y, float width, float height);
+        [DllImport(Lib)] public static extern void koru_director_orbit(IntPtr director, float degrees);
         [DllImport(Lib)] public static extern IntPtr koru_director_steer(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
         [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
@@ -177,7 +178,7 @@ namespace Koru
     [Serializable] public class KoruQuestDto { public string title; public string goal; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool scan; public int scan_ms; }
-    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruSettingsDto settings; public KoruActionDto[] actions; }
+    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
     [Serializable] public class KoruResultDto { public bool ok; public string error; public KoruEventDto[] events; public KoruEffectDto[] effects; public KoruStateDto state; }
@@ -328,13 +329,22 @@ namespace Koru
 
         /// A tap on the world itself, not on a button (the buttons take their taps first):
         /// Rust's director says what it means; the first command the game accepts is played.
+        float lastX;
+
         void WorldTap()
         {
             var e = Event.current;
             if (e.type == EventType.MouseDown && e.button == 0)
             {
                 downAt = e.mousePosition;
+                lastX = e.mousePosition.x;
                 down = true;
+            }
+            else if (e.type == EventType.MouseDrag && e.button == 0 && down)
+            {
+                // A drag across the world turns the camera around the character.
+                if ((e.mousePosition - downAt).magnitude > unit * 0.5f) scene.Orbit((e.mousePosition.x - lastX) * 0.35f);
+                lastX = e.mousePosition.x;
             }
             else if (e.type == EventType.MouseUp && e.button == 0 && down)
             {
@@ -469,10 +479,12 @@ namespace Koru
             if (left) top.x = safe.x + pad * 2 + u * 1.8f;
             GUI.Box(top, GUIContent.none, panel);
             GUI.DrawTexture(new Rect(top.x + pad, top.y + pad, u * 1.3f, u * 1.3f), Image("logo", 96), ScaleMode.ScaleToFit);
-            if (state.quest != null && !string.IsNullOrEmpty(state.quest.title))
+            // The story first, while it goes on; then the quests of the journal.
+            var banner = state.story != null && !string.IsNullOrEmpty(state.story.goal) && !state.story_done ? state.story : state.quest;
+            if (banner != null && !string.IsNullOrEmpty(banner.title))
             {
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), state.quest.title, title);
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), state.quest.goal, small);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), banner.title, title);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), banner.goal, small);
             }
             var handRect = new Rect(left ? safe.x + pad : safe.xMax - pad - u * 1.8f, safe.y + pad, u * 1.8f, u * 2.1f);
             if (GUI.Button(handRect, left ? "◀" : "▶", button)) ToggleHand();
@@ -1038,6 +1050,12 @@ namespace Koru
         {
             if (director == IntPtr.Zero) return null;
             return KoruNative.Take(KoruNative.koru_director_steer(director, x, y));
+        }
+
+        /// Turns the camera around the character (a drag across the world).
+        public void Orbit(float degrees)
+        {
+            if (director != IntPtr.Zero) KoruNative.koru_director_orbit(director, degrees);
         }
 
         static Color C(float[] e, int i)

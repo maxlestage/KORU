@@ -696,7 +696,7 @@ fn creatures(ctx: &Ctx<'_>) -> Element {
                             };
                             let species =
                                 koru_view::species(c.key).unwrap_or(koru_core::SpeciesId::Fernu);
-                            let kind = koru_core::text::element(species.def().element, gl);
+                            let kind = koru_core::text::kind(species, gl);
                             let text = koru_core::text::species_story(species, gl);
                             li().class("creature")
                                 .attr("data-reveal", "zoom")
@@ -705,7 +705,7 @@ fn creatures(ctx: &Ctx<'_>) -> Element {
                                     r#"{}<h3>{}</h3><span class="chip">{}</span><p>{}</p>"#,
                                     art::creature(c, 0, ""),
                                     c.name,
-                                    escape(kind),
+                                    escape(&kind),
                                     escape(text)
                                 ))
                         })),

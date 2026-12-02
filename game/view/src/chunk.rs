@@ -594,6 +594,18 @@ pub fn chunk(ix: i32, iz: i32) -> Model {
             let px = gx as f32 + 0.5 + luck.range(-0.45, 0.45);
             let pz = gz as f32 + 0.5 + luck.range(-0.45, 0.45);
             let h = height(px, pz);
+            // Nothing grows on the streets and in the gardens of the villages.
+            if koru_core::story::settlements_near(decimetres(px, pz), 30)
+                .iter()
+                .any(|s| {
+                    let d = ((px - s.at[0] as f32 / 10.0).powi(2)
+                        + (pz - s.at[1] as f32 / 10.0).powi(2))
+                    .sqrt();
+                    d < s.radius as f32 / 10.0 + 2.0
+                })
+            {
+                continue;
+            }
             match koru_core::world::biome(decimetres(px, pz)) {
                 None => valley_cell(px, pz, ground_height(px, pz), &mut luck, &mut out),
                 Some(b) => wild_cell(px, pz, h, b, &mut luck, &mut out),
@@ -641,7 +653,25 @@ pub fn chunk(ix: i32, iz: i32) -> Model {
                 .extend([a, a + 1, a + r, a + r, a + 1, a + r + 1]);
         }
     }
+    // The buildings of the villages and the houses alone whose door is in this chunk.
+    let middle = decimetres(x0 + CHUNK / 2.0, z0 + CHUNK / 2.0);
+    let mut built = Mesh::default();
+    for s in koru_core::story::settlements_near(middle, (CHUNK * 10.0) as i32) {
+        for b in koru_core::story::buildings(&s) {
+            let (bx, bz) = (b.at[0] as f32 / 10.0, b.at[1] as f32 / 10.0);
+            if chunk_of(bx, bz) != (ix, iz) {
+                continue;
+            }
+            built.add(
+                &crate::village::building(&b),
+                Place::at([bx, ground_height(bx, bz), bz]).rot([0.0, b.yaw as f32, 0.0]),
+            );
+        }
+    }
     let mut parts = vec![Part::fixed("land", land_mesh)];
+    if !built.positions.is_empty() {
+        parts.push(Part::fixed("buildings", built.faceted()));
+    }
     if !out.grass.positions.is_empty() {
         parts.push(Part::fixed("grass", out.grass));
     }

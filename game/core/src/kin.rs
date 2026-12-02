@@ -1,14 +1,14 @@
-//! The 140 species of the world beyond the ten drawn by hand: 150 in all. Each one is
+//! The 483 species of the world beyond the ten drawn by hand: 493 in all. Each one is
 //! built from its number, always the same: its element, its shape and features, its
 //! colours, its names at the three stages, where it lives, its statistics and moves.
 //! The engines draw it from its [`Look`]; the texts describe it in three languages.
 
 use std::sync::OnceLock;
 
-use crate::data::{Element, ItemId, MoveId, PlaceId, Species, SpeciesId, Stats};
+use crate::data::{Element, ItemId, MoveId, PlaceId, Rarity, Species, SpeciesId, Stats};
 
 /// How many species are built here (the others are drawn by hand).
-pub const COUNT: u16 = 140;
+pub const COUNT: u16 = 483;
 
 /// The shape of a species, for the engines to draw it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +84,10 @@ fn learnset(element: Element, sturdy: bool) -> &'static [(u8, MoveId)] {
         (Element::Fire, true) => &[(1, Bump), (1, Spark), (5, Guard), (12, Blaze)],
         (Element::Air, false) => &[(1, Bump), (1, Breeze), (5, Cheer), (12, Gale)],
         (Element::Air, true) => &[(1, Bump), (1, Breeze), (5, Guard), (12, Gale)],
+        (Element::Fairy, false) => &[(1, Bump), (1, Twinkle), (5, Cheer), (12, Starfall)],
+        (Element::Fairy, true) => &[(1, Bump), (1, Twinkle), (5, Guard), (12, Starfall)],
+        (Element::Ice, false) => &[(1, Bump), (1, Frost), (5, Cheer), (12, Blizzard)],
+        (Element::Ice, true) => &[(1, Bump), (1, Frost), (5, Guard), (12, Blizzard)],
     }
 }
 
@@ -126,6 +130,18 @@ fn colors(element: Element) -> (&'static [&'static str], &'static [&'static str]
             ],
             &["#8f74f0", "#ffb347", "#5cb8ff", "#ff8a9c"],
         ),
+        Element::Fairy => (
+            &[
+                "#ffb8e0", "#f8c8ff", "#ffd0e8", "#e8b8ff", "#ffc0d8", "#fde0ff",
+            ],
+            &["#ff6fb5", "#b98cff", "#ffe08a", "#7fe0d0"],
+        ),
+        Element::Ice => (
+            &[
+                "#cdeffd", "#b8e4f5", "#e0f6ff", "#a8d8f0", "#d8f0f8", "#c0e8ff",
+            ],
+            &["#4f9fd8", "#ffffff", "#8fb4ff", "#5fc8c0"],
+        ),
     }
 }
 
@@ -139,6 +155,8 @@ fn places(element: Element) -> &'static [PlaceId] {
         Element::Water => &[River, Lake, Grove, Cave],
         Element::Fire => &[Grove, Cave, Summit, Cliffs],
         Element::Air => &[Meadow, Cliffs, Summit, River],
+        Element::Fairy => &[Grove, Meadow, Lake, River],
+        Element::Ice => &[Summit, Cliffs, Cave, Lake],
     }
 }
 
@@ -204,7 +222,7 @@ fn build() -> Vec<Kin> {
     (0..COUNT)
         .map(|i| {
             // The elements turn, so that each has as many species.
-            let element = Element::ALL[usize::from(i % 6)];
+            let element = Element::ALL[usize::from(i % 8)];
             let r = |n: u64, k: usize| roll(i, n, k);
             let body = match element {
                 Element::Plant => [0, 5, 4, 7, 1][r(1, 5)],
@@ -213,6 +231,8 @@ fn build() -> Vec<Kin> {
                 Element::Water => [1, 7, 0, 7, 5][r(1, 5)],
                 Element::Fire => [0, 1, 7, 5, 6][r(1, 5)],
                 Element::Air => [6, 4, 3, 6, 0][r(1, 5)],
+                Element::Fairy => [3, 4, 0, 6, 3][r(1, 5)],
+                Element::Ice => [2, 0, 7, 5, 1][r(1, 5)],
             };
             let crest = match element {
                 Element::Plant => [2, 2, 0, 5][r(2, 4)],
@@ -221,6 +241,8 @@ fn build() -> Vec<Kin> {
                 Element::Water => [0, 1, 0, 2][r(2, 4)],
                 Element::Fire => [3, 3, 1, 0][r(2, 4)],
                 Element::Air => [0, 2, 5, 1][r(2, 4)],
+                Element::Fairy => [5, 4, 2, 5][r(2, 4)],
+                Element::Ice => [4, 1, 4, 0][r(2, 4)],
             };
             let tail = match element {
                 Element::Water => [4, 4, 1, 2][r(3, 4)],
@@ -261,6 +283,8 @@ fn build() -> Vec<Kin> {
                 Element::Water => ["on", "ru", "ma", "ne", "pla", "bu", "va", "ri"],
                 Element::Fire => ["bra", "fla", "pi", "ca", "fu", "ro", "che", "ta"],
                 Element::Air => ["plu", "ve", "ze", "ai", "no", "pa", "fi", "su"],
+                Element::Fairy => ["fay", "lu", "pi", "mi", "ela", "ly", "fae", "ni"],
+                Element::Ice => ["gi", "cri", "ne", "glo", "fri", "bli", "ki", "sno"],
             };
             let middles = [
                 "", "ba", "li", "mo", "ri", "ta", "no", "su", "ki", "po", "ne", "lo",
@@ -318,11 +342,41 @@ fn build() -> Vec<Kin> {
                 4 => [35, 35, 30],
                 _ => [45, 45, 10],
             };
+            // Almost one in two has a second element (plant and fairy, water and ice…).
+            let second = (r(60, 20) < 9).then(|| {
+                let others: Vec<Element> = Element::ALL
+                    .iter()
+                    .copied()
+                    .filter(|e| *e != element)
+                    .collect();
+                others[r(61, others.len())]
+            });
+            // Most are common; a few are rare; one in forty is legendary, and stronger.
+            let rarity = match r(62, 40) {
+                0 => Rarity::Legendary,
+                1..=5 => Rarity::Rare,
+                6..=15 => Rarity::Uncommon,
+                _ => Rarity::Common,
+            };
+            let boost = match rarity {
+                Rarity::Legendary => 8,
+                Rarity::Rare => 4,
+                Rarity::Uncommon => 1,
+                Rarity::Common => 0,
+            };
+            let base = stats(
+                base.hp + boost * 2,
+                base.attack + boost,
+                base.defense + boost,
+                base.speed + boost,
+            );
             Kin {
                 species: Species {
                     id: SpeciesId::Kin(i),
                     key,
                     element,
+                    second,
+                    rarity,
                     base,
                     growth,
                     learnset: learnset(element, matches!(body, 2 | 5) || r(40, 2) == 0),
@@ -343,14 +397,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_hundred_and_forty_species_all_different() {
+    fn four_hundred_and_eighty_three_species_all_different() {
         let all = all();
         assert_eq!(all.len(), usize::from(COUNT));
         let mut keys: Vec<&str> = all.iter().map(|k| k.species.key).collect();
         keys.extend(TAKEN);
         keys.sort_unstable();
         keys.dedup();
-        assert_eq!(keys.len(), 150);
+        assert_eq!(keys.len(), 493);
         for k in all {
             assert!(k.species.key.chars().all(|c| c.is_ascii_lowercase()));
             assert!(k.names.iter().all(|n| n.len() >= 3));
@@ -359,8 +413,19 @@ mod tests {
         // Each element has its share.
         for e in Element::ALL {
             let n = all.iter().filter(|k| k.species.element == e).count();
-            assert!(n >= 23, "{e:?}: {n}");
+            assert!(n >= 55, "{e:?}: {n}");
         }
+        // Many have two elements (plant and fairy…), a few are rare or legendary.
+        let duals = all.iter().filter(|k| k.species.second.is_some()).count();
+        assert!(duals > 150, "{duals}");
+        assert!(all.iter().any(
+            |k| k.species.element == Element::Plant && k.species.second == Some(Element::Fairy)
+        ));
+        let legend = all
+            .iter()
+            .filter(|k| k.species.rarity == Rarity::Legendary)
+            .count();
+        assert!((5..30).contains(&legend), "{legend}");
         // The same every time.
         assert_eq!(kin(17).names, all[17].names);
         // They live in the world, beside the species drawn by hand.

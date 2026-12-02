@@ -92,6 +92,12 @@ namespace Koru
             return KoruNative.Take(KoruNative.koru_director_steer(director, x, y));
         }
 
+        /// Turns the camera around the character (a drag across the world).
+        public void Orbit(float degrees)
+        {
+            if (director != IntPtr.Zero) KoruNative.koru_director_orbit(director, degrees);
+        }
+
         static Color C(float[] e, int i)
         {
             return new Color(e[i], e[i + 1], e[i + 2], 1f);

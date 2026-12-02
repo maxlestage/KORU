@@ -74,7 +74,7 @@ fn creature(
 ) -> serde_json::Value {
     serde_json::json!({
         "species": c.species, "key": c.species.key(), "name": text::species(c.species, c.stage),
-        "element": text::element(c.species.def().element, g.lang),
+        "element": text::kind(c.species, g.lang),
         "stage": c.stage, "level": c.level, "hp": c.hp, "max_hp": c.max_hp(), "bond": c.bond,
         "can_evolve": c.can_evolve(), "actions": actions,
         "xp": c.xp, "xp_next": c.xp_to_next(), "sex": c.sex(), "sex_symbol": c.sex().symbol(),
@@ -119,7 +119,7 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
         "bestiary": game.bestiary().into_iter().map(|e| serde_json::json!({
             "key": e.species.key(),
             "name": if e.seen { text::species(e.species, e.best_stage) } else { text::unknown(g.lang) },
-            "element": if e.seen { text::element(e.species.def().element, g.lang) } else { "?" },
+            "element": if e.seen { text::kind(e.species, g.lang) } else { "?".into() },
             "story": if e.seen { text::species_story(e.species, g.lang) } else { "" },
             "seen": e.seen, "befriended": e.befriended, "owned": e.owned, "stage": e.best_stage,
         })).collect::<Vec<_>>(),
@@ -133,6 +133,12 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "item": i, "name": text::item(*i, g.lang), "count": n,
         })).collect::<Vec<_>>(),
         "quest": quest,
+        // The story: its title, and what to do next.
+        "story": serde_json::json!({
+            "title": koru_core::tales::title(g.lang),
+            "goal": koru_core::tales::goal(game.story.chapter, g.lang),
+        }),
+        "story_done": game.story.done(),
         "settings": game.settings,
         "actions": actions,
     })
@@ -306,7 +312,7 @@ mod tests {
             let state = &result["state"];
             assert_eq!(state["zone_name"], "La Clairière des fougères");
             assert_eq!(state["team_size"], 7);
-            assert_eq!(state["bestiary"].as_array().unwrap().len(), 150);
+            assert_eq!(state["bestiary"].as_array().unwrap().len(), 493);
             assert!(state["team"][0]["xp_next"].as_u64().unwrap() > 0);
             assert!(["♂", "♀", "⚥"].contains(&state["team"][0]["sex_symbol"].as_str().unwrap()));
             assert_eq!(state["bestiary"][1]["name"], "Créature inconnue");

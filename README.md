@@ -228,6 +228,13 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Toucher une créature** fait marcher jusqu'à elle ; un combat ne commence qu'avec le
   bouton « Rencontrer ». Au-dessus d'une espèce déjà amie flotte un cœur, et son bouton
   le dit (« ♥ déjà ami »).
+- **Nager et plonger** : les lacs des Terres sauvages ont un fond ; là où on n'a plus pied,
+  le personnage nage (crawl en avançant, sur place à l'arrêt, animations de la bibliothèque
+  libre de Quaternius) et les créatures flottent. « Plonger » fait rencontrer ce qui vit
+  sous l'eau (`Command::Dive`).
+- **La caméra tourne** : glisser le doigt sur le monde fait tourner la caméra autour du
+  personnage, dans le navigateur comme dans Unity (`koru_director_orbit`) ; le joystick
+  suit la direction de la caméra.
 - **Tous ensemble** : en combat, jusqu'à trois créatures de l'équipe jouent en même
   temps (la première avec l'attaque choisie, les autres avec leur meilleure), la
   créature sauvage joue avec l'une d'elles, et toutes gagnent de l'expérience.
@@ -322,6 +329,35 @@ et, dans le navigateur, des rides et des reflets suivent le courant.
 |---|---|
 | ![Le monde vu du ciel](game/view/previews/world-aerial.png) | ![Le long du ruisseau](game/view/previews/open-stream.png) |
 
+### L'histoire et les gens du monde
+
+**Le réveil du Grand Koru** ([`story.rs`](game/core/src/story.rs), textes dans
+[`tales.rs`](game/core/src/tales.rs)) : la vieille fougère du cœur de la vallée ne se
+déroule plus. Mamie Aroha, au campement, envoie le joueur à la rencontre des gens du pays,
+sept chapitres, chacun demandant quelque chose qu'on fait de toute façon en jouant :
+
+| Chapitre | Qui | Où | Ce qu'il faut |
+|---|---|---|---|
+| 1 | Mamie Aroha | le campement | lui parler |
+| 2 | Tama, le meunier | le village de **Brumeval**, au sud-ouest | une créature d'eau |
+| 3 | Lila, la cartographe | sa maison isolée sur la colline, à l'est | avoir vu le lac |
+| 4 | Le capitaine Rongo | la ville de **Port-Koru**, loin à l'ouest | une créature de tête niveau 8 |
+| 5 | Hine, la guérisseuse | le village de **Pierrefeu**, au nord | six espèces amies |
+| 6 | Le Gardien | sa cabane au-dessus du sommet | une créature qui a évolué |
+| 7 | Mamie Aroha | le campement | le dénouement |
+
+Chaque chapitre a sa récompense ; rien ne peut être raté. Un **« ! » doré** flotte au-dessus
+de la personne à aller voir, le bandeau du haut dit où aller, et toucher quelqu'un fait
+marcher jusqu'à lui puis lui parler (`Command::Talk`).
+
+**Le monde est habité** : une ville (Port-Koru : place pavée, fontaine, marché, mairies,
+une vingtaine de maisons, un phare), des villages autour de leur puits, et des **maisons
+isolées** dans les Terres sauvages, toujours aux mêmes endroits, de plus en plus loin. Leurs
+habitants ont un nom et quelque chose à dire, qui change d'une fois à l'autre. Les
+maisons ([`village.rs`](game/view/src/village.rs)) ont huit styles (murs, colombages,
+toits, volets) ; la terre est aplanie sous les villages et rien n'y pousse ni n'y rôde.
+Les habitants sont des personnages parmi les 250, dessinés comme le joueur.
+
 ### Les créatures du joueur
 
 - **Une équipe de 7 créatures**, dans l'ordre que le joueur veut, **à tout moment** :
@@ -329,11 +365,18 @@ et, dans le navigateur, des rides et des reflets suivent le courant.
   remplacement (la créature sauvage joue son tour), déplacer les autres est libre.
 - **Le refuge** accueille les autres ; hors combat, une créature y va ou en revient d'un
   geste.
-- **Le bestiaire** liste les 150 espèces : inconnue (silhouette), vue ou amie, avec sa
-  description, son élément et combien voyagent avec le joueur.
-- **150 espèces en tout.** Dix sont dessinées à la main : Fernu, Pebbo, Lumi, Ondo,
+- **Le bestiaire** liste les 493 espèces : inconnue (silhouette), vue ou amie, avec sa
+  description, son ou ses éléments, sa rareté (★ peu commune, ★★ rare, ★★★ légendaire)
+  et combien voyagent avec le joueur.
+- **Huit éléments** : végétal, pierre, lumière, eau, feu, air, **fée** et **glace**,
+  chacun fort contre certains et faible contre d'autres. **Près d'une espèce sur deux a
+  deux éléments** (végétal et fée, eau et glace…) : une attaque compte contre les deux.
+- **La rareté** : la plupart sont communes, certaines peu communes ou rares (et plus
+  fortes) ; les **légendaires** ne se rencontrent qu'en plongeant ou très loin du
+  campement.
+- **493 espèces en tout.** Dix sont dessinées à la main : Fernu, Pebbo, Lumi, Ondo,
   Braiso, Plumo, Glimmi (papillon de nuit lanterne), Ruisso (loutre), Mousso (hérisson
-  moussu) et Ventou (boule de duvet de pissenlit). Les **140 autres** sont construites
+  moussu) et Ventou (boule de duvet de pissenlit). Les **483 autres** sont construites
   par [`kin.rs`](game/core/src/kin.rs) à partir de leur numéro, toujours de la même
   façon : élément (autant d'espèces pour chacun), silhouette (ronde, ovale, rocher,
   flottante, duvet, trapue, oiseau, allongée), oreilles, crête, ailes, dos (piquants,

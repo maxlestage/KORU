@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::creature::Creature;
 use crate::data::{
-    Effect, ItemId, MoveId, MoveKind, PLACES, PlaceId, SpeciesId, Zone, effectiveness, move_def,
-    place,
+    Effect, ItemId, MoveId, MoveKind, PLACES, PlaceId, SpeciesId, Zone, effectiveness_both,
+    move_def, place,
 };
 use crate::quest::{Goal, QuestId, Quests};
 use crate::rng::Rng;
@@ -74,6 +74,12 @@ pub enum Command {
     },
     /// Battle: walk away. Always works, never costs anything.
     Leave,
+    /// In the deep water of a lake: dive, and meet what lives there.
+    Dive,
+    /// Talk with someone of the world (a person of the story or someone who lives there).
+    Talk {
+        id: u32,
+    },
     /// In a battle: the team plays together (up to three creatures, each one attacking)
     /// or only the creature in front.
     Together {
@@ -196,6 +202,18 @@ pub enum Event {
     Switched {
         species: SpeciesId,
         stage: u8,
+    },
+    /// The player dives under the surface.
+    Dived,
+    /// Someone says something.
+    Said {
+        id: u32,
+        role: crate::story::Role,
+        line: crate::story::Line,
+    },
+    /// A chapter of the story is over; `chapter` is the next one.
+    StoryAdvanced {
+        chapter: u8,
     },
     /// The team plays together, or only the creature in front again.
     Together {
@@ -335,6 +353,9 @@ pub struct Game {
     pub loot: Vec<Loot>,
     #[serde(default)]
     pub next_id: u32,
+    /// The story: the chapter reached.
+    #[serde(default)]
+    pub story: crate::story::Story,
 }
 
 impl Game {
@@ -359,6 +380,7 @@ impl Game {
             wilds: Vec::new(),
             loot: Vec::new(),
             next_id: 1,
+            story: crate::story::Story::default(),
         };
         let roll = game.rng.unit();
         game.team[0].sex = Some(crate::creature::Sex::of(SpeciesId::Fernu, roll));
@@ -464,16 +486,16 @@ impl Game {
                 here[0] + (angle.cos() * d) as i32,
                 here[1] + (angle.sin() * d) as i32,
             ];
+            // Nobody roams inside the villages.
+            if crate::story::settlement_at(at).is_some() {
+                continue;
+            }
             let Some(biome) = world::biome(at) else {
                 continue;
             };
             let elements = biome.elements();
             let element = elements[usize::from(self.rng.chance(0.5))];
-            let kin: Vec<SpeciesId> = SpeciesId::ALL
-                .into_iter()
-                .filter(|s| s.def().element == element)
-                .collect();
-            let Some(species) = self.rng.pick(&kin).copied() else {
+            let Some(species) = self.pick_species(element, false) else {
                 continue;
             };
             let level = self.rng.range(level.saturating_sub(2).max(1), level + 2) as u8;
@@ -601,6 +623,133 @@ impl Game {
         events.push(Event::Encounter {
             species: w.species,
             level: w.level,
+        });
+        Ok(())
+    }
+
+    /// A species of this element for the wild lands; `deep`: one found by diving.
+    fn pick_species(&mut self, element: crate::data::Element, deep: bool) -> Option<SpeciesId> {
+        // Of that element (first or second), weighted by rarity; legendary ones only deep
+        // under the water, or very far from the camp.
+        let far = world::distance(self.position, world::region(PlaceId::Camp).center) > 25_000;
+        let table: Vec<(SpeciesId, u32)> = SpeciesId::ALL
+            .into_iter()
+            .filter(|s| s.def().element == element || s.def().second == Some(element))
+            .map(|s| (s, s.def().rarity.weight(deep || far)))
+            .filter(|(_, w)| *w > 0)
+            .collect();
+        let total: u32 = table.iter().map(|(_, w)| w).sum();
+        if total == 0 {
+            return None;
+        }
+        let mut roll = (self.rng.unit() * f64::from(total)) as u32;
+        for (s, w) in &table {
+            if roll < *w {
+                return Some(*s);
+            }
+            roll -= w;
+        }
+        table.last().map(|(s, _)| *s)
+    }
+
+    /// Diving in the deep water of a lake: what lives under the surface comes to see.
+    fn dive(&mut self, events: &mut Vec<Event>) -> Result<(), GameError> {
+        if !world::deep_water(self.position) {
+            return Err(GameError::NotNow);
+        }
+        if self.lead().is_none() {
+            return Err(GameError::Tired);
+        }
+        let species = self
+            .pick_species(crate::data::Element::Water, true)
+            .ok_or(GameError::NotNow)?;
+        let from_home = world::distance(self.position, world::region(PlaceId::Camp).center);
+        let level = (4.0 + f64::from(from_home) / 40.0).min(42.0) as u32;
+        let level = self.rng.range(level.saturating_sub(1).max(1), level + 2) as u8;
+        events.push(Event::Dived);
+        self.petted = false;
+        self.journal.explorations += 1;
+        self.journal.seen.insert(species);
+        let mut wild = Creature::new(species, level);
+        wild.sex = Some(crate::creature::Sex::of(species, self.rng.unit()));
+        self.battle = Some(Battle {
+            wild,
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+            at: self.position,
+            wild_id: 0,
+            together: false,
+        });
+        events.push(Event::Encounter { species, level });
+        Ok(())
+    }
+
+    /// Whether what a chapter asks is there.
+    pub fn need_met(&self, need: crate::story::Need) -> bool {
+        use crate::story::Need;
+        match need {
+            Need::Nothing => true,
+            Need::WaterFriend => self
+                .team
+                .iter()
+                .chain(&self.refuge)
+                .any(|c| c.element() == crate::data::Element::Water),
+            Need::Visited(p) => self.journal.visited.contains(&p),
+            Need::LeadLevel(l) => self.team.first().is_some_and(|c| c.level >= l),
+            Need::Species(n) => self.journal.befriended.len() >= n,
+            Need::Evolved => self.team.iter().chain(&self.refuge).any(|c| c.stage > 0),
+        }
+    }
+
+    /// The people within reach, nearest first.
+    pub fn nearby_people(&self) -> Vec<crate::story::Npc> {
+        crate::story::npcs_near(self.position, world::REACH)
+    }
+
+    fn talk(&mut self, id: u32, events: &mut Vec<Event>) -> Result<(), GameError> {
+        use crate::story::{CHAPTERS, Line, Role};
+        let npc = self
+            .nearby_people()
+            .into_iter()
+            .find(|n| n.id == id)
+            .ok_or(GameError::NotNeighbor)?;
+        let chats = self.story.chats;
+        self.story.chats += 1;
+        let line = match npc.role {
+            Role::Villager { seed, .. } => Line::Villager(seed.wrapping_add(chats as u8)),
+            Role::Story(sp) => match self.story.current() {
+                Some(ch) if ch.speaker == sp => {
+                    let chapter = self.story.chapter;
+                    if self.need_met(ch.need) {
+                        events.push(Event::Said {
+                            id,
+                            role: npc.role,
+                            line: Line::Thanks(chapter),
+                        });
+                        self.story.chapter += 1;
+                        for (item, count) in CHAPTERS[usize::from(chapter)].reward {
+                            self.add_item(*item, *count);
+                            events.push(Event::Gained {
+                                item: *item,
+                                count: *count,
+                            });
+                        }
+                        events.push(Event::StoryAdvanced {
+                            chapter: self.story.chapter,
+                        });
+                        return Ok(());
+                    }
+                    Line::Ask(chapter)
+                }
+                _ => Line::Chat(sp),
+            },
+        };
+        events.push(Event::Said {
+            id,
+            role: npc.role,
+            line,
         });
         Ok(())
     }
@@ -808,6 +957,8 @@ impl Game {
                 self.walk_to(to, events);
             }
             Command::Approach { id } => self.meet(id, events)?,
+            Command::Talk { id } => self.talk(id, events)?,
+            Command::Dive => self.dive(events)?,
             Command::PickUp { id } => self.pick_up(id, events)?,
             Command::Explore => {
                 if self.lead().is_none() {
@@ -1143,7 +1294,8 @@ impl Game {
                         Side::Wild => Side::Ally,
                     };
                     let guarded = guard[other as usize];
-                    let effect = effectiveness(move_def(mv).element, target.element());
+                    let effect =
+                        effectiveness_both(move_def(mv).element, target.element(), target.second());
                     let mut damage = damage(user, target, mv, power, effect, &mut self.rng);
                     if guarded {
                         damage *= 0.5;
@@ -1186,7 +1338,11 @@ impl Game {
                 let MoveKind::Damage { power } = move_def(mv).kind else {
                     continue;
                 };
-                let effect = effectiveness(move_def(mv).element, battle.wild.element());
+                let effect = effectiveness_both(
+                    move_def(mv).element,
+                    battle.wild.element(),
+                    battle.wild.second(),
+                );
                 // Helpers play a little more softly than the creature in front.
                 let damage = damage(user, &battle.wild, mv, power, effect, &mut self.rng) * 0.7;
                 let damage = (damage.round() as u16).max(1).min(battle.wild.hp);
@@ -1445,6 +1601,14 @@ impl Game {
         if !self.petted && !self.team.is_empty() {
             out.push(Command::Pet { slot: 0 });
         }
+        // In deep water: dive.
+        if self.lead().is_some() && world::deep_water(self.position) {
+            out.push(Command::Dive);
+        }
+        // The people around: talk with them.
+        for n in self.nearby_people().into_iter().take(2) {
+            out.push(Command::Talk { id: n.id });
+        }
         if self.lead().is_some() {
             for w in self.nearby_wilds().into_iter().take(3) {
                 out.push(Command::Approach { id: w.id });
@@ -1586,8 +1750,8 @@ fn choose_move(wild: &Creature, target: &Creature, healed: bool, rng: &mut Rng) 
         .max_by_key(|m| match move_def(**m).kind {
             MoveKind::Damage { power } => {
                 (f64::from(power)
-                    * effectiveness(move_def(**m).element, target.element()).multiplier())
-                    as u32
+                    * effectiveness_both(move_def(**m).element, target.element(), target.second())
+                        .multiplier()) as u32
             }
             _ => 0,
         })
@@ -1623,7 +1787,9 @@ mod tests {
                 Command::Go {
                     to: PlaceId::Meadow
                 },
-                Command::Pet { slot: 0 }
+                Command::Pet { slot: 0 },
+                // Mamie Aroha, at the camp, starts the story.
+                Command::Talk { id: 0 },
             ]
         );
         let events = game
@@ -1659,6 +1825,106 @@ mod tests {
         assert!(befriended);
         assert_eq!(game.team.len(), 2);
         assert!(game.quests.done >= 2);
+    }
+
+    #[test]
+    fn the_story_goes_from_one_person_to_the_next() {
+        use crate::story::{Line, Speaker, speaker_at};
+        let mut game = Game::new(9);
+        let talk = |game: &mut Game, sp: Speaker| {
+            game.position = speaker_at(sp);
+            let id = game
+                .nearby_people()
+                .into_iter()
+                .find(|n| n.role == crate::story::Role::Story(sp))
+                .expect("someone to talk to")
+                .id;
+            assert!(game.actions().contains(&Command::Talk { id }));
+            game.apply(Command::Talk { id }).unwrap()
+        };
+        let said = |events: &[Event]| {
+            events.iter().find_map(|e| match e {
+                Event::Said { line, .. } => Some(*line),
+                _ => None,
+            })
+        };
+        // Mamie Aroha starts it.
+        let events = talk(&mut game, Speaker::Aroha);
+        assert_eq!(said(&events), Some(Line::Thanks(0)));
+        assert_eq!(game.story.chapter, 1);
+        // Tama asks for a creature of water first.
+        let events = talk(&mut game, Speaker::Tama);
+        assert_eq!(said(&events), Some(Line::Ask(1)));
+        game.team.push(Creature::new(SpeciesId::Ondo, 5));
+        let events = talk(&mut game, Speaker::Tama);
+        assert_eq!(said(&events), Some(Line::Thanks(1)));
+        assert!(events.contains(&Event::StoryAdvanced { chapter: 2 }));
+        // Someone out of turn just chats.
+        let events = talk(&mut game, Speaker::Hine);
+        assert_eq!(said(&events), Some(Line::Chat(Speaker::Hine)));
+        // To the end.
+        game.journal.visited.insert(PlaceId::Lake);
+        talk(&mut game, Speaker::Lila);
+        game.team[0].level = 9;
+        talk(&mut game, Speaker::Rongo);
+        for s in [
+            SpeciesId::Braiso,
+            SpeciesId::Lumi,
+            SpeciesId::Plumo,
+            SpeciesId::Ondo,
+            SpeciesId::Fernu,
+            SpeciesId::Pebbo,
+            SpeciesId::Glimmi,
+        ] {
+            game.journal.befriended.insert(s);
+        }
+        talk(&mut game, Speaker::Hine);
+        game.team[0].stage = 1;
+        talk(&mut game, Speaker::Keeper);
+        talk(&mut game, Speaker::Aroha);
+        assert!(game.story.done());
+        // And it is saved.
+        let back = Game::load(&game.save()).unwrap();
+        assert!(back.story.done());
+        // Villagers have something to say, every time a little different.
+        let port = crate::story::settlement(crate::story::PORT_KORU).unwrap();
+        game.position = port.at;
+        let villager = crate::story::residents(&port)[3];
+        game.position = villager.at;
+        let a = said(&game.apply(Command::Talk { id: villager.id }).unwrap());
+        let b = said(&game.apply(Command::Talk { id: villager.id }).unwrap());
+        assert!(matches!(a, Some(Line::Villager(_))) && a != b);
+        assert!(
+            crate::text::describe(
+                &Event::Said {
+                    id: 0,
+                    role: villager.role,
+                    line: a.unwrap()
+                },
+                crate::text::Lang::Es
+            )
+            .contains('“')
+        );
+    }
+
+    #[test]
+    fn one_can_dive_in_a_lake_and_meet_what_lives_there() {
+        let mut game = Game::new(12);
+        // A lake of the wild lands, deep in its middle.
+        let lake = (0..400)
+            .flat_map(|i| (0..400).map(move |j| [-20_000 + i * 100, -20_000 + j * 100]))
+            .find(|p| world::deep_water(*p))
+            .expect("a lake");
+        game.position = lake;
+        assert!(game.actions().contains(&Command::Dive));
+        let events = game.apply(Command::Dive).unwrap();
+        assert_eq!(events[0], Event::Dived);
+        let battle = game.battle.as_ref().unwrap();
+        assert!(battle.wild.is(crate::data::Element::Water));
+        // Not on dry land.
+        let mut game = Game::new(12);
+        assert!(!game.actions().contains(&Command::Dive));
+        assert_eq!(game.apply(Command::Dive), Err(GameError::NotNow));
     }
 
     #[test]

@@ -19,6 +19,7 @@ pub mod render;
 pub mod stage;
 pub mod texture;
 pub mod textures;
+pub mod village;
 pub mod world;
 
 use koru_core::{PlaceId, SpeciesId};

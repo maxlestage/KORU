@@ -141,13 +141,22 @@ namespace Koru
 
         /// A tap on the world itself, not on a button (the buttons take their taps first):
         /// Rust's director says what it means; the first command the game accepts is played.
+        float lastX;
+
         void WorldTap()
         {
             var e = Event.current;
             if (e.type == EventType.MouseDown && e.button == 0)
             {
                 downAt = e.mousePosition;
+                lastX = e.mousePosition.x;
                 down = true;
+            }
+            else if (e.type == EventType.MouseDrag && e.button == 0 && down)
+            {
+                // A drag across the world turns the camera around the character.
+                if ((e.mousePosition - downAt).magnitude > unit * 0.5f) scene.Orbit((e.mousePosition.x - lastX) * 0.35f);
+                lastX = e.mousePosition.x;
             }
             else if (e.type == EventType.MouseUp && e.button == 0 && down)
             {
@@ -282,10 +291,12 @@ namespace Koru
             if (left) top.x = safe.x + pad * 2 + u * 1.8f;
             GUI.Box(top, GUIContent.none, panel);
             GUI.DrawTexture(new Rect(top.x + pad, top.y + pad, u * 1.3f, u * 1.3f), Image("logo", 96), ScaleMode.ScaleToFit);
-            if (state.quest != null && !string.IsNullOrEmpty(state.quest.title))
+            // The story first, while it goes on; then the quests of the journal.
+            var banner = state.story != null && !string.IsNullOrEmpty(state.story.goal) && !state.story_done ? state.story : state.quest;
+            if (banner != null && !string.IsNullOrEmpty(banner.title))
             {
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), state.quest.title, title);
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), state.quest.goal, small);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), banner.title, title);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), banner.goal, small);
             }
             var handRect = new Rect(left ? safe.x + pad : safe.xMax - pad - u * 1.8f, safe.y + pad, u * 1.8f, u * 2.1f);
             if (GUI.Button(handRect, left ? "◀" : "▶", button)) ToggleHand();

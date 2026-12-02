@@ -372,6 +372,7 @@ button{font:inherit;color:inherit}
 .page-hero--play .pill{margin-bottom:1rem}
 .game{display:grid;gap:.85rem;max-width:42rem;margin:0 auto}
 .gquest{display:flex;gap:.75rem;align-items:flex-start;padding:.9rem 1rem;border-radius:var(--radius-sm);background:rgba(255,207,110,.1);border:1px solid rgba(255,207,110,.35);line-height:1.4}
+.gquest--story{border-color:rgba(255,212,92,.45);background:linear-gradient(135deg,rgba(255,212,92,.12),transparent)}
 .gquest strong{color:var(--sun)}
 .gquest__icon{font-size:1.5rem;line-height:1}
 .gstage{border-radius:var(--radius);overflow:hidden;border:1px solid var(--line)}
@@ -517,7 +518,7 @@ button{font:inherit;color:inherit}
 /* The open world in 3D: the canvas, with the 2D scene as a light overlay */
 .gstage{position:relative}
 .gworld{display:none}
-.gworld.is-live{display:block;width:100%;height:min(64vh,34rem);touch-action:manipulation;cursor:pointer;background:#0f3a46}
+.gworld.is-live{display:block;width:100%;height:min(64vh,34rem);touch-action:pan-y;cursor:pointer;background:#0f3a46}
 .gstage:has(.gworld.is-live) .goverlay{position:absolute;inset:0;pointer-events:none}
 .gstage:has(.gworld.is-live) .gscene{min-height:0;height:100%;background:none!important;padding:.75rem;align-content:space-between}
 .gstage:has(.gworld.is-live) .gfoe__art,.gstage:has(.gworld.is-live) .gally__art,.gstage:has(.gworld.is-live) .gteam,.gstage:has(.gworld.is-live) .gplace__story{display:none}

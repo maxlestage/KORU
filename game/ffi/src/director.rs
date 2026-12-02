@@ -231,6 +231,17 @@ pub unsafe extern "C" fn koru_director_tap(
     }
 }
 
+/// Turns the camera around the character by `degrees` (a drag across the world).
+///
+/// # Safety
+/// `director` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_orbit(director: *mut KoruDirector, degrees: f32) {
+    if let Some(d) = unsafe { director.as_mut() } {
+        d.director.orbit(degrees);
+    }
+}
+
 /// A step with the joystick: `(x, y)` from −1 to 1, right and up on the screen. The
 /// command (JSON) to play, or null when the stick is barely pushed or in a battle. Free
 /// with `koru_string_free`.

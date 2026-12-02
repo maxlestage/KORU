@@ -12,8 +12,8 @@ use crate::anim::Anim;
 use crate::mesh::{Mesh, V3, add, cross, dot, mix, normalize, sub};
 use crate::model::{Environment, Model, Part};
 use crate::open::{
-    OpenStage, decimetres, environment, field_of_view, follow_camera, grass_around, ground_height,
-    item_model, open_stage,
+    OpenStage, decimetres, environment, field_of_view, follow_camera, follow_camera_around,
+    grass_around, ground_height, item_model, open_stage,
 };
 use crate::stage::{Effect, Target};
 
@@ -76,7 +76,7 @@ pub fn style(name: &str, creature: bool) -> Style {
             detail: 1.0,
             ..Style::MATT
         },
-        "props" => style(0.0, 1.0, 0.03, 5.0),
+        "props" | "buildings" => style(0.0, 1.0, 0.03, 5.0),
         "far" => style(0.0, 0.45, 0.0, 0.0),
         "water" => Style {
             detail: 2.0,
@@ -223,10 +223,17 @@ pub struct Director {
     /// The player's character, and how it looks.
     avatar: Actor,
     character: u8,
+    /// How far the player turned the camera around the character (degrees).
+    orbit: f32,
+    /// The people around, and who the story leads to.
+    people: Vec<koru_core::story::Npc>,
+    story_speaker: Option<koru_core::story::Speaker>,
     /// The species the player has already befriended: a heart floats over them.
     friends: std::collections::BTreeSet<String>,
     /// Whether the character walked during the last step.
     walking: bool,
+    /// In deep water: the character swims.
+    swimming: bool,
     /// Metres walked (the step of the walk cycle), and the pace in metres per second.
     stride: f32,
     pace: f32,
@@ -271,7 +278,11 @@ impl Director {
             avatar: Actor::new(String::new(), [0.0; 3]),
             character: 0,
             friends: std::collections::BTreeSet::new(),
+            orbit: 0.0,
+            people: Vec::new(),
+            story_speaker: None,
             walking: false,
+            swimming: false,
             stride: 0.0,
             pace: 0.0,
             wilds: BTreeMap::new(),
@@ -323,6 +334,8 @@ impl Director {
             .map(|w| format!("creature:{}:{}", w.species, w.stage))
             .collect();
         self.character = game.settings.character;
+        self.people = koru_core::story::npcs_near(game.position, 900);
+        self.story_speaker = game.story.current().map(|c| c.speaker);
         self.friends = game
             .journal
             .befriended
@@ -508,6 +521,12 @@ impl Director {
         let moved = sub(self.avatar.at, before);
         let step = dot([moved[0], 0.0, moved[2]], [moved[0], 0.0, moved[2]]).sqrt();
         self.walking = step > 0.4 * dt.max(1e-3);
+        // Deep water: swimming, the back just above the surface (lower when treading).
+        let a = self.avatar.at;
+        self.swimming = swimming_at(a);
+        if self.swimming {
+            self.avatar.at[1] = crate::open::WATER - if self.walking { 0.12 } else { 0.22 };
+        }
         if step < 2.0 {
             self.stride += step;
         }
@@ -582,7 +601,7 @@ impl Director {
             Some(b) => (b.camera, b.target),
             None => {
                 let p = self.avatar.at;
-                follow_camera(p)
+                follow_camera_around(p, self.orbit)
             }
         };
         let kc = (dt * 2.5).min(1.0);
@@ -594,6 +613,11 @@ impl Director {
             ]
         };
         self.camera = (towards(self.camera.0, eye), towards(self.camera.1, look));
+    }
+
+    /// Turns the camera around the character by `degrees` (a drag across the screen).
+    pub fn orbit(&mut self, degrees: f32) {
+        self.orbit = (self.orbit + degrees).rem_euclid(360.0);
     }
 
     /// The chunks of land to load and to drop: those within sight around the place the
@@ -709,7 +733,13 @@ impl Director {
         );
         // The creatures.
         let actor = |a: &Actor, roll: f32| {
-            let mut d = draw(a.key.clone(), a.at, [0.0, a.yaw, roll], 1.0, tf);
+            // In deep water, creatures float at the surface.
+            let at = if swimming_at(a.at) {
+                [a.at[0], crate::open::WATER - 0.25, a.at[2]]
+            } else {
+                a.at
+            };
+            let mut d = draw(a.key.clone(), at, [0.0, a.yaw, roll], 1.0, tf);
             d.creature = true;
             d.effect = a.effect.map(|(anim, start)| (anim, (t - start) as f32));
             d
@@ -726,6 +756,45 @@ impl Director {
         out.push(me);
         out.extend(self.team.iter().map(|a| actor(a, 0.0)));
         out.extend(self.wilds.values().map(|a| actor(a, 0.0)));
+        // The people of the world, turned towards the player when near; a golden "!" over
+        // the one the story leads to.
+        let me = self.avatar.at;
+        for n in &self.people {
+            let (x, z) = (n.at[0] as f32 / 10.0, n.at[1] as f32 / 10.0);
+            let at = [x, ground_height(x, z), z];
+            let d = sub([me[0], 0.0, me[2]], [x, 0.0, z]);
+            let near = dot(d, d) < 64.0;
+            let yaw = if near {
+                (-d[0]).atan2(-d[2]).to_degrees()
+            } else {
+                (n.id as f32 * 47.0) % 360.0
+            };
+            let mut p = draw(
+                format!("person:{}:idle0", n.person),
+                at,
+                [0.0, yaw, 0.0],
+                1.0,
+                tf,
+            );
+            p.creature = true;
+            out.push(p);
+            if let koru_core::story::Role::Story(sp) = n.role
+                && Some(sp) == self.story_speaker
+            {
+                let bob = if self.calm {
+                    0.0
+                } else {
+                    (tf * 2.2).sin() * 0.08
+                };
+                out.push(draw(
+                    "talk".to_owned(),
+                    add(at, [0.0, 2.15 + bob, 0.0]),
+                    [0.0, tf * 60.0 % 360.0, 0.0],
+                    1.6,
+                    tf,
+                ));
+            }
+        }
         // Over a creature already befriended, a small heart: no need to meet it again.
         for a in self.wilds.values() {
             let species = a.key.split(':').nth(1).unwrap_or("");
@@ -825,9 +894,21 @@ impl Director {
     /// not slide.
     fn pose(&self, now: f64) -> crate::people::Pose {
         use crate::people::{
-            IDLE_FRAMES, IDLE_SECONDS, JOG_FRAMES, JOG_STRIDE, Pose, WALK_FRAMES, WALK_STRIDE,
+            FLOAT_FRAMES, FLOAT_SECONDS, IDLE_FRAMES, IDLE_SECONDS, JOG_FRAMES, JOG_STRIDE, Pose,
+            SWIM_FRAMES, SWIM_STRIDE, WALK_FRAMES, WALK_STRIDE,
         };
         let frame = |cycle: f32, n: u8| ((cycle.rem_euclid(1.0)) * f32::from(n)) as u8 % n;
+        if self.swimming {
+            return if self.walking {
+                Pose::Swim(frame(self.stride / SWIM_STRIDE, SWIM_FRAMES))
+            } else {
+                Pose::Float(if self.calm {
+                    0
+                } else {
+                    frame((now as f32) / FLOAT_SECONDS, FLOAT_FRAMES)
+                })
+            };
+        }
         if !self.walking {
             // Still, in calm mode.
             Pose::Idle(if self.calm {
@@ -896,6 +977,28 @@ impl Director {
                 (d < reach).then_some(d)
             })
         };
+        // Someone of the world: talk with them (or walk up to them).
+        let person = self
+            .people
+            .iter()
+            .filter_map(|n| {
+                let (x, z) = (n.at[0] as f32 / 10.0, n.at[1] as f32 / 10.0);
+                near([x, ground_height(x, z) + 0.6, z], 1.8).map(|d| (d, n.id, [x, z]))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, id, at)) = person {
+            let me = self.avatar.at;
+            let d = sub([at[0], 0.0, at[1]], [me[0], 0.0, me[2]]);
+            let len = dot(d, d).sqrt().max(1e-3);
+            let stop = (len - 1.4).max(0.0) / len;
+            let p = decimetres(me[0] + d[0] * stop, me[2] + d[2] * stop);
+            // Up close, a tap talks; from afar, it walks up to them first.
+            return Some(if len < 4.0 {
+                vec![Command::Talk { id }, Command::Walk { x: p[0], z: p[1] }]
+            } else {
+                vec![Command::Walk { x: p[0], z: p[1] }]
+            });
+        }
         // A creature: walk up to it. A battle only starts from the button that offers it,
         // never from a tap meant to walk.
         let creature = self
@@ -954,6 +1057,12 @@ impl Director {
         }
         None
     }
+}
+
+/// Whether the water is deep enough to swim at `p` (the lakes of the wild lands).
+pub fn swimming_at(p: V3) -> bool {
+    ground_height(p[0], p[2]) < crate::open::WATER - 0.6
+        && !koru_core::world::in_valley(decimetres(p[0], p[2]))
 }
 
 #[cfg(test)]

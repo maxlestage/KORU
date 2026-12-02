@@ -158,6 +158,26 @@ pub fn field(x: f64, z: f64) -> [f64; 3] {
     [elevation, wet, woods]
 }
 
+/// Whether `p` is in the deep water of a lake of the wild lands: where one swims, and can
+/// dive.
+pub fn deep_water(p: Point) -> bool {
+    // Away from the valley (its land blends in over 20 m) and from the villages (flat).
+    let outside = (MIN[0] - p[0])
+        .max(p[0] - MAX[0])
+        .max(MIN[1] - p[1])
+        .max(p[1] - MAX[1]);
+    if outside < 250 || !crate::story::settlements_near(p, 320).is_empty() {
+        return false;
+    }
+    let [e, w, _] = field(f64::from(p[0]) / 10.0, f64::from(p[1]) / 10.0);
+    let smooth = |a: f64, b: f64, x: f64| {
+        let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let lake = smooth(0.58, 0.68, w) * (1.0 - smooth(0.55, 0.65, e));
+    lake > 0.68
+}
+
 /// The biome of a point of the wild lands (none in the valley).
 pub fn biome(p: Point) -> Option<Biome> {
     if in_valley(p) {

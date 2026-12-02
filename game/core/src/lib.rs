@@ -35,6 +35,8 @@ pub mod kin;
 pub mod quest;
 pub mod rng;
 pub mod settings;
+pub mod story;
+pub mod tales;
 pub mod text;
 pub mod world;
 
