@@ -173,6 +173,29 @@ impl Mesh {
         out
     }
 
+    /// Smooth normals again after the shape changed: each vertex takes the average of the
+    /// faces around it, turned the way its old normal looked.
+    pub fn smooth_normals(&mut self) {
+        let mut sum = vec![[0.0f32; 3]; self.positions.len()];
+        for t in self.indices.chunks(3) {
+            let [a, b, c] = [t[0] as usize, t[1] as usize, t[2] as usize];
+            let (pa, pb, pc) = (self.positions[a], self.positions[b], self.positions[c]);
+            let n = cross(sub(pb, pa), sub(pc, pa));
+            for i in [a, b, c] {
+                sum[i] = add(sum[i], n);
+            }
+        }
+        for (i, n) in sum.into_iter().enumerate() {
+            if dot(n, n) > 1e-12 {
+                let mut n = normalize(n);
+                if dot(n, self.normals[i]) < 0.0 {
+                    n = mul(n, -1.0);
+                }
+                self.normals[i] = n;
+            }
+        }
+    }
+
     /// Changes every colour.
     pub fn paint(mut self, f: impl Fn(V3, Rgba) -> Rgba) -> Mesh {
         for i in 0..self.positions.len() {

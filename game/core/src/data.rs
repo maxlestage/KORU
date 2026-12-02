@@ -214,15 +214,19 @@ pub enum ItemId {
     SpicyBerry,
     Tea,
     GreatTea,
+    /// An awakening seed: the creature that eats it grows one level. Found here and there,
+    /// several times.
+    AwakeningSeed,
 }
 
 impl ItemId {
-    pub const ALL: [ItemId; 5] = [
+    pub const ALL: [ItemId; 6] = [
         ItemId::SweetBerry,
         ItemId::SourBerry,
         ItemId::SpicyBerry,
         ItemId::Tea,
         ItemId::GreatTea,
+        ItemId::AwakeningSeed,
     ];
 
     /// Berries are offered to wild creatures to earn their trust.
@@ -253,23 +257,56 @@ pub enum SpeciesId {
     Ondo,
     Braiso,
     Plumo,
+    Glimmi,
+    Ruisso,
+    Mousso,
+    Ventou,
+    /// One of the 140 species built from their number (see [`crate::kin`]).
+    Kin(u16),
 }
 
 impl SpeciesId {
-    pub const ALL: [SpeciesId; 6] = [
-        SpeciesId::Fernu,
-        SpeciesId::Pebbo,
-        SpeciesId::Lumi,
-        SpeciesId::Ondo,
-        SpeciesId::Braiso,
-        SpeciesId::Plumo,
-    ];
+    /// The 150 species of the game: the ten drawn by hand, then the 140 others.
+    pub const ALL: [SpeciesId; 150] = {
+        let mut all = [SpeciesId::Fernu; 150];
+        let named = [
+            SpeciesId::Fernu,
+            SpeciesId::Pebbo,
+            SpeciesId::Lumi,
+            SpeciesId::Ondo,
+            SpeciesId::Braiso,
+            SpeciesId::Plumo,
+            SpeciesId::Glimmi,
+            SpeciesId::Ruisso,
+            SpeciesId::Mousso,
+            SpeciesId::Ventou,
+        ];
+        let mut i = 0;
+        while i < named.len() {
+            all[i] = named[i];
+            i += 1;
+        }
+        let mut k = 0;
+        while k < crate::kin::COUNT as usize {
+            all[named.len() + k] = SpeciesId::Kin(k as u16);
+            k += 1;
+        }
+        all
+    };
 
     pub fn def(self) -> &'static Species {
-        SPECIES
-            .iter()
-            .find(|s| s.id == self)
-            .expect("every species is defined")
+        match self {
+            SpeciesId::Kin(i) => &crate::kin::kin(i).species,
+            _ => SPECIES
+                .iter()
+                .find(|s| s.id == self)
+                .expect("every species is defined"),
+        }
+    }
+
+    /// One of the ten drawn by hand.
+    pub fn is_named(self) -> bool {
+        !matches!(self, SpeciesId::Kin(_))
     }
 
     /// A stable key for the engine's assets (`fernu`, `ondo`…).
@@ -290,6 +327,8 @@ pub struct Species {
     pub learnset: &'static [(u8, MoveId)],
     /// The berry it likes best: worth more trust.
     pub favorite: ItemId,
+    /// How often a creature of this species is male, female or both (weights).
+    pub sexes: [u8; 3],
 }
 
 const fn stats(hp: u16, attack: u16, defense: u16, speed: u16) -> Stats {
@@ -301,7 +340,10 @@ const fn stats(hp: u16, attack: u16, defense: u16, speed: u16) -> Stats {
     }
 }
 
-pub const SPECIES: [Species; 6] = [
+/// Most species: as many males as females, and a few that are both.
+const SEXES: [u8; 3] = [45, 45, 10];
+
+pub const SPECIES: [Species; 10] = [
     Species {
         id: SpeciesId::Fernu,
         key: "fernu",
@@ -315,6 +357,7 @@ pub const SPECIES: [Species; 6] = [
             (12, MoveId::FernStorm),
         ],
         favorite: ItemId::SweetBerry,
+        sexes: SEXES,
     },
     Species {
         id: SpeciesId::Pebbo,
@@ -329,6 +372,7 @@ pub const SPECIES: [Species; 6] = [
             (12, MoveId::Landslide),
         ],
         favorite: ItemId::SourBerry,
+        sexes: [25, 25, 50],
     },
     Species {
         id: SpeciesId::Lumi,
@@ -343,6 +387,7 @@ pub const SPECIES: [Species; 6] = [
             (12, MoveId::Prism),
         ],
         favorite: ItemId::SweetBerry,
+        sexes: SEXES,
     },
     Species {
         id: SpeciesId::Ondo,
@@ -357,6 +402,7 @@ pub const SPECIES: [Species; 6] = [
             (12, MoveId::Wave),
         ],
         favorite: ItemId::SourBerry,
+        sexes: SEXES,
     },
     Species {
         id: SpeciesId::Braiso,
@@ -371,6 +417,7 @@ pub const SPECIES: [Species; 6] = [
             (12, MoveId::Blaze),
         ],
         favorite: ItemId::SpicyBerry,
+        sexes: SEXES,
     },
     Species {
         id: SpeciesId::Plumo,
@@ -385,6 +432,67 @@ pub const SPECIES: [Species; 6] = [
             (12, MoveId::Gale),
         ],
         favorite: ItemId::SweetBerry,
+        sexes: SEXES,
+    },
+    Species {
+        id: SpeciesId::Glimmi,
+        key: "glimmi",
+        element: Element::Light,
+        base: stats(19, 13, 8, 14),
+        growth: stats(3, 3, 2, 3),
+        learnset: &[
+            (1, MoveId::Bump),
+            (1, MoveId::Glow),
+            (5, MoveId::Guard),
+            (12, MoveId::Prism),
+        ],
+        favorite: ItemId::SweetBerry,
+        sexes: [40, 40, 20],
+    },
+    Species {
+        id: SpeciesId::Ruisso,
+        key: "ruisso",
+        element: Element::Water,
+        base: stats(25, 12, 10, 11),
+        growth: stats(4, 2, 2, 2),
+        learnset: &[
+            (1, MoveId::Bump),
+            (1, MoveId::Splash),
+            (5, MoveId::Cheer),
+            (12, MoveId::Wave),
+        ],
+        favorite: ItemId::SpicyBerry,
+        sexes: SEXES,
+    },
+    Species {
+        id: SpeciesId::Mousso,
+        key: "mousso",
+        element: Element::Stone,
+        base: stats(30, 9, 15, 5),
+        growth: stats(5, 2, 3, 1),
+        learnset: &[
+            (1, MoveId::Bump),
+            (1, MoveId::Pebble),
+            (5, MoveId::Guard),
+            (12, MoveId::Landslide),
+        ],
+        favorite: ItemId::SweetBerry,
+        sexes: [30, 30, 40],
+    },
+    Species {
+        id: SpeciesId::Ventou,
+        key: "ventou",
+        element: Element::Air,
+        base: stats(20, 11, 9, 15),
+        growth: stats(3, 2, 2, 3),
+        learnset: &[
+            (1, MoveId::Bump),
+            (1, MoveId::Breeze),
+            (5, MoveId::Cheer),
+            (12, MoveId::Gale),
+        ],
+        favorite: ItemId::SourBerry,
+        sexes: SEXES,
     },
 ];
 
@@ -436,6 +544,7 @@ pub const PLACES: [Place; 8] = [
     Place {
         id: PlaceId::Camp,
         neighbors: &[PlaceId::Meadow],
+        // The camp stays a quiet place to rest.
         wild: &[],
         items: &[],
         camp: true,
@@ -445,8 +554,16 @@ pub const PLACES: [Place; 8] = [
     Place {
         id: PlaceId::Meadow,
         neighbors: &[PlaceId::Camp, PlaceId::River, PlaceId::Grove],
-        wild: &[(SpeciesId::Pebbo, 2, 3), (SpeciesId::Lumi, 2, 3)],
-        items: &[ItemId::SweetBerry, ItemId::SpicyBerry],
+        wild: &[
+            (SpeciesId::Pebbo, 2, 3),
+            (SpeciesId::Lumi, 2, 3),
+            (SpeciesId::Ventou, 2, 4),
+        ],
+        items: &[
+            ItemId::SweetBerry,
+            ItemId::SpicyBerry,
+            ItemId::AwakeningSeed,
+        ],
         camp: false,
         zone: Zone::FernGlade,
         requires: None,
@@ -454,8 +571,8 @@ pub const PLACES: [Place; 8] = [
     Place {
         id: PlaceId::River,
         neighbors: &[PlaceId::Meadow, PlaceId::Cave],
-        wild: &[(SpeciesId::Ondo, 3, 5)],
-        items: &[ItemId::SourBerry, ItemId::Tea],
+        wild: &[(SpeciesId::Ondo, 3, 5), (SpeciesId::Ruisso, 3, 5)],
+        items: &[ItemId::SourBerry, ItemId::Tea, ItemId::AwakeningSeed],
         camp: false,
         zone: Zone::FernGlade,
         requires: None,
@@ -463,8 +580,12 @@ pub const PLACES: [Place; 8] = [
     Place {
         id: PlaceId::Grove,
         neighbors: &[PlaceId::Meadow, PlaceId::Cave, PlaceId::Lake],
-        wild: &[(SpeciesId::Braiso, 4, 6), (SpeciesId::Plumo, 4, 6)],
-        items: &[ItemId::SweetBerry, ItemId::Tea],
+        wild: &[
+            (SpeciesId::Braiso, 4, 6),
+            (SpeciesId::Plumo, 4, 6),
+            (SpeciesId::Mousso, 4, 6),
+        ],
+        items: &[ItemId::SweetBerry, ItemId::Tea, ItemId::AwakeningSeed],
         camp: false,
         zone: Zone::FernGlade,
         requires: None,
@@ -476,6 +597,8 @@ pub const PLACES: [Place; 8] = [
             (SpeciesId::Ondo, 6, 9),
             (SpeciesId::Braiso, 6, 9),
             (SpeciesId::Pebbo, 6, 9),
+            (SpeciesId::Mousso, 6, 9),
+            (SpeciesId::Glimmi, 6, 9),
         ],
         items: &[ItemId::Tea, ItemId::GreatTea, ItemId::SpicyBerry],
         camp: false,
@@ -485,7 +608,11 @@ pub const PLACES: [Place; 8] = [
     Place {
         id: PlaceId::Cliffs,
         neighbors: &[PlaceId::Cave, PlaceId::Lake, PlaceId::Summit],
-        wild: &[(SpeciesId::Plumo, 8, 11), (SpeciesId::Pebbo, 8, 11)],
+        wild: &[
+            (SpeciesId::Plumo, 8, 11),
+            (SpeciesId::Pebbo, 8, 11),
+            (SpeciesId::Ventou, 8, 11),
+        ],
         items: &[ItemId::SourBerry, ItemId::Tea],
         camp: false,
         zone: Zone::WindyHeights,
@@ -494,8 +621,13 @@ pub const PLACES: [Place; 8] = [
     Place {
         id: PlaceId::Lake,
         neighbors: &[PlaceId::Grove, PlaceId::Cliffs],
-        wild: &[(SpeciesId::Lumi, 7, 10), (SpeciesId::Ondo, 8, 11)],
-        items: &[ItemId::SweetBerry, ItemId::Tea],
+        wild: &[
+            (SpeciesId::Lumi, 7, 10),
+            (SpeciesId::Ondo, 8, 11),
+            (SpeciesId::Glimmi, 7, 10),
+            (SpeciesId::Ruisso, 8, 11),
+        ],
+        items: &[ItemId::SweetBerry, ItemId::Tea, ItemId::AwakeningSeed],
         // A second camp: never a long walk back to rest.
         camp: true,
         zone: Zone::WindyHeights,
@@ -508,8 +640,9 @@ pub const PLACES: [Place; 8] = [
             (SpeciesId::Plumo, 11, 15),
             (SpeciesId::Lumi, 11, 15),
             (SpeciesId::Braiso, 11, 15),
+            (SpeciesId::Ventou, 11, 15),
         ],
-        items: &[ItemId::GreatTea, ItemId::SpicyBerry],
+        items: &[ItemId::GreatTea, ItemId::SpicyBerry, ItemId::AwakeningSeed],
         camp: false,
         zone: Zone::WindyHeights,
         requires: Some(QuestId::GrowTogether),

@@ -61,6 +61,9 @@ namespace UnityEngine
         public float x, y;
         public Vector2(float x, float y) { this.x = x; this.y = y; }
         public float magnitude { get { return (float)Math.Sqrt(x * x + y * y); } }
+        public Vector2 normalized { get { return this; } }
+        public static Vector2 zero { get { return new Vector2(0, 0); } }
+        public static Vector2 operator /(Vector2 a, float d) { return new Vector2(a.x / d, a.y / d); }
         public static Vector2 operator -(Vector2 a, Vector2 b) { return new Vector2(a.x - b.x, a.y - b.y); }
         public static Vector2 operator +(Vector2 a, Vector2 b) { return new Vector2(a.x + b.x, a.y + b.y); }
         public static Vector2 operator *(Vector2 a, float d) { return new Vector2(a.x * d, a.y * d); }
@@ -118,6 +121,7 @@ namespace UnityEngine
         public float xMax { get { return x + width; } }
         public float yMax { get { return y + height; } }
         public bool Contains(Vector2 point) { return false; }
+        public Vector2 center { get { return new Vector2(x + width / 2, y + height / 2); } }
     }
 
     public class RectOffset
@@ -205,6 +209,7 @@ namespace UnityEngine
         public EventType type { get; set; }
         public int button { get; set; }
         public Vector2 mousePosition { get; set; }
+        public void Use() { }
     }
 
     public static class Screen

@@ -82,6 +82,14 @@ namespace Koru
             return tap != null && tap.list != null ? tap.list : new string[0];
         }
 
+        /// A step with the joystick (x, y from -1 to 1, right and up): the command to play,
+        /// or null.
+        public string Steer(float x, float y)
+        {
+            if (director == IntPtr.Zero) return null;
+            return KoruNative.Take(KoruNative.koru_director_steer(director, x, y));
+        }
+
         static Color C(float[] e, int i)
         {
             return new Color(e[i], e[i + 1], e[i + 2], 1f);

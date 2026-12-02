@@ -103,6 +103,8 @@ static class Program
             KoruNative.koru_view_free(grass);
             string tap = KoruNative.Take(KoruNative.koru_director_tap(director, 195f, 560f, 390f, 640f));
             if (tap == null || !tap.Contains("walk")) return Fail("tap: " + tap);
+            string step = KoruNative.Take(KoruNative.koru_director_steer(director, 0f, 1f));
+            if (step == null || !step.Contains("walk")) return Fail("steer: " + step);
             IntPtr open = KoruNative.koru_view_open_world();
             if (KoruNative.koru_view_part_count(open) < 50) return Fail("open world");
             KoruNative.koru_view_free(open);

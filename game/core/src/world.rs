@@ -101,6 +101,9 @@ pub struct Wild {
     pub level: u8,
     pub at: Point,
     pub place: PlaceId,
+    /// Male, female or both: it keeps it when it is met.
+    #[serde(default)]
+    pub sex: Option<crate::creature::Sex>,
 }
 
 /// Something lying on the ground.

@@ -348,11 +348,13 @@ impl Game {
             loot: Vec::new(),
             next_id: 1,
         };
+        let roll = game.rng.unit();
+        game.team[0].sex = Some(crate::creature::Sex::of(SpeciesId::Fernu, roll));
         game.populate();
         game
     }
 
-    /// Keeps the world alive: three wild creatures and up to two things on the ground in
+    /// Keeps the world alive: five wild creatures and up to three things on the ground in
     /// every open region.
     fn populate(&mut self) {
         for region in &world::REGIONS {
@@ -368,28 +370,43 @@ impl Game {
                     region.center[1] + (angle.sin() * d) as i32,
                 ]
             };
-            while !here.wild.is_empty()
+            let table = crate::kin::wild_table(region.place);
+            let total: u32 = table.iter().map(|t| t.3).sum();
+            while !table.is_empty()
                 && self
                     .wilds
                     .iter()
                     .filter(|w| w.place == region.place)
                     .count()
-                    < 3
+                    < 5
             {
-                let (species, min, max) = *self.rng.pick(here.wild).expect("not empty");
+                let mut at = (self.rng.unit() * f64::from(total)) as u32;
+                let (species, min, max, _) = *table
+                    .iter()
+                    .find(|t| {
+                        if at < t.3 {
+                            true
+                        } else {
+                            at -= t.3;
+                            false
+                        }
+                    })
+                    .unwrap_or(&table[0]);
                 let level = self.rng.range(u32::from(min), u32::from(max)) as u8;
                 let at = spot(&mut self.rng);
+                let sex = crate::creature::Sex::of(species, self.rng.unit());
                 self.wilds.push(Wild {
                     id: self.next_id,
                     species,
                     level,
                     at,
                     place: region.place,
+                    sex: Some(sex),
                 });
                 self.next_id += 1;
             }
             while !here.items.is_empty()
-                && self.loot.iter().filter(|l| l.place == region.place).count() < 2
+                && self.loot.iter().filter(|l| l.place == region.place).count() < 3
             {
                 let item = *self.rng.pick(here.items).expect("not empty");
                 let count = if item.is_berry() {
@@ -462,8 +479,12 @@ impl Game {
         self.petted = false;
         self.journal.explorations += 1;
         self.journal.seen.insert(w.species);
+        let mut wild = Creature::new(w.species, w.level);
+        if w.sex.is_some() {
+            wild.sex = w.sex;
+        }
         self.battle = Some(Battle {
-            wild: Creature::new(w.species, w.level),
+            wild,
             trust: 0,
             resting: false,
             turn: 0,
@@ -755,10 +776,13 @@ impl Game {
         slot: usize,
         events: &mut Vec<Event>,
     ) -> Result<(), GameError> {
-        let amount = item.heal().ok_or(GameError::NotNow)?;
         if slot >= self.team.len() {
             return Err(GameError::NoSuchSlot);
         }
+        if item == ItemId::AwakeningSeed {
+            return self.awaken(slot, events);
+        }
+        let amount = item.heal().ok_or(GameError::NotNow)?;
         self.take_item(item)?;
         let c = &mut self.team[slot];
         // A great tea also wakes a tired creature.
@@ -770,6 +794,46 @@ impl Game {
             stage: c.stage,
             healed,
         });
+        Ok(())
+    }
+
+    /// An awakening seed: the creature grows one level, outside battles.
+    fn awaken(&mut self, slot: usize, events: &mut Vec<Event>) -> Result<(), GameError> {
+        if self.battle.is_some() || self.team[slot].level >= crate::data::MAX_LEVEL {
+            return Err(GameError::NotNow);
+        }
+        self.take_item(ItemId::AwakeningSeed)?;
+        let c = &mut self.team[slot];
+        let was_ready = c.can_evolve();
+        c.add_bond(2);
+        events.push(Event::ItemUsed {
+            item: ItemId::AwakeningSeed,
+            species: c.species,
+            stage: c.stage,
+            healed: 0,
+        });
+        let growth = c.gain_xp(c.xp_left());
+        for level in growth.levels {
+            events.push(Event::LevelUp {
+                species: c.species,
+                stage: c.stage,
+                level,
+            });
+        }
+        for mv in growth.learned {
+            events.push(Event::Learned {
+                species: c.species,
+                stage: c.stage,
+                mv,
+            });
+        }
+        if !was_ready && c.can_evolve() {
+            events.push(Event::EvolutionReady {
+                slot,
+                species: c.species,
+                stage: c.stage,
+            });
+        }
         Ok(())
     }
 
@@ -867,6 +931,7 @@ impl Game {
                         level: b.wild.level,
                         at: b.at,
                         place: world::region_at(b.at),
+                        sex: b.wild.sex,
                     });
                 }
                 events.push(Event::Left);
@@ -1102,6 +1167,15 @@ impl Game {
                 to: slot + 1,
             });
         }
+        if self.battle.is_none()
+            && self.count(ItemId::AwakeningSeed) > 0
+            && self.team[slot].level < crate::data::MAX_LEVEL
+        {
+            out.push(Command::UseItem {
+                item: ItemId::AwakeningSeed,
+                slot,
+            });
+        }
         if self.battle.is_none() && self.team.len() > 1 {
             out.push(Command::ToRefuge { slot });
         }
@@ -1205,6 +1279,15 @@ impl Game {
         for l in self.nearby_loot().into_iter().take(2) {
             out.push(Command::PickUp { id: l.id });
         }
+        if self.count(ItemId::AwakeningSeed) > 0
+            && let Some(lead) = self.lead()
+            && self.team[lead].level < crate::data::MAX_LEVEL
+        {
+            out.push(Command::UseItem {
+                item: ItemId::AwakeningSeed,
+                slot: lead,
+            });
+        }
         let teas: Vec<ItemId> = teas.collect();
         for (slot, c) in self.team.iter().enumerate() {
             if c.hp < c.max_hp() {
@@ -1234,6 +1317,17 @@ impl Game {
         }
         let mut game = file.game;
         game.settings = game.settings.sanitized();
+        // Older saves: every creature gets its sex.
+        let mut all: Vec<&mut Creature> =
+            game.team.iter_mut().chain(game.refuge.iter_mut()).collect();
+        if let Some(b) = game.battle.as_mut() {
+            all.push(&mut b.wild);
+        }
+        for c in all {
+            if c.sex.is_none() {
+                c.sex = Some(crate::creature::Sex::of(c.species, game.rng.unit()));
+            }
+        }
         if game.team.is_empty() {
             return Err(LoadError::Invalid("no creature in the team".into()));
         }
@@ -1573,7 +1667,7 @@ mod tests {
         assert_eq!(game.team.len(), 7);
         assert_eq!(game.refuge.len(), 1);
         let entries = game.bestiary();
-        assert_eq!(entries.len(), 6);
+        assert_eq!(entries.len(), SpeciesId::ALL.len());
 
         // In a battle: moving the ones behind is free, a new one in front is a switch.
         game.battle = Some(Battle {
@@ -1720,5 +1814,45 @@ mod tests {
                 );
             }
         }
+    }
+    #[test]
+    fn every_creature_has_a_sex_and_seeds_awaken() {
+        let mut game = Game::new(21);
+        assert!(game.team[0].sex.is_some());
+        assert!(game.wilds.iter().all(|w| w.sex.is_some()));
+        // More creatures in the world: five in every open region.
+        let meadow = game
+            .wilds
+            .iter()
+            .filter(|w| w.place == PlaceId::Meadow)
+            .count();
+        assert_eq!(meadow, 5);
+        // Every sex shows up among many creatures of one species.
+        let sexes: std::collections::BTreeSet<_> = (0..200)
+            .map(|i| crate::creature::Sex::of(SpeciesId::Lumi, f64::from(i) / 200.0))
+            .map(|s| s.symbol())
+            .collect();
+        assert_eq!(sexes.len(), 3);
+        // An old save without sexes gets them.
+        let mut json: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
+        json["game"]["team"][0]["sex"] = serde_json::Value::Null;
+        let loaded = Game::load(&json.to_string()).unwrap();
+        assert!(loaded.team[0].sex.is_some());
+        // An awakening seed: one level more, offered while one is in the bag.
+        game.add_item(ItemId::AwakeningSeed, 2);
+        let level = game.team[0].level;
+        let seed = Command::UseItem {
+            item: ItemId::AwakeningSeed,
+            slot: 0,
+        };
+        assert!(game.actions().contains(&seed));
+        assert!(game.team_actions(0).contains(&seed));
+        let events = game.apply(seed.clone()).unwrap();
+        assert_eq!(game.team[0].level, level + 1);
+        assert!(events.iter().any(|e| matches!(e, Event::LevelUp { .. })));
+        game.apply(seed.clone()).unwrap();
+        assert_eq!(game.team[0].level, level + 2);
+        assert!(!game.actions().contains(&seed));
+        assert!(game.apply(seed).is_err());
     }
 }

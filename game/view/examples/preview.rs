@@ -98,7 +98,45 @@ fn main() {
         target: [0.0, 0.55, 0.0],
         fov: 38.0,
     };
-    for species in SpeciesId::ALL {
+    // The 140 built species: a sheet of the first 48, at their second stage.
+    let (cell, cols, rows) = (180u32, 8u32, 6u32);
+    let mut sheet = vec![0u8; (cell * cols * cell * rows * 4) as usize];
+    let close = Camera {
+        position: [0.0, 0.85, -2.6],
+        target: [0.0, 0.55, 0.0],
+        fov: 40.0,
+    };
+    for (n, species) in SpeciesId::ALL
+        .into_iter()
+        .filter(|s| !s.is_named())
+        .take((cols * rows) as usize)
+        .enumerate()
+    {
+        let m = model::creature(species, 1);
+        let one = [Instance {
+            model: &m,
+            place: Place::at([0.0; 3]).rot([0.0, 20.0, 0.0]),
+            effect: None,
+        }];
+        let img = render(&env, &close, &one, cell, cell, 0.7);
+        let (cx, cy) = (n as u32 % cols, n as u32 / cols);
+        for y in 0..cell {
+            for x in 0..cell {
+                let from = ((y * cell + x) * 4) as usize;
+                let to = (((cy * cell + y) * cell * cols + cx * cell + x) * 4) as usize;
+                sheet[to..to + 4].copy_from_slice(&img.rgba[from..from + 4]);
+            }
+        }
+    }
+    let sheet = koru_view::texture::Image {
+        width: cell * cols,
+        height: cell * rows,
+        rgba: sheet,
+    };
+    std::fs::write(dir.join("kin-sheet.png"), sheet.to_png()).unwrap();
+    println!("kin-sheet.png");
+
+    for species in SpeciesId::ALL.into_iter().filter(|s| s.is_named()) {
         let models: Vec<_> = (0..3)
             .map(|stage| model::creature(species, stage))
             .collect();

@@ -54,6 +54,18 @@ fn button_list(g: &KoruGame, commands: Vec<Command>) -> Vec<serde_json::Value> {
         .collect()
 }
 
+/// Male, female or both, in words.
+fn sex_name(sex: koru_core::creature::Sex, lang: Lang) -> &'static str {
+    text::ui(
+        match sex {
+            koru_core::creature::Sex::Male => "male",
+            koru_core::creature::Sex::Female => "female",
+            koru_core::creature::Sex::Both => "both",
+        },
+        lang,
+    )
+}
+
 /// A creature of the team or the refuge, with what can be done with it.
 fn creature(
     g: &KoruGame,
@@ -65,6 +77,8 @@ fn creature(
         "element": text::element(c.species.def().element, g.lang),
         "stage": c.stage, "level": c.level, "hp": c.hp, "max_hp": c.max_hp(), "bond": c.bond,
         "can_evolve": c.can_evolve(), "actions": actions,
+        "xp": c.xp, "xp_next": c.xp_to_next(), "sex": c.sex(), "sex_symbol": c.sex().symbol(),
+        "sex_name": sex_name(c.sex(), g.lang),
     })
 }
 
@@ -113,6 +127,7 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "species": b.wild.species, "key": b.wild.species.key(),
             "name": text::species(b.wild.species, b.wild.stage), "level": b.wild.level,
             "hp": b.wild.hp, "max_hp": b.wild.max_hp(), "trust": b.trust, "resting": b.resting,
+            "sex": b.wild.sex(), "sex_symbol": b.wild.sex().symbol(), "sex_name": sex_name(b.wild.sex(), g.lang),
         })),
         "inventory": game.inventory.iter().map(|(i, n)| serde_json::json!({
             "item": i, "name": text::item(*i, g.lang), "count": n,
@@ -291,10 +306,12 @@ mod tests {
             let state = &result["state"];
             assert_eq!(state["zone_name"], "La Clairière des fougères");
             assert_eq!(state["team_size"], 7);
-            assert_eq!(state["bestiary"].as_array().unwrap().len(), 6);
+            assert_eq!(state["bestiary"].as_array().unwrap().len(), 150);
+            assert!(state["team"][0]["xp_next"].as_u64().unwrap() > 0);
+            assert!(["♂", "♀", "⚥"].contains(&state["team"][0]["sex_symbol"].as_str().unwrap()));
             assert_eq!(state["bestiary"][1]["name"], "Créature inconnue");
             let screen = state["settings_screen"].as_array().unwrap();
-            assert_eq!(screen.len(), 10);
+            assert_eq!(screen.len(), 14);
             assert_eq!(screen[0]["name"], "Main qui joue");
             assert_eq!(screen[1]["name"], "Balayage");
             assert_eq!(screen[0]["choices"][1]["selected"], true);

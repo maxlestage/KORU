@@ -45,12 +45,17 @@ fn pick(lang: Lang, t: T3) -> &'static str {
 /// The name of a creature at a stage of evolution (the same in every language).
 pub fn species(id: SpeciesId, stage: u8) -> &'static str {
     let names: [&str; 3] = match id {
+        SpeciesId::Kin(i) => crate::kin::kin(i).names,
         SpeciesId::Fernu => ["Fernu", "Fernel", "Fernaro"],
         SpeciesId::Pebbo => ["Pebbo", "Pebbrok", "Pebbalith"],
         SpeciesId::Lumi => ["Lumi", "Lumina", "Luminor"],
         SpeciesId::Ondo => ["Ondo", "Ondalis", "Ondoran"],
         SpeciesId::Braiso => ["Braiso", "Braisel", "Braisaro"],
         SpeciesId::Plumo => ["Plumo", "Plumeo", "Plumaris"],
+        SpeciesId::Glimmi => ["Glimmi", "Glimmeo", "Glimmira"],
+        SpeciesId::Ruisso => ["Ruisso", "Ruissel", "Ruissaro"],
+        SpeciesId::Mousso => ["Mousso", "Moussard", "Moussolith"],
+        SpeciesId::Ventou => ["Ventou", "Ventoli", "Ventarys"],
     };
     names[usize::from(stage.min(2))]
 }
@@ -101,6 +106,7 @@ pub fn item(i: ItemId, lang: Lang) -> &'static str {
             ItemId::SpicyBerry => ["Baie épicée", "Spicy berry", "Baya picante"],
             ItemId::Tea => ["Tisane", "Herbal tea", "Infusión"],
             ItemId::GreatTea => ["Grande tisane", "Great tea", "Gran infusión"],
+            ItemId::AwakeningSeed => ["Graine d'éveil", "Awakening seed", "Semilla del despertar"],
         },
     )
 }
@@ -175,6 +181,9 @@ pub fn place_story(p: PlaceId, lang: Lang) -> &'static str {
 
 /// The description of a species, for the bestiary.
 pub fn species_story(s: SpeciesId, lang: Lang) -> &'static str {
+    if let SpeciesId::Kin(i) = s {
+        return kin_story(i, lang);
+    }
     pick(
         lang,
         match s {
@@ -208,6 +217,28 @@ pub fn species_story(s: SpeciesId, lang: Lang) -> &'static str {
                 "Glides above the islands and spots hidden passages.",
                 "Planea sobre las islas y descubre pasajes ocultos.",
             ],
+            SpeciesId::Glimmi => [
+                "Un papillon de nuit aux ailes de lanterne : il danse au-dessus du lac.",
+                "A moth with lantern wings: it dances above the lake at night.",
+                "Una polilla con alas de farol: baila sobre el lago de noche.",
+            ],
+            SpeciesId::Ruisso => [
+                "Une petite loutre joueuse qui glisse sur les galets du ruisseau.",
+                "A playful little otter that slides over the pebbles of the stream.",
+                "Una nutria juguetona que se desliza por los guijarros del arroyo.",
+            ],
+            SpeciesId::Mousso => [
+                "Un hérisson couvert de mousse : sous ses pas, les champignons poussent.",
+                "A hedgehog covered in moss: mushrooms grow where it walks.",
+                "Un erizo cubierto de musgo: donde pisa, crecen setas.",
+            ],
+            // Told by `kin_story`, above.
+            SpeciesId::Kin(_) => ["", "", ""],
+            SpeciesId::Ventou => [
+                "Une boule de duvet portée par le vent, qui rit quand elle tourbillonne.",
+                "A ball of fluff carried by the wind, laughing as it twirls.",
+                "Una bola de pelusa llevada por el viento, que ríe al girar.",
+            ],
         },
     )
 }
@@ -232,6 +263,10 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
                 "El refugio está vacío.",
             ],
             "settings" => ["Réglages", "Settings", "Ajustes"],
+            "xp" => ["Expérience", "Experience", "Experiencia"],
+            "male" => ["Mâle", "Male", "Macho"],
+            "female" => ["Femelle", "Female", "Hembra"],
+            "both" => ["Les deux", "Both", "Ambos"],
             "scan_choose" => ["Choisir", "Choose", "Elegir"],
             _ => ["", "", ""],
         },
@@ -266,6 +301,14 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
                 "Velocidad del barrido",
             ],
             K::Detail => ["Détails du décor", "Scenery detail", "Detalle del paisaje"],
+            K::Skin => [
+                "Peau du personnage",
+                "Character's skin",
+                "Piel del personaje",
+            ],
+            K::Hair => ["Cheveux", "Hair", "Pelo"],
+            K::HairStyle => ["Coiffure", "Hairstyle", "Peinado"],
+            K::Outfit => ["Tenue", "Outfit", "Ropa"],
         },
     )
 }
@@ -313,6 +356,47 @@ pub fn setting_value(
         K::HighContrast => on_off(s.high_contrast),
         K::Gentle => on_off(s.gentle),
         K::Scan => on_off(s.scan),
+        K::Skin => pick(
+            lang,
+            [
+                ["Très claire", "Very light", "Muy clara"],
+                ["Claire", "Light", "Clara"],
+                ["Mate", "Tan", "Morena"],
+                ["Brune", "Brown", "Oscura"],
+                ["Foncée", "Dark", "Muy oscura"],
+            ][usize::from(s.skin.min(4))],
+        )
+        .into(),
+        K::Hair => pick(
+            lang,
+            [
+                ["Châtains", "Brown", "Castaño"],
+                ["Noirs", "Black", "Negro"],
+                ["Blonds", "Blond", "Rubio"],
+                ["Roux", "Red", "Pelirrojo"],
+                ["Bleus", "Blue", "Azul"],
+            ][usize::from(s.hair.min(4))],
+        )
+        .into(),
+        K::HairStyle => pick(
+            lang,
+            [
+                ["Courts", "Short", "Corto"],
+                ["Longs", "Long", "Largo"],
+                ["Chignon", "Bun", "Moño"],
+            ][usize::from(s.hair_style.min(2))],
+        )
+        .into(),
+        K::Outfit => pick(
+            lang,
+            [
+                ["Verte", "Green", "Verde"],
+                ["Bleue", "Blue", "Azul"],
+                ["Orange", "Orange", "Naranja"],
+                ["Violette", "Purple", "Morada"],
+            ][usize::from(s.outfit.min(3))],
+        )
+        .into(),
         K::Detail => pick(
             lang,
             match s.detail {
@@ -395,13 +479,22 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Less scenery: a calmer screen and a lighter load for the phone.",
                 "Menos paisaje: una pantalla más tranquila y menos carga para el teléfono.",
             ],
+            K::Skin | K::Hair | K::HairStyle | K::Outfit => [
+                "L'allure de ton personnage, qui explore avec ses créatures.",
+                "How your character looks, exploring with the creatures.",
+                "El aspecto de tu personaje, que explora con sus criaturas.",
+            ],
         },
     )
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 11] = [
+pub const UI_KEYS: [&str; 15] = [
     "settings",
+    "xp",
+    "male",
+    "female",
+    "both",
     "scan_choose",
     "creatures",
     "team",
@@ -512,9 +605,9 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Sube hasta la cumbre de las Cumbres del viento.",
             ],
             QuestId::FullJournal => [
-                "Lie-toi d'amitié avec les six espèces de créatures.",
-                "Befriend all six species of creatures.",
-                "Hazte amigo de las seis especies de criaturas.",
+                "Lie-toi d'amitié avec six espèces différentes.",
+                "Befriend six different species.",
+                "Hazte amigo de seis especies diferentes.",
             ],
         },
     )
@@ -744,6 +837,11 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("🌟 {} becomes {}!", name(*s, *from), name(*s, *to)),
             Lang::Es => format!("🌟 ¡{} se convierte en {}!", name(*s, *from), name(*s, *to)),
         },
+        Event::ItemUsed { item: ItemId::AwakeningSeed, species: s, stage, .. } => match lang {
+            Lang::Fr => format!("🌱 {} croque la graine d'éveil et sent une force nouvelle !", name(*s, *stage)),
+            Lang::En => format!("🌱 {} nibbles the awakening seed and feels new strength!", name(*s, *stage)),
+            Lang::Es => format!("🌱 ¡{} mordisquea la semilla del despertar y siente una fuerza nueva!", name(*s, *stage)),
+        },
         Event::ItemUsed { item: i, species: s, stage, healed } => match lang {
             Lang::Fr => format!("{} boit {} (+{healed}).", name(*s, *stage), lower_first(item(*i, lang))),
             Lang::En => format!("{} drinks the {} (+{healed}).", name(*s, *stage), lower_first(item(*i, lang))),
@@ -816,6 +914,217 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Es => format!("🗺️ Se abre un nuevo camino: ¡{}!", zone(*z, lang)),
         },
     }
+}
+
+/// The story of a built species: its shape, where it is met, and one of the habits of
+/// its element; written once for each language.
+fn kin_story(i: u16, lang: Lang) -> &'static str {
+    use std::sync::OnceLock;
+    static STORIES: OnceLock<Vec<[&'static str; 3]>> = OnceLock::new();
+    let all = STORIES.get_or_init(|| {
+        crate::kin::all()
+            .iter()
+            .map(|k| {
+                let body: T3 = match k.look.body {
+                    0 => [
+                        "Une petite boule pleine d'énergie",
+                        "A small ball full of energy",
+                        "Una bolita llena de energía",
+                    ],
+                    1 => [
+                        "Un être tout en rondeur",
+                        "A round little being",
+                        "Un ser todo redondo",
+                    ],
+                    2 => [
+                        "Une petite pierre vivante",
+                        "A little living stone",
+                        "Una piedrecita viva",
+                    ],
+                    3 => [
+                        "Un esprit léger qui flotte au-dessus du sol",
+                        "A light spirit floating above the ground",
+                        "Un espíritu ligero que flota sobre el suelo",
+                    ],
+                    4 => [
+                        "Une boule de duvet",
+                        "A ball of fluff",
+                        "Una bola de pelusa",
+                    ],
+                    5 => [
+                        "Une créature trapue et paisible",
+                        "A stocky, peaceful creature",
+                        "Una criatura rechoncha y tranquila",
+                    ],
+                    6 => [
+                        "Un oiselet curieux",
+                        "A curious little bird",
+                        "Un pajarito curioso",
+                    ],
+                    _ => [
+                        "Une créature agile au long corps",
+                        "A nimble creature with a long body",
+                        "Una criatura ágil de cuerpo largo",
+                    ],
+                };
+                let place: T3 = match k.homes[0] {
+                    PlaceId::Camp => ["au campement", "at the camp", "en el campamento"],
+                    PlaceId::Meadow => ["dans la prairie", "in the meadow", "en la pradera"],
+                    PlaceId::River => ["au bord de la rivière", "by the river", "junto al río"],
+                    PlaceId::Grove => ["dans la clairière", "in the glade", "en el claro"],
+                    PlaceId::Cave => ["dans la grotte", "in the cave", "en la cueva"],
+                    PlaceId::Cliffs => ["sur les falaises", "on the cliffs", "en los acantilados"],
+                    PlaceId::Lake => ["au bord du lac", "by the lake", "junto al lago"],
+                    PlaceId::Summit => ["au sommet", "at the summit", "en la cima"],
+                };
+                let habits: [T3; 4] = match k.species.element {
+                    Element::Plant => [
+                        [
+                            "Fait pousser une fleur là où elle s'endort.",
+                            "Grows a flower wherever it falls asleep.",
+                            "Hace crecer una flor allí donde se duerme.",
+                        ],
+                        [
+                            "Se cache dans les fougères pour jouer à cache-cache.",
+                            "Hides among the ferns to play hide-and-seek.",
+                            "Se esconde entre los helechos para jugar al escondite.",
+                        ],
+                        [
+                            "Partage toujours ses graines avec ses amis.",
+                            "Always shares its seeds with its friends.",
+                            "Siempre comparte sus semillas con sus amigos.",
+                        ],
+                        [
+                            "Sent la menthe après la pluie.",
+                            "Smells of mint after the rain.",
+                            "Huele a menta después de la lluvia.",
+                        ],
+                    ],
+                    Element::Stone => [
+                        [
+                            "Dort si profondément qu'on le prend pour un rocher.",
+                            "Sleeps so deeply it is taken for a rock.",
+                            "Duerme tan profundo que lo confunden con una roca.",
+                        ],
+                        [
+                            "Collectionne les galets les plus lisses.",
+                            "Collects the smoothest pebbles.",
+                            "Colecciona los guijarros más lisos.",
+                        ],
+                        [
+                            "Tient bon quand le vent souffle fort.",
+                            "Holds firm when the wind blows hard.",
+                            "Aguanta firme cuando el viento sopla fuerte.",
+                        ],
+                        [
+                            "Ses cristaux chantent quand il est heureux.",
+                            "Its crystals sing when it is happy.",
+                            "Sus cristales cantan cuando está feliz.",
+                        ],
+                    ],
+                    Element::Light => [
+                        [
+                            "Éclaire les sentiers à la tombée de la nuit.",
+                            "Lights the trails at nightfall.",
+                            "Ilumina los senderos al caer la noche.",
+                        ],
+                        [
+                            "Clignote doucement pour dire bonjour.",
+                            "Blinks softly to say hello.",
+                            "Parpadea suavemente para saludar.",
+                        ],
+                        [
+                            "Garde un rayon de soleil pour les jours gris.",
+                            "Keeps a sunbeam for grey days.",
+                            "Guarda un rayo de sol para los días grises.",
+                        ],
+                        [
+                            "Danse avec les lucioles les soirs d'été.",
+                            "Dances with the fireflies on summer evenings.",
+                            "Baila con las luciérnagas en las noches de verano.",
+                        ],
+                    ],
+                    Element::Water => [
+                        [
+                            "Adore les éclaboussures et les flaques.",
+                            "Loves splashes and puddles.",
+                            "Le encantan las salpicaduras y los charcos.",
+                        ],
+                        [
+                            "Garde toujours une goutte fraîche pour un ami.",
+                            "Always keeps a cool drop for a friend.",
+                            "Siempre guarda una gota fresca para un amigo.",
+                        ],
+                        [
+                            "Chante avec le bruit de la pluie.",
+                            "Sings along with the sound of the rain.",
+                            "Canta con el sonido de la lluvia.",
+                        ],
+                        [
+                            "Fait des ronds dans l'eau pour s'amuser.",
+                            "Makes ripples in the water for fun.",
+                            "Hace ondas en el agua para divertirse.",
+                        ],
+                    ],
+                    Element::Fire => [
+                        [
+                            "Réchauffe ses amis les soirs de froid.",
+                            "Warms its friends on cold evenings.",
+                            "Calienta a sus amigos en las noches frías.",
+                        ],
+                        [
+                            "Sa flamme grandit quand il rit.",
+                            "Its flame grows when it laughs.",
+                            "Su llama crece cuando ríe.",
+                        ],
+                        [
+                            "Aime griller des baies au coin du feu.",
+                            "Loves toasting berries by the fire.",
+                            "Le encanta tostar bayas junto al fuego.",
+                        ],
+                        [
+                            "Toujours le premier réveillé au lever du soleil.",
+                            "Always the first awake at sunrise.",
+                            "Siempre el primero en despertar al amanecer.",
+                        ],
+                    ],
+                    Element::Air => [
+                        [
+                            "Se laisse porter par le vent sans jamais se perdre.",
+                            "Lets the wind carry it, and never gets lost.",
+                            "Se deja llevar por el viento sin perderse nunca.",
+                        ],
+                        [
+                            "Siffle des airs que lui apprennent les nuages.",
+                            "Whistles tunes the clouds teach it.",
+                            "Silba melodías que le enseñan las nubes.",
+                        ],
+                        [
+                            "Repère les chemins cachés du haut du ciel.",
+                            "Spots hidden paths from high in the sky.",
+                            "Descubre caminos ocultos desde lo alto del cielo.",
+                        ],
+                        [
+                            "Tourbillonne de joie quand il retrouve un ami.",
+                            "Twirls with joy when it finds a friend.",
+                            "Gira de alegría cuando encuentra a un amigo.",
+                        ],
+                    ],
+                };
+                let habit = habits[usize::from(k.habit % 4)];
+                let story = |l: usize| -> &'static str {
+                    let text = match l {
+                        0 => format!("{}, que l'on croise {}. {}", body[0], place[0], habit[0]),
+                        1 => format!("{}, met {}. {}", body[1], place[1], habit[1]),
+                        _ => format!("{}, que se encuentra {}. {}", body[2], place[2], habit[2]),
+                    };
+                    Box::leak(text.into_boxed_str())
+                };
+                [story(0), story(1), story(2)]
+            })
+            .collect()
+    });
+    all[usize::from(i.min(crate::kin::COUNT - 1))][lang as usize]
 }
 
 #[cfg(test)]

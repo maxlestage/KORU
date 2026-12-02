@@ -104,6 +104,20 @@ pub fn prepare() {
     });
 }
 
+/// A short fingerprint of the pictures, added to their addresses: a new gallery is never
+/// hidden by a picture the browser kept.
+pub fn version() -> &'static str {
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION.get_or_init(|| {
+        let all: Vec<u8> = IMAGES
+            .get_or_init(draw)
+            .iter()
+            .flat_map(|(_, png)| png.iter().copied())
+            .collect();
+        super::version(&all)
+    })
+}
+
 /// A picture by its name (`meadow`…), as PNG.
 pub fn image(name: &str) -> Option<&'static [u8]> {
     IMAGES

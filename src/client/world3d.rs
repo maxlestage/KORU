@@ -292,6 +292,12 @@ pub fn show(game: &Game, effects: Vec<Effect>) {
     });
 }
 
+/// A step with the joystick or the arrow keys (`x`, `y` from −1 to 1, right and up on
+/// the screen): the command it means, if any.
+pub fn steer(x: f32, y: f32) -> Option<Command> {
+    SCENE.with(|s| s.borrow().as_ref()?.director.steer(x, y))
+}
+
 /// Whether the 3D world is running.
 pub fn running() -> bool {
     SCENE.with(|s| s.borrow().is_some())

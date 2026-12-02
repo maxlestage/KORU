@@ -265,9 +265,24 @@ pub fn open_image(
     let facing = |from: crate::mesh::V3, to: crate::mesh::V3| {
         (-(to[0] - from[0])).atan2(-(to[2] - from[2])).to_degrees()
     };
+    let look = crate::model::Look::of(&game.settings);
     if let Some(b) = &s.battle {
         // A battle: the ally faces the wild creature, and its attack flies in an arc.
         let (ally, wild) = (b.ally, b.wild.at);
+        // The character, beside its creature.
+        let (dx, dz) = (ally[0] - wild[0], ally[2] - wild[2]);
+        let len = (dx * dx + dz * dz).sqrt().max(0.01);
+        let (ux, uz) = (dx / len, dz / len);
+        let me = [
+            ally[0] + ux * 0.9 + uz * 1.4,
+            0.0,
+            ally[2] + uz * 0.9 - ux * 1.4,
+        ];
+        let me = [me[0], crate::open::ground_height(me[0], me[2]), me[2]];
+        owned.push((
+            crate::model::avatar(look, false),
+            Place::at(me).rot([0.0, facing(me, wild), 0.0]),
+        ));
         if let Some(first) = s.team.first()
             && let Some(sp) = crate::species(first.species)
         {
@@ -296,10 +311,21 @@ pub fn open_image(
             ));
         }
     }
+    if s.battle.is_none() {
+        let at = s.player;
+        owned.push((
+            crate::model::avatar(look, true),
+            Place::at(at).rot([0.0, 180.0, 0.0]),
+        ));
+    }
     for (i, w) in s.team.iter().enumerate().filter(|_| s.battle.is_none()) {
-        // The team walks behind the player, in a small arc.
-        let behind = [0.0f32, -0.9, 0.9, -1.8, 1.8, -2.7, 2.7][i.min(6)];
-        let at = [w.at[0] + behind, w.at[1], w.at[2] - (i as f32) * 0.9];
+        // The team walks behind the character, in a small arc.
+        let behind = [-0.8f32, 0.8, 0.0, -1.6, 1.6, -0.8, 0.8][i.min(6)];
+        let at = [
+            w.at[0] + behind,
+            w.at[1],
+            w.at[2] - 1.0 - (i / 3) as f32 * 0.9,
+        ];
         let at = [at[0], crate::open::ground_height(at[0], at[2]), at[2]];
         if let Some(sp) = crate::species(w.species) {
             owned.push((

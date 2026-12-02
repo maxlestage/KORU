@@ -30,6 +30,9 @@ namespace Koru
         float scanStart;
         Vector2 downAt;
         bool down;
+        Vector2 stick;
+        bool steering;
+        float nextStep;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -95,6 +98,45 @@ namespace Koru
             while (log.Count > 3) log.RemoveAt(0);
             File.WriteAllText(savePath, client.Save());
             return true;
+        }
+
+        /// The joystick: held, it walks the character that way (Update sends the steps).
+        void Stick(Rect r)
+        {
+            var e = Event.current;
+            var centre = r.center;
+            float radius = r.width * 0.5f;
+            if (e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
+            {
+                steering = true;
+                nextStep = 0f;
+            }
+            if (steering && (e.type == EventType.MouseDown || e.type == EventType.MouseDrag))
+            {
+                var d = (e.mousePosition - centre) / radius;
+                if (d.magnitude > 1f) d = d.normalized;
+                stick = new Vector2(d.x, -d.y);
+                e.Use();
+            }
+            else if (steering && e.type == EventType.MouseUp)
+            {
+                steering = false;
+                stick = Vector2.zero;
+                e.Use();
+            }
+            GUI.Box(r, GUIContent.none, panel);
+            float k = r.width * 0.4f;
+            var knob = new Rect(centre.x + stick.x * radius * 0.6f - k * 0.5f, centre.y - stick.y * radius * 0.6f - k * 0.5f, k, k);
+            GUI.Box(knob, GUIContent.none, main);
+        }
+
+        void Update()
+        {
+            if (state == null || state.in_battle) steering = false;
+            if (!steering || Time.time < nextStep) return;
+            nextStep = Time.time + 0.25f;
+            string command = scene.Steer(stick.x, stick.y);
+            if (command != null) Play(command);
         }
 
         /// A tap on the world itself, not on a button (the buttons take their taps first):
@@ -263,7 +305,7 @@ namespace Koru
                 var r = new Rect(safe.xMax - pad - u * 7.2f, y, u * 7.2f, u * 2.4f);
                 GUI.Box(r, GUIContent.none, panel);
                 Portrait(new Rect(r.x + pad, r.y + pad, u * 1.6f, u * 1.6f), b.key, 0);
-                GUI.Label(new Rect(r.x + u * 2.1f, r.y + pad * 0.5f, r.width - u * 2.4f, u * 0.8f), b.name + "  " + b.level, title);
+                GUI.Label(new Rect(r.x + u * 2.1f, r.y + pad * 0.5f, r.width - u * 2.4f, u * 0.8f), b.name + "  " + b.level + "  · " + b.sex_name, title);
                 Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.0f, r.width - u * 2.5f, u * 0.4f), b.hp, b.max_hp, "bar_energy");
                 Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.6f, r.width - u * 2.5f, u * 0.4f), b.trust, 100, "bar_trust");
                 y = r.yMax + pad;
@@ -294,6 +336,14 @@ namespace Koru
             float bx = left ? safe.x + pad : safe.xMax - pad - bw;
             float by = safe.yMax - pad - bh;
             int lit = Lit(Mathf.Min(actions.Length, 6));
+            // Free movement: a joystick under the buttons, on the side of the hand that plays.
+            if (!state.in_battle && lit < 0)
+            {
+                float size = u * 4.2f;
+                var area = new Rect(left ? safe.x + pad : safe.xMax - pad - size, safe.yMax - pad - size, size, size);
+                Stick(area);
+                by = area.y - pad - bh;
+            }
             if (lit >= 0)
             {
                 // Scanning: one big button along the bottom chooses the lit one.
@@ -322,13 +372,15 @@ namespace Koru
             for (int i = 0; i < team.Length; i++)
             {
                 var c = team[i];
-                ty -= u * 1.7f;
-                var r = new Rect(tx, ty, tw, u * 1.55f);
+                ty -= u * 1.95f;
+                var r = new Rect(tx, ty, tw, u * 1.8f);
                 GUI.Box(r, GUIContent.none, panel);
                 Portrait(new Rect(r.x + pad * 0.5f, r.y + pad * 0.4f, u * 1.2f, u * 1.2f), c.key, c.stage);
-                GUI.Label(new Rect(r.x + u * 1.45f, r.y + pad * 0.3f, r.width - u * 1.6f, u * 0.7f), c.name + " " + c.level + (c.can_evolve ? " +" : ""), small);
+                GUI.Label(new Rect(r.x + u * 1.45f, r.y + pad * 0.3f, r.width - u * 1.6f, u * 0.7f), c.name + " " + c.level + (c.can_evolve ? " +" : "") + " · " + c.sex_name, small);
                 Bar(new Rect(r.x + u * 1.45f, r.y + u * 0.8f, r.width - u * 1.7f, u * 0.28f), c.hp, c.max_hp, "bar_energy");
                 Bar(new Rect(r.x + u * 1.45f, r.y + u * 1.15f, r.width - u * 1.7f, u * 0.2f), c.bond, 100, "bar_bond");
+                // Experience toward the next level, in battles too.
+                Bar(new Rect(r.x + u * 1.45f, r.y + u * 1.45f, r.width - u * 1.7f, u * 0.2f), c.xp, c.xp_next, "bar_xp");
                 if (state.in_battle) break;
             }
             WorldTap();

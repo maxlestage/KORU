@@ -21,6 +21,29 @@ pub fn volume(mut m: Mesh, low: f32, high: f32, dark: f32, light: f32) -> Mesh {
     m
 }
 
+/// Foliage: a smooth blob made lumpy, as if made of clumps of leaves, with light leaves
+/// on the bumps and shade in the hollows. `seed` changes the clumps, `depth` is how deep
+/// they are (metres). The same number of vertices as the blob.
+pub fn leafy(mut m: Mesh, seed: f32, depth: f32) -> Mesh {
+    let noise = Noise(9001);
+    for i in 0..m.positions.len() {
+        let p = m.positions[i];
+        let n = m.normals[i];
+        let (x, y, z) = (p[0] * 5.0 + seed, p[1] * 5.0, p[2] * 5.0 - seed);
+        let v =
+            noise.at(x + y * 0.7, z - y * 0.6) * 0.65 + noise.at(x * 2.3 - y, z * 2.3 + y) * 0.35;
+        let bump = (v - 0.45) * 2.0 * depth;
+        m.positions[i] = [p[0] + n[0] * bump, p[1] + n[1] * bump, p[2] + n[2] * bump];
+        let c = &mut m.colors[i];
+        let k = 0.8 + 0.4 * v;
+        c[0] = (c[0] * k).min(1.0);
+        c[1] = (c[1] * k).min(1.0);
+        c[2] = (c[2] * (0.9 + 0.2 * v)).min(1.0);
+    }
+    m.smooth_normals();
+    m
+}
+
 /// A broadleaf tree: a tapered trunk, a couple of branches and a crown of soft blobs.
 pub fn tree(height: f32, leaves: Rgba, noise: &mut Noise) -> Mesh {
     tree_detail(height, leaves, noise, 12)
@@ -29,7 +52,12 @@ pub fn tree(height: f32, leaves: Rgba, noise: &mut Noise) -> Mesh {
 /// A broadleaf tree with rounder or plainer blobs (`segments`), for forests.
 pub fn tree_detail(height: f32, leaves: Rgba, noise: &mut Noise, segments: u32) -> Mesh {
     let bark = hex("#6b4a3a");
-    let mut m = Mesh::frustum(0.2, 0.11, height, bark, hex("#8a6a4a"), 9);
+    let streaks = noise.range(0.0, 10.0);
+    let mut m = Mesh::frustum(0.2, 0.11, height, bark, hex("#8a6a4a"), 9).paint(move |p, c| {
+        // Streaks of bark.
+        let k = 0.85 + 0.2 * ((p[0] * 31.0 + p[2] * 17.0 + streaks).sin() * 0.5 + 0.5);
+        [c[0] * k, c[1] * k, c[2] * k, c[3]]
+    });
     for side in [-1.0f32, 1.0] {
         m.add(
             &Mesh::frustum(0.07, 0.04, height * 0.4, bark, bark, 6),
@@ -48,10 +76,12 @@ pub fn tree_detail(height: f32, leaves: Rgba, noise: &mut Noise, segments: u32) 
             a.sin() * ring,
         ];
         let shade = mix(leaves, hex("#e8ffb0"), noise.range(0.0, 0.18));
-        m.add(
-            &Mesh::sphere(r, shade, segments),
-            Place::at(at).scale([1.0, 0.85, 1.0]),
+        let blob = leafy(
+            Mesh::sphere(r, shade, segments),
+            noise.range(0.0, 50.0),
+            r * 0.22,
         );
+        m.add(&blob, Place::at(at).scale([1.0, 0.85, 1.0]));
     }
     volume(m, 0.0, crown + 1.3, 0.55, 1.12)
 }
@@ -83,10 +113,9 @@ pub fn bush(size: f32, color: Rgba, berries: bool, noise: &mut Noise) -> Mesh {
             r * 0.7,
             noise.range(-0.4, 0.4) * size,
         ];
-        m.add(
-            &Mesh::sphere(r, mix(color, hex("#e8ffb0"), noise.range(0.0, 0.15)), 10),
-            Place::at(at).scale([1.0, 0.8, 1.0]),
-        );
+        let blob = Mesh::sphere(r, mix(color, hex("#e8ffb0"), noise.range(0.0, 0.15)), 10);
+        let blob = leafy(blob, noise.range(0.0, 50.0), r * 0.14);
+        m.add(&blob, Place::at(at).scale([1.0, 0.8, 1.0]));
     }
     if berries {
         for _ in 0..6 {
@@ -492,12 +521,14 @@ pub fn birch(height: f32, noise: &mut Noise) -> Mesh {
     for i in 0..5 {
         let a = i as f32 * 1.3 + noise.range(0.0, 0.6);
         let ring = if i == 0 { 0.0 } else { noise.range(0.3, 0.55) };
+        let r = noise.range(0.42, 0.62);
+        let blob = leafy(
+            Mesh::sphere(r, mix(leaves, hex("#e8ffb0"), noise.range(0.0, 0.2)), 8),
+            noise.range(0.0, 50.0),
+            r * 0.15,
+        );
         m.add(
-            &Mesh::sphere(
-                noise.range(0.42, 0.62),
-                mix(leaves, hex("#e8ffb0"), noise.range(0.0, 0.2)),
-                8,
-            ),
+            &blob,
             Place::at([
                 a.cos() * ring,
                 height * noise.range(0.7, 1.05),
