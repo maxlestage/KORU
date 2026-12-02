@@ -1259,7 +1259,9 @@ Shader "Koru/Toon"
                 float diff = smoothstep(-0.2, 0.25, ndl) * 0.72 + smoothstep(0.45, 0.7, ndl) * 0.28;
                 float3 hemi = lerp(Lin(_KoruGround.rgb), Lin(_KoruSky.rgb), n.y * 0.5 + 0.5);
                 float3 h = normalize(l + v);
-                float spec = smoothstep(0.55, 0.7, pow(max(dot(n, h), 0), 32)) * _Gloss;
+                // A crisp highlight and a soft sheen, like a glazed figurine.
+                float ndh = max(dot(n, h), 0);
+                float spec = (smoothstep(0.6, 0.78, pow(ndh, 40)) * 0.8 + pow(ndh, 8) * 0.25) * _Gloss;
                 float rim = pow(1 - max(dot(n, v), 0), 3);
                 float3 sun = Lin(_KoruSun.rgb);
                 float3 lit = base * (hemi * 0.42 + sun * diff * 1.3) + sun * spec * 0.55 + (sun * diff + hemi) * rim * 0.22;

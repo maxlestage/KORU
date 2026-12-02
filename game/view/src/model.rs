@@ -98,20 +98,42 @@ pub fn palette(species: SpeciesId) -> (Rgba, Rgba, Rgba) {
 const DARK: &str = "#1b2430";
 const SEG: u32 = 28;
 
-/// Two eyes that blink, with their glints. `y` and `spread` place them on the face, at
-/// depth `z` (the face looks toward −Z).
-fn eyes(parts: &mut Vec<Part>, y: f32, spread: f32, z: f32, size: f32, sleepy: bool) {
+/// Two big eyes that blink: dark, with a coloured iris in the lower half, a pupil and two
+/// glints (a big one high up, a small one low down), like a drawn character. `y` and
+/// `spread` place them on the face, at depth `z` (the face looks toward −Z); `iris` is
+/// the colour of the iris. Sleepy eyes are two closed lines.
+fn eyes(parts: &mut Vec<Part>, y: f32, spread: f32, z: f32, size: f32, sleepy: bool, iris: Rgba) {
     for (side, name) in [(-1.0, "eye_l"), (1.0, "eye_r")] {
         let at = [side * spread, y, z];
-        let mut eye = if sleepy {
-            Mesh::ellipsoid([size * 1.1, size * 0.22, size * 0.4], hex(DARK), 10)
-        } else {
-            Mesh::ellipsoid([size, size * 1.25, size * 0.55], hex(DARK), 12)
-        };
-        if !sleepy {
+        let mut eye = Mesh::default();
+        if sleepy {
             eye.add(
-                &Mesh::sphere(size * 0.38, glow(hex("#ffffff")), 8),
-                Place::at([size * 0.3, size * 0.45, -size * 0.45]),
+                &Mesh::ellipsoid([size * 1.1, size * 0.22, size * 0.4], hex(DARK), 10),
+                Place::at([0.0; 3]),
+            );
+        } else {
+            let (w, h, d) = (size * 1.05, size * 1.3, size * 0.55);
+            eye.add(
+                &Mesh::ellipsoid([w, h, d], hex(DARK), 14),
+                Place::at([0.0; 3]),
+            );
+            // The iris, brighter at its bottom.
+            let ring = Mesh::ellipsoid([w * 0.8, h * 0.62, d * 0.4], iris, 12).paint(|p, c| {
+                let t = ((-p[1]) / (h * 0.62)).clamp(0.0, 1.0);
+                mix(c, hex("#ffffff"), t * 0.35)
+            });
+            eye.add(&ring, Place::at([0.0, -h * 0.3, -d * 0.72]));
+            eye.add(
+                &Mesh::ellipsoid([w * 0.42, h * 0.42, d * 0.3], hex("#0a0e16"), 10),
+                Place::at([0.0, -h * 0.12, -d * 0.86]),
+            );
+            eye.add(
+                &Mesh::sphere(size * 0.36, glow(hex("#ffffff")), 8),
+                Place::at([side * -w * 0.32 + w * 0.05, h * 0.38, -d * 0.9]),
+            );
+            eye.add(
+                &Mesh::sphere(size * 0.16, glow(hex("#ffffff")), 6),
+                Place::at([side * w * 0.3, -h * 0.42, -d * 0.95]),
             );
         }
         let mut placed = Mesh::default();
@@ -125,6 +147,11 @@ fn eyes(parts: &mut Vec<Part>, y: f32, spread: f32, z: f32, size: f32, sleepy: b
             1.0,
         ));
     }
+}
+
+/// The colour of the iris for a body colour: a deep, warm version of it.
+fn iris_of(body: Rgba) -> Rgba {
+    mix(mix(body, hex("#3a2a5a"), 0.45), hex("#000000"), 0.1)
 }
 
 /// Cheeks and a smile.
@@ -187,7 +214,7 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
                 );
             }
             face(&mut body, 0.43, 0.25, -0.33, true);
-            eyes(&mut parts, 0.53, 0.15, -0.34, 0.06, false);
+            eyes(&mut parts, 0.53, 0.15, -0.34, 0.06, false, iris_of(body_c));
             for (side, name) in [(-1.0, "ear_l"), (1.0, "ear_r")] {
                 let base = [side * 0.27, 0.74, 0.0];
                 let mesh = Mesh::default().with(
@@ -278,7 +305,7 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
                 );
             }
             face(&mut body, 0.33, 0.28, -0.38, false);
-            eyes(&mut parts, 0.42, 0.15, -0.39, 0.07, true);
+            eyes(&mut parts, 0.42, 0.15, -0.39, 0.07, true, iris_of(body_c));
         }
         SpeciesId::Lumi => {
             let lift = 0.35;
@@ -316,7 +343,15 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
                 0.0,
                 1.0,
             ));
-            eyes(&mut parts, lift + 0.35, 0.1, -0.26, 0.05, false);
+            eyes(
+                &mut parts,
+                lift + 0.35,
+                0.1,
+                -0.26,
+                0.05,
+                false,
+                iris_of(body_c),
+            );
             for (side, name) in [(-1.0, "wing_l"), (1.0, "wing_r")] {
                 let base = [side * 0.2, lift + 0.4, 0.08];
                 let wing = Mesh::default().with(
@@ -343,7 +378,7 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
                 Place::at([0.0, 0.36, -0.27]),
             );
             face(&mut body, 0.48, 0.24, -0.32, true);
-            eyes(&mut parts, 0.58, 0.14, -0.31, 0.06, false);
+            eyes(&mut parts, 0.58, 0.14, -0.31, 0.06, false, iris_of(body_c));
             let crest = Mesh::default().with(
                 &Mesh::cone(0.12, 0.32, accent, mix(accent, hex("#ffffff"), 0.4), 10),
                 Place::at([0.0, 0.88, 0.05]).rot([-35.0, 0.0, 0.0]),
@@ -397,7 +432,7 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
                 );
             }
             face(&mut body, 0.4, 0.24, -0.31, true);
-            eyes(&mut parts, 0.5, 0.14, -0.31, 0.06, false);
+            eyes(&mut parts, 0.5, 0.14, -0.31, 0.06, false, iris_of(body_c));
             let grow = 1.0 + 0.2 * f32::from(stage);
             let mut flame = Mesh::default();
             flame.add(
@@ -450,7 +485,7 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
                 );
             }
             face(&mut body, 0.45, 0.24, -0.31, false);
-            eyes(&mut parts, 0.57, 0.14, -0.32, 0.055, false);
+            eyes(&mut parts, 0.57, 0.14, -0.32, 0.055, false, iris_of(body_c));
             let mut tuft = Mesh::default();
             for (i, angle) in [-20.0f32, 0.0, 22.0].iter().enumerate() {
                 let h = 0.22 + 0.06 * (i % 2) as f32 + 0.05 * f32::from(stage);
@@ -530,7 +565,15 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
                 0.0,
                 1.0,
             ));
-            eyes(&mut parts, lift + 0.43, 0.09, -0.22, 0.05, false);
+            eyes(
+                &mut parts,
+                lift + 0.43,
+                0.09,
+                -0.22,
+                0.05,
+                false,
+                iris_of(body_c),
+            );
             for (side, name) in [(-1.0, "wing_l"), (1.0, "wing_r")] {
                 let base = [side * 0.16, lift + 0.4, 0.1];
                 let mut wing = Mesh::default();
@@ -616,7 +659,7 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
                 Place::at([0.0, 0.3, -0.36]),
             );
             face(&mut body, 0.5, 0.21, -0.27, false);
-            eyes(&mut parts, 0.69, 0.12, -0.26, 0.05, false);
+            eyes(&mut parts, 0.69, 0.12, -0.26, 0.05, false, iris_of(body_c));
             let path: Vec<V3> = (0..=10)
                 .map(|i| {
                     let t = i as f32 / 10.0;
@@ -703,7 +746,7 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
                 );
             }
             face(&mut body, 0.33, 0.23, -0.37, false);
-            eyes(&mut parts, 0.42, 0.13, -0.36, 0.05, false);
+            eyes(&mut parts, 0.42, 0.13, -0.36, 0.05, false, iris_of(body_c));
         }
         SpeciesId::Ventou => {
             // A ball of fluff with dandelion seeds all around, on two leaf feet.
@@ -765,7 +808,7 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
                 1.0,
             ));
             face(&mut body, 0.42, 0.2, -0.33, true);
-            eyes(&mut parts, 0.53, 0.12, -0.33, 0.055, false);
+            eyes(&mut parts, 0.53, 0.12, -0.33, 0.055, false, iris_of(body_c));
         }
     }
     parts.insert(
@@ -844,12 +887,29 @@ fn kin(look: &koru_core::kin::Look, stage: u8, body: &mut Mesh, parts: &mut Vec<
         }
         _ => {}
     }
-    // Feet, but for the floating ones.
+    // Feet with soft pads, but for the floating ones.
     if !floating {
         for side in [-1.0, 1.0] {
             shape.add(
                 &Mesh::ellipsoid([0.1, 0.055, 0.12], mix(body_c, accent, 0.35), 10),
                 Place::at([side * radii[0] * 0.45, 0.05, -0.08]),
+            );
+            shape.add(
+                &Mesh::ellipsoid([0.05, 0.03, 0.02], mix(belly_c, hex("#ffb3c8"), 0.5), 8),
+                Place::at([side * radii[0] * 0.45, 0.05, -0.19]),
+            );
+        }
+    }
+    // A little tuft on the head of the ones with nothing there.
+    if look.crest == 0 && look.ears != 2 {
+        for (k, tilt) in [(-1.0f32, -28.0f32), (0.0, 0.0), (1.0, 28.0)] {
+            shape.add(
+                &Mesh::ellipsoid(
+                    [0.035, 0.09 - k.abs() * 0.02, 0.03],
+                    mix(body_c, belly_c, 0.15),
+                    8,
+                ),
+                Place::at([k * 0.045, lift + top + 0.04, -0.04]).rot([-15.0, 0.0, tilt]),
             );
         }
     }
@@ -1076,7 +1136,15 @@ fn kin(look: &koru_core::kin::Look, stage: u8, body: &mut Mesh, parts: &mut Vec<
             0.0,
             1.0,
         ));
-        eyes(parts, lift + eye_y, radii[0] * 0.3, eye_z, 0.05, false);
+        eyes(
+            parts,
+            lift + eye_y,
+            radii[0] * 0.3,
+            eye_z,
+            0.05,
+            false,
+            iris_of(body_c),
+        );
         parts.push(Part::fixed(
             "shadow",
             Mesh::default().with(
@@ -1087,7 +1155,15 @@ fn kin(look: &koru_core::kin::Look, stage: u8, body: &mut Mesh, parts: &mut Vec<
         return true;
     }
     body.add(&shape, Place::at([0.0; 3]));
-    eyes(parts, eye_y, radii[0] * 0.3, eye_z, 0.055, false);
+    eyes(
+        parts,
+        eye_y,
+        radii[0] * 0.3,
+        eye_z,
+        0.055,
+        false,
+        iris_of(body_c),
+    );
     false
 }
 

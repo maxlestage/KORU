@@ -1060,12 +1060,12 @@ pub fn open_stage(game: &Game) -> OpenStage {
         let (dx, dz) = (player[0] - at[0], player[2] - at[2]);
         let len = (dx * dx + dz * dz).sqrt().max(0.01);
         let (ux, uz) = (dx / len, dz / len);
-        let ally = [at[0] + ux * 3.4, 0.0, at[2] + uz * 3.4];
+        let ally = [at[0] + ux * 2.9, 0.0, at[2] + uz * 2.9];
         let ally = [ally[0], ground_height(ally[0], ally[2]), ally[2]];
         // The camera low behind the ally, over its shoulder: the wild creature in the
         // middle, the sky behind it.
-        let (cx, cz) = (at[0] + ux * 7.2 - uz * 1.8, at[2] + uz * 7.2 + ux * 1.8);
-        let camera = [cx, at[1].max(ally[1]).max(ground_height(cx, cz)) + 2.0, cz];
+        let (cx, cz) = (at[0] + ux * 5.6 - uz * 1.5, at[2] + uz * 5.6 + ux * 1.5);
+        let camera = [cx, at[1].max(ally[1]).max(ground_height(cx, cz)) + 1.65, cz];
         OpenBattle {
             wild: Walker {
                 id: b.wild_id,
@@ -1076,7 +1076,7 @@ pub fn open_stage(game: &Game) -> OpenStage {
             ally,
             resting: b.resting,
             camera,
-            target: [at[0] + ux * 1.3, at[1] + 0.7, at[2] + uz * 1.3],
+            target: [at[0] + ux * 1.1, at[1] + 0.62, at[2] + uz * 1.1],
         }
     });
     OpenStage {
