@@ -24,10 +24,34 @@ use super::{on, request_frame, window};
 struct GpuPart {
     name: &'static str,
     mesh: GpuMesh,
+    /// A sphere around the mesh, to skip it when it is out of sight.
+    centre: V3,
+    radius: f32,
     pivot: V3,
     anim: Anim,
     phase: f32,
     amount: f32,
+}
+
+/// The centre and radius of a sphere around the points.
+fn bounds(points: &[V3]) -> (V3, f32) {
+    if points.is_empty() {
+        return ([0.0; 3], 0.0);
+    }
+    let (mut lo, mut hi) = (points[0], points[0]);
+    for p in points {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    let centre = [
+        (lo[0] + hi[0]) / 2.0,
+        (lo[1] + hi[1]) / 2.0,
+        (lo[2] + hi[2]) / 2.0,
+    ];
+    let d = sub(hi, centre);
+    (centre, dot(d, d).sqrt())
 }
 
 struct GpuModel {
@@ -40,8 +64,11 @@ fn upload(r: &Renderer, model: &Model) -> GpuModel {
             .parts
             .iter()
             .filter_map(|p| {
+                let (centre, radius) = bounds(&p.mesh.positions);
                 Some(GpuPart {
                     name: p.name,
+                    centre,
+                    radius,
                     mesh: r.upload(&p.mesh)?,
                     pivot: p.pivot,
                     anim: p.anim,
@@ -155,6 +182,7 @@ fn style(name: &str, creature: bool) -> Style {
         };
     }
     match name {
+        "grass" => Style::MATT,
         "land" => Style {
             detail: 1.0,
             ..Style::MATT
@@ -558,7 +586,15 @@ impl Scene {
             self.draw_sky(place);
         }
         self.r.wind(tf, if self.calm { 0.0 } else { 1.0 });
+        // Only what is near enough and not behind the camera.
+        let (eye, ahead) = (self.camera.0, normalize(sub(self.camera.1, self.camera.0)));
+        let reach = self.env.fog_end + 10.0;
         for p in &self.world.parts {
+            let to = sub(p.centre, eye);
+            let far = dot(to, to).sqrt() - p.radius;
+            if far > reach || (dot(to, ahead) < -p.radius - 4.0 && far > 4.0) {
+                continue;
+            }
             let m = mul(&identity, &self.part_matrix(p, tf));
             self.r.draw_styled(&p.mesh, &m, style(p.name, false));
         }

@@ -23,6 +23,11 @@ pub fn volume(mut m: Mesh, low: f32, high: f32, dark: f32, light: f32) -> Mesh {
 
 /// A broadleaf tree: a tapered trunk, a couple of branches and a crown of soft blobs.
 pub fn tree(height: f32, leaves: Rgba, noise: &mut Noise) -> Mesh {
+    tree_detail(height, leaves, noise, 12)
+}
+
+/// A broadleaf tree with rounder or plainer blobs (`segments`), for forests.
+pub fn tree_detail(height: f32, leaves: Rgba, noise: &mut Noise, segments: u32) -> Mesh {
     let bark = hex("#6b4a3a");
     let mut m = Mesh::frustum(0.2, 0.11, height, bark, hex("#8a6a4a"), 9);
     for side in [-1.0f32, 1.0] {
@@ -44,7 +49,7 @@ pub fn tree(height: f32, leaves: Rgba, noise: &mut Noise) -> Mesh {
         ];
         let shade = mix(leaves, hex("#e8ffb0"), noise.range(0.0, 0.18));
         m.add(
-            &Mesh::sphere(r, shade, 12),
+            &Mesh::sphere(r, shade, segments),
             Place::at(at).scale([1.0, 0.85, 1.0]),
         );
     }
@@ -475,6 +480,138 @@ pub fn log_seat() -> Mesh {
     m
 }
 
+/// A birch: a slim white trunk with dark marks and a light, airy crown.
+pub fn birch(height: f32, noise: &mut Noise) -> Mesh {
+    let seed = noise.rand() * 10.0;
+    let mut m =
+        Mesh::frustum(0.1, 0.06, height, hex("#ece8e0"), hex("#f6f4ee"), 8).paint(move |p, c| {
+            let band = ((p[1] * 3.1 + seed).sin() * (p[0] * 9.0 + p[2] * 7.0 + seed).cos()).abs();
+            if band > 0.86 { hex("#3a3434") } else { c }
+        });
+    let leaves = mix(hex("#9ad06a"), hex("#c8e88a"), noise.rand() * 0.5);
+    for i in 0..5 {
+        let a = i as f32 * 1.3 + noise.range(0.0, 0.6);
+        let ring = if i == 0 { 0.0 } else { noise.range(0.3, 0.55) };
+        m.add(
+            &Mesh::sphere(
+                noise.range(0.42, 0.62),
+                mix(leaves, hex("#e8ffb0"), noise.range(0.0, 0.2)),
+                8,
+            ),
+            Place::at([
+                a.cos() * ring,
+                height * noise.range(0.7, 1.05),
+                a.sin() * ring,
+            ])
+            .scale([0.85, 1.25, 0.85]),
+        );
+    }
+    volume(m, 0.0, height + 0.8, 0.6, 1.12)
+}
+
+/// A tree in bloom (pink or white) or bearing fruit (red dots on a green crown).
+pub fn blossom(height: f32, noise: &mut Noise, fruit: bool) -> Mesh {
+    let leaves = if fruit {
+        hex("#4fae5a")
+    } else if noise.rand() < 0.6 {
+        hex("#ffb3cf")
+    } else {
+        hex("#fff0f4")
+    };
+    let mut m = tree_detail(height, leaves, noise, 8);
+    let dots = if fruit {
+        hex("#ff4a4a")
+    } else {
+        hex("#ffe2ec")
+    };
+    for _ in 0..14 {
+        let a = noise.range(0.0, std::f32::consts::TAU);
+        let r = noise.range(0.7, 1.05);
+        m.add(
+            &Mesh::sphere(0.07, dots, 4),
+            Place::at([a.cos() * r, height + noise.range(0.0, 0.9), a.sin() * r]),
+        );
+    }
+    m
+}
+
+/// A clump of reeds by the water, some with a brown cattail.
+pub fn reeds(m: &mut Mesh, at: V3, noise: &mut Noise) {
+    let base = hex("#2f6a3a");
+    let tip = hex("#9ac860");
+    grass(m, at, noise.range(0.8, 1.3), base, tip, noise);
+    for _ in 0..2 {
+        if noise.rand() < 0.6 {
+            let h = noise.range(0.9, 1.3);
+            let p = [
+                at[0] + noise.range(-0.1, 0.1),
+                at[1],
+                at[2] + noise.range(-0.1, 0.1),
+            ];
+            m.add(&Mesh::frustum(0.012, 0.01, h, base, base, 4), Place::at(p));
+            m.add(
+                &Mesh::ellipsoid([0.035, 0.11, 0.035], hex("#6b4226"), 5),
+                Place::at([p[0], p[1] + h, p[2]]),
+            );
+        }
+    }
+}
+
+/// A water lily pad, sometimes with its flower.
+pub fn lily(noise: &mut Noise) -> Mesh {
+    let r = noise.range(0.18, 0.32);
+    let mut m = Mesh::disc(
+        r,
+        mix(hex("#3f9a4f"), hex("#7cc860"), noise.rand() * 0.5),
+        9,
+    );
+    if noise.rand() < 0.35 {
+        let petals = if noise.rand() < 0.5 {
+            hex("#ffc4dc")
+        } else {
+            hex("#ffffff")
+        };
+        m.add(
+            &Mesh::cone(0.08, 0.08, petals, hex("#fff4c0"), 6),
+            Place::at([0.0, 0.01, 0.0]),
+        );
+    }
+    m
+}
+
+/// A few small flowers, light enough to cover whole meadows.
+pub fn small_flowers(m: &mut Mesh, at: V3, petals: Rgba, noise: &mut Noise) {
+    let stem = hex("#3f8f4a");
+    for _ in 0..3 {
+        let p = [
+            at[0] + noise.range(-0.2, 0.2),
+            at[1],
+            at[2] + noise.range(-0.2, 0.2),
+        ];
+        let h = noise.range(0.14, 0.3);
+        m.add(&Mesh::frustum(0.008, 0.008, h, stem, stem, 3), Place::at(p));
+        m.add(
+            &Mesh::ellipsoid([0.06, 0.028, 0.06], petals, 4),
+            Place::at([p[0], p[1] + h, p[2]]),
+        );
+    }
+}
+
+/// A fern on the forest floor: a fan of arching fronds.
+pub fn fern_clump(size: f32, noise: &mut Noise) -> Mesh {
+    let mut m = Mesh::default();
+    let c = mix(hex("#2f8a4f"), hex("#5fbf6a"), noise.rand());
+    for i in 0..6 {
+        let a = i as f32 / 6.0 * 360.0 + noise.range(-15.0, 15.0);
+        let (sin, cos) = a.to_radians().sin_cos();
+        m.add(
+            &Mesh::ellipsoid([size * 0.12, size * 0.03, size * 0.5], c, 6),
+            Place::at([sin * size * 0.4, size * 0.2, cos * size * 0.4]).rot([-22.0, a, 0.0]),
+        );
+    }
+    volume(m, 0.0, size * 0.5, 0.65, 1.1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -497,6 +634,11 @@ mod tests {
             campfire(&mut n).0,
             campfire(&mut n).1,
             log_seat(),
+            birch(3.0, &mut n),
+            blossom(2.5, &mut n, true),
+            blossom(2.5, &mut n, false),
+            lily(&mut n),
+            fern_clump(0.8, &mut n),
         ] {
             assert!(!m.positions.is_empty());
             assert_eq!(m.indices.len() % 3, 0);
