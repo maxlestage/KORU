@@ -89,20 +89,13 @@ pub fn style(name: &str, creature: bool) -> Style {
     }
 }
 
-/// A model by its key: `avatar:1000:walk` (the character: skin, hair, hair style and
-/// outfit, walking or `idle`), `creature:fernu:1`, `item:sweet_berry`, `life:rabbit`,
+/// A model by its key: `person:37:walk5` (the character, its pose: `idle`, `walk` or
+/// `jog` and the frame), `creature:fernu:1`, `item:sweet_berry`, `life:rabbit`,
 /// `sky:Meadow:dome` (or `sun`, `clouds`), or a particle (`heart`, `leaf`, `leaf:burst`…).
 pub fn model(key: &str) -> Option<Model> {
-    if let Some(rest) = key.strip_prefix("avatar:") {
-        let (look, pose) = rest.split_once(':')?;
-        let digit = |i: usize| look.as_bytes().get(i).map(|b| b.saturating_sub(b'0'));
-        let look = crate::model::Look {
-            skin: digit(0)?,
-            hair: digit(1)?,
-            hair_style: digit(2)?,
-            outfit: digit(3)?,
-        };
-        return Some(crate::human::avatar(look, crate::human::Pose::parse(pose)?));
+    if let Some(rest) = key.strip_prefix("person:") {
+        let (who, pose) = rest.split_once(':')?;
+        return crate::people::model(who.parse().ok()?, crate::people::Pose::parse(pose)?);
     }
     if let Some(rest) = key.strip_prefix("creature:") {
         let (species, stage) = rest.split_once(':')?;
@@ -229,7 +222,7 @@ pub struct Director {
     team: Vec<Actor>,
     /// The player's character, and how it looks.
     avatar: Actor,
-    look: crate::model::Look,
+    character: u8,
     /// Whether the character walked during the last step.
     walking: bool,
     /// Metres walked (the step of the walk cycle), and the pace in metres per second.
@@ -274,7 +267,7 @@ impl Director {
             env: environment(PlaceId::Camp),
             team: Vec::new(),
             avatar: Actor::new(String::new(), [0.0; 3]),
-            look: crate::model::Look::of(&koru_core::Settings::default()),
+            character: 0,
             walking: false,
             stride: 0.0,
             pace: 0.0,
@@ -326,7 +319,7 @@ impl Director {
             .iter()
             .map(|w| format!("creature:{}:{}", w.species, w.stage))
             .collect();
-        self.look = crate::model::Look::of(&game.settings);
+        self.character = game.settings.character;
         if self.avatar.key.is_empty() {
             self.avatar = Actor::new("avatar".to_owned(), stage.player);
         }
@@ -713,16 +706,8 @@ impl Director {
             d
         };
         // The player's character, walking or standing.
-        let look = self.look;
         let mut me = draw(
-            format!(
-                "avatar:{}{}{}{}:{}",
-                look.skin,
-                look.hair,
-                look.hair_style,
-                look.outfit,
-                self.pose().key()
-            ),
+            format!("person:{}:{}", self.character, self.pose(t).key()),
             self.avatar.at,
             [0.0, self.avatar.yaw, 0.0],
             1.0,
@@ -808,20 +793,25 @@ impl Director {
         out
     }
 
-    /// The character's pose this frame: standing, or the frame of the walk (or of the
-    /// run, when going fast) for the ground covered, so that the feet do not slide.
-    fn pose(&self) -> crate::human::Pose {
-        use crate::human::{Pose, RUN_FRAMES, RUN_STRIDE, WALK_FRAMES, WALK_STRIDE};
+    /// The character's pose this frame: breathing while standing, or the frame of the
+    /// walk (or of the jog, when going fast) for the ground covered, so that the feet do
+    /// not slide.
+    fn pose(&self, now: f64) -> crate::people::Pose {
+        use crate::people::{
+            IDLE_FRAMES, IDLE_SECONDS, JOG_FRAMES, JOG_STRIDE, Pose, WALK_FRAMES, WALK_STRIDE,
+        };
+        let frame = |cycle: f32, n: u8| ((cycle.rem_euclid(1.0)) * f32::from(n)) as u8 % n;
         if !self.walking {
-            Pose::Idle
+            // Still, in calm mode.
+            Pose::Idle(if self.calm {
+                0
+            } else {
+                frame((now as f32) / IDLE_SECONDS, IDLE_FRAMES)
+            })
         } else if self.pace > 2.6 {
-            Pose::Run(
-                ((self.stride / RUN_STRIDE).fract() * f32::from(RUN_FRAMES)) as u8 % RUN_FRAMES,
-            )
+            Pose::Jog(frame(self.stride / JOG_STRIDE, JOG_FRAMES))
         } else {
-            Pose::Walk(
-                ((self.stride / WALK_STRIDE).fract() * f32::from(WALK_FRAMES)) as u8 % WALK_FRAMES,
-            )
+            Pose::Walk(frame(self.stride / WALK_STRIDE, WALK_FRAMES))
         }
     }
 
@@ -953,7 +943,7 @@ mod tests {
         let draws = d.draws();
         assert!(draws.iter().take(3).all(|x| x.far));
         assert!(draws.iter().any(|x| x.key == "creature:fernu:0"));
-        assert!(draws.iter().any(|x| x.key.starts_with("avatar:")));
+        assert!(draws.iter().any(|x| x.key.starts_with("person:")));
         assert!(draws.iter().any(|x| x.key.starts_with("life:")));
         for x in &draws {
             assert!(model(&x.key).is_some(), "{}", x.key);

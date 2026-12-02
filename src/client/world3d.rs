@@ -69,7 +69,7 @@ fn upload(r: &Renderer, model: &Model) -> GpuModel {
                     name: p.name,
                     centre,
                     radius,
-                    mesh: r.upload(&p.mesh)?,
+                    mesh: r.upload_textured(&p.mesh, p.texture)?,
                     pivot: p.pivot,
                     anim: p.anim,
                     phase: p.phase,
@@ -250,6 +250,7 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
         return false;
     };
     let world = upload(&r, &valley());
+    fetch_people();
     SCENE.with(|s| {
         *s.borrow_mut() = Some(Scene {
             r,
@@ -324,4 +325,27 @@ pub fn steer(x: f32, y: f32) -> Option<Command> {
 /// Whether the 3D world is running.
 pub fn running() -> bool {
     SCENE.with(|s| s.borrow().is_some())
+}
+
+/// Fetches the characters' data (`people.bin`, too big for the bundle) and gives it to
+/// koru-view: the player's character appears as soon as it has arrived.
+fn fetch_people() {
+    use wasm_bindgen::closure::Closure;
+    if koru_view::people::ready() {
+        return;
+    }
+    let url = format!("../../people/people.bin?v={}", koru_view::textures::VERSION);
+    let got = Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(|buffer: wasm_bindgen::JsValue| {
+        koru_view::people::provide(&js_sys::Uint8Array::new(&buffer).to_vec());
+    });
+    let read =
+        Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(move |response: wasm_bindgen::JsValue| {
+            let response: web_sys::Response = response.unchecked_into();
+            if let Ok(p) = response.array_buffer() {
+                let _ = p.then(&got);
+            }
+        });
+    let _ = window().fetch_with_str(&url).then(&read);
+    // Kept for the life of the page: they answer once.
+    read.forget();
 }

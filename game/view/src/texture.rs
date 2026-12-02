@@ -27,6 +27,24 @@ impl Image {
         }
     }
 
+    /// As JPEG (smaller for photo-like pictures, such as the characters' portraits).
+    #[cfg(feature = "images")]
+    pub fn to_jpeg(&self, quality: u8) -> Vec<u8> {
+        let rgb: Vec<u8> = self
+            .rgba
+            .chunks(4)
+            .flat_map(|p| [p[0], p[1], p[2]])
+            .collect();
+        let mut out = Vec::new();
+        let _ = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality).encode(
+            &rgb,
+            self.width,
+            self.height,
+            image::ExtendedColorType::Rgb8,
+        );
+        out
+    }
+
     #[cfg(feature = "images")]
     pub fn to_png(&self) -> Vec<u8> {
         let mut pixmap = Pixmap::new(self.width, self.height).expect("non-empty");

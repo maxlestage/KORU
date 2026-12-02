@@ -10,6 +10,7 @@ Shader "Koru/Toon"
 {
     Properties
     {
+        _MainTex ("Texture (the characters)", 2D) = "white" {}
         _Gloss ("Gloss", Float) = 0
         _Outline ("Outline", Float) = 0
         _Fog ("Fog", Float) = 1
@@ -35,12 +36,25 @@ Shader "Koru/Toon"
         float _Near;
         float _Detail;
         float _KoruWind;
+        sampler2D _MainTex;
+
+        // The texture's colour, linear (Unity decodes sRGB textures in a linear project).
+        float3 Texel(float2 uv)
+        {
+            float3 t = tex2D(_MainTex, uv).rgb;
+            #ifdef UNITY_COLORSPACE_GAMMA
+            return GammaToLinearSpace(t);
+            #else
+            return t;
+            #endif
+        }
 
         struct appdata
         {
             float4 vertex : POSITION;
             float3 normal : NORMAL;
             float4 color : COLOR;
+            float2 uv : TEXCOORD0;
         };
 
         struct v2f
@@ -49,6 +63,7 @@ Shader "Koru/Toon"
             float3 normal : TEXCOORD0;
             float3 world : TEXCOORD1;
             float4 color : COLOR;
+            float2 uv : TEXCOORD2;
         };
 
         float3 Lin(float3 c)
@@ -106,6 +121,7 @@ Shader "Koru/Toon"
                 o.normal = n;
                 o.world = w;
                 o.color = v.color;
+                o.uv = v.uv;
                 return o;
             }
 
@@ -140,6 +156,7 @@ Shader "Koru/Toon"
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 o.world = w;
                 o.color = v.color;
+                o.uv = v.uv;
                 return o;
             }
 
@@ -156,8 +173,9 @@ Shader "Koru/Toon"
                 float3 n = normalize(i.normal);
                 float3 v = normalize(_WorldSpaceCameraPos - i.world);
                 if (dot(n, v) < 0) n = -n;
-                // Vertex colours are sRGB in every colour space.
-                float3 base = GammaToLinearSpace(i.color.rgb);
+                // Vertex colours are sRGB in every colour space; the texture is white for
+                // everything but the characters.
+                float3 base = GammaToLinearSpace(i.color.rgb) * Texel(i.uv);
                 float2 q = i.world.xz;
                 if (_Detail > 1.5)
                 {

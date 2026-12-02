@@ -92,10 +92,13 @@ fn draw() -> Vec<(&'static str, Vec<u8>)> {
         .collect()
 }
 
-/// Draws the pictures now, in the background, so that the first visitor does not wait.
+/// Draws the pictures (and the characters' portraits) now, in the background, so that the
+/// first visitor does not wait.
 pub fn prepare() {
     std::thread::spawn(|| {
         IMAGES.get_or_init(draw);
+        // Then the sheet of the characters' portraits, one after the other.
+        let _ = super::everyone();
     });
 }
 

@@ -148,6 +148,73 @@ pub unsafe extern "C" fn koru_view_part_copy(
     true
 }
 
+/// The texture of a part, as its number in the list of textures (see
+/// `koru_view_texture_copy`), or −1 for none.
+///
+/// # Safety
+/// `model` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_part_texture(model: *const KoruModel, part: u32) -> i32 {
+    (unsafe { model.as_ref() })
+        .and_then(|m| m.0.parts.get(part as usize))
+        .filter(|p| p.mesh.uvs.len() == p.mesh.positions.len())
+        .and_then(|p| p.texture)
+        .and_then(|t| koru_view::textures::NAMES.iter().position(|n| *n == t))
+        .map_or(-1, |i| i as i32)
+}
+
+/// Copies a textured part's texture coordinates: 2 floats per vertex, from the top left
+/// of the picture. False for a part without texture.
+///
+/// # Safety
+/// `model` comes from this library; `out` has room for 2 floats per vertex.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_part_uvs(
+    model: *const KoruModel,
+    part: u32,
+    out: *mut f32,
+) -> bool {
+    let Some(p) = (unsafe { model.as_ref() }).and_then(|m| m.0.parts.get(part as usize)) else {
+        return false;
+    };
+    if out.is_null() || p.mesh.uvs.len() != p.mesh.positions.len() || p.mesh.uvs.is_empty() {
+        return false;
+    }
+    unsafe {
+        ptr::copy_nonoverlapping(p.mesh.uvs.as_ptr().cast::<f32>(), out, p.mesh.uvs.len() * 2)
+    };
+    true
+}
+
+/// The size in bytes of texture number `index` (a JPEG picture), 0 if there is none.
+#[unsafe(no_mangle)]
+pub extern "C" fn koru_view_texture_size(index: u32) -> u32 {
+    koru_view::textures::NAMES
+        .get(index as usize)
+        .and_then(|n| koru_view::textures::bytes(n))
+        .map_or(0, |b| b.len() as u32)
+}
+
+/// Copies texture number `index`: its JPEG bytes, for the engine to decode.
+///
+/// # Safety
+/// `out` has room for `koru_view_texture_size(index)` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_texture_copy(index: u32, out: *mut u8) -> bool {
+    match (
+        koru_view::textures::NAMES
+            .get(index as usize)
+            .and_then(|n| koru_view::textures::bytes(n)),
+        out.is_null(),
+    ) {
+        (Some(b), false) => {
+            unsafe { ptr::copy_nonoverlapping(b.as_ptr(), out, b.len()) };
+            true
+        }
+        _ => false,
+    }
+}
+
 /// The 27 floats of an environment (see [`koru_view_environment`]).
 pub(crate) fn environment_floats(e: &koru_view::model::Environment) -> Vec<f32> {
     let rgb = |c: [f32; 4]| [c[0], c[1], c[2]];

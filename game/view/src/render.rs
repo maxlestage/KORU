@@ -141,6 +141,20 @@ pub fn render(
                 add(rotate(s, inst.place.euler), inst.place.at)
             };
             let mesh = &part.mesh;
+            #[cfg(feature = "images")]
+            let texture = part
+                .texture
+                .filter(|_| mesh.uvs.len() == mesh.positions.len())
+                .and_then(crate::textures::pixels);
+            #[cfg(not(feature = "images"))]
+            let texture: Option<&crate::textures::Pixels> = None;
+            let normals: Vec<V3> = if texture.is_some() {
+                (0..mesh.positions.len())
+                    .map(|i| normalize(rotate(posed_normal(mesh.normals[i], &p), inst.place.euler)))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             let shaded: Vec<(V3, [f32; 3])> = (0..mesh.positions.len())
                 .map(|i| {
                     let wp = world(mesh.positions[i]);
@@ -192,8 +206,40 @@ pub fn render(
                         let i = y * w + x;
                         if z < depth[i] {
                             depth[i] = z;
-                            for k in 0..3 {
-                                color[i][k] = w0 * v[0].1[k] + w1 * v[1].1[k] + w2 * v[2].1[k];
+                            if let Some(tex) = texture {
+                                // Per pixel, perspective-correct: texel × colour, then light.
+                                let (q0, q1, q2) = (w0 / a[2], w1 / b[2], w2 / c[2]);
+                                let s = q0 + q1 + q2;
+                                let (q0, q1, q2) = (q0 / s, q1 / s, q2 / s);
+                                let [i0, i1, i2] = [t[0] as usize, t[1] as usize, t[2] as usize];
+                                let lerp3 = |f: &dyn Fn(usize) -> V3| -> V3 {
+                                    let (x0, x1, x2) = (f(i0), f(i1), f(i2));
+                                    [0, 1, 2].map(|k| x0[k] * q0 + x1[k] * q1 + x2[k] * q2)
+                                };
+                                let uv = [0, 1].map(|k| {
+                                    mesh.uvs[i0][k] * q0
+                                        + mesh.uvs[i1][k] * q1
+                                        + mesh.uvs[i2][k] * q2
+                                });
+                                let texel = tex.sample(uv);
+                                let col = lerp3(&|j| {
+                                    let c = mesh.colors[j];
+                                    [c[0], c[1], c[2]]
+                                });
+                                let c = [
+                                    texel[0] * col[0],
+                                    texel[1] * col[1],
+                                    texel[2] * col[2],
+                                    mesh.colors[i0][3],
+                                ];
+                                let n = normalize(lerp3(&|j| normals[j]));
+                                let wp = lerp3(&|j| shaded[j].0);
+                                let lit = shade(c, n, wp, eye, env);
+                                color[i] = lit;
+                            } else {
+                                for k in 0..3 {
+                                    color[i][k] = w0 * v[0].1[k] + w1 * v[1].1[k] + w2 * v[2].1[k];
+                                }
                             }
                         }
                     }
@@ -210,6 +256,48 @@ pub fn render(
         height,
         rgba,
     }
+}
+
+/// A character standing in the meadow, from the waist up, a little turned: its picture in
+/// the character picker.
+pub fn portrait(n: u16, width: u32, height: u32) -> Option<Image> {
+    let env = crate::world::place(koru_core::PlaceId::Meadow).environment?;
+    let model = crate::people::model(n, crate::people::Pose::Idle(0))?;
+    let instances = [Instance {
+        model: &model,
+        place: Place::at([0.0; 3]).rot([0.0, 16.0, 0.0]),
+        effect: None,
+    }];
+    let camera = Camera {
+        position: [0.28, 1.5, -1.6],
+        target: [0.0, 1.3, 0.0],
+        fov: 38.0,
+    };
+    Some(render(&env, &camera, &instances, width, height, 0.0))
+}
+
+/// Every character's portrait on one sheet, `columns` wide, each `width × height`: the
+/// character picker shows them all from one picture.
+pub fn portraits(columns: u32, width: u32, height: u32) -> Option<Image> {
+    let count = u32::from(crate::people::COUNT);
+    let rows = count.div_ceil(columns);
+    let (sw, sh) = (columns * width, rows * height);
+    let mut rgba = vec![0u8; (sw * sh * 4) as usize];
+    for n in 0..count {
+        let one = portrait(n as u16, width, height)?;
+        let (x0, y0) = ((n % columns) * width, (n / columns) * height);
+        for y in 0..height {
+            let from = (y * width * 4) as usize;
+            let to = (((y0 + y) * sw + x0) * 4) as usize;
+            rgba[to..to + (width * 4) as usize]
+                .copy_from_slice(&one.rgba[from..from + (width * 4) as usize]);
+        }
+    }
+    Some(Image {
+        width: sw,
+        height: sh,
+        rgba,
+    })
 }
 
 /// The picture of the game as it is now: its place, the creatures where the staging
@@ -267,7 +355,7 @@ pub fn open_image(
     let facing = |from: crate::mesh::V3, to: crate::mesh::V3| {
         (-(to[0] - from[0])).atan2(-(to[2] - from[2])).to_degrees()
     };
-    let look = crate::model::Look::of(&game.settings);
+    let character = game.settings.character;
     if let Some(b) = &s.battle {
         // A battle: the ally faces the wild creature, and its attack flies in an arc.
         let (ally, wild) = (b.ally, b.wild.at);
@@ -281,10 +369,9 @@ pub fn open_image(
             ally[2] + uz * 0.9 - ux * 1.4,
         ];
         let me = [me[0], crate::open::ground_height(me[0], me[2]), me[2]];
-        owned.push((
-            crate::model::avatar(look, false),
-            Place::at(me).rot([0.0, facing(me, wild), 0.0]),
-        ));
+        if let Some(m) = crate::model::avatar(character, false) {
+            owned.push((m, Place::at(me).rot([0.0, facing(me, wild), 0.0])));
+        }
         if let Some(first) = s.team.first()
             && let Some(sp) = crate::species(first.species)
         {
@@ -315,10 +402,9 @@ pub fn open_image(
     }
     if s.battle.is_none() {
         let at = s.player;
-        owned.push((
-            crate::model::avatar(look, true),
-            Place::at(at).rot([0.0, 180.0, 0.0]),
-        ));
+        if let Some(m) = crate::model::avatar(character, true) {
+            owned.push((m, Place::at(at).rot([0.0, 180.0, 0.0])));
+        }
     }
     for (i, w) in s.team.iter().enumerate().filter(|_| s.battle.is_none()) {
         // The team walks behind the character, in a small arc.

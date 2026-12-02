@@ -55,6 +55,18 @@ uint32_t koru_view_part_index_count(const KoruModel *model, uint32_t part);
 bool koru_view_part_info(const KoruModel *model, uint32_t part, float *out);
 /* positions and normals: 3 floats per vertex; colors: 4 (sRGB, alpha 1 lit, 0 glowing). */
 bool koru_view_part_copy(const KoruModel *model, uint32_t part, float *positions, float *normals, float *colors, uint32_t *indices);
+
+/* The texture of a part (its number, see koru_view_texture_copy), or -1. */
+int32_t koru_view_part_texture(const KoruModel *model, uint32_t part);
+
+/* A textured part's texture coordinates: 2 floats per vertex, from the top left. */
+bool koru_view_part_uvs(const KoruModel *model, uint32_t part, float *out);
+
+/* The size in bytes of a texture (a JPEG picture), 0 if there is none. */
+uint32_t koru_view_texture_size(uint32_t index);
+
+/* Copies a texture's JPEG bytes. */
+bool koru_view_texture_copy(uint32_t index, uint8_t *out);
 /* 27 floats: sky top, sky horizon, fog (rgb), fog start, fog end, sun direction (xyz),
    sun, ambient (rgb), camera, target (xyz), vertical field of view. */
 bool koru_view_environment(const KoruModel *model, float *out);

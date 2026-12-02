@@ -63,6 +63,10 @@ namespace Koru
         [DllImport(Lib)] public static extern uint koru_view_part_index_count(IntPtr model, uint part);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_info(IntPtr model, uint part, [Out] float[] info);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_copy(IntPtr model, uint part, [Out] float[] positions, [Out] float[] normals, [Out] float[] colors, [Out] uint[] indices);
+        [DllImport(Lib)] public static extern int koru_view_part_texture(IntPtr model, uint part);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_uvs(IntPtr model, uint part, [Out] float[] uvs);
+        [DllImport(Lib)] public static extern uint koru_view_texture_size(uint index);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_texture_copy(uint index, [Out] byte[] bytes);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_environment(IntPtr model, [Out] float[] environment);
         [DllImport(Lib)] public static extern void koru_view_free(IntPtr model);
         [DllImport(Lib)] public static extern void koru_view_pose(uint anim, float phase, float amount, float time, [MarshalAs(UnmanagedType.I1)] bool calm, [Out] float[] pose);
@@ -644,6 +648,29 @@ namespace Koru
                 GUI.Label(new Rect(0, y, w, u * 0.8f), row.name, text);
                 GUI.Label(new Rect(0, y + u * 0.75f, w, u * 0.8f), row.help, small);
                 var choices = row.choices ?? new KoruChoiceDto[0];
+                if (choices.Length > 6)
+                {
+                    // Many choices (the 250 characters): the previous one, this one, the next.
+                    int now = 0;
+                    for (int i = 0; i < choices.Length; i++) if (choices[i].selected) now = i;
+                    int before = (now + choices.Length - 1) % choices.Length;
+                    int after = (now + 1) % choices.Length;
+                    float aw = u * 1.6f;
+                    float lw = Mathf.Min(u * 5f, w - aw * 2f - pad * 2f);
+                    float x0 = left ? 0f : w - (aw * 2f + lw + pad * 2f);
+                    GUI.Button(new Rect(x0 + aw + pad, y + u * 1.7f, lw, u * 1.6f), choices[now].label, main);
+                    int go = -1;
+                    if (GUI.Button(new Rect(x0, y + u * 1.7f, aw, u * 1.6f), "◀", button)) go = before;
+                    if (GUI.Button(new Rect(x0 + aw + lw + pad * 2f, y + u * 1.7f, aw, u * 1.6f), "▶", button)) go = after;
+                    if (go >= 0)
+                    {
+                        Play(choices[go].command_json);
+                        GUI.EndScrollView();
+                        return;
+                    }
+                    y += rowHeight;
+                    continue;
+                }
                 float cw = Mathf.Min(u * 3.4f, (w - pad * (choices.Length - 1)) / Mathf.Max(1, choices.Length));
                 float cx = left ? 0f : w - cw;
                 for (int i = 0; i < choices.Length; i++)
@@ -753,6 +780,18 @@ namespace Koru
                 mesh.vertices = p;
                 mesh.normals = nn;
                 mesh.colors = c;
+                // Textured parts (the characters): their coordinates, from the bottom here.
+                int texture = KoruNative.koru_view_part_texture(model, i);
+                if (texture >= 0)
+                {
+                    var uvs = new float[v * 2];
+                    if (KoruNative.koru_view_part_uvs(model, i, uvs))
+                    {
+                        var uv = new Vector2[v];
+                        for (int k = 0; k < v; k++) uv[k] = new Vector2(uvs[k * 2], 1f - uvs[k * 2 + 1]);
+                        mesh.uv = uv;
+                    }
+                }
                 mesh.triangles = tris;
                 mesh.RecalculateBounds();
                 var part = new GameObject("Part " + i);
@@ -761,7 +800,7 @@ namespace Koru
                 part.transform.localPosition = pivot;
                 part.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = part.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = KoruMaterials.Get(model, i, creature, far);
+                renderer.sharedMaterial = KoruMaterials.Get(model, i, creature, far, texture);
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
                 parts.Add(part.transform);
@@ -849,7 +888,24 @@ namespace Koru
         static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
         static readonly float[] style = new float[5];
 
-        public static Material Get(IntPtr model, uint part, bool creature, bool far)
+        static readonly Dictionary<int, Texture2D> textures = new Dictionary<int, Texture2D>();
+
+        /// A texture of the library (a JPEG picture), decoded once.
+        static Texture2D LoadTexture(int index)
+        {
+            Texture2D t;
+            if (textures.TryGetValue(index, out t)) return t;
+            uint size = KoruNative.koru_view_texture_size((uint)index);
+            var bytes = new byte[size];
+            t = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+            if (size > 0 && KoruNative.koru_view_texture_copy((uint)index, bytes)) t.LoadImage(bytes);
+            t.wrapMode = TextureWrapMode.Repeat;
+            t.filterMode = FilterMode.Trilinear;
+            textures[index] = t;
+            return t;
+        }
+
+        public static Material Get(IntPtr model, uint part, bool creature, bool far, int texture)
         {
             if (!KoruNative.koru_view_part_style(model, part, creature, style))
             {
@@ -860,7 +916,7 @@ namespace Koru
                 style[1] = 0f;
                 style[2] = 0f;
             }
-            string key = style[0] + "|" + style[1] + "|" + style[2] + "|" + style[3] + "|" + style[4] + "|" + far;
+            string key = style[0] + "|" + style[1] + "|" + style[2] + "|" + style[3] + "|" + style[4] + "|" + far + "|" + texture;
             Material material;
             if (cache.TryGetValue(key, out material)) return material;
             if (shader == null) shader = Shader.Find("Koru/Toon");
@@ -870,6 +926,7 @@ namespace Koru
             material.SetFloat("_Outline", style[2]);
             material.SetFloat("_Near", style[3]);
             material.SetFloat("_Detail", style[4]);
+            if (texture >= 0) material.mainTexture = LoadTexture(texture);
             if (far)
             {
                 // The sky: drawn first, without depth, so that everything stands before it.
@@ -1119,6 +1176,7 @@ Shader "Koru/Toon"
 {
     Properties
     {
+        _MainTex ("Texture (the characters)", 2D) = "white" {}
         _Gloss ("Gloss", Float) = 0
         _Outline ("Outline", Float) = 0
         _Fog ("Fog", Float) = 1
@@ -1144,12 +1202,25 @@ Shader "Koru/Toon"
         float _Near;
         float _Detail;
         float _KoruWind;
+        sampler2D _MainTex;
+
+        // The texture's colour, linear (Unity decodes sRGB textures in a linear project).
+        float3 Texel(float2 uv)
+        {
+            float3 t = tex2D(_MainTex, uv).rgb;
+            #ifdef UNITY_COLORSPACE_GAMMA
+            return GammaToLinearSpace(t);
+            #else
+            return t;
+            #endif
+        }
 
         struct appdata
         {
             float4 vertex : POSITION;
             float3 normal : NORMAL;
             float4 color : COLOR;
+            float2 uv : TEXCOORD0;
         };
 
         struct v2f
@@ -1158,6 +1229,7 @@ Shader "Koru/Toon"
             float3 normal : TEXCOORD0;
             float3 world : TEXCOORD1;
             float4 color : COLOR;
+            float2 uv : TEXCOORD2;
         };
 
         float3 Lin(float3 c)
@@ -1215,6 +1287,7 @@ Shader "Koru/Toon"
                 o.normal = n;
                 o.world = w;
                 o.color = v.color;
+                o.uv = v.uv;
                 return o;
             }
 
@@ -1249,6 +1322,7 @@ Shader "Koru/Toon"
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 o.world = w;
                 o.color = v.color;
+                o.uv = v.uv;
                 return o;
             }
 
@@ -1265,8 +1339,9 @@ Shader "Koru/Toon"
                 float3 n = normalize(i.normal);
                 float3 v = normalize(_WorldSpaceCameraPos - i.world);
                 if (dot(n, v) < 0) n = -n;
-                // Vertex colours are sRGB in every colour space.
-                float3 base = GammaToLinearSpace(i.color.rgb);
+                // Vertex colours are sRGB in every colour space; the texture is white for
+                // everything but the characters.
+                float3 base = GammaToLinearSpace(i.color.rgb) * Texel(i.uv);
                 float2 q = i.world.xz;
                 if (_Detail > 1.5)
                 {
@@ -1667,6 +1742,7 @@ namespace UnityEngine
         public FilterMode filterMode { get; set; }
         public TextureWrapMode wrapMode { get; set; }
         public void LoadRawTextureData(byte[] data) { }
+        public bool LoadImage(byte[] data) { return true; }
         public void Apply() { }
     }
 
@@ -1792,6 +1868,7 @@ namespace UnityEngine
         public Material(Shader shader) { }
         public Material(Material source) { }
         public int renderQueue { get; set; }
+        public Texture mainTexture { get; set; }
         public void SetFloat(string name, float value) { }
     }
 
@@ -1801,6 +1878,7 @@ namespace UnityEngine
         public Vector3[] vertices { get; set; }
         public Vector3[] normals { get; set; }
         public Color[] colors { get; set; }
+        public Vector2[] uv { get; set; }
         public int[] triangles { get; set; }
         public void RecalculateBounds() { }
     }

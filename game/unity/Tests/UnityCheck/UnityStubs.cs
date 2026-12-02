@@ -157,6 +157,7 @@ namespace UnityEngine
         public FilterMode filterMode { get; set; }
         public TextureWrapMode wrapMode { get; set; }
         public void LoadRawTextureData(byte[] data) { }
+        public bool LoadImage(byte[] data) { return true; }
         public void Apply() { }
     }
 
@@ -282,6 +283,7 @@ namespace UnityEngine
         public Material(Shader shader) { }
         public Material(Material source) { }
         public int renderQueue { get; set; }
+        public Texture mainTexture { get; set; }
         public void SetFloat(string name, float value) { }
     }
 
@@ -291,6 +293,7 @@ namespace UnityEngine
         public Vector3[] vertices { get; set; }
         public Vector3[] normals { get; set; }
         public Color[] colors { get; set; }
+        public Vector2[] uv { get; set; }
         public int[] triangles { get; set; }
         public void RecalculateBounds() { }
     }
