@@ -358,6 +358,11 @@ campement, Kaï attend). Kaï grandit avec l'histoire, de la rivalité à l'amit
 dénouement il reste près de sa grand-mère. Les parties sauvegardées avant Kaï reprennent
 au même endroit de l'histoire (`Story::upgraded`).
 
+**Jouer d'une main** : quand la prochaine personne de l'histoire est loin, le bouton
+**« ➜ Vers Tama (150 m) »** (`Command::Follow`) fait marcher vers elle, 80 m par touche,
+sans joystick, et s'arrête juste devant ; si un chapitre demande d'abord de voir un lieu
+(le lac), il mène au lieu.
+
 Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
 tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
 si un message passe trop vite. Dans l'app Unity (iOS, Android), toucher le bandeau de
