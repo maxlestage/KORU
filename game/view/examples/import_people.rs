@@ -804,6 +804,285 @@ fn naturalize(
     }
 }
 
+/// A garment made of rings around a path (the trunk, an arm): each ring follows the body
+/// where it is cut (the farthest skin in each direction, of the bones `allowed`), a little
+/// away from it, smoothed around and along. From the top down, the cloth narrows at most
+/// `slack` metres per ring: it drapes from the chest (men) or follows the waist (women).
+/// Texture coordinates: `u` around in `[u0, u1]`, `v` along in `[v0, v1]`.
+#[allow(clippy::too_many_arguments, clippy::needless_range_loop)]
+fn tube(
+    body: &Piece,
+    bones: &[String],
+    allowed: &dyn Fn(&str, [f32; 3]) -> bool,
+    weigh: &dyn Fn(&str) -> bool,
+    path: &[[f32; 3]],
+    reference: [f32; 3],
+    offset: f32,
+    slack: f32,
+    flare: f32,
+    uv: [f32; 4],
+    name: &str,
+    slot: &str,
+) -> Piece {
+    const BINS: usize = 32;
+    let sub = |a: [f32; 3], b: [f32; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let norm = |a: [f32; 3]| {
+        let l = dot(a, a).sqrt().max(1e-9);
+        [a[0] / l, a[1] / l, a[2] / l]
+    };
+    let cross = |a: [f32; 3], b: [f32; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let rings = path.len();
+    // The frame of each ring.
+    let frames: Vec<([f32; 3], [f32; 3], [f32; 3])> = (0..rings)
+        .map(|i| {
+            let t = if i + 1 < rings {
+                sub(path[i + 1], path[i])
+            } else {
+                sub(path[i], path[i - 1])
+            };
+            let t = norm(t);
+            let e1 = norm(sub(
+                reference,
+                [
+                    t[0] * dot(reference, t),
+                    t[1] * dot(reference, t),
+                    t[2] * dot(reference, t),
+                ],
+            ));
+            let e2 = cross(t, e1);
+            (t, e1, e2)
+        })
+        .collect();
+    let spacing = (0..rings - 1)
+        .map(|i| dot(sub(path[i + 1], path[i]), sub(path[i + 1], path[i])).sqrt())
+        .sum::<f32>()
+        / (rings - 1) as f32;
+    let band = spacing * 0.75;
+    let kept: Vec<usize> = (0..body.positions.len())
+        .filter(|&v| allowed(&bones[usize::from(body.main[v])], body.positions[v]))
+        .collect();
+    let sources: Vec<usize> = (0..body.positions.len())
+        .filter(|&v| weigh(&bones[usize::from(body.main[v])]))
+        .collect();
+    let mut radius = vec![[f32::NAN; BINS]; rings];
+    for i in 0..rings {
+        let (t, e1, e2) = frames[i];
+        for &v in &kept {
+            let d = sub(body.positions[v], path[i]);
+            let along = dot(d, t);
+            if along.abs() > band {
+                continue;
+            }
+            let (a, b) = (dot(d, e1), dot(d, e2));
+            let r = (a * a + b * b).sqrt();
+            let angle = b.atan2(a).rem_euclid(std::f32::consts::TAU);
+            let k = ((angle / std::f32::consts::TAU) * BINS as f32) as usize % BINS;
+            if radius[i][k].is_nan() || r > radius[i][k] {
+                radius[i][k] = r;
+            }
+        }
+        // Empty directions: from their neighbours around (an empty ring: from the next
+        // ones, below).
+        if radius[i].iter().all(|r| r.is_nan()) {
+            continue;
+        }
+        for _ in 0..BINS {
+            let before = radius[i];
+            for k in 0..BINS {
+                if before[k].is_nan() {
+                    let (l, r) = (before[(k + BINS - 1) % BINS], before[(k + 1) % BINS]);
+                    radius[i][k] = match (l.is_nan(), r.is_nan()) {
+                        (false, false) => (l + r) / 2.0,
+                        (false, true) => l,
+                        (true, false) => r,
+                        _ => f32::NAN,
+                    };
+                }
+            }
+        }
+    }
+    for i in (0..rings).rev() {
+        if radius[i].iter().all(|r| r.is_nan()) {
+            radius[i] = if i + 1 < rings {
+                radius[i + 1]
+            } else {
+                [0.05; BINS]
+            };
+        }
+    }
+    // Smooth around, then along (never inside the skin), then drape from the top down.
+    let raw = radius.clone();
+    for _ in 0..2 {
+        for i in 0..rings {
+            let r = radius[i];
+            for k in 0..BINS {
+                radius[i][k] = (r[(k + BINS - 1) % BINS] + 2.0 * r[k] + r[(k + 1) % BINS]) / 4.0;
+            }
+        }
+        let r = radius.clone();
+        for i in 1..rings - 1 {
+            for k in 0..BINS {
+                radius[i][k] = (r[i - 1][k] + 2.0 * r[i][k] + r[i + 1][k]) / 4.0;
+            }
+        }
+    }
+    for i in 0..rings {
+        for k in 0..BINS {
+            radius[i][k] = radius[i][k].max(raw[i][k]);
+        }
+    }
+    for i in 1..rings {
+        for k in 0..BINS {
+            radius[i][k] = radius[i][k].max(radius[i - 1][k] - slack);
+        }
+    }
+    let mut p = Piece {
+        name: name.to_owned(),
+        slot: slot.to_owned(),
+        positions: Vec::new(),
+        normals: Vec::new(),
+        uvs: Vec::new(),
+        joints: Vec::new(),
+        weights: Vec::new(),
+        main: Vec::new(),
+        indices: Vec::new(),
+    };
+    for i in 0..rings {
+        let (_, e1, e2) = frames[i];
+        let along = i as f32 / (rings - 1) as f32;
+        let grow = 1.0 + flare * along.powi(2);
+        // A little more room at the end, over what is worn under it.
+        let room = if slack > 0.0 {
+            0.012 * ((along - 0.75) / 0.25).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        for k in 0..=BINS {
+            let a = k as f32 / BINS as f32 * std::f32::consts::TAU;
+            let dir = [0, 1, 2].map(|j| e1[j] * a.cos() + e2[j] * a.sin());
+            let r = radius[i][k % BINS] * grow + offset + room;
+            let q = [0, 1, 2].map(|j| path[i][j] + dir[j] * r);
+            // Bones and weights: those of the nearest skin, blended over eight points, so
+            // that the cloth moves in one piece.
+            let mut near: Vec<(f32, usize)> = sources
+                .iter()
+                .map(|&x| {
+                    let d = sub(body.positions[x], q);
+                    (dot(d, d), x)
+                })
+                .collect();
+            let k = near.len().min(8);
+            near.select_nth_unstable_by(k.saturating_sub(1), |a, b| a.0.total_cmp(&b.0));
+            let mut sum: std::collections::HashMap<u8, f32> = std::collections::HashMap::new();
+            for &(_, x) in &near[..k] {
+                for j in 0..4 {
+                    *sum.entry(body.joints[x][j]).or_default() += body.weights[x][j];
+                }
+            }
+            let mut best: Vec<(u8, f32)> = sum.into_iter().collect();
+            best.sort_by(|a, b| b.1.total_cmp(&a.1));
+            best.truncate(4);
+            let total: f32 = best.iter().map(|b| b.1).sum::<f32>().max(1e-6);
+            let mut joints = [0u8; 4];
+            let mut weights = [0.0f32; 4];
+            for (j, (bone, w)) in best.iter().enumerate() {
+                joints[j] = *bone;
+                weights[j] = w / total;
+            }
+            let main = best.first().map_or(0, |b| b.0);
+            p.positions.push(q);
+            p.normals.push(dir);
+            p.uvs.push([
+                uv[0] + (uv[1] - uv[0]) * k as f32 / BINS as f32,
+                uv[2] + (uv[3] - uv[2]) * i as f32 / (rings - 1) as f32,
+            ]);
+            p.joints.push(joints);
+            p.weights.push(weights);
+            p.main.push(main);
+        }
+    }
+    let w = (BINS + 1) as u32;
+    for i in 0..rings as u32 - 1 {
+        for k in 0..BINS as u32 {
+            let (a, b) = (i * w + k, i * w + k + 1);
+            let (c, d) = (a + w, b + w);
+            p.indices.extend([a, c, b, b, c, d]);
+        }
+    }
+    p
+}
+
+/// Pieces joined into one.
+fn join(name: &str, slot: &str, parts: Vec<Piece>) -> Piece {
+    let mut out = Piece {
+        name: name.to_owned(),
+        slot: slot.to_owned(),
+        positions: Vec::new(),
+        normals: Vec::new(),
+        uvs: Vec::new(),
+        joints: Vec::new(),
+        weights: Vec::new(),
+        main: Vec::new(),
+        indices: Vec::new(),
+    };
+    for p in parts {
+        let base = out.positions.len() as u32;
+        out.positions.extend(p.positions);
+        out.normals.extend(p.normals);
+        out.uvs.extend(p.uvs);
+        out.joints.extend(p.joints);
+        out.weights.extend(p.weights);
+        out.main.extend(p.main);
+        out.indices.extend(p.indices.iter().map(|i| i + base));
+    }
+    out
+}
+
+/// A woman's shape: a rounder bust, wider hips, smoothly, on the skin at rest.
+fn feminine(body: &mut Piece, bones: &[String], marks: &Marks) {
+    let chest = marks.get("spine_03");
+    let pelvis = marks.get("pelvis")[1];
+    // Where the bust is fullest: the frontmost skin of the chest.
+    let bust_y = body
+        .positions
+        .iter()
+        .filter(|p| p[0].abs() < 0.12 && p[1] > chest[1] - 0.05 && p[1] < chest[1] + 0.08)
+        .min_by(|a, b| a[2].total_cmp(&b[2]))
+        .map_or(chest[1] + 0.02, |p| p[1]);
+    for v in 0..body.positions.len() {
+        let b = bones[usize::from(body.main[v])].as_str();
+        let q = body.positions[v];
+        // The bust: two soft rounds forward, each side of the middle.
+        if (b.starts_with("spine") || b.starts_with("clavicle")) && q[2] < chest[2] {
+            let mut push = 0.0f32;
+            for side in [-1.0f32, 1.0] {
+                let dx = q[0] - side * 0.085;
+                let dy = q[1] - bust_y;
+                let d2 = (dx * dx) / (0.075f32 * 0.075) + (dy * dy) / (0.07f32 * 0.07);
+                push += 0.028 * (-d2).exp();
+            }
+            body.positions[v][2] -= push;
+            body.positions[v][1] -= push * 0.25;
+        }
+        // The hips: wider and rounder around the top of the thighs.
+        if b == "pelvis" || b.starts_with("thigh") || b == "spine_01" {
+            let dy = (q[1] - (pelvis - 0.03)) / 0.11;
+            let k = 0.13 * (-dy * dy).exp();
+            body.positions[v][0] *= 1.0 + k;
+            if q[2] > 0.0 {
+                body.positions[v][2] += q[2] * k * 0.6;
+            }
+        }
+    }
+}
+
 /// How a garment hangs: its distance from the skin, how much it is smoothed, the least
 /// room it leaves around a limb (`room`: a bone from `a` to `b` and a radius at both ends),
 /// whether it drapes straight down the front and the back of the chest, and the height of
@@ -1286,16 +1565,59 @@ fn main() {
                 ("spine_03", true) => (0.85, 0.86),
                 ("spine_03", false) => (0.88, 0.95),
                 ("spine_02", true) => (0.93, 0.92),
-                ("spine_02", false) => (0.86, 0.9),
+                ("spine_02", false) => (0.95, 0.95),
                 ("neck_01", true) => (0.86, 0.9),
                 ("neck_01", false) => (0.86, 0.9),
-                ("spine_01", false) => (0.88, 0.92),
-                ("pelvis", false) => (1.08, 1.02),
+                ("spine_01", false) => (0.96, 0.96),
+                ("pelvis", false) => (1.12, 1.04),
                 _ => (1.0, 1.0),
             }
         };
         if let Some(body) = ps.iter_mut().find(|p| p.name.ends_with("_body")) {
             naturalize(body, &bones, &marks, &slim, 14);
+            if sex == "f" {
+                feminine(body, &bones, &marks);
+            }
+        }
+        if std::env::var("KORU_MARKS").is_ok() {
+            for b in [
+                "pelvis",
+                "spine_01",
+                "spine_02",
+                "spine_03",
+                "neck_01",
+                "clavicle_l",
+                "upperarm_l",
+                "lowerarm_l",
+                "hand_l",
+                "thigh_l",
+                "calf_l",
+            ] {
+                println!("{sex} {b} {:?}", marks.get(b));
+            }
+            let body = ps.iter().find(|p| p.name.ends_with("_body")).unwrap();
+            // Frontmost point by height band.
+            for k in 0..14 {
+                let y = 0.9 + k as f32 * 0.04;
+                let front = body
+                    .positions
+                    .iter()
+                    .filter(|p| (p[1] - y).abs() < 0.02 && p[0].abs() < 0.15)
+                    .map(|p| p[2])
+                    .fold(f32::MAX, f32::min);
+                let wide = body
+                    .positions
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, p)| {
+                        (p[1] - y).abs() < 0.02
+                            && !bones[usize::from(body.main[*i])].contains("arm")
+                            && !bones[usize::from(body.main[*i])].starts_with("hand")
+                    })
+                    .map(|(_, p)| p[0].abs())
+                    .fold(0.0f32, f32::max);
+                println!("{sex} y={y:.2} front z={front:.3} half width={wide:.3}");
+            }
         }
         let body = ps
             .iter()
@@ -1307,38 +1629,11 @@ fn main() {
             marks.get("foot_l")[1],
         );
         let side = |b: &str| b[b.len() - 2..].to_owned();
-        // A top goes round the body down to the hips, then hangs straight to its hem.
-        let cut_y = pelvis + 0.01;
-        let torso = |b: &str, p: [f32; 3]| {
-            ((b.starts_with("spine") || b.starts_with("clavicle") || b == "pelvis") && p[1] > cut_y)
-                || (b == "neck_01" && p[1] < neck + 0.012)
-        };
-        let upper = |b: &str, p: [f32; 3], reach: f32| {
-            b.starts_with("upperarm") && marks.along(p, b, &format!("lowerarm{}", side(b))) < reach
-        };
-        let fore = |b: &str, p: [f32; 3], reach: f32| {
-            b.starts_with("lowerarm") && marks.along(p, b, &format!("hand{}", side(b))) < reach
-        };
         let waist = |b: &str, p: [f32; 3]| {
-            (b == "pelvis" && p[1] < pelvis + 0.12) || (b == "spine_01" && p[1] < pelvis + 0.12)
+            (b == "pelvis" && p[1] < pelvis + 0.07) || (b == "spine_01" && p[1] < pelvis + 0.07)
         };
         let at = |b: &str| marks.get(b);
-        let chest = (cut_y - 0.02, at("spine_03")[1] + 0.06);
-        // Men's tops fall straight; women's follow the waist.
-        let drape = if sex == "m" { 1.0 } else { 0.25 };
         // The room around the arms and the legs, by garment.
-        let arms = |up: (f32, f32), down: (f32, f32)| {
-            move |b: &str, _p: [f32; 3]| -> Room {
-                let s = &b[b.len() - 2..];
-                if b.starts_with("upperarm") {
-                    Some((at(b), at(&format!("lowerarm{s}")), up.0, up.1))
-                } else if b.starts_with("lowerarm") {
-                    Some((at(b), at(&format!("hand{s}")), down.0, down.1))
-                } else {
-                    None
-                }
-            }
-        };
         let legs = |thigh: (f32, f32), calf: (f32, f32)| {
             move |b: &str, _p: [f32; 3]| -> Room {
                 let s = &b[b.len() - 2..];
@@ -1351,58 +1646,124 @@ fn main() {
                 }
             }
         };
-        let tee_room = arms((0.07, 0.068), (0.0, 0.0));
-        let long_room = arms((0.056, 0.05), (0.048, 0.042));
-        let hoodie_room = arms((0.068, 0.062), (0.06, 0.05));
         let jeans_room = legs((0.088, 0.072), (0.07, 0.066));
         let joggers_room = legs((0.09, 0.074), (0.068, 0.05));
         let shorts_room = legs((0.1, 0.096), (0.0, 0.0));
+        // Tops, made of rings: the trunk from the neck down to below the belt, and the
+        // sleeves along the arms.
+        let female = sex == "f";
+        let shoulder_x = at("upperarm_l")[0].abs() + 0.04;
+        // The trunk is cut through the body, the top of the shoulders and the hips.
+        let trunk_bones = |b: &str, q: [f32; 3]| {
+            b == "pelvis"
+                || b.starts_with("spine")
+                || b.starts_with("clavicle")
+                || b == "neck_01"
+                || b.starts_with("thigh")
+                || (b.starts_with("upperarm") && q[0].abs() < shoulder_x)
+        };
+        // Its bones: the trunk only, so that the hem stays straight while the legs move.
+        let trunk_weights = |b: &str| {
+            b == "pelvis" || b.starts_with("spine") || b.starts_with("clavicle") || b == "neck_01"
+        };
+        let neck_at = marks.get("neck_01");
+        let top_y = neck_at[1] + 0.012;
+        let hem_low = pelvis - 0.075;
+        let trunk_path: Vec<[f32; 3]> = {
+            let n = ((top_y - hem_low) / 0.018).round() as usize;
+            (0..=n)
+                .map(|i| {
+                    [
+                        0.0,
+                        top_y - (top_y - hem_low) * i as f32 / n as f32,
+                        neck_at[2] * 0.3,
+                    ]
+                })
+                .collect()
+        };
+        let sleeve = |s: &str, reach: f32, rest: f32| -> Vec<[f32; 3]> {
+            // From inside the shoulder along the arm, through the elbow when it is long.
+            let (sh, el, wr) = (
+                at(&format!("upperarm{s}")),
+                at(&format!("lowerarm{s}")),
+                at(&format!("hand{s}")),
+            );
+            let d = [el[0] - sh[0], el[1] - sh[1], el[2] - sh[2]];
+            let start = [sh[0] - d[0] * 0.5, sh[1] - d[1] * 0.5, sh[2] - d[2] * 0.5];
+            let mut path = Vec::new();
+            let n = 12;
+            for i in 0..=n {
+                let t = i as f32 / n as f32;
+                let along = reach * t;
+                path.push(if along <= 1.0 {
+                    [0, 1, 2].map(|k| start[k] + (el[k] - start[k]) * along)
+                } else {
+                    let f = (along - 1.0) * rest;
+                    [0, 1, 2].map(|k| el[k] + (wr[k] - el[k]) * f)
+                });
+            }
+            path
+        };
+        let arm_bones =
+            |b: &str, _q: [f32; 3]| b.starts_with("upperarm") || b.starts_with("lowerarm");
+        let arm_weights = |b: &str| arm_bones(b, [0.0; 3]) || b.starts_with("clavicle");
+        // Men's tops fall straight from the chest; women's follow the waist.
+        let slack = if female { 0.006 } else { 0.0012 };
+        let top = |name: &str, offset: f32, reach: f32, rest: f32, flare: f32| -> Piece {
+            let trunk = tube(
+                body,
+                &bones,
+                &trunk_bones,
+                &trunk_weights,
+                &trunk_path,
+                [0.0, 0.0, -1.0],
+                offset,
+                slack,
+                0.04,
+                [0.0, 0.62, 0.0, 1.0],
+                name,
+                name,
+            );
+            let left = tube(
+                body,
+                &bones,
+                &arm_bones,
+                &arm_weights,
+                &sleeve("_l", reach, rest),
+                [0.0, 1.0, 0.0],
+                offset * 0.9,
+                0.0,
+                flare,
+                [0.64, 1.0, 0.0, 0.48],
+                name,
+                name,
+            );
+            let right = tube(
+                body,
+                &bones,
+                &arm_bones,
+                &arm_weights,
+                &sleeve("_r", reach, rest),
+                [0.0, 1.0, 0.0],
+                offset * 0.9,
+                0.0,
+                flare,
+                [0.64, 1.0, 0.52, 1.0],
+                name,
+                name,
+            );
+            let mut p = join(
+                &format!("{sex}_{name}"),
+                &format!("{name}_{sex}"),
+                vec![trunk, left, right],
+            );
+            p.slot = format!("{name}_{sex}");
+            p
+        };
         let made = [
-            shell(
-                body,
-                &bones,
-                &format!("{sex}_tee"),
-                &format!("tee_{sex}"),
-                &|b, p| torso(b, p) || upper(b, p, 0.48),
-                &Fit {
-                    offset: 0.012,
-                    passes: 18,
-                    room: &tee_room,
-                    drape: Some((chest.0, chest.1, drape)),
-                    hem: Some(cut_y),
-                    skirt: Some((0.075, 0.012)),
-                },
-            ),
-            shell(
-                body,
-                &bones,
-                &format!("{sex}_long"),
-                &format!("long_{sex}"),
-                &|b, p| torso(b, p) || upper(b, p, 2.0) || fore(b, p, 0.93),
-                &Fit {
-                    offset: 0.012,
-                    passes: 18,
-                    room: &long_room,
-                    drape: Some((chest.0, chest.1, drape)),
-                    hem: Some(cut_y),
-                    skirt: Some((0.075, 0.012)),
-                },
-            ),
-            shell(
-                body,
-                &bones,
-                &format!("{sex}_hoodie"),
-                &format!("hoodie_{sex}"),
-                &|b, p| torso(b, p) || upper(b, p, 2.0) || fore(b, p, 0.95),
-                &Fit {
-                    offset: 0.02,
-                    passes: 24,
-                    room: &hoodie_room,
-                    drape: Some((chest.0, chest.1, drape)),
-                    hem: Some(cut_y),
-                    skirt: Some((0.085, 0.012)),
-                },
-            ),
+            top("tee", 0.012, 0.62, 0.0, 0.1),
+            top("long", 0.009, 2.0, 0.95, -0.12),
+            top("hoodie", 0.016, 2.0, 0.97, -0.08),
             shell(
                 body,
                 &bones,
@@ -1618,7 +1979,7 @@ fn main() {
                 &|b, p| {
                     (b == "pelvis" || b == "spine_01" || b.starts_with("thigh"))
                         && p[1] > pelvis - 0.02
-                        && p[1] < pelvis + 0.1
+                        && p[1] < pelvis + 0.04
                 },
                 &Fit {
                     offset: 0.012,
