@@ -6,6 +6,8 @@ namespace Koru
 {
     // The shape of the JSON sent by the game and its presentation (koru-ffi), for JsonUtility.
 
+    /// What a tap on the world means: commands (JSON strings) to try in order.
+    [Serializable] public class KoruTapDto { public string[] list; }
     [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; }
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }

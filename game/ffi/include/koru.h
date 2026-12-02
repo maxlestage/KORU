@@ -70,6 +70,38 @@ uint32_t koru_view_image_size(const KoruImage *image);
 bool koru_view_image_copy(const KoruImage *image, uint8_t *out);
 void koru_view_image_free(KoruImage *image);
 
+/* ---- The open world (koru-view director): the same in Unity and in the browser ---- */
+
+typedef struct KoruDirector KoruDirector;
+
+KoruDirector *koru_director_new(void);
+void koru_director_free(KoruDirector *director);
+/* Shows the game now, with the effects of its last command, at `now` seconds. */
+void koru_director_show(KoruDirector *director, KoruGame *game, double now);
+/* Moves everything on, for a screen of this width / height, and lists what to draw. */
+void koru_director_step(KoruDirector *director, double now, float dt, float aspect);
+/* 7 floats: eye (xyz), target (xyz), vertical field of view. */
+void koru_director_camera(const KoruDirector *director, float *out);
+/* 27 floats, as koru_view_environment: the light now. */
+void koru_director_environment(const KoruDirector *director, float *out);
+bool koru_director_calm(const KoruDirector *director);
+uint32_t koru_director_draw_count(const KoruDirector *director);
+/* 13 floats: position, rotation (degrees), scale, parts' time, burst phase or -1,
+   effect animation or 0, time since the effect, creature (1/0), sky (1/0). Returns the
+   key of the model (for koru_view_model), owned by the director until its next step. */
+const char *koru_director_draw(const KoruDirector *director, uint32_t index, float *out);
+/* Thick grass near the player when it must be rebuilt, else NULL. Free with koru_view_free. */
+KoruModel *koru_director_grass(KoruDirector *director);
+/* A tap (pixels from the top left): a JSON array of command strings to try in order, or
+   NULL. Free with koru_string_free. */
+char *koru_director_tap(const KoruDirector *director, float x, float y, float width, float height);
+/* A model by its key ("creature:fernu:1", "life:rabbit", "sky:Meadow:dome"…). */
+KoruModel *koru_view_model(const char *key);
+/* The whole open world: land, water, props by chunks, far grass, moving decorations. */
+KoruModel *koru_view_open_world(void);
+/* 5 floats: gloss, fog, outline (m), near fade (m), pattern (1 land, 2 water). */
+bool koru_view_part_style(const KoruModel *model, uint32_t part, bool creature, float *out);
+
 #ifdef __cplusplus
 }
 #endif

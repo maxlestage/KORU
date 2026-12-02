@@ -20,7 +20,9 @@ namespace Koru
         readonly List<Vector3> anims = new List<Vector3>();
         static readonly float[] pose = new float[9];
 
-        KoruModelView(IntPtr model, string name, Transform parent, Material material)
+        /// Builds a model and frees it. Each part gets the material of its style, decided by
+        /// Rust (`creature`: creatures and animals; `far`: the sky, behind everything).
+        KoruModelView(IntPtr model, string name, Transform parent, bool creature, bool far)
         {
             Root = new GameObject(name);
             Root.transform.SetParent(parent, false);
@@ -61,7 +63,7 @@ namespace Koru
                 part.transform.localPosition = pivot;
                 part.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = part.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = material;
+                renderer.sharedMaterial = KoruMaterials.Get(model, i, creature, far);
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
                 parts.Add(part.transform);
@@ -73,24 +75,26 @@ namespace Koru
             KoruNative.koru_view_free(model);
         }
 
-        static KoruModelView Make(IntPtr model, string name, Transform parent, Material material)
+        /// A model handed by the library (null stays null); it is freed once built.
+        public static KoruModelView FromHandle(IntPtr model, string name, Transform parent, bool creature, bool far)
         {
-            return model == IntPtr.Zero ? null : new KoruModelView(model, name, parent, material);
+            return model == IntPtr.Zero ? null : new KoruModelView(model, name, parent, creature, far);
         }
 
-        public static KoruModelView Place(string place, Transform parent, Material material)
+        /// A model by the key the director gives ("creature:fernu:1", "life:rabbit"…).
+        public static KoruModelView Model(string key, Transform parent, bool creature, bool far)
         {
-            return Make(KoruNative.koru_view_place(KoruNative.Utf8(place)), "Place " + place, parent, material);
+            return FromHandle(KoruNative.koru_view_model(KoruNative.Utf8(key)), key, parent, creature, far);
         }
 
-        public static KoruModelView Creature(string species, int stage, Transform parent, Material material)
+        public static KoruModelView Place(string place, Transform parent)
         {
-            return Make(KoruNative.koru_view_creature(KoruNative.Utf8(species), (byte)stage), species, parent, material);
+            return FromHandle(KoruNative.koru_view_place(KoruNative.Utf8(place)), "Place " + place, parent, false, false);
         }
 
-        public static KoruModelView Particle(string name, Transform parent, Material material)
+        public static KoruModelView Creature(string species, int stage, Transform parent)
         {
-            return Make(KoruNative.koru_view_particle(KoruNative.Utf8(name)), name, parent, material);
+            return FromHandle(KoruNative.koru_view_creature(KoruNative.Utf8(species), (byte)stage), species, parent, true, false);
         }
 
         /// Moves every part as the Rust animations say. `calm` keeps decorations still.
@@ -100,6 +104,22 @@ namespace Koru
             {
                 if (anims[i].x == 0) continue;
                 Pose(parts[i], pivots[i], (uint)anims[i].x, anims[i].y, anims[i].z, time, calm);
+            }
+        }
+
+        /// The same, for a burst of particles: every part at the burst's `phase` (a negative
+        /// phase: an ordinary model).
+        public void Animate(float time, bool calm, float phase)
+        {
+            if (phase < 0f)
+            {
+                Animate(time, calm);
+                return;
+            }
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (anims[i].x == 0) continue;
+                Pose(parts[i], pivots[i], (uint)anims[i].x, phase, anims[i].z, time, false);
             }
         }
 
@@ -120,6 +140,46 @@ namespace Koru
                 if (filter != null) UnityEngine.Object.Destroy(filter.sharedMesh);
             }
             UnityEngine.Object.Destroy(Root);
+        }
+    }
+
+    /// One material per style (gloss, fog, outline, near fade, pattern), shared by every
+    /// part that has it. The style of each part comes from Rust.
+    public static class KoruMaterials
+    {
+        static Shader shader;
+        static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
+        static readonly float[] style = new float[5];
+
+        public static Material Get(IntPtr model, uint part, bool creature, bool far)
+        {
+            if (!KoruNative.koru_view_part_style(model, part, creature, style))
+            {
+                style[0] = 0f; style[1] = 1f; style[2] = 0f; style[3] = 0f; style[4] = 0f;
+            }
+            if (far)
+            {
+                style[1] = 0f;
+                style[2] = 0f;
+            }
+            string key = style[0] + "|" + style[1] + "|" + style[2] + "|" + style[3] + "|" + style[4] + "|" + far;
+            Material material;
+            if (cache.TryGetValue(key, out material)) return material;
+            if (shader == null) shader = Shader.Find("Koru/Toon");
+            material = new Material(shader != null ? shader : Shader.Find("Unlit/Color"));
+            material.SetFloat("_Gloss", style[0]);
+            material.SetFloat("_Fog", style[1]);
+            material.SetFloat("_Outline", style[2]);
+            material.SetFloat("_Near", style[3]);
+            material.SetFloat("_Detail", style[4]);
+            if (far)
+            {
+                // The sky: drawn first, without depth, so that everything stands before it.
+                material.SetFloat("_ZWrite", 0f);
+                material.renderQueue = 1000;
+            }
+            cache[key] = material;
+            return material;
         }
     }
 }

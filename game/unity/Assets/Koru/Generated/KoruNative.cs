@@ -40,10 +40,32 @@ namespace Koru
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_image_copy(IntPtr image, [Out] byte[] rgba);
         [DllImport(Lib)] public static extern void koru_view_image_free(IntPtr image);
 
+        [DllImport(Lib)] public static extern IntPtr koru_director_new();
+        [DllImport(Lib)] public static extern void koru_director_free(IntPtr director);
+        [DllImport(Lib)] public static extern void koru_director_show(IntPtr director, IntPtr game, double now);
+        [DllImport(Lib)] public static extern void koru_director_step(IntPtr director, double now, float dt, float aspect);
+        [DllImport(Lib)] public static extern void koru_director_camera(IntPtr director, [Out] float[] camera);
+        [DllImport(Lib)] public static extern void koru_director_environment(IntPtr director, [Out] float[] environment);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_calm(IntPtr director);
+        [DllImport(Lib)] public static extern uint koru_director_draw_count(IntPtr director);
+        /// The key returned belongs to the director until its next step: read it, do not free it.
+        [DllImport(Lib)] public static extern IntPtr koru_director_draw(IntPtr director, uint index, [Out] float[] draw);
+        [DllImport(Lib)] public static extern IntPtr koru_director_grass(IntPtr director);
+        [DllImport(Lib)] public static extern IntPtr koru_director_tap(IntPtr director, float x, float y, float width, float height);
+        [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
+        [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_style(IntPtr model, uint part, [MarshalAs(UnmanagedType.I1)] bool creature, [Out] float[] style);
+
         /// A NUL-terminated UTF-8 string, or null.
         public static byte[] Utf8(string s)
         {
             return s == null ? null : Encoding.UTF8.GetBytes(s + "\0");
+        }
+
+        /// Reads a string that still belongs to the library (not freed).
+        public static string Peek(IntPtr p)
+        {
+            return p == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(p);
         }
 
         /// Reads a string returned by the library, then gives it back.

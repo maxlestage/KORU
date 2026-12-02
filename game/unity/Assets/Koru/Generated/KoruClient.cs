@@ -22,6 +22,8 @@ namespace Koru
         /// The staging of the 3D scene now (JSON).
         public string Stage() { return KoruNative.Take(KoruNative.koru_game_stage(game)); }
         public bool SetLanguage(string code) { return KoruNative.koru_game_set_lang(game, KoruNative.Utf8(code)); }
+        /// The game itself, for the director of the 3D world (koru_director_show).
+        public IntPtr Handle { get { return game; } }
 
         public void Dispose()
         {

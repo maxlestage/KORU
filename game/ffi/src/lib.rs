@@ -14,6 +14,7 @@ use koru_core::{Command, Game};
 /// The header of this library, for Swift (module map) and C consumers.
 pub const HEADER: &str = include_str!("../include/koru.h");
 
+pub mod director;
 pub mod unity;
 pub mod view;
 
@@ -21,6 +22,8 @@ pub mod view;
 pub struct KoruGame {
     pub(crate) game: Game,
     lang: Lang,
+    /// The effects of the last command, until the director shows them.
+    pub(crate) effects: Vec<koru_view::stage::Effect>,
 }
 
 pub(crate) fn to_c(s: String) -> *mut c_char {
@@ -141,7 +144,11 @@ pub unsafe extern "C" fn koru_game_new(
         },
         None => Game::new(seed),
     };
-    Box::into_raw(Box::new(KoruGame { game, lang }))
+    Box::into_raw(Box::new(KoruGame {
+        game,
+        lang,
+        effects: Vec::new(),
+    }))
 }
 
 /// Plays one command (JSON, as listed in the `actions` of the state). Returns
@@ -177,6 +184,7 @@ pub unsafe extern "C" fn koru_game_apply(
                 })
                 .collect();
             let effects = koru_view::stage::effects(&raw);
+            g.effects = effects.clone();
             to_c(
                 serde_json::json!({ "ok": true, "events": events, "effects": effects, "state": snapshot(g) })
                     .to_string(),

@@ -1,0 +1,774 @@
+//! The direction of the open world, for every engine: who walks where, the camera, the
+//! light of the region, the effects of the last tap (springs, projectiles, bursts), the
+//! animals, the thick grass near the player and what a tap on the screen means. The
+//! engines (WebGL in the browser, Unity on phones) only draw what [`Director::draws`]
+//! lists, with the [`style`] of each part: they decide nothing.
+
+use std::collections::BTreeMap;
+
+use koru_core::{Command, Game, PlaceId};
+
+use crate::anim::Anim;
+use crate::mesh::{Mesh, V3, add, cross, dot, mix, normalize, sub};
+use crate::model::{Environment, Model, Part};
+use crate::open::{
+    OpenStage, decimetres, environment, field_of_view, follow_camera, grass_around, ground_height,
+    item_model, open_stage,
+};
+use crate::stage::{Effect, Target};
+
+/// How a part is drawn: shiny or matt, how much fog, an outline, fading near the camera,
+/// a pattern painted on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Style {
+    pub gloss: f32,
+    pub fog: f32,
+    /// Width of the outline in metres (0: none).
+    pub outline: f32,
+    /// Closer than this to the camera, the mesh fades away (0: never).
+    pub near: f32,
+    /// A fine pattern painted on the surface: 1 for the land, 2 for moving water (0: none).
+    pub detail: f32,
+}
+
+impl Style {
+    pub const MATT: Style = Style {
+        gloss: 0.0,
+        fog: 1.0,
+        outline: 0.0,
+        near: 0.0,
+        detail: 0.0,
+    };
+
+    /// The sky: no fog, nothing else.
+    pub const FAR: Style = Style {
+        gloss: 0.0,
+        fog: 0.0,
+        outline: 0.0,
+        near: 0.0,
+        detail: 0.0,
+    };
+
+    /// As floats, for engines: gloss, fog, outline, near, detail.
+    pub fn floats(self) -> [f32; 5] {
+        [self.gloss, self.fog, self.outline, self.near, self.detail]
+    }
+}
+
+/// How each part is drawn, by its name; creatures and animals shine and have an outline.
+pub fn style(name: &str, creature: bool) -> Style {
+    let style = |gloss, fog, outline, near| Style {
+        gloss,
+        fog,
+        outline,
+        near,
+        detail: 0.0,
+    };
+    if creature {
+        return if name == "shadow" {
+            style(0.0, 1.0, 0.0, 0.0)
+        } else {
+            style(1.0, 1.0, 0.022, 0.0)
+        };
+    }
+    match name {
+        "land" => Style {
+            detail: 1.0,
+            ..Style::MATT
+        },
+        "props" => style(0.0, 1.0, 0.03, 5.0),
+        "far" => style(0.0, 0.45, 0.0, 0.0),
+        "water" => Style {
+            detail: 2.0,
+            ..style(0.9, 1.0, 0.0, 0.0)
+        },
+        "fire" | "crystal" | "item" => style(0.6, 1.0, 0.012, 0.0),
+        "fern" | "cloud" => style(0.0, 1.0, 0.02, 0.0),
+        "dome" | "sun" | "clouds" => Style::FAR,
+        _ => Style::MATT,
+    }
+}
+
+/// A model by its key: `creature:fernu:1`, `item:sweet_berry`, `life:rabbit`,
+/// `sky:Meadow:dome` (or `sun`, `clouds`), or a particle (`heart`, `leaf`, `leaf:burst`…).
+pub fn model(key: &str) -> Option<Model> {
+    if let Some(rest) = key.strip_prefix("creature:") {
+        let (species, stage) = rest.split_once(':')?;
+        return crate::species(species)
+            .map(|s| crate::model::creature(s, stage.parse().unwrap_or(0)));
+    }
+    if let Some(item) = key.strip_prefix("item:") {
+        let item: koru_core::ItemId =
+            serde_json::from_value(serde_json::Value::String(item.to_owned())).ok()?;
+        return Some(item_model(item));
+    }
+    if let Some(kind) = key.strip_prefix("life:") {
+        let kind = crate::life::Kind::ALL
+            .into_iter()
+            .find(|k| k.key() == kind)?;
+        return Some(crate::life::model(kind));
+    }
+    if let Some(rest) = key.strip_prefix("sky:") {
+        let (place, part) = rest.split_once(':')?;
+        let sky = crate::open::sky(crate::place_id(place)?);
+        let (name, mesh) = match part {
+            "dome" => ("dome", sky.dome),
+            "sun" => ("sun", sky.sun),
+            "clouds" => ("clouds", sky.clouds),
+            _ => return None,
+        };
+        return Some(Model {
+            parts: vec![Part::fixed(name, mesh)],
+            environment: None,
+        });
+    }
+    crate::model::particle(key)
+}
+
+/// Something to draw this frame: a model (by its key, see [`model`]) placed at `at`,
+/// turned by `euler` (degrees, Unity's order) and scaled.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Draw {
+    pub key: String,
+    pub at: V3,
+    pub euler: V3,
+    pub scale: f32,
+    /// The time for the animations of the parts (seconds).
+    pub time: f32,
+    /// Particles of a burst: every part takes this phase, `time` is the time since the
+    /// burst.
+    pub burst: Option<f32>,
+    /// A motion of the whole model (an effect) and the time since it started.
+    pub effect: Option<(Anim, f32)>,
+    /// Creatures and animals: shiny, with an outline.
+    pub creature: bool,
+    /// The sky: behind everything, without fog.
+    pub far: bool,
+}
+
+/// A creature on screen: where it is drawn, where it goes.
+#[derive(Clone, Debug)]
+struct Actor {
+    key: String,
+    at: V3,
+    yaw: f32,
+    effect: Option<(Anim, f64)>,
+    resting: bool,
+}
+
+impl Actor {
+    fn new(key: String, at: V3) -> Actor {
+        Actor {
+            key,
+            at,
+            yaw: 0.0,
+            effect: None,
+            resting: false,
+        }
+    }
+
+    /// Walks towards `to` at `speed` metres per second, facing the way.
+    fn walk(&mut self, to: V3, speed: f32, dt: f32) {
+        let d = sub([to[0], 0.0, to[2]], [self.at[0], 0.0, self.at[2]]);
+        let len = dot(d, d).sqrt();
+        if len > 0.05 {
+            let step = (speed * dt).min(len);
+            self.at = add(self.at, [d[0] / len * step, 0.0, d[2] / len * step]);
+            self.face(d);
+        }
+        self.at[1] = ground_height(self.at[0], self.at[2]);
+    }
+
+    /// Turns to look along `d` (the front of a creature is −Z).
+    fn face(&mut self, d: V3) {
+        if d[0].abs() + d[2].abs() > 1e-3 {
+            let target = (-d[0]).atan2(-d[2]).to_degrees();
+            let mut delta = (target - self.yaw + 540.0).rem_euclid(360.0) - 180.0;
+            delta = delta.clamp(-12.0, 12.0);
+            self.yaw += delta;
+        }
+    }
+}
+
+/// A projectile flying from one creature to another.
+#[derive(Clone, Debug)]
+struct Flying {
+    key: String,
+    from: V3,
+    to: V3,
+    start: f64,
+    duration: f32,
+    spread: f32,
+}
+
+/// Particles bursting around a creature.
+#[derive(Clone, Debug)]
+struct Burst {
+    key: String,
+    at: V3,
+    start: f64,
+    phase: f32,
+}
+
+/// The open world as the engines show it.
+pub struct Director {
+    stage: Option<OpenStage>,
+    env: Environment,
+    team: Vec<Actor>,
+    wilds: BTreeMap<u32, Actor>,
+    foe: Option<Actor>,
+    camera: (V3, V3),
+    fov: f32,
+    pending: Vec<(f64, Effect)>,
+    flying: Vec<Flying>,
+    bursts: Vec<Burst>,
+    calm: bool,
+    now: f64,
+    /// Where the thick grass was last built around, and for which battle.
+    grass: Option<([f32; 2], Option<u32>)>,
+    life: Vec<crate::life::Critter>,
+}
+
+impl Default for Director {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Director {
+    pub fn new() -> Director {
+        Director {
+            stage: None,
+            env: environment(PlaceId::Camp),
+            team: Vec::new(),
+            wilds: BTreeMap::new(),
+            foe: None,
+            camera: ([0.0, 6.0, -9.0], [0.0, 0.8, 3.0]),
+            fov: 50.0,
+            pending: Vec::new(),
+            flying: Vec::new(),
+            bursts: Vec::new(),
+            calm: false,
+            now: 0.0,
+            grass: None,
+            life: crate::life::critters(),
+        }
+    }
+
+    /// The light of the region now (it changes softly from one region to the next).
+    pub fn environment(&self) -> &Environment {
+        &self.env
+    }
+
+    /// The camera: eye, the point looked at, and the vertical field of view (degrees).
+    pub fn camera(&self) -> (V3, V3, f32) {
+        (self.camera.0, self.camera.1, self.fov)
+    }
+
+    /// Decorations stay still (the player's "reduce motion").
+    pub fn calm(&self) -> bool {
+        self.calm
+    }
+
+    /// The game as it is now, and the effects of the last tap, at `now` (seconds).
+    pub fn show(&mut self, game: &Game, effects: Vec<Effect>, now: f64) {
+        self.calm = game.settings.reduce_motion;
+        let stage = open_stage(game);
+        // The team: the same creatures, in the same order.
+        let keys: Vec<String> = stage
+            .team
+            .iter()
+            .map(|w| format!("creature:{}:{}", w.species, w.stage))
+            .collect();
+        if self.team.len() != keys.len() || self.team.iter().zip(&keys).any(|(a, k)| a.key != *k) {
+            let start = self.team.first().map_or(stage.player, |a| a.at);
+            self.team = keys
+                .into_iter()
+                .enumerate()
+                .map(|(i, k)| Actor::new(k, add(start, [0.0, 0.0, -(i as f32) * 1.1])))
+                .collect();
+        }
+        // The roaming creatures.
+        self.wilds
+            .retain(|id, _| stage.wilds.iter().any(|w| w.id == *id));
+        for w in &stage.wilds {
+            self.wilds
+                .entry(w.id)
+                .or_insert_with(|| Actor::new(format!("creature:{}:{}", w.species, w.stage), w.at));
+        }
+        // The creature of the battle.
+        match &stage.battle {
+            Some(b) => {
+                let key = format!("creature:{}:{}", b.wild.species, b.wild.stage);
+                if self.foe.as_ref().is_none_or(|f| f.key != key) {
+                    self.foe = Some(Actor::new(key, b.wild.at));
+                }
+                if let Some(f) = &mut self.foe {
+                    f.resting = b.resting;
+                }
+            }
+            None => self.foe = None,
+        }
+        self.stage = Some(stage);
+        for e in effects {
+            self.pending.push((now + f64::from(e.delay), e));
+        }
+    }
+
+    /// Where a target of an effect stands, at the height of its body.
+    fn spot(&self, target: Target) -> Option<V3> {
+        let a = match target {
+            Target::Wild => self.foe.as_ref()?,
+            Target::Ally | Target::Team => self.team.first()?,
+        };
+        Some(add(a.at, [0.0, 0.55, 0.0]))
+    }
+
+    fn fire(&mut self, e: Effect, t: f64) {
+        if let Some(anim) = e.anim.map(Anim::from_u32) {
+            match e.target {
+                Target::Wild => {
+                    if let Some(f) = &mut self.foe {
+                        f.effect = Some((anim, t));
+                    }
+                }
+                Target::Ally => {
+                    if let Some(a) = self.team.first_mut() {
+                        a.effect = Some((anim, t));
+                    }
+                }
+                Target::Team => {
+                    for a in &mut self.team {
+                        a.effect = Some((anim, t));
+                    }
+                }
+            }
+        }
+        if let (Some(kind), Some(source)) = (e.projectile, e.source)
+            && let (Some(from), Some(to)) = (self.spot(source), self.spot(e.target))
+        {
+            for i in 0..e.count {
+                self.flying.push(Flying {
+                    key: kind.to_owned(),
+                    from,
+                    to,
+                    start: t + f64::from(i) * 0.07,
+                    duration: e.duration,
+                    spread: (i as f32 - e.count as f32 / 2.0) * 0.12,
+                });
+            }
+        }
+        if let (Some(name), Some(at)) = (e.particles, self.spot(e.target)) {
+            for i in 0..e.count {
+                let angle = i as f32 * 2.4;
+                self.bursts.push(Burst {
+                    key: name.to_owned(),
+                    at: add(
+                        at,
+                        [angle.cos() * 0.3, (i % 3) as f32 * 0.08, angle.sin() * 0.3],
+                    ),
+                    start: t + f64::from(i) * 0.05,
+                    phase: i as f32 * 0.17,
+                });
+            }
+        }
+    }
+
+    /// Moves everything on to `now` (seconds), `dt` seconds after the last step, for a
+    /// screen of this width / height.
+    pub fn step(&mut self, now: f64, dt: f32, aspect: f32) {
+        let t = now;
+        self.now = now;
+        self.fov = field_of_view(aspect);
+        let mut due = Vec::new();
+        self.pending.retain(|(at, e)| {
+            if *at <= t {
+                due.push(e.clone());
+                false
+            } else {
+                true
+            }
+        });
+        for e in due {
+            self.fire(e, t);
+        }
+        self.flying
+            .retain(|f| t < f.start + f64::from(f.duration) + 0.05);
+        self.bursts.retain(|b| t < b.start + 1.3);
+        let Some(stage) = self.stage.clone() else {
+            return;
+        };
+        // The light of the region.
+        let target = environment(stage.place);
+        let k = (dt * 1.5).min(1.0);
+        let blend = |a: [f32; 4], b: [f32; 4]| mix(a, b, k);
+        self.env.sky_horizon = blend(self.env.sky_horizon, target.sky_horizon);
+        self.env.sky_top = blend(self.env.sky_top, target.sky_top);
+        self.env.fog = blend(self.env.fog, target.fog);
+        self.env.sun = blend(self.env.sun, target.sun);
+        self.env.ambient = blend(self.env.ambient, target.ambient);
+        let (a, b) = (self.env.sun_direction, target.sun_direction);
+        self.env.sun_direction = normalize([
+            a[0] + (b[0] - a[0]) * k,
+            a[1] + (b[1] - a[1]) * k,
+            a[2] + (b[2] - a[2]) * k,
+        ]);
+        self.env.fog_start += (target.fog_start - self.env.fog_start) * k;
+        self.env.fog_end += (target.fog_end - self.env.fog_end) * k;
+
+        // The team: the first one goes where the game says, the others follow.
+        let lead_target = stage.battle.as_ref().map_or(stage.player, |b| b.ally);
+        for i in 0..self.team.len() {
+            if i == 0 {
+                // Quicker from far away: the battle starts without waiting.
+                let d = sub(lead_target, self.team[0].at);
+                let far = dot([d[0], 0.0, d[2]], [d[0], 0.0, d[2]]).sqrt();
+                self.team[0].walk(lead_target, 4.5f32.max(far * 2.5), dt);
+            } else {
+                let ahead = self.team[i - 1].at;
+                let d = sub(ahead, self.team[i].at);
+                let len = dot([d[0], 0.0, d[2]], [d[0], 0.0, d[2]]).sqrt();
+                if len > 1.1 {
+                    let to = sub(ahead, [d[0] / len * 1.1, 0.0, d[2] / len * 1.1]);
+                    self.team[i].walk(to, 5.0, dt);
+                } else {
+                    self.team[i].at[1] = ground_height(self.team[i].at[0], self.team[i].at[2]);
+                }
+            }
+        }
+        // The wild creature of a battle faces the ally, the ally faces it.
+        if let (Some(b), Some(foe)) = (&stage.battle, &mut self.foe) {
+            foe.walk(b.wild.at, 3.0, dt);
+            if let Some(ally) = self.team.first() {
+                foe.face(sub(ally.at, foe.at));
+            }
+        }
+        if let (Some(foe), Some(ally)) = (self.foe.as_ref().map(|f| f.at), self.team.first_mut())
+            && dot(sub(ally.at, lead_target), sub(ally.at, lead_target)) < 0.05
+        {
+            ally.face(sub(foe, ally.at));
+        }
+        // Roaming creatures wander around where they live.
+        for w in &stage.wilds {
+            if let Some(a) = self.wilds.get_mut(&w.id) {
+                let angle = t as f32 * 0.35 + w.id as f32 * 1.7;
+                let to = add(w.at, [angle.cos() * 1.4, 0.0, angle.sin() * 1.4]);
+                a.walk(to, 0.9, dt);
+            }
+        }
+        // The camera: behind the player, or framing the battle.
+        let (eye, look) = match &stage.battle {
+            Some(b) => (b.camera, b.target),
+            None => {
+                let p = self.team.first().map_or(stage.player, |a| a.at);
+                follow_camera(p)
+            }
+        };
+        let kc = (dt * 2.5).min(1.0);
+        let towards = |a: V3, b: V3| {
+            [
+                a[0] + (b[0] - a[0]) * kc,
+                a[1] + (b[1] - a[1]) * kc,
+                a[2] + (b[2] - a[2]) * kc,
+            ]
+        };
+        self.camera = (towards(self.camera.0, eye), towards(self.camera.1, look));
+    }
+
+    /// Thick grass around the camera's focus, when it must be built again (the camera has
+    /// moved a few metres, or a battle starts or ends); `None` keeps the last one.
+    pub fn grass(&mut self) -> Option<Mesh> {
+        let at = [self.camera.1[0], self.camera.1[2] - 2.0];
+        let battle = self.stage.as_ref().and_then(|s| s.battle.as_ref());
+        let fight = battle.map(|b| b.wild.id);
+        let moved = self.grass.as_ref().is_none_or(|(c, f)| {
+            *f != fight || (c[0] - at[0]).powi(2) + (c[1] - at[1]).powi(2) > 16.0
+        });
+        if !moved {
+            return None;
+        }
+        let clear: Vec<[f32; 2]> = battle
+            .map(|b| vec![[b.wild.at[0], b.wild.at[2]], [b.ally[0], b.ally[2]]])
+            .unwrap_or_default();
+        self.grass = Some((at, fight));
+        Some(grass_around(at[0], at[1], 15.0, &clear))
+    }
+
+    /// Everything to draw now, apart from the land: the sky first, then the creatures,
+    /// the animals, the items, the projectiles and the bursts.
+    pub fn draws(&self) -> Vec<Draw> {
+        let t = self.now;
+        let tf = (t % 100_000.0) as f32;
+        let mut out = Vec::new();
+        let draw = |key: String, at: V3, euler: V3, scale: f32, time: f32| Draw {
+            key,
+            at,
+            euler,
+            scale,
+            time,
+            burst: None,
+            effect: None,
+            creature: false,
+            far: false,
+        };
+        let Some(stage) = &self.stage else {
+            return out;
+        };
+        // The sky of the region, around the camera.
+        let eye = self.camera.0;
+        let place = format!("{:?}", stage.place);
+        let mut far = |key: String, at: V3, euler: V3, scale: f32| {
+            let mut d = draw(key, at, euler, scale, tf);
+            d.far = true;
+            out.push(d);
+        };
+        far(format!("sky:{place}:dome"), eye, [0.0; 3], 190.0);
+        let d = self.env.sun_direction;
+        let l = normalize([-d[0], -d[1], -d[2]]);
+        let l = if l[1] < 0.15 {
+            normalize([l[0], 0.35, l[2]])
+        } else {
+            l
+        };
+        let pitch = -l[1].asin().to_degrees();
+        let yaw = l[0].atan2(l[2]).to_degrees();
+        far(
+            format!("sky:{place}:sun"),
+            add(eye, [l[0] * 170.0, l[1] * 170.0, l[2] * 170.0]),
+            [pitch, yaw, 0.0],
+            9.0,
+        );
+        far(
+            format!("sky:{place}:clouds"),
+            [eye[0], 0.0, eye[2]],
+            [0.0, tf * 0.4, 0.0],
+            1.0,
+        );
+        // The creatures.
+        let actor = |a: &Actor, roll: f32| {
+            let mut d = draw(a.key.clone(), a.at, [0.0, a.yaw, roll], 1.0, tf);
+            d.creature = true;
+            d.effect = a.effect.map(|(anim, start)| (anim, (t - start) as f32));
+            d
+        };
+        out.extend(self.team.iter().map(|a| actor(a, 0.0)));
+        out.extend(self.wilds.values().map(|a| actor(a, 0.0)));
+        if let Some(f) = &self.foe {
+            out.push(actor(f, if f.resting { 14.0 } else { 0.0 }));
+        }
+        // The animals near the camera; in calm mode they stay still.
+        let time = if self.calm { 0.0 } else { tf };
+        let player = self
+            .team
+            .first()
+            .map_or([stage.player[0], stage.player[2]], |a| [a.at[0], a.at[2]]);
+        let ahead = normalize(sub(self.camera.1, eye));
+        for c in &self.life {
+            let home = sub([c.home[0], eye[1], c.home[1]], eye);
+            if dot(home, home).sqrt() > 80.0 + c.range {
+                continue;
+            }
+            let s = crate::life::spot(c, time, player);
+            let to = sub(s.at, eye);
+            let dist = dot(to, to).sqrt();
+            if s.hidden || dist > 70.0 || (dot(to, ahead) < 0.0 && dist > 3.0) {
+                continue;
+            }
+            let mut d = draw(
+                format!("life:{}", c.kind.key()),
+                s.at,
+                [s.tilt, s.yaw, 0.0],
+                c.kind.size(),
+                time,
+            );
+            d.creature = true;
+            out.push(d);
+        }
+        // The items lying around, turning slowly.
+        for l in &stage.loot {
+            let item = serde_json::to_value(l.item)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default();
+            out.push(draw(
+                format!("item:{item}"),
+                l.at,
+                [0.0, tf * 40.0, 0.0],
+                1.6,
+                tf,
+            ));
+        }
+        // The projectiles of attacks, flying in an arc.
+        for f in &self.flying {
+            if t < f.start {
+                continue;
+            }
+            let k = ((t - f.start) as f32 / f.duration).clamp(0.0, 1.0);
+            let (from, to) = (f.from, f.to);
+            let side = normalize(cross(sub(to, from), [0.0, 1.0, 0.0]));
+            let arc = (k * std::f32::consts::PI).sin();
+            let at = add(
+                add(
+                    from,
+                    [
+                        (to[0] - from[0]) * k,
+                        (to[1] - from[1]) * k + arc * 0.7,
+                        (to[2] - from[2]) * k,
+                    ],
+                ),
+                [side[0] * f.spread * arc, 0.0, side[2] * f.spread * arc],
+            );
+            out.push(draw(f.key.clone(), at, [0.0; 3], 1.4, (t - f.start) as f32));
+        }
+        // The bursts of particles.
+        for b in &self.bursts {
+            if t < b.start {
+                continue;
+            }
+            let mut d = draw(b.key.clone(), b.at, [0.0; 3], 1.5, (t - b.start) as f32);
+            d.burst = Some(b.phase);
+            out.push(d);
+        }
+        out
+    }
+
+    /// What a tap at `(x, y)` (pixels from the top left) on a `width` × `height` screen
+    /// means: meet a creature, pick up an item or walk there. The engine plays the first
+    /// command the game accepts.
+    pub fn tap(&self, x: f32, y: f32, width: f32, height: f32) -> Option<Vec<Command>> {
+        let stage = self.stage.as_ref()?;
+        if stage.battle.is_some() || width <= 0.0 || height <= 0.0 {
+            return None;
+        }
+        let (eye, target) = self.camera;
+        let aspect = width / height;
+        let tan = (field_of_view(aspect).to_radians() / 2.0).tan();
+        let f = normalize(sub(target, eye));
+        let r = normalize(cross([0.0, 1.0, 0.0], f));
+        let u = cross(f, r);
+        let screen = |p: V3| -> Option<(f32, f32)> {
+            let v = sub(p, eye);
+            let z = dot(v, f);
+            (z > 0.1).then(|| {
+                (
+                    (dot(v, r) / (z * tan * aspect) * 0.5 + 0.5) * width,
+                    (0.5 - dot(v, u) / (z * tan) * 0.5) * height,
+                )
+            })
+        };
+        let near = |p: V3, size: f32| {
+            screen(add(p, [0.0, 0.45, 0.0])).and_then(|(sx, sy)| {
+                let dist = dot(sub(p, eye), sub(p, eye)).sqrt().max(1.0);
+                let reach = (size * height / dist).max(36.0);
+                let d = ((sx - x).powi(2) + (sy - y).powi(2)).sqrt();
+                (d < reach).then_some(d)
+            })
+        };
+        // A creature: meet it (or walk towards it when it is too far).
+        let creature = self
+            .wilds
+            .iter()
+            .filter_map(|(id, a)| near(a.at, 1.6).map(|d| (d, *id, a.at)))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, id, at)) = creature {
+            let p = decimetres(at[0], at[2]);
+            return Some(vec![
+                Command::Approach { id },
+                Command::Walk { x: p[0], z: p[1] },
+            ]);
+        }
+        // Something on the ground.
+        let item = stage
+            .loot
+            .iter()
+            .filter_map(|l| near(l.at, 1.2).map(|d| (d, l.id, l.at)))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, id, at)) = item {
+            let p = decimetres(at[0], at[2]);
+            return Some(vec![
+                Command::PickUp { id },
+                Command::Walk { x: p[0], z: p[1] },
+            ]);
+        }
+        // The ground: follow the ray from the camera until it meets the land.
+        let (nx, ny) = (x / width * 2.0 - 1.0, 1.0 - y / height * 2.0);
+        let dir = normalize(add(
+            f,
+            add(
+                [
+                    r[0] * nx * tan * aspect,
+                    r[1] * nx * tan * aspect,
+                    r[2] * nx * tan * aspect,
+                ],
+                [u[0] * ny * tan, u[1] * ny * tan, u[2] * ny * tan],
+            ),
+        ));
+        let mut d = 0.5;
+        while d < 140.0 {
+            let p = add(eye, [dir[0] * d, dir[1] * d, dir[2] * d]);
+            if p[1] <= ground_height(p[0], p[2]) {
+                // Far taps (near the horizon) walk at most 20 m in their direction.
+                let from = stage.player;
+                let (dx, dz) = (p[0] - from[0], p[2] - from[2]);
+                let len = (dx * dx + dz * dz).sqrt();
+                let k = if len > 20.0 { 20.0 / len } else { 1.0 };
+                let at = decimetres(from[0] + dx * k, from[2] + dz * k);
+                return Some(vec![Command::Walk { x: at[0], z: at[1] }]);
+            }
+            d += 0.25;
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn directs_a_walk_a_battle_and_its_attacks() {
+        let mut game = Game::new(9);
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        let mut now = 0.0;
+        for _ in 0..30 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+        }
+        let draws = d.draws();
+        assert!(draws.iter().take(3).all(|x| x.far));
+        assert!(draws.iter().any(|x| x.key == "creature:fernu:0"));
+        assert!(draws.iter().any(|x| x.key.starts_with("life:")));
+        for x in &draws {
+            assert!(model(&x.key).is_some(), "{}", x.key);
+        }
+        assert!(d.grass().is_some());
+        assert!(d.grass().is_none());
+        // A tap low on the screen walks a little ahead.
+        let tap = d
+            .tap(195.0, 560.0, 390.0, 640.0)
+            .expect("a tap on the ground");
+        assert!(matches!(tap[0], Command::Walk { .. }));
+        // A battle: the attack flies from the ally to the wild creature.
+        game.apply(Command::Go {
+            to: PlaceId::Meadow,
+        })
+        .unwrap();
+        while game.battle.is_none() {
+            game.apply(Command::Explore).unwrap();
+        }
+        let events = game.apply(Command::Fight { slot: 1 }).unwrap();
+        d.show(&game, crate::stage::effects(&events), now);
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..30 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+            seen.extend(d.draws().into_iter().map(|x| x.key));
+        }
+        assert!(seen.contains("leaf"), "{seen:?}");
+        assert!(seen.contains("leaf:burst"), "{seen:?}");
+        assert!(d.tap(195.0, 560.0, 390.0, 640.0).is_none());
+        assert_eq!(style("land", false).detail, 1.0);
+        assert_eq!(style("dome", false), Style::FAR);
+    }
+}

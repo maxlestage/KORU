@@ -12,12 +12,12 @@ use koru_view::world;
 use crate::{KoruGame, from_c, to_c};
 
 /// A model: its parts, and for a place its environment.
-pub struct KoruModel(Model);
+pub struct KoruModel(pub(crate) Model);
 
 /// An interface image (RGBA, rows from the bottom, as Unity loads them).
 pub struct KoruImage(Image);
 
-fn boxed(model: Option<Model>) -> *mut KoruModel {
+pub(crate) fn boxed(model: Option<Model>) -> *mut KoruModel {
     model.map_or(ptr::null_mut(), |m| Box::into_raw(Box::new(KoruModel(m))))
 }
 
@@ -148,6 +148,23 @@ pub unsafe extern "C" fn koru_view_part_copy(
     true
 }
 
+/// The 27 floats of an environment (see [`koru_view_environment`]).
+pub(crate) fn environment_floats(e: &koru_view::model::Environment) -> Vec<f32> {
+    let rgb = |c: [f32; 4]| [c[0], c[1], c[2]];
+    let mut v = Vec::with_capacity(27);
+    v.extend(rgb(e.sky_top));
+    v.extend(rgb(e.sky_horizon));
+    v.extend(rgb(e.fog));
+    v.extend([e.fog_start, e.fog_end]);
+    v.extend(e.sun_direction);
+    v.extend(rgb(e.sun));
+    v.extend(rgb(e.ambient));
+    v.extend(e.camera);
+    v.extend(e.target);
+    v.push(e.fov);
+    v
+}
+
 /// Writes 27 floats for a place: sky top (rgb), sky horizon (rgb), fog (rgb), fog start,
 /// fog end, sun direction (xyz), sun (rgb), ambient (rgb), camera (xyz), target (xyz),
 /// vertical field of view. False for a model without environment (a creature).
@@ -162,18 +179,7 @@ pub unsafe extern "C" fn koru_view_environment(model: *const KoruModel, out: *mu
     if out.is_null() {
         return false;
     }
-    let rgb = |c: [f32; 4]| [c[0], c[1], c[2]];
-    let mut v = Vec::with_capacity(27);
-    v.extend(rgb(e.sky_top));
-    v.extend(rgb(e.sky_horizon));
-    v.extend(rgb(e.fog));
-    v.extend([e.fog_start, e.fog_end]);
-    v.extend(e.sun_direction);
-    v.extend(rgb(e.sun));
-    v.extend(rgb(e.ambient));
-    v.extend(e.camera);
-    v.extend(e.target);
-    v.push(e.fov);
+    let v = environment_floats(&e);
     unsafe { ptr::copy_nonoverlapping(v.as_ptr(), out, v.len()) };
     true
 }
