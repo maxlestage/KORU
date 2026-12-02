@@ -358,9 +358,12 @@ modelé. En combat, la caméra se rapproche pour bien les voir.
   teinte de peau, une coiffure et sa couleur (et parfois une barbe), un haut, un bas et
   ses baskets.
   - [`import_people.rs`](game/view/examples/import_people.rs) convertit les kits : chaque
-    pièce posée sur le squelette de son sexe, et les mouvements de l'animation reciblés
-    (rotations des articulations, hanches à l'échelle) : 10 images de respiration, 16 de
-    marche, 12 de course. Il coud aussi les vêtements : la partie du corps couverte,
+    pièce posée sur le squelette de son sexe, des corps rendus naturels (peau lissée pour
+    effacer les muscles sculptés, épaules, bras, cou et cuisses affinés différemment pour
+    les hommes et les femmes), et les mouvements de l'animation reciblés
+    (rotations des articulations, hanches à l'échelle) : 10 images de respiration debout,
+    détendu (le buste respire, les bras pendent, les jambes droites), 16 de marche, 12 de
+    course. Il coud aussi les vêtements : la partie du corps couverte,
     lissée (les muscles disparaissent sous le tissu), tombant droit depuis la poitrine,
     avec de l'ampleur autour des bras et des jambes, des ourlets droits et un bas de haut
     d'un seul tenant autour des hanches ; puis il peint leur tissu dans la texture

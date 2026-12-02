@@ -626,6 +626,184 @@ impl Marks {
 /// A garment: the part of the body it covers (`keep`, by main bone and position at rest),
 /// smoothed (the muscles disappear under the cloth) and moved out along the normals by
 /// `offset` metres. It keeps the body's bones, weights and texture coordinates.
+/// A body made natural: the skin smoothed from the neck to the ankles (no more carved
+/// muscles), then slimmed around each bone by `slim(bone)` (across, front to back), the
+/// bones blending by their weights. The face, the hands and the feet do not move.
+#[allow(clippy::needless_range_loop)]
+fn naturalize(
+    body: &mut Piece,
+    bones: &[String],
+    marks: &Marks,
+    slim: &dyn Fn(&str) -> (f32, f32),
+    passes: usize,
+) {
+    let fixed = |b: &str| {
+        b == "Head"
+            || b.starts_with("hand")
+            || ["index", "middle", "pinky", "ring", "thumb", "foot", "ball"]
+                .iter()
+                .any(|f| b.starts_with(f))
+    };
+    // Weld the copies of a vertex along the texture seams.
+    let mut weld: std::collections::HashMap<[i64; 3], usize> = std::collections::HashMap::new();
+    let mut group = Vec::with_capacity(body.positions.len());
+    for q in &body.positions {
+        let key = q.map(|x| (x * 20000.0).round() as i64);
+        let next = weld.len();
+        group.push(*weld.entry(key).or_insert(next));
+    }
+    let n = weld.len();
+    let mut pos = vec![[0.0f32; 3]; n];
+    let mut free = vec![true; n];
+    let mut weights = vec![([0u8; 4], [0.0f32; 4]); n];
+    for (v, &g) in group.iter().enumerate() {
+        pos[g] = body.positions[v];
+        weights[g] = (body.joints[v], body.weights[v]);
+        if fixed(&bones[usize::from(body.main[v])]) {
+            free[g] = false;
+        }
+    }
+    let mut near: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for t in body.indices.chunks(3) {
+        let g = [
+            group[t[0] as usize],
+            group[t[1] as usize],
+            group[t[2] as usize],
+        ];
+        for (a, b) in [(g[0], g[1]), (g[1], g[2]), (g[2], g[0])] {
+            if !near[a].contains(&b) {
+                near[a].push(b);
+            }
+            if !near[b].contains(&a) {
+                near[b].push(a);
+            }
+        }
+    }
+    for pass in 0..passes * 2 {
+        let k = if pass % 2 == 0 { 0.5 } else { -0.53 };
+        let before = pos.clone();
+        for g in 0..n {
+            if !free[g] || near[g].is_empty() {
+                continue;
+            }
+            let mut m = [0.0f32; 3];
+            for &o in &near[g] {
+                for i in 0..3 {
+                    m[i] += before[o][i] / near[g].len() as f32;
+                }
+            }
+            for i in 0..3 {
+                pos[g][i] = before[g][i] + (m[i] - before[g][i]) * k;
+            }
+        }
+    }
+    // Slimmer around each bone (towards the bone, along its length).
+    let child = |b: &str| -> Option<String> {
+        let s = if b.ends_with("_l") || b.ends_with("_r") {
+            &b[b.len() - 2..]
+        } else {
+            ""
+        };
+        Some(match b.trim_end_matches(s) {
+            "upperarm" => format!("lowerarm{s}"),
+            "lowerarm" => format!("hand{s}"),
+            "thigh" => format!("calf{s}"),
+            "calf" => format!("foot{s}"),
+            "clavicle" => format!("upperarm{s}"),
+            "pelvis" => "spine_01".to_owned(),
+            "spine_01" => "spine_02".to_owned(),
+            "spine_02" => "spine_03".to_owned(),
+            "spine_03" => "neck_01".to_owned(),
+            "neck_01" => "Head".to_owned(),
+            _ => return None,
+        })
+    };
+    for g in 0..n {
+        if !free[g] {
+            continue;
+        }
+        let q = pos[g];
+        let (js, ws) = weights[g];
+        let mut moved = [0.0f32; 3];
+        let mut total = 0.0;
+        for k in 0..4 {
+            if ws[k] <= 0.0 {
+                continue;
+            }
+            let b = bones[usize::from(js[k])].as_str();
+            let target = match child(b) {
+                Some(c) => {
+                    let (a, e) = (marks.get(b), marks.get(&c));
+                    let d = [e[0] - a[0], e[1] - a[1], e[2] - a[2]];
+                    let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).max(1e-9);
+                    let t = (((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1] + (q[2] - a[2]) * d[2])
+                        / l)
+                        .clamp(0.0, 1.0);
+                    let c = [0, 1, 2].map(|i| a[i] + d[i] * t);
+                    let (across, deep) = slim(b);
+                    // Limbs shrink all round; the trunk across (x) and front to back (z).
+                    let round = ["upperarm", "lowerarm", "thigh", "calf"]
+                        .iter()
+                        .any(|r| b.starts_with(r));
+                    if round {
+                        [0, 1, 2].map(|i| c[i] + (q[i] - c[i]) * across)
+                    } else {
+                        [
+                            c[0] + (q[0] - c[0]) * across,
+                            q[1],
+                            c[2] + (q[2] - c[2]) * deep,
+                        ]
+                    }
+                }
+                None => q,
+            };
+            for i in 0..3 {
+                moved[i] += target[i] * ws[k];
+            }
+            total += ws[k];
+        }
+        if total > 0.0 {
+            pos[g] = moved.map(|x| x / total);
+        }
+    }
+    // Back on the vertices, with fresh normals.
+    let mut normal = vec![[0.0f32; 3]; n];
+    for t in body.indices.chunks(3) {
+        let g = [
+            group[t[0] as usize],
+            group[t[1] as usize],
+            group[t[2] as usize],
+        ];
+        let (a, b, c) = (pos[g[0]], pos[g[1]], pos[g[2]]);
+        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        let f = [
+            u[1] * w[2] - u[2] * w[1],
+            u[2] * w[0] - u[0] * w[2],
+            u[0] * w[1] - u[1] * w[0],
+        ];
+        for &x in &g {
+            for i in 0..3 {
+                normal[x][i] += f[i];
+            }
+        }
+    }
+    for (v, &g) in group.iter().enumerate() {
+        if !free[g] {
+            continue;
+        }
+        let m = normal[g];
+        let l = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt().max(1e-9);
+        let mut m = m.map(|x| x / l);
+        let old = body.normals[v];
+        if m[0] * old[0] + m[1] * old[1] + m[2] * old[2] < 0.0 {
+            m = m.map(|x| -x);
+        }
+        body.normals[v] = m;
+        body.positions[v] = pos[g];
+    }
+}
+
 /// How a garment hangs: its distance from the skin, how much it is smoothed, the least
 /// room it leaves around a limb (`room`: a bone from `a` to `b` and a radius at both ends),
 /// whether it drapes straight down the front and the back of the chest, and the height of
@@ -1083,6 +1261,33 @@ fn main() {
                 _ => format!("{sex}_body"),
             };
         }
+        // Natural bodies: young people, not superheroes.
+        let slim = |b: &str| -> (f32, f32) {
+            let male = sex == "m";
+            let part = b.trim_end_matches("_l").trim_end_matches("_r");
+            match (part, male) {
+                ("upperarm", true) => (0.8, 0.8),
+                ("upperarm", false) => (0.84, 0.84),
+                ("lowerarm", true) => (0.86, 0.86),
+                ("lowerarm", false) => (0.92, 0.92),
+                ("thigh", true) => (0.9, 0.9),
+                ("thigh", false) => (0.9, 0.9),
+                ("calf", true) => (0.9, 0.9),
+                ("calf", false) => (0.92, 0.92),
+                ("clavicle", true) => (0.82, 0.9),
+                ("clavicle", false) => (0.92, 0.95),
+                ("spine_03", true) => (0.85, 0.86),
+                ("spine_03", false) => (0.92, 0.88),
+                ("spine_02", true) => (0.93, 0.92),
+                ("spine_02", false) => (0.97, 0.97),
+                ("neck_01", true) => (0.86, 0.9),
+                ("neck_01", false) => (0.95, 0.97),
+                _ => (1.0, 1.0),
+            }
+        };
+        if let Some(body) = ps.iter_mut().find(|p| p.name.ends_with("_body")) {
+            naturalize(body, &bones, &marks, &slim, 14);
+        }
         let body = ps
             .iter()
             .find(|p| p.name.ends_with("_body"))
@@ -1456,6 +1661,24 @@ fn main() {
         ("walk", "Walk_Loop", 1.333, 16),
         ("jog", "Jog_Fwd_Loop", 0.933, 12),
     ];
+    // The moment of the walk when the feet are closest.
+    let feet = [
+        uj[bones.iter().position(|b| b == "foot_l").unwrap()],
+        uj[bones.iter().position(|b| b == "foot_r").unwrap()],
+    ];
+    let passing = (0..60)
+        .map(|k| k as f32 / 60.0 * 1.333)
+        .min_by(|&a, &b| {
+            let gap = |t: f32| {
+                let w = ual.pose(Some("Walk_Loop"), t);
+                let (l, r) = (w[feet[0]], w[feet[1]]);
+                (l[0][3] - r[0][3]).powi(2)
+                    + (l[1][3] - r[1][3]).powi(2)
+                    + (l[2][3] - r[2][3]).powi(2)
+            };
+            gap(a).total_cmp(&gap(b))
+        })
+        .unwrap_or(0.0);
     let mut o = Vec::new();
     o.extend_from_slice(b"KORUPPL2");
     let u32le = |o: &mut Vec<u8>, x: usize| o.extend_from_slice(&(x as u32).to_le_bytes());
@@ -1480,7 +1703,28 @@ fn main() {
             text(&mut o, name);
             u32le(&mut o, frames);
             for f in 0..frames {
-                let moves = ual.sample(clip, length * f as f32 / frames as f32);
+                let mut moves = ual.sample(clip, length * f as f32 / frames as f32);
+                if name == "idle" {
+                    // Standing at ease: the breath of the idle (the trunk), the arms hanging
+                    // and the head looking ahead as in the walk when the feet pass each
+                    // other, and the legs, the hips and the fingers as they stand at rest.
+                    let ease = ual.sample("Walk_Loop", passing);
+                    let rest_part = [
+                        "Head", "neck_01", "pelvis", "thigh", "calf", "foot", "ball", "index",
+                        "middle", "pinky", "ring", "thumb",
+                    ];
+                    moves.retain(|bone, _| !rest_part.iter().any(|l| bone.starts_with(l)));
+                    for (bone, m) in ease {
+                        if [
+                            "clavicle", "upperarm", "lowerarm", "hand", "Head", "neck_01",
+                        ]
+                        .iter()
+                        .any(|l| bone.starts_with(l))
+                        {
+                            moves.insert(bone, m);
+                        }
+                    }
+                }
                 let world = sk.file.retarget(&moves, "pelvis", pelvis / ual_pelvis);
                 for (k, &node) in sk.nodes.iter().enumerate() {
                     let m = mul(&mul(&TURN, &world[node]), &back[k]);
