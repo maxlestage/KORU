@@ -152,28 +152,8 @@ void main() {
 }
 "#;
 
-/// How a mesh is drawn: shiny or matt, how much fog, with an outline or not.
-#[derive(Clone, Copy)]
-pub struct Style {
-    pub gloss: f32,
-    pub fog: f32,
-    /// Width of the outline in metres (0: none).
-    pub outline: f32,
-    /// Closer than this to the camera, the mesh fades away (0: never).
-    pub near: f32,
-    /// A fine pattern painted on the surface: 1 for the land, 2 for moving water (0: none).
-    pub detail: f32,
-}
-
-impl Style {
-    pub const MATT: Style = Style {
-        gloss: 0.0,
-        fog: 1.0,
-        outline: 0.0,
-        near: 0.0,
-        detail: 0.0,
-    };
-}
+/// How a mesh is drawn: decided by the game's presentation (koru-view).
+pub use koru_view::director::Style;
 
 /// A 4 × 4 matrix, column by column (as WebGL reads it).
 pub type Mat4 = [f32; 16];

@@ -28,6 +28,8 @@ namespace Koru
         bool contrast;
         float lineStart;
         float scanStart;
+        Vector2 downAt;
+        bool down;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -76,22 +78,44 @@ namespace Koru
         void Refresh(KoruStateDto now)
         {
             state = now;
-            scene.Calm = state.settings != null && state.settings.reduce_motion;
             scene.Haptics = state.settings == null || state.settings.haptics;
-            scene.Show(JsonUtility.FromJson<KoruStageDto>(client.Stage()));
+            scene.Show(client);
         }
 
-        void Play(string commandJson)
+        /// Plays a command; false when the game refuses it.
+        bool Play(string commandJson)
         {
             var result = JsonUtility.FromJson<KoruResultDto>(client.Apply(commandJson));
-            if (!result.ok) { Debug.LogWarning("KORU: " + result.error); return; }
+            if (!result.ok) return false;
             Refresh(result.state);
-            scene.Play(result.effects);
+            scene.Feel(result.effects);
             foreach (var e in result.events) log.Add(Plain(e.text));
             lineStart = Time.time;
             scanStart = Time.time;
             while (log.Count > 3) log.RemoveAt(0);
             File.WriteAllText(savePath, client.Save());
+            return true;
+        }
+
+        /// A tap on the world itself, not on a button (the buttons take their taps first):
+        /// Rust's director says what it means; the first command the game accepts is played.
+        void WorldTap()
+        {
+            var e = Event.current;
+            if (e.type == EventType.MouseDown && e.button == 0)
+            {
+                downAt = e.mousePosition;
+                down = true;
+            }
+            else if (e.type == EventType.MouseUp && e.button == 0 && down)
+            {
+                down = false;
+                if ((e.mousePosition - downAt).magnitude > unit * 0.5f) return;
+                foreach (var command in scene.Tap(e.mousePosition.x, e.mousePosition.y))
+                {
+                    if (Play(command)) break;
+                }
+            }
         }
 
         /// The texts without the pictograms the default font cannot draw.
@@ -307,6 +331,7 @@ namespace Koru
                 Bar(new Rect(r.x + u * 1.45f, r.y + u * 1.15f, r.width - u * 1.7f, u * 0.2f), c.bond, 100, "bar_bond");
                 if (state.in_battle) break;
             }
+            WorldTap();
         }
 
         /// The creatures: the team in order (with the buttons to move them), the refuge and

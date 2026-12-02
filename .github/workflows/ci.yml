@@ -80,6 +80,8 @@ jobs:
         run: |
           cargo build --locked --release -p koru-ffi
           LD_LIBRARY_PATH="$PWD/target/release" dotnet run --project unity/Tests/Interop
+      - name: Unity scripts compile (against a copy of the Unity API, without Unity)
+        run: dotnet build unity/Tests/UnityCheck
 
   ios:
     name: iOS (Rust bridge, XCFramework, Swift)

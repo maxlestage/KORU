@@ -74,7 +74,42 @@ static class Program
         if (image == IntPtr.Zero || KoruNative.koru_view_image_size(image) != 64 || !KoruNative.koru_view_image_copy(image, rgba)) return Fail("image");
         KoruNative.koru_view_image_free(image);
 
-        Console.WriteLine("KORU interop: ok (Rust ⇄ C#), " + parts + " parts and " + vertices + " vertices at the lake");
+        // The open world, as the Unity scene drives it: the director, its draws, a tap.
+        int draws = 0;
+        using (var game = new KoruClient(9, null, "fr"))
+        {
+            IntPtr director = KoruNative.koru_director_new();
+            KoruNative.koru_director_show(director, game.Handle, 0.0);
+            for (int i = 1; i <= 20; i++) KoruNative.koru_director_step(director, i * 0.1, 0.1f, 0.6f);
+            var lens = new float[7];
+            KoruNative.koru_director_camera(director, lens);
+            if (lens[6] < 50f) return Fail("camera");
+            var light = new float[27];
+            KoruNative.koru_director_environment(director, light);
+            if (light[10] <= light[9]) return Fail("light");
+            var draw = new float[13];
+            var style = new float[5];
+            draws = (int)KoruNative.koru_director_draw_count(director);
+            for (uint i = 0; i < draws; i++)
+            {
+                string key = KoruNative.Peek(KoruNative.koru_director_draw(director, i, draw));
+                IntPtr model = KoruNative.koru_view_model(KoruNative.Utf8(key));
+                if (model == IntPtr.Zero) return Fail("model " + key);
+                if (!KoruNative.koru_view_part_style(model, 0, draw[11] > 0.5f, style)) return Fail("style " + key);
+                KoruNative.koru_view_free(model);
+            }
+            IntPtr grass = KoruNative.koru_director_grass(director);
+            if (grass == IntPtr.Zero) return Fail("grass");
+            KoruNative.koru_view_free(grass);
+            string tap = KoruNative.Take(KoruNative.koru_director_tap(director, 195f, 560f, 390f, 640f));
+            if (tap == null || !tap.Contains("walk")) return Fail("tap: " + tap);
+            IntPtr open = KoruNative.koru_view_open_world();
+            if (KoruNative.koru_view_part_count(open) < 50) return Fail("open world");
+            KoruNative.koru_view_free(open);
+            KoruNative.koru_director_free(director);
+        }
+
+        Console.WriteLine("KORU interop: ok (Rust ⇄ C#), " + parts + " parts and " + vertices + " vertices at the lake, " + draws + " things drawn in the open world");
         return 0;
     }
 }

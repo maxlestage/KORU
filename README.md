@@ -151,15 +151,16 @@ qu'ils sont à jour. Aucun ne contient de règle du jeu :
 
 | Fichier généré | Rôle |
 |---|---|
-| `Assets/Koru/Generated/KoruNative.cs` | les sept fonctions de `koru.h`, rien d'autre |
+| `Assets/Koru/Generated/KoruNative.cs` | les fonctions de `koru.h`, rien d'autre |
 | `Assets/Koru/Generated/KoruClient.cs` | la partie en cours, libérée proprement |
 | `Assets/Koru/Generated/KoruDto.cs` | la forme du JSON envoyé par le jeu |
-| `Assets/Koru/Generated/KoruModelView.cs` | construit les modèles 3D fabriqués par Rust et les anime |
-| `Assets/Koru/Generated/KoruScene.cs` | la scène 3D : lieu, créatures, caméra, lumière, brouillard, effets |
+| `Assets/Koru/Generated/KoruModelView.cs` | construit les modèles 3D fabriqués par Rust, un matériau par style décidé en Rust, et les anime |
+| `Assets/Koru/Generated/KoruScene.cs` | le monde ouvert : dessine ce que liste le directeur Rust (terrain, ciel, créatures, faune, herbe, effets), place la caméra et la lumière |
 | `Assets/Koru/Generated/KoruDriver.cs` | l'interface 2D avec les images Rust, boutons du côté de la main qui joue, sauvegarde |
 | `Assets/Koru/Resources/KoruToon.shader` | l'éclairage « toon » |
 | `Assets/Koru/Editor/KoruBuild.cs` | builds Android (IL2CPP, ARM64 + ARMv7) et iOS (projet Xcode) |
-| `Tests/Interop` | un programme .NET qui joue avec la vraie bibliothèque Rust (CI) |
+| `Tests/Interop` | un programme .NET qui joue avec la vraie bibliothèque Rust, directeur du monde ouvert compris (CI) |
+| `Tests/UnityCheck` | compile tous les scripts Unity contre une copie de l'API Unity qu'ils utilisent : la CI les vérifie sans Unity |
 
 Version : **Unity 6.3 LTS** (`6000.3.29f1`). 
 
@@ -180,11 +181,13 @@ données : Unity se contente d'afficher.
 | Les huit lieux : relief, fougères koru, arbres, rivière, lac, cristaux, lucioles, nuages, ciel, lumière, brouillard | [`world.rs`](game/view/src/world.rs) |
 | Les animations (respiration, clignement, battements d'ailes, flammes, saut, secousse, évolution) | [`anim.rs`](game/view/src/anim.rs) |
 | La mise en scène (qui est où, la caméra) et les effets de chaque événement (cœurs, étincelles, vibrations) | [`stage.rs`](game/view/src/stage.rs) |
+| **Le directeur du monde ouvert**, commun au navigateur et à Unity : déplacements de l'équipe et des créatures, caméra, lumière de la région, projectiles et éclats, faune, herbe autour du joueur, style de chaque pièce, et sens d'un toucher sur l'écran | [`director.rs`](game/view/src/director.rs) |
 | L'interface 2D : panneaux, boutons, jauges et portraits (les mêmes dessins que le site) | [`texture.rs`](game/view/src/texture.rs) |
 | Un moteur de rendu de prévisualisation, sans GPU ni Unity, avec le même éclairage « toon » que le shader | [`render.rs`](game/view/src/render.rs) |
 
-Dans Unity, `KoruScene` construit ces modèles, les anime avec les poses calculées par
-Rust et joue les effets ; `KoruDriver` dessine l'interface 2D avec les images Rust, les
+Dans Unity, `KoruScene` construit le monde ouvert et, à chaque image, dessine ce que liste
+le directeur Rust (`koru_director_*`), exactement comme le navigateur ; un toucher sur le
+monde est traduit en commandes par le même directeur ; `KoruDriver` dessine l'interface 2D avec les images Rust, les
 boutons du côté de la main qui joue. Le mode « réduire les animations » fige les
 mouvements décoratifs.
 
@@ -230,8 +233,10 @@ est décidée en Rust ([`stage.rs`](game/view/src/stage.rs)).
 Dans le navigateur, la page **Jouer** affiche ce monde en 3D avec un moteur WebGL 2 écrit
 en Rust ([`src/client/gl.rs`](src/client/gl.rs), [`world3d.rs`](src/client/world3d.rs)) : les
 mêmes modèles, animations et éclairage que pour Unity. Sans WebGL 2, la scène 2D reste.
-Côté Unity, l'écran actuel montre encore un lieu à la fois ; le passage au monde ouvert
-et aux projectiles y est la prochaine étape.
+**Unity affiche le même monde ouvert** : forêts, ruisseau, faune, herbe au vent, attaques
+qui volent, caméra et lumière viennent du même directeur Rust
+([`director.rs`](game/view/src/director.rs)) ; le shader Unity reproduit l'éclairage, la
+brume, le sol peint, l'eau animée et le fondu des décors devant la caméra.
 
 | | |
 |---|---|
