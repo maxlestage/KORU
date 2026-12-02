@@ -75,7 +75,18 @@ pub struct Settings {
     pub scan_ms: u16,
     /// How much scenery the 3D world shows.
     pub detail: Detail,
+    /// The look of the player's character: skin, hair colour, hair style, outfit.
+    pub skin: u8,
+    pub hair: u8,
+    pub hair_style: u8,
+    pub outfit: u8,
 }
+
+/// How many choices each part of the character's look offers.
+pub const SKINS: u8 = 5;
+pub const HAIRS: u8 = 5;
+pub const HAIR_STYLES: u8 = 3;
+pub const OUTFITS: u8 = 4;
 
 impl Default for Settings {
     fn default() -> Settings {
@@ -90,6 +101,10 @@ impl Default for Settings {
             scan: false,
             scan_ms: 1500,
             detail: Detail::Rich,
+            skin: 1,
+            hair: 0,
+            hair_style: 0,
+            outfit: 0,
         }
     }
 }
@@ -108,10 +123,14 @@ pub enum SettingKey {
     Scan,
     ScanSpeed,
     Detail,
+    Skin,
+    Hair,
+    HairStyle,
+    Outfit,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 10] = [
+    pub const ALL: [SettingKey; 14] = [
         SettingKey::Hand,
         SettingKey::Scan,
         SettingKey::ScanSpeed,
@@ -122,6 +141,10 @@ impl SettingKey {
         SettingKey::Detail,
         SettingKey::HighContrast,
         SettingKey::Gentle,
+        SettingKey::Skin,
+        SettingKey::Hair,
+        SettingKey::HairStyle,
+        SettingKey::Outfit,
     ];
 }
 
@@ -190,6 +213,12 @@ impl Settings {
                 .iter()
                 .map(|v| with(&|s| s.detail = *v))
                 .collect(),
+            SettingKey::Skin => (0..SKINS).map(|v| with(&|s| s.skin = v)).collect(),
+            SettingKey::Hair => (0..HAIRS).map(|v| with(&|s| s.hair = v)).collect(),
+            SettingKey::HairStyle => (0..HAIR_STYLES)
+                .map(|v| with(&|s| s.hair_style = v))
+                .collect(),
+            SettingKey::Outfit => (0..OUTFITS).map(|v| with(&|s| s.outfit = v)).collect(),
         }
     }
 
@@ -197,6 +226,10 @@ impl Settings {
     pub fn sanitized(mut self) -> Settings {
         self.target_scale = self.target_scale.clamp(100, 200);
         self.scan_ms = self.scan_ms.clamp(600, 5000);
+        self.skin = self.skin.min(SKINS - 1);
+        self.hair = self.hair.min(HAIRS - 1);
+        self.hair_style = self.hair_style.min(HAIR_STYLES - 1);
+        self.outfit = self.outfit.min(OUTFITS - 1);
         self
     }
 

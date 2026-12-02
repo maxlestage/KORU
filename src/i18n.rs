@@ -117,8 +117,6 @@ pub struct Texts {
     pub creatures_eyebrow: S,
     pub creatures_title: S,
     pub creatures_lead: S,
-    /// Element, description, one per creature of [`crate::art::CREATURES`].
-    pub creatures: [(S, S); 6],
     pub companion_title: S,
     pub companion_text: S,
     pub pet: S,
@@ -225,6 +223,7 @@ pub struct Texts {
     pub play_settings: S,
     pub play_world: S,
     pub play_hint: S,
+    pub play_move: S,
     pub gallery_eyebrow: S,
     pub gallery_title: S,
     pub gallery_lead: S,
@@ -305,32 +304,6 @@ pub static FR: Texts = Texts {
     creatures_eyebrow: "Créatures",
     creatures_title: "Des compagnons qui grandissent avec toi",
     creatures_lead: "Un aperçu des premières créatures du prototype. Les designs évolueront, leur douceur restera.",
-    creatures: [
-        (
-            "Végétal",
-            "Sa queue est une petite fougère enroulée qui se déploie quand il est heureux.",
-        ),
-        (
-            "Pierre",
-            "Il dort beaucoup, roule partout et ne lâche jamais un ami.",
-        ),
-        (
-            "Lumière",
-            "Elle éclaire les chemins de nuit et clignote quand un secret est proche.",
-        ),
-        (
-            "Eau",
-            "Il surfe sur les vagues des rivages et adore les éclaboussures.",
-        ),
-        (
-            "Feu",
-            "Une petite flamme curieuse, toujours la première partie en exploration.",
-        ),
-        (
-            "Air",
-            "Il plane au-dessus des îles et repère les passages cachés.",
-        ),
-    ],
     companion_title: "Essaie avec Fernu",
     companion_text: "Une seule main suffit : touche les boutons pour gagner sa confiance et le faire évoluer.",
     pet: "Caresser",
@@ -652,7 +625,8 @@ pub static FR: Texts = Texts {
     play_refuge_empty: "Le refuge est vide : tes nouveaux amis y viendront quand l'équipe est complète.",
     play_settings: "Réglages d'accessibilité",
     play_world: "Le monde de KORU en 3D",
-    play_hint: "Touche le sol pour marcher, une créature pour la rencontrer, un objet pour le ramasser.",
+    play_hint: "Touche le sol ou pousse le joystick pour marcher, une créature pour la rencontrer, un objet pour le ramasser.",
+    play_move: "Se déplacer",
     gallery_eyebrow: "Aperçu 3D",
     gallery_title: "Le monde de KORU en 3D",
     gallery_lead: "Ces images sont dessinées par le même code Rust que le jeu : le monde ouvert, ses forêts, son ruisseau, sa faune et ses créatures, avec leur lumière et leur brume.",
@@ -733,29 +707,6 @@ pub static EN: Texts = Texts {
     creatures_eyebrow: "Creatures",
     creatures_title: "Companions that grow with you",
     creatures_lead: "A first look at the creatures of the prototype. The designs will change; their gentleness will stay.",
-    creatures: [
-        (
-            "Plant",
-            "Its tail is a tiny curled fern that unfurls when it is happy.",
-        ),
-        (
-            "Stone",
-            "Sleeps a lot, rolls everywhere and never lets a friend down.",
-        ),
-        (
-            "Light",
-            "Lights up paths at night and blinks when a secret is near.",
-        ),
-        (
-            "Water",
-            "Surfs the waves along the shores and loves a good splash.",
-        ),
-        (
-            "Fire",
-            "A curious little flame, always first to set off exploring.",
-        ),
-        ("Air", "Glides above the islands and spots hidden passages."),
-    ],
     companion_title: "Try it with Fernu",
     companion_text: "One hand is enough: tap the buttons to earn its trust and help it evolve.",
     pet: "Pet",
@@ -1068,7 +1019,8 @@ pub static EN: Texts = Texts {
     play_refuge_empty: "The refuge is empty: new friends come here when the team is full.",
     play_settings: "Accessibility settings",
     play_world: "The world of KORU in 3D",
-    play_hint: "Tap the ground to walk, a creature to meet it, an item to pick it up.",
+    play_hint: "Tap the ground or push the joystick to walk, a creature to meet it, an item to pick it up.",
+    play_move: "Move around",
     gallery_eyebrow: "3D preview",
     gallery_title: "The world of KORU in 3D",
     gallery_lead: "These pictures are drawn by the same Rust code as the game: the open world, its forests, its stream, its wildlife and its creatures, with their light and mist.",
@@ -1149,29 +1101,6 @@ pub static ES: Texts = Texts {
     creatures_eyebrow: "Criaturas",
     creatures_title: "Compañeros que crecen contigo",
     creatures_lead: "Un primer vistazo a las criaturas del prototipo. Los diseños cambiarán; su ternura se quedará.",
-    creatures: [
-        (
-            "Planta",
-            "Su cola es un pequeño helecho enrollado que se despliega cuando está feliz.",
-        ),
-        (
-            "Piedra",
-            "Duerme mucho, rueda por todas partes y nunca abandona a un amigo.",
-        ),
-        (
-            "Luz",
-            "Ilumina los caminos de noche y parpadea cuando hay un secreto cerca.",
-        ),
-        (
-            "Agua",
-            "Surfea las olas de la orilla y le encantan los chapuzones.",
-        ),
-        (
-            "Fuego",
-            "Una llamita curiosa, siempre la primera en salir a explorar.",
-        ),
-        ("Aire", "Planea sobre las islas y descubre pasajes ocultos."),
-    ],
     companion_title: "Pruébalo con Fernu",
     companion_text: "Basta una sola mano: toca los botones para ganarte su confianza y hacerlo evolucionar.",
     pet: "Acariciar",
@@ -1493,7 +1422,8 @@ pub static ES: Texts = Texts {
     play_refuge_empty: "El refugio está vacío: tus nuevos amigos vendrán cuando el equipo esté completo.",
     play_settings: "Ajustes de accesibilidad",
     play_world: "El mundo de KORU en 3D",
-    play_hint: "Toca el suelo para caminar, una criatura para encontrarla, un objeto para recogerlo.",
+    play_hint: "Toca el suelo o empuja el joystick para caminar, una criatura para encontrarla, un objeto para recogerlo.",
+    play_move: "Moverse",
     gallery_eyebrow: "Vista 3D",
     gallery_title: "El mundo de KORU en 3D",
     gallery_lead: "Estas imágenes las dibuja el mismo código Rust que el juego: el mundo abierto, sus bosques, su arroyo, su fauna y sus criaturas, con su luz y su bruma.",

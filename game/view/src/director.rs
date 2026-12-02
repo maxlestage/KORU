@@ -89,9 +89,21 @@ pub fn style(name: &str, creature: bool) -> Style {
     }
 }
 
-/// A model by its key: `creature:fernu:1`, `item:sweet_berry`, `life:rabbit`,
+/// A model by its key: `avatar:1000:walk` (the character: skin, hair, hair style and
+/// outfit, walking or `idle`), `creature:fernu:1`, `item:sweet_berry`, `life:rabbit`,
 /// `sky:Meadow:dome` (or `sun`, `clouds`), or a particle (`heart`, `leaf`, `leaf:burst`…).
 pub fn model(key: &str) -> Option<Model> {
+    if let Some(rest) = key.strip_prefix("avatar:") {
+        let (look, pose) = rest.split_once(':')?;
+        let digit = |i: usize| look.as_bytes().get(i).map(|b| b.saturating_sub(b'0'));
+        let look = crate::model::Look {
+            skin: digit(0)?,
+            hair: digit(1)?,
+            hair_style: digit(2)?,
+            outfit: digit(3)?,
+        };
+        return Some(crate::model::avatar(look, pose == "walk"));
+    }
     if let Some(rest) = key.strip_prefix("creature:") {
         let (species, stage) = rest.split_once(':')?;
         return crate::species(species)
@@ -215,6 +227,11 @@ pub struct Director {
     stage: Option<OpenStage>,
     env: Environment,
     team: Vec<Actor>,
+    /// The player's character, and how it looks.
+    avatar: Actor,
+    look: crate::model::Look,
+    /// Whether the character walked during the last step.
+    walking: bool,
     wilds: BTreeMap<u32, Actor>,
     foe: Option<Actor>,
     camera: (V3, V3),
@@ -243,6 +260,9 @@ impl Director {
             stage: None,
             env: environment(PlaceId::Camp),
             team: Vec::new(),
+            avatar: Actor::new(String::new(), [0.0; 3]),
+            look: crate::model::Look::of(&koru_core::Settings::default()),
+            walking: false,
             wilds: BTreeMap::new(),
             foe: None,
             camera: ([0.0, 6.0, -9.0], [0.0, 0.8, 3.0]),
@@ -290,8 +310,12 @@ impl Director {
             .iter()
             .map(|w| format!("creature:{}:{}", w.species, w.stage))
             .collect();
+        self.look = crate::model::Look::of(&game.settings);
+        if self.avatar.key.is_empty() {
+            self.avatar = Actor::new("avatar".to_owned(), stage.player);
+        }
         if self.team.len() != keys.len() || self.team.iter().zip(&keys).any(|(a, k)| a.key != *k) {
-            let start = self.team.first().map_or(stage.player, |a| a.at);
+            let start = self.avatar.at;
             self.team = keys
                 .into_iter()
                 .enumerate()
@@ -432,14 +456,59 @@ impl Director {
         self.env.fog_start += (start - self.env.fog_start) * k;
         self.env.fog_end += (end - self.env.fog_end) * k;
 
+        // The character goes where the game says; in a battle, beside its creature, on
+        // the side away from the camera.
+        let goal = match &stage.battle {
+            Some(b) => {
+                let (dx, dz) = (b.ally[0] - b.wild.at[0], b.ally[2] - b.wild.at[2]);
+                let len = (dx * dx + dz * dz).sqrt().max(0.01);
+                let (ux, uz) = (dx / len, dz / len);
+                let at = [
+                    b.ally[0] + ux * 0.9 + uz * 1.4,
+                    0.0,
+                    b.ally[2] + uz * 0.9 - ux * 1.4,
+                ];
+                [at[0], ground_height(at[0], at[2]), at[2]]
+            }
+            None => stage.player,
+        };
+        let before = self.avatar.at;
+        let d = sub(goal, self.avatar.at);
+        let far = dot([d[0], 0.0, d[2]], [d[0], 0.0, d[2]]).sqrt();
+        // Quicker from far away: a battle starts without waiting.
+        self.avatar.walk(goal, 3.6f32.max(far * 2.0), dt);
+        let moved = sub(self.avatar.at, before);
+        self.walking =
+            dot([moved[0], 0.0, moved[2]], [moved[0], 0.0, moved[2]]).sqrt() > 0.4 * dt.max(1e-3);
+        if let Some(foe) = self.foe.as_ref().map(|f| f.at)
+            && far < 0.05
+        {
+            self.avatar.face(sub(foe, self.avatar.at));
+        }
         // The team: the first one goes where the game says, the others follow.
-        let lead_target = stage.battle.as_ref().map_or(stage.player, |b| b.ally);
+        let lead_target = stage.battle.as_ref().map(|b| b.ally);
         for i in 0..self.team.len() {
             if i == 0 {
-                // Quicker from far away: the battle starts without waiting.
-                let d = sub(lead_target, self.team[0].at);
-                let far = dot([d[0], 0.0, d[2]], [d[0], 0.0, d[2]]).sqrt();
-                self.team[0].walk(lead_target, 4.5f32.max(far * 2.5), dt);
+                match lead_target {
+                    Some(target) => {
+                        let d = sub(target, self.team[0].at);
+                        let far = dot([d[0], 0.0, d[2]], [d[0], 0.0, d[2]]).sqrt();
+                        self.team[0].walk(target, 4.5f32.max(far * 2.5), dt);
+                    }
+                    None => {
+                        // Right behind the character.
+                        let ahead = self.avatar.at;
+                        let d = sub(ahead, self.team[0].at);
+                        let len = dot([d[0], 0.0, d[2]], [d[0], 0.0, d[2]]).sqrt();
+                        if len > 1.2 {
+                            let to = sub(ahead, [d[0] / len * 1.2, 0.0, d[2] / len * 1.2]);
+                            self.team[0].walk(to, 5.0f32.max(len * 2.0), dt);
+                        } else {
+                            let a = &mut self.team[0];
+                            a.at[1] = ground_height(a.at[0], a.at[2]);
+                        }
+                    }
+                }
             } else {
                 let ahead = self.team[i - 1].at;
                 let d = sub(ahead, self.team[i].at);
@@ -459,8 +528,11 @@ impl Director {
                 foe.face(sub(ally.at, foe.at));
             }
         }
-        if let (Some(foe), Some(ally)) = (self.foe.as_ref().map(|f| f.at), self.team.first_mut())
-            && dot(sub(ally.at, lead_target), sub(ally.at, lead_target)) < 0.05
+        if let (Some(foe), Some(ally), Some(target)) = (
+            self.foe.as_ref().map(|f| f.at),
+            self.team.first_mut(),
+            lead_target,
+        ) && dot(sub(ally.at, target), sub(ally.at, target)) < 0.05
         {
             ally.face(sub(foe, ally.at));
         }
@@ -476,7 +548,7 @@ impl Director {
         let (eye, look) = match &stage.battle {
             Some(b) => (b.camera, b.target),
             None => {
-                let p = self.team.first().map_or(stage.player, |a| a.at);
+                let p = self.avatar.at;
                 follow_camera(p)
             }
         };
@@ -578,6 +650,24 @@ impl Director {
             d.effect = a.effect.map(|(anim, start)| (anim, (t - start) as f32));
             d
         };
+        // The player's character, walking or standing.
+        let look = self.look;
+        let mut me = draw(
+            format!(
+                "avatar:{}{}{}{}:{}",
+                look.skin,
+                look.hair,
+                look.hair_style,
+                look.outfit,
+                if self.walking { "walk" } else { "idle" }
+            ),
+            self.avatar.at,
+            [0.0, self.avatar.yaw, 0.0],
+            1.0,
+            tf,
+        );
+        me.creature = true;
+        out.push(me);
         out.extend(self.team.iter().map(|a| actor(a, 0.0)));
         out.extend(self.wilds.values().map(|a| actor(a, 0.0)));
         if let Some(f) = &self.foe {
@@ -585,10 +675,7 @@ impl Director {
         }
         // The animals near the camera; in calm mode they stay still.
         let time = if self.calm { 0.0 } else { tf };
-        let player = self
-            .team
-            .first()
-            .map_or([stage.player[0], stage.player[2]], |a| [a.at[0], a.at[2]]);
+        let player = [self.avatar.at[0], self.avatar.at[2]];
         let ahead = normalize(sub(self.camera.1, eye));
         for c in &self.life {
             let home = sub([c.home[0], eye[1], c.home[1]], eye);
@@ -657,6 +744,28 @@ impl Director {
             out.push(d);
         }
         out
+    }
+
+    /// A step with the joystick (or the arrow keys): `(x, y)` from −1 to 1, right and
+    /// up on the screen, the length being how far it is pushed. Walks a little ahead of
+    /// the character in that direction, as seen from the camera; engines send it a few
+    /// times a second while the stick is held.
+    pub fn steer(&self, x: f32, y: f32) -> Option<Command> {
+        let stage = self.stage.as_ref()?;
+        let push = (x * x + y * y).sqrt();
+        if stage.battle.is_some() || push < 0.2 {
+            return None;
+        }
+        let push = push.min(1.0);
+        let (eye, target) = self.camera;
+        let f = normalize([target[0] - eye[0], 0.0, target[2] - eye[2]]);
+        let r = [f[2], 0.0, -f[0]];
+        let dir = normalize([r[0] * x + f[0] * y, 0.0, r[2] * x + f[2] * y]);
+        // A step a little longer than what the character walks in the meantime.
+        let step = 0.6 + 1.2 * push;
+        let from = self.avatar.at;
+        let at = decimetres(from[0] + dir[0] * step, from[2] + dir[2] * step);
+        Some(Command::Walk { x: at[0], z: at[1] })
     }
 
     /// What a tap at `(x, y)` (pixels from the top left) on a `width` × `height` screen
@@ -765,10 +874,17 @@ mod tests {
         let draws = d.draws();
         assert!(draws.iter().take(3).all(|x| x.far));
         assert!(draws.iter().any(|x| x.key == "creature:fernu:0"));
+        assert!(draws.iter().any(|x| x.key.starts_with("avatar:")));
         assert!(draws.iter().any(|x| x.key.starts_with("life:")));
         for x in &draws {
             assert!(model(&x.key).is_some(), "{}", x.key);
         }
+        // The joystick: pushed up, a step ahead (towards +Z); barely pushed, nothing.
+        match d.steer(0.0, 1.0) {
+            Some(Command::Walk { z, .. }) => assert!(z > decimetres(0.0, d.avatar.at[2])[1]),
+            other => panic!("{other:?}"),
+        }
+        assert!(d.steer(0.05, 0.05).is_none());
         assert!(d.grass().is_some());
         assert!(d.grass().is_none());
         // A tap low on the screen walks a little ahead.

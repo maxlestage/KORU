@@ -227,6 +227,27 @@ pub unsafe extern "C" fn koru_director_tap(
     }
 }
 
+/// A step with the joystick: `(x, y)` from −1 to 1, right and up on the screen. The
+/// command (JSON) to play, or null when the stick is barely pushed or in a battle. Free
+/// with `koru_string_free`.
+///
+/// # Safety
+/// `director` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_steer(
+    director: *const KoruDirector,
+    x: f32,
+    y: f32,
+) -> *mut c_char {
+    let Some(d) = (unsafe { director.as_ref() }) else {
+        return ptr::null_mut();
+    };
+    d.director
+        .steer(x, y)
+        .and_then(|c| serde_json::to_string(&c).ok())
+        .map_or(ptr::null_mut(), to_c)
+}
+
 /// A model by its key (from `koru_director_draw`). Null if unknown. Free with
 /// `koru_view_free`.
 ///
@@ -326,6 +347,10 @@ mod tests {
             );
             crate::koru_string_free(played);
             crate::koru_string_free(tap);
+            let step = koru_director_steer(d, 0.0, 1.0);
+            assert!(CStr::from_ptr(step).to_str().unwrap().contains("walk"));
+            crate::koru_string_free(step);
+            assert!(koru_director_steer(d, 0.0, 0.0).is_null());
             koru_director_show(d, game, now);
             let world = koru_view_open_world();
             assert!(crate::view::koru_view_part_count(world) > 50);

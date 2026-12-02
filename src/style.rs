@@ -384,6 +384,12 @@ button{font:inherit;color:inherit}
 .gbar--hp span{background:linear-gradient(90deg,#6fe09a,#b8f5a8)}
 .gbar--trust span{background:linear-gradient(90deg,#ff8a9c,#ffcf6e)}
 .gbar--bond span{background:linear-gradient(90deg,#ff8a9c,#c4b2ff)}
+.gbar--xp{height:.4rem}
+.gbar--xp span{background:linear-gradient(90deg,#5cb8ff,#9fe3ff)}
+.gsex{display:inline-block;font-weight:800;font-size:1.05em;line-height:1;margin:0 .15rem;vertical-align:-.05em}
+.gsex--Male{color:#7cc7ff}
+.gsex--Female{color:#ff9ac0}
+.gsex--Both{color:#c9b2ff}
 .gfoe{justify-self:end;text-align:right;width:min(100%,15rem);display:grid;justify-items:end}
 .gfoe .gbar{width:100%}
 .gfoe__art{width:7.5rem;height:7.5rem;display:block;margin-top:.25rem}
@@ -509,6 +515,12 @@ button{font:inherit;color:inherit}
 .gstage:has(.gworld.is-live) .ghint{display:block;position:absolute;left:.75rem;right:.75rem;bottom:.6rem;margin:0;padding:.4rem .7rem;border-radius:.8rem;background:rgba(6,25,26,.7);font-size:.8rem;font-weight:700;color:var(--muted);pointer-events:none;text-align:center}
 .gstage:has(.gworld.is-live):has(.gfoe) .ghint{display:none}
 .gstage:has(.gworld.is-live) .ghint{animation:ghint-out .8s ease 7s forwards}
+.gstick{display:none}
+.gstage:has(.gworld.is-live) .gstick{display:block;position:absolute;bottom:.8rem;right:.8rem;width:calc(7.5rem * var(--gscale,1));height:calc(7.5rem * var(--gscale,1));border-radius:50%;background:radial-gradient(circle,rgba(6,25,26,.35),rgba(6,25,26,.6));border:3px solid rgba(201,247,201,.55);touch-action:none;z-index:3;box-shadow:0 .4rem 1.2rem rgba(0,0,0,.3)}
+.game[data-hand=left] .gstage:has(.gworld.is-live) .gstick{right:auto;left:.8rem}
+.gstage:has(.gworld.is-live):has(.gfoe) .gstick{display:none}
+.gstick__knob{position:absolute;left:30%;top:30%;width:40%;height:40%;border-radius:50%;background:linear-gradient(145deg,#c9f7c9,#5fd38d);box-shadow:0 .2rem .6rem rgba(0,0,0,.35);transition:transform .08s linear;pointer-events:none}
+.is-calm .gstick__knob{transition:none}
 @keyframes ghint-out{to{opacity:0;transform:translateY(.4rem)}}
 /* What follows each tap */
 .fx-meet .gfoe__art{animation:meet .7s var(--spring) both}

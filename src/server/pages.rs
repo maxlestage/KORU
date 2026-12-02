@@ -687,22 +687,28 @@ fn creatures(ctx: &Ctx<'_>) -> Element {
                     false,
                 ))
                 .child(
-                    ul().class("creatures").children(
-                        CREATURES.iter().zip(t.creatures).enumerate().map(
-                            |(i, (c, (kind, text)))| {
-                                li().class("creature")
-                                    .attr("data-reveal", "zoom")
-                                    .style(format!("--c:{};{}", c.colors.0, delay(i)))
-                                    .html(format!(
-                                        r#"{}<h3>{}</h3><span class="chip">{}</span><p>{}</p>"#,
-                                        art::creature(c, 0, ""),
-                                        c.name,
-                                        escape(kind),
-                                        escape(text)
-                                    ))
-                            },
-                        ),
-                    ),
+                    ul().class("creatures")
+                        .children(CREATURES.iter().enumerate().map(|(i, c)| {
+                            let gl = match ctx.lang() {
+                                Lang::Fr => koru_core::text::Lang::Fr,
+                                Lang::En => koru_core::text::Lang::En,
+                                Lang::Es => koru_core::text::Lang::Es,
+                            };
+                            let species =
+                                koru_view::species(c.key).unwrap_or(koru_core::SpeciesId::Fernu);
+                            let kind = koru_core::text::element(species.def().element, gl);
+                            let text = koru_core::text::species_story(species, gl);
+                            li().class("creature")
+                                .attr("data-reveal", "zoom")
+                                .style(format!("--c:{};{}", c.colors.0, delay(i)))
+                                .html(format!(
+                                    r#"{}<h3>{}</h3><span class="chip">{}</span><p>{}</p>"#,
+                                    art::creature(c, 0, ""),
+                                    c.name,
+                                    escape(kind),
+                                    escape(text)
+                                ))
+                        })),
                 )
                 .child(
                     div()
@@ -752,7 +758,13 @@ fn gallery(ctx: &Ctx<'_>) -> Element {
                 .style(delay(i))
                 .child(
                     img()
-                        .attr("src", link(&format!("/assets/3d/{name}.png")))
+                        .attr(
+                            "src",
+                            link(&format!(
+                                "/assets/3d/{name}.png?v={}",
+                                super::gallery::version()
+                            )),
+                        )
                         .attr("alt", caption.clone())
                         .attr("width", super::gallery::WIDTH.to_string())
                         .attr("height", super::gallery::HEIGHT.to_string())

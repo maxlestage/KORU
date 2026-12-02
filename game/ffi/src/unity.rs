@@ -83,6 +83,7 @@ namespace Koru
         [DllImport(Lib)] public static extern IntPtr koru_director_draw(IntPtr director, uint index, [Out] float[] draw);
         [DllImport(Lib)] public static extern IntPtr koru_director_grass(IntPtr director);
         [DllImport(Lib)] public static extern IntPtr koru_director_tap(IntPtr director, float x, float y, float width, float height);
+        [DllImport(Lib)] public static extern IntPtr koru_director_steer(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
         [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_part_style(IntPtr model, uint part, [MarshalAs(UnmanagedType.I1)] bool creature, [Out] float[] style);
@@ -158,12 +159,12 @@ namespace Koru
 
     /// What a tap on the world means: commands (JSON strings) to try in order.
     [Serializable] public class KoruTapDto { public string[] list; }
-    [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; }
+    [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; public int xp; public int xp_next; public string sex_name; }
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; }
-    [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; }
+    [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; }
     [Serializable] public class KoruActionDto { public string label; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
@@ -208,6 +209,9 @@ namespace Koru
         float scanStart;
         Vector2 downAt;
         bool down;
+        Vector2 stick;
+        bool steering;
+        float nextStep;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -273,6 +277,45 @@ namespace Koru
             while (log.Count > 3) log.RemoveAt(0);
             File.WriteAllText(savePath, client.Save());
             return true;
+        }
+
+        /// The joystick: held, it walks the character that way (Update sends the steps).
+        void Stick(Rect r)
+        {
+            var e = Event.current;
+            var centre = r.center;
+            float radius = r.width * 0.5f;
+            if (e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
+            {
+                steering = true;
+                nextStep = 0f;
+            }
+            if (steering && (e.type == EventType.MouseDown || e.type == EventType.MouseDrag))
+            {
+                var d = (e.mousePosition - centre) / radius;
+                if (d.magnitude > 1f) d = d.normalized;
+                stick = new Vector2(d.x, -d.y);
+                e.Use();
+            }
+            else if (steering && e.type == EventType.MouseUp)
+            {
+                steering = false;
+                stick = Vector2.zero;
+                e.Use();
+            }
+            GUI.Box(r, GUIContent.none, panel);
+            float k = r.width * 0.4f;
+            var knob = new Rect(centre.x + stick.x * radius * 0.6f - k * 0.5f, centre.y - stick.y * radius * 0.6f - k * 0.5f, k, k);
+            GUI.Box(knob, GUIContent.none, main);
+        }
+
+        void Update()
+        {
+            if (state == null || state.in_battle) steering = false;
+            if (!steering || Time.time < nextStep) return;
+            nextStep = Time.time + 0.25f;
+            string command = scene.Steer(stick.x, stick.y);
+            if (command != null) Play(command);
         }
 
         /// A tap on the world itself, not on a button (the buttons take their taps first):
@@ -441,7 +484,7 @@ namespace Koru
                 var r = new Rect(safe.xMax - pad - u * 7.2f, y, u * 7.2f, u * 2.4f);
                 GUI.Box(r, GUIContent.none, panel);
                 Portrait(new Rect(r.x + pad, r.y + pad, u * 1.6f, u * 1.6f), b.key, 0);
-                GUI.Label(new Rect(r.x + u * 2.1f, r.y + pad * 0.5f, r.width - u * 2.4f, u * 0.8f), b.name + "  " + b.level, title);
+                GUI.Label(new Rect(r.x + u * 2.1f, r.y + pad * 0.5f, r.width - u * 2.4f, u * 0.8f), b.name + "  " + b.level + "  · " + b.sex_name, title);
                 Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.0f, r.width - u * 2.5f, u * 0.4f), b.hp, b.max_hp, "bar_energy");
                 Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.6f, r.width - u * 2.5f, u * 0.4f), b.trust, 100, "bar_trust");
                 y = r.yMax + pad;
@@ -472,6 +515,14 @@ namespace Koru
             float bx = left ? safe.x + pad : safe.xMax - pad - bw;
             float by = safe.yMax - pad - bh;
             int lit = Lit(Mathf.Min(actions.Length, 6));
+            // Free movement: a joystick under the buttons, on the side of the hand that plays.
+            if (!state.in_battle && lit < 0)
+            {
+                float size = u * 4.2f;
+                var area = new Rect(left ? safe.x + pad : safe.xMax - pad - size, safe.yMax - pad - size, size, size);
+                Stick(area);
+                by = area.y - pad - bh;
+            }
             if (lit >= 0)
             {
                 // Scanning: one big button along the bottom chooses the lit one.
@@ -500,13 +551,15 @@ namespace Koru
             for (int i = 0; i < team.Length; i++)
             {
                 var c = team[i];
-                ty -= u * 1.7f;
-                var r = new Rect(tx, ty, tw, u * 1.55f);
+                ty -= u * 1.95f;
+                var r = new Rect(tx, ty, tw, u * 1.8f);
                 GUI.Box(r, GUIContent.none, panel);
                 Portrait(new Rect(r.x + pad * 0.5f, r.y + pad * 0.4f, u * 1.2f, u * 1.2f), c.key, c.stage);
-                GUI.Label(new Rect(r.x + u * 1.45f, r.y + pad * 0.3f, r.width - u * 1.6f, u * 0.7f), c.name + " " + c.level + (c.can_evolve ? " +" : ""), small);
+                GUI.Label(new Rect(r.x + u * 1.45f, r.y + pad * 0.3f, r.width - u * 1.6f, u * 0.7f), c.name + " " + c.level + (c.can_evolve ? " +" : "") + " · " + c.sex_name, small);
                 Bar(new Rect(r.x + u * 1.45f, r.y + u * 0.8f, r.width - u * 1.7f, u * 0.28f), c.hp, c.max_hp, "bar_energy");
                 Bar(new Rect(r.x + u * 1.45f, r.y + u * 1.15f, r.width - u * 1.7f, u * 0.2f), c.bond, 100, "bar_bond");
+                // Experience toward the next level, in battles too.
+                Bar(new Rect(r.x + u * 1.45f, r.y + u * 1.45f, r.width - u * 1.7f, u * 0.2f), c.xp, c.xp_next, "bar_xp");
                 if (state.in_battle) break;
             }
             WorldTap();
@@ -906,6 +959,14 @@ namespace Koru
             if (string.IsNullOrEmpty(json)) return new string[0];
             var tap = JsonUtility.FromJson<KoruTapDto>("{\"list\":" + json + "}");
             return tap != null && tap.list != null ? tap.list : new string[0];
+        }
+
+        /// A step with the joystick (x, y from -1 to 1, right and up): the command to play,
+        /// or null.
+        public string Steer(float x, float y)
+        {
+            if (director == IntPtr.Zero) return null;
+            return KoruNative.Take(KoruNative.koru_director_steer(director, x, y));
         }
 
         static Color C(float[] e, int i)
@@ -1378,6 +1439,8 @@ static class Program
             KoruNative.koru_view_free(grass);
             string tap = KoruNative.Take(KoruNative.koru_director_tap(director, 195f, 560f, 390f, 640f));
             if (tap == null || !tap.Contains("walk")) return Fail("tap: " + tap);
+            string step = KoruNative.Take(KoruNative.koru_director_steer(director, 0f, 1f));
+            if (step == null || !step.Contains("walk")) return Fail("steer: " + step);
             IntPtr open = KoruNative.koru_view_open_world();
             if (KoruNative.koru_view_part_count(open) < 50) return Fail("open world");
             KoruNative.koru_view_free(open);
@@ -1467,6 +1530,9 @@ namespace UnityEngine
         public float x, y;
         public Vector2(float x, float y) { this.x = x; this.y = y; }
         public float magnitude { get { return (float)Math.Sqrt(x * x + y * y); } }
+        public Vector2 normalized { get { return this; } }
+        public static Vector2 zero { get { return new Vector2(0, 0); } }
+        public static Vector2 operator /(Vector2 a, float d) { return new Vector2(a.x / d, a.y / d); }
         public static Vector2 operator -(Vector2 a, Vector2 b) { return new Vector2(a.x - b.x, a.y - b.y); }
         public static Vector2 operator +(Vector2 a, Vector2 b) { return new Vector2(a.x + b.x, a.y + b.y); }
         public static Vector2 operator *(Vector2 a, float d) { return new Vector2(a.x * d, a.y * d); }
@@ -1524,6 +1590,7 @@ namespace UnityEngine
         public float xMax { get { return x + width; } }
         public float yMax { get { return y + height; } }
         public bool Contains(Vector2 point) { return false; }
+        public Vector2 center { get { return new Vector2(x + width / 2, y + height / 2); } }
     }
 
     public class RectOffset
@@ -1611,6 +1678,7 @@ namespace UnityEngine
         public EventType type { get; set; }
         public int button { get; set; }
         public Vector2 mousePosition { get; set; }
+        public void Use() { }
     }
 
     public static class Screen

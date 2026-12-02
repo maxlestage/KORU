@@ -8,6 +8,42 @@ use crate::data::{EVOLUTION, Element, MAX_LEVEL, MoveId, SpeciesId, Stats};
 /// At most four moves: four big buttons, within reach of one thumb.
 pub const MAX_MOVES: usize = 4;
 
+/// A creature is male, female, or both: every one has its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sex {
+    Male,
+    Female,
+    Both,
+}
+
+impl Sex {
+    pub const ALL: [Sex; 3] = [Sex::Male, Sex::Female, Sex::Both];
+
+    /// One sex for a creature of this species, from `roll` (0 to 1).
+    pub fn of(species: SpeciesId, roll: f64) -> Sex {
+        let w = species.def().sexes;
+        let total = f64::from(w.iter().map(|x| u32::from(*x)).sum::<u32>().max(1));
+        let mut at = roll.clamp(0.0, 0.999_999) * total;
+        for (sex, weight) in Sex::ALL.iter().zip(w) {
+            if at < f64::from(weight) {
+                return *sex;
+            }
+            at -= f64::from(weight);
+        }
+        Sex::Both
+    }
+
+    /// The usual sign: ♂, ♀, or ⚥ for both.
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Sex::Male => "♂",
+            Sex::Female => "♀",
+            Sex::Both => "⚥",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Creature {
     pub species: SpeciesId,
@@ -21,6 +57,9 @@ pub struct Creature {
     pub moves: Vec<MoveId>,
     /// The bond with the player, 0 to 100.
     pub bond: u8,
+    /// Male, female or both (older saves get one when they are loaded).
+    #[serde(default)]
+    pub sex: Option<Sex>,
 }
 
 /// What happened when a creature gained experience.
@@ -51,9 +90,24 @@ impl Creature {
             hp: 0,
             moves,
             bond: 0,
+            sex: Some(Sex::of(species, 0.3)),
         };
         creature.hp = creature.stats().hp;
         creature
+    }
+
+    /// Male, female or both.
+    pub fn sex(&self) -> Sex {
+        self.sex.unwrap_or(Sex::Both)
+    }
+
+    /// Experience still needed for the next level (0 at the highest level).
+    pub fn xp_left(&self) -> u32 {
+        if self.level >= MAX_LEVEL {
+            0
+        } else {
+            self.xp_to_next().saturating_sub(self.xp)
+        }
     }
 
     pub fn element(&self) -> Element {

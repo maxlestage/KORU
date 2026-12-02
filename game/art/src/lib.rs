@@ -11,7 +11,7 @@ pub struct Creature {
     pub colors: (&'static str, &'static str, &'static str),
 }
 
-pub const CREATURES: [Creature; 6] = [
+pub const CREATURES: [Creature; 10] = [
     Creature {
         name: "Fernu",
         key: "fernu",
@@ -41,6 +41,26 @@ pub const CREATURES: [Creature; 6] = [
         name: "Plumo",
         key: "plumo",
         colors: ("#c4b2ff", "#f1ecff", "#8f74f0"),
+    },
+    Creature {
+        name: "Glimmi",
+        key: "glimmi",
+        colors: ("#8fb4ff", "#eef4ff", "#ffd86b"),
+    },
+    Creature {
+        name: "Ruisso",
+        key: "ruisso",
+        colors: ("#b07a52", "#f4e2c8", "#5cb8ff"),
+    },
+    Creature {
+        name: "Mousso",
+        key: "mousso",
+        colors: ("#9a8a78", "#efe2cc", "#5fae5a"),
+    },
+    Creature {
+        name: "Ventou",
+        key: "ventou",
+        colors: ("#eef4ff", "#ffffff", "#8fd0ff"),
     },
 ];
 
@@ -174,6 +194,28 @@ pub fn creature_body(c: &Creature, stage: usize) -> String {
             eyes(49.0, 71.0, 68.0, 5.0),
             cheeks(42.0, 78.0, 78.0),
             smile(60.0, 80.0)
+        ),
+        "glimmi" => format!(
+            r##"<circle class="cr__glow" cx="60" cy="60" r="46" fill="{accent}" opacity=".16"/><path class="cr__wing" d="M44 58 q-34 -34 -36 -6 q-2 24 34 16z" fill="{body}" opacity=".85"/><path class="cr__wing cr__wing--r" d="M76 58 q34 -34 36 -6 q2 24 -34 16z" fill="{body}" opacity=".85"/><circle cx="22" cy="50" r="6" fill="{accent}"/><circle cx="98" cy="50" r="6" fill="{accent}"/><path d="M42 76 q-22 8 -18 22 q14 0 20 -14z" fill="{belly}" opacity=".9"/><path d="M78 76 q22 8 18 22 q-14 0 -20 -14z" fill="{belly}" opacity=".9"/><path d="M54 34 q-8 -16 -18 -18 M66 34 q8 -16 18 -18" fill="none" stroke="{accent}" stroke-width="3" stroke-linecap="round"/><circle cx="36" cy="16" r="4" fill="{accent}"/><circle cx="84" cy="16" r="4" fill="{accent}"/><ellipse class="cr__body" cx="60" cy="66" rx="24" ry="30" fill="{body}"/><ellipse cx="60" cy="78" rx="14" ry="16" fill="{belly}"/><path d="M50 84 h20 M52 92 h16" stroke="{body}" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="52" cy="48" rx="6" ry="4" fill="#fff" opacity=".5"/>{}{}{}"##,
+            eyes(51.0, 69.0, 60.0, 4.8),
+            cheeks(44.0, 76.0, 70.0),
+            smile(60.0, 71.0)
+        ),
+        "ruisso" => format!(
+            r##"<path class="cr__tail" d="M84 92 q28 -2 24 -26 q-2 -10 -10 -8 q6 14 -16 24z" fill="{body}"/><ellipse class="cr__body" cx="60" cy="72" rx="30" ry="32" fill="{body}"/><ellipse cx="60" cy="82" rx="19" ry="20" fill="{belly}"/><circle cx="34" cy="42" r="8" fill="{body}"/><circle cx="86" cy="42" r="8" fill="{body}"/><circle cx="34" cy="42" r="4" fill="{belly}"/><circle cx="86" cy="42" r="4" fill="{belly}"/><ellipse cx="60" cy="68" rx="14" ry="10" fill="{belly}"/><ellipse cx="60" cy="64" rx="4.5" ry="3.2" fill="#3a2a22"/><path d="M48 68 h-14 M48 72 h-12 M72 68 h14 M72 72 h12" stroke="#3a2a22" stroke-width="1.4" stroke-linecap="round" opacity=".6"/><ellipse cx="46" cy="96" rx="9" ry="6" fill="{body}"/><ellipse cx="74" cy="96" rx="9" ry="6" fill="{body}"/><circle cx="60" cy="98" r="7" fill="#c8ccd4"/><circle class="cr__bubble" cx="102" cy="36" r="5" fill="none" stroke="{accent}" stroke-width="2"/><ellipse cx="48" cy="50" rx="7" ry="4" fill="#fff" opacity=".35"/>{}{}"##,
+            eyes(49.0, 71.0, 56.0, 4.6),
+            cheeks(40.0, 80.0, 70.0)
+        ),
+        "mousso" => format!(
+            r##"<path d="M22 82 q-4 -44 38 -50 q42 6 38 50z" fill="{accent}"/><path d="M26 62 l-8 -10 l12 2z M36 44 l-6 -12 l12 6z M52 34 l-2 -14 l10 10z M68 34 l2 -14 l6 14z M84 44 l6 -12 l2 14z M94 62 l8 -10 l-12 2z" fill="#3f8f4a"/><circle cx="72" cy="30" r="9" fill="#e8584a"/><circle cx="68" cy="28" r="2" fill="#fff"/><circle cx="76" cy="31" r="1.6" fill="#fff"/><rect x="70" y="36" width="4" height="8" rx="2" fill="#f4ead8"/><ellipse class="cr__body" cx="60" cy="80" rx="34" ry="24" fill="{body}"/><ellipse cx="60" cy="88" rx="22" ry="14" fill="{belly}"/><ellipse cx="60" cy="82" rx="5" ry="3.5" fill="#3a2a22"/>{}{}<ellipse cx="42" cy="102" rx="8" ry="4.5" fill="{body}"/><ellipse cx="78" cy="102" rx="8" ry="4.5" fill="{body}"/>"##,
+            eyes(48.0, 72.0, 72.0, 4.6),
+            cheeks(40.0, 80.0, 82.0)
+        ),
+        "ventou" => format!(
+            r##"<g class="cr__glow" fill="none" stroke="{accent}" stroke-width="2.4" stroke-linecap="round"><path d="M60 26 v-14 M38 32 l-8 -10 M82 32 l8 -10 M28 50 l-14 -4 M92 50 l14 -4 M26 72 l-14 4 M94 72 l14 4"/></g><g fill="{belly}"><circle cx="60" cy="10" r="4"/><circle cx="29" cy="20" r="4"/><circle cx="91" cy="20" r="4"/><circle cx="12" cy="45" r="4"/><circle cx="108" cy="45" r="4"/><circle cx="11" cy="77" r="4"/><circle cx="109" cy="77" r="4"/></g><circle class="cr__body" cx="60" cy="62" r="34" fill="{body}"/><circle cx="46" cy="44" r="12" fill="{belly}"/><circle cx="76" cy="46" r="10" fill="{belly}"/><circle cx="60" cy="80" r="16" fill="{belly}"/><path d="M50 98 q-10 6 -14 4 q4 -8 14 -8z M70 98 q10 6 14 4 q-4 -8 -14 -8z" fill="#5fae5a"/>{}{}{}"##,
+            eyes(50.0, 70.0, 62.0, 4.6),
+            cheeks(42.0, 78.0, 72.0),
+            smile(60.0, 74.0)
         ),
         _ => format!(
             r##"<path d="M58 22 q-6 -16 6 -20 q0 10 4 14 q4 -8 12 -6 q-8 6 -10 14z" fill="{accent}"/><path class="cr__wing" d="M30 62 q-26 -6 -26 18 q16 6 30 -4z" fill="{belly}"/><path class="cr__wing cr__wing--r" d="M90 62 q26 -6 26 18 q-16 6 -30 -4z" fill="{belly}"/><circle class="cr__body" cx="60" cy="64" r="32" fill="{body}"/><ellipse cx="60" cy="78" rx="20" ry="16" fill="{belly}"/><path d="M56 70 l4 6 l4 -6z" fill="#ffb347"/><ellipse cx="48" cy="46" rx="8" ry="5" fill="#fff" opacity=".4"/>{}{}<path d="M48 96 v8 M72 96 v8" stroke="#ffb347" stroke-width="3" stroke-linecap="round"/>"##,

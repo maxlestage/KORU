@@ -1108,6 +1108,23 @@ pub fn item_model(item: koru_core::ItemId) -> Model {
                 Place::at([0.0, 0.2, 0.03]),
             );
         }
+        AwakeningSeed => {
+            // A golden seed in a curl of leaf, glowing softly.
+            m.add(
+                &Mesh::ellipsoid([0.08, 0.12, 0.08], crate::mesh::glow(hex("#ffd86b")), 12),
+                Place::at([0.0, 0.14, 0.0]),
+            );
+            m.add(
+                &Mesh::ellipsoid([0.04, 0.05, 0.02], crate::mesh::glow(hex("#fff6c8")), 8),
+                Place::at([-0.03, 0.18, -0.07]),
+            );
+            for side in [-1.0f32, 1.0] {
+                m.add(
+                    &Mesh::ellipsoid([0.12, 0.02, 0.06], hex("#5fae5a"), 10),
+                    Place::at([side * 0.1, 0.05, 0.0]).rot([0.0, 0.0, side * 20.0]),
+                );
+            }
+        }
         Tea | GreatTea => {
             let c = if item == GreatTea {
                 hex("#c4b2ff")

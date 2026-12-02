@@ -51,6 +51,10 @@ pub fn species(id: SpeciesId, stage: u8) -> &'static str {
         SpeciesId::Ondo => ["Ondo", "Ondalis", "Ondoran"],
         SpeciesId::Braiso => ["Braiso", "Braisel", "Braisaro"],
         SpeciesId::Plumo => ["Plumo", "Plumeo", "Plumaris"],
+        SpeciesId::Glimmi => ["Glimmi", "Glimmeo", "Glimmira"],
+        SpeciesId::Ruisso => ["Ruisso", "Ruissel", "Ruissaro"],
+        SpeciesId::Mousso => ["Mousso", "Moussard", "Moussolith"],
+        SpeciesId::Ventou => ["Ventou", "Ventoli", "Ventarys"],
     };
     names[usize::from(stage.min(2))]
 }
@@ -101,6 +105,7 @@ pub fn item(i: ItemId, lang: Lang) -> &'static str {
             ItemId::SpicyBerry => ["Baie épicée", "Spicy berry", "Baya picante"],
             ItemId::Tea => ["Tisane", "Herbal tea", "Infusión"],
             ItemId::GreatTea => ["Grande tisane", "Great tea", "Gran infusión"],
+            ItemId::AwakeningSeed => ["Graine d'éveil", "Awakening seed", "Semilla del despertar"],
         },
     )
 }
@@ -208,6 +213,26 @@ pub fn species_story(s: SpeciesId, lang: Lang) -> &'static str {
                 "Glides above the islands and spots hidden passages.",
                 "Planea sobre las islas y descubre pasajes ocultos.",
             ],
+            SpeciesId::Glimmi => [
+                "Un papillon de nuit aux ailes de lanterne : il danse au-dessus du lac.",
+                "A moth with lantern wings: it dances above the lake at night.",
+                "Una polilla con alas de farol: baila sobre el lago de noche.",
+            ],
+            SpeciesId::Ruisso => [
+                "Une petite loutre joueuse qui glisse sur les galets du ruisseau.",
+                "A playful little otter that slides over the pebbles of the stream.",
+                "Una nutria juguetona que se desliza por los guijarros del arroyo.",
+            ],
+            SpeciesId::Mousso => [
+                "Un hérisson couvert de mousse : sous ses pas, les champignons poussent.",
+                "A hedgehog covered in moss: mushrooms grow where it walks.",
+                "Un erizo cubierto de musgo: donde pisa, crecen setas.",
+            ],
+            SpeciesId::Ventou => [
+                "Une boule de duvet portée par le vent, qui rit quand elle tourbillonne.",
+                "A ball of fluff carried by the wind, laughing as it twirls.",
+                "Una bola de pelusa llevada por el viento, que ríe al girar.",
+            ],
         },
     )
 }
@@ -232,6 +257,10 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
                 "El refugio está vacío.",
             ],
             "settings" => ["Réglages", "Settings", "Ajustes"],
+            "xp" => ["Expérience", "Experience", "Experiencia"],
+            "male" => ["Mâle", "Male", "Macho"],
+            "female" => ["Femelle", "Female", "Hembra"],
+            "both" => ["Les deux", "Both", "Ambos"],
             "scan_choose" => ["Choisir", "Choose", "Elegir"],
             _ => ["", "", ""],
         },
@@ -266,6 +295,14 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
                 "Velocidad del barrido",
             ],
             K::Detail => ["Détails du décor", "Scenery detail", "Detalle del paisaje"],
+            K::Skin => [
+                "Peau du personnage",
+                "Character's skin",
+                "Piel del personaje",
+            ],
+            K::Hair => ["Cheveux", "Hair", "Pelo"],
+            K::HairStyle => ["Coiffure", "Hairstyle", "Peinado"],
+            K::Outfit => ["Tenue", "Outfit", "Ropa"],
         },
     )
 }
@@ -313,6 +350,47 @@ pub fn setting_value(
         K::HighContrast => on_off(s.high_contrast),
         K::Gentle => on_off(s.gentle),
         K::Scan => on_off(s.scan),
+        K::Skin => pick(
+            lang,
+            [
+                ["Très claire", "Very light", "Muy clara"],
+                ["Claire", "Light", "Clara"],
+                ["Mate", "Tan", "Morena"],
+                ["Brune", "Brown", "Oscura"],
+                ["Foncée", "Dark", "Muy oscura"],
+            ][usize::from(s.skin.min(4))],
+        )
+        .into(),
+        K::Hair => pick(
+            lang,
+            [
+                ["Châtains", "Brown", "Castaño"],
+                ["Noirs", "Black", "Negro"],
+                ["Blonds", "Blond", "Rubio"],
+                ["Roux", "Red", "Pelirrojo"],
+                ["Bleus", "Blue", "Azul"],
+            ][usize::from(s.hair.min(4))],
+        )
+        .into(),
+        K::HairStyle => pick(
+            lang,
+            [
+                ["Courts", "Short", "Corto"],
+                ["Longs", "Long", "Largo"],
+                ["Chignon", "Bun", "Moño"],
+            ][usize::from(s.hair_style.min(2))],
+        )
+        .into(),
+        K::Outfit => pick(
+            lang,
+            [
+                ["Verte", "Green", "Verde"],
+                ["Bleue", "Blue", "Azul"],
+                ["Orange", "Orange", "Naranja"],
+                ["Violette", "Purple", "Morada"],
+            ][usize::from(s.outfit.min(3))],
+        )
+        .into(),
         K::Detail => pick(
             lang,
             match s.detail {
@@ -395,13 +473,22 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Less scenery: a calmer screen and a lighter load for the phone.",
                 "Menos paisaje: una pantalla más tranquila y menos carga para el teléfono.",
             ],
+            K::Skin | K::Hair | K::HairStyle | K::Outfit => [
+                "L'allure de ton personnage, qui explore avec ses créatures.",
+                "How your character looks, exploring with the creatures.",
+                "El aspecto de tu personaje, que explora con sus criaturas.",
+            ],
         },
     )
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 11] = [
+pub const UI_KEYS: [&str; 15] = [
     "settings",
+    "xp",
+    "male",
+    "female",
+    "both",
     "scan_choose",
     "creatures",
     "team",
@@ -512,9 +599,9 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Sube hasta la cumbre de las Cumbres del viento.",
             ],
             QuestId::FullJournal => [
-                "Lie-toi d'amitié avec les six espèces de créatures.",
-                "Befriend all six species of creatures.",
-                "Hazte amigo de las seis especies de criaturas.",
+                "Lie-toi d'amitié avec toutes les espèces de créatures.",
+                "Befriend every species of creatures.",
+                "Hazte amigo de todas las especies de criaturas.",
             ],
         },
     )
@@ -743,6 +830,11 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Fr => format!("🌟 {} devient {} !", name(*s, *from), name(*s, *to)),
             Lang::En => format!("🌟 {} becomes {}!", name(*s, *from), name(*s, *to)),
             Lang::Es => format!("🌟 ¡{} se convierte en {}!", name(*s, *from), name(*s, *to)),
+        },
+        Event::ItemUsed { item: ItemId::AwakeningSeed, species: s, stage, .. } => match lang {
+            Lang::Fr => format!("🌱 {} croque la graine d'éveil et sent une force nouvelle !", name(*s, *stage)),
+            Lang::En => format!("🌱 {} nibbles the awakening seed and feels new strength!", name(*s, *stage)),
+            Lang::Es => format!("🌱 ¡{} mordisquea la semilla del despertar y siente una fuerza nueva!", name(*s, *stage)),
         },
         Event::ItemUsed { item: i, species: s, stage, healed } => match lang {
             Lang::Fr => format!("{} boit {} (+{healed}).", name(*s, *stage), lower_first(item(*i, lang))),

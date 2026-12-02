@@ -177,7 +177,7 @@ données : Unity se contente d'afficher.
 
 | Partie | Fichier |
 |---|---|
-| Les six créatures en 3D low-poly, trois stades chacune, avec leurs parties animées (yeux, queue en koru, ailes, flammes, oreilles-feuilles) | [`model.rs`](game/view/src/model.rs) |
+| Les dix créatures en 3D low-poly, trois stades chacune, avec leurs parties animées (yeux, queue en koru, ailes, flammes, oreilles-feuilles), et le personnage du joueur (jambes et bras qui balancent en marchant) | [`model.rs`](game/view/src/model.rs) |
 | Les huit lieux : relief, fougères koru, arbres, rivière, lac, cristaux, lucioles, nuages, ciel, lumière, brouillard | [`world.rs`](game/view/src/world.rs) |
 | Les animations (respiration, clignement, battements d'ailes, flammes, saut, secousse, évolution) | [`anim.rs`](game/view/src/anim.rs) |
 | La mise en scène (qui est où, la caméra) et les effets de chaque événement (cœurs, étincelles, vibrations) | [`stage.rs`](game/view/src/stage.rs) |
@@ -210,7 +210,7 @@ téléchargeables depuis chaque exécution de la CI) :
 | La Clairière des fougères | campement, prairie, rivière, clairière, grotte | Pebbo, Lumi, Ondo, Braiso, Plumo |
 | Les Hauts Vents (après une évolution) | falaises, lac aux lucioles (second campement), sommet | Plumo, Pebbo, Lumi, Ondo, Braiso |
 
-Huit quêtes, de « Premiers pas » au « Journal complet » (se lier aux six espèces).
+Huit quêtes, de « Premiers pas » au « Journal complet » (se lier à toutes les espèces).
 
 ### Le monde ouvert
 
@@ -299,8 +299,25 @@ et, dans le navigateur, des rides et des reflets suivent le courant.
   remplacement (la créature sauvage joue son tour), déplacer les autres est libre.
 - **Le refuge** accueille les autres ; hors combat, une créature y va ou en revient d'un
   geste.
-- **Le bestiaire** liste les six espèces : inconnue (silhouette), vue ou amie, avec sa
+- **Le bestiaire** liste les dix espèces : inconnue (silhouette), vue ou amie, avec sa
   description, son élément et combien voyagent avec le joueur.
+- **Dix espèces** : Fernu, Pebbo, Lumi, Ondo, Braiso, Plumo, et quatre nouvelles,
+  Glimmi (papillon de nuit lanterne, lumière), Ruisso (loutre, eau), Mousso (hérisson
+  moussu, pierre) et Ventou (boule de duvet de pissenlit, air). **Cinq créatures
+  sauvages** se promènent dans chaque région ouverte (le campement reste calme).
+- **Mâle ♂, femelle ♀ ou les deux ⚥** : chaque créature a le sien, tiré selon son
+  espèce (les créatures de pierre sont plus souvent les deux). Il s'affiche partout
+  (combat, équipe, refuge) ; les anciennes sauvegardes en reçoivent un au chargement.
+- **La barre d'expérience** se voit en combat sous la créature de tête, et dans l'équipe.
+- **La Graine d'éveil** : on la trouve par terre (prairie, rivière, clairière, lac,
+  sommet), plusieurs fois ; une créature qui la croque gagne un niveau (hors combat).
+- **Le personnage du joueur** : un jeune explorateur avec un sac à dos et une pousse
+  de fougère dans les cheveux, que l'équipe suit partout. Peau, cheveux, coiffure et
+  tenue se choisissent dans les réglages.
+- **Se déplacer librement** : un joystick du côté de la main qui joue (et les flèches
+  du clavier) fait marcher le personnage dans toutes les directions ; toucher le sol
+  marche aussi jusqu'à l'endroit touché. Le même directeur Rust traduit le joystick
+  pour le navigateur et pour Unity.
 
 Dans le prototype web, la section « Mes créatures » de la page Jouer ; dans Unity, le
 bouton `n/7` ouvre le même écran. Les boutons viennent du cœur du jeu (`Game::team_actions`,

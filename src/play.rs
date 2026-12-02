@@ -42,6 +42,33 @@ fn bar(class: &str, value: u32, max: u32, label: &str) -> String {
     )
 }
 
+/// Male ♂, female ♀ or both ⚥: the sign, with its name for screen readers.
+fn sex(c: &koru_core::Creature, lang: GameLang) -> String {
+    let s = c.sex();
+    let name = text::ui(
+        match s {
+            koru_core::creature::Sex::Male => "male",
+            koru_core::creature::Sex::Female => "female",
+            koru_core::creature::Sex::Both => "both",
+        },
+        lang,
+    );
+    format!(
+        r#"<span class="gsex gsex--{s:?}" title="{name}" aria-label="{name}">{}</span>"#,
+        s.symbol()
+    )
+}
+
+/// Experience toward the next level.
+fn xp(c: &koru_core::Creature, lang: GameLang) -> String {
+    bar(
+        "gbar--xp",
+        c.xp,
+        c.xp_to_next().max(1),
+        text::ui("xp", lang),
+    )
+}
+
 /// The animation that follows the last tap, from its events.
 fn effect(events: &[Event]) -> &'static str {
     let has = |f: fn(&Event) -> bool| events.iter().any(f);
@@ -76,8 +103,9 @@ fn scene(game: &Game, fx: &str, n: u32, lang: GameLang, t: &crate::i18n::Texts) 
     if let Some(battle) = &game.battle {
         let wild = &battle.wild;
         html.push_str(&format!(
-            r#"<div class="gfoe"><p class="gname"><strong>{}</strong> <span>{} {}</span></p>{}{}<p class="gsmall">{} {}/100</p>{}</div>"#,
+            r#"<div class="gfoe"><p class="gname"><strong>{}</strong> {} <span>{} {}</span></p>{}{}<p class="gsmall">{} {}/100</p>{}</div>"#,
             text::species(wild.species, wild.stage),
+            sex(wild, lang),
             t.play_level,
             wild.level,
             bar("gbar--hp", u32::from(wild.hp), u32::from(wild.max_hp()), t.play_energy),
@@ -88,15 +116,20 @@ fn scene(game: &Game, fx: &str, n: u32, lang: GameLang, t: &crate::i18n::Texts) 
         ));
         if let Some(c) = game.lead().and_then(|l| game.team.get(l)) {
             html.push_str(&format!(
-                r#"<div class="gally">{}<div><p class="gname"><strong>{}</strong> <span>{} {}</span></p>{}<p class="gsmall">{} {}/{}</p></div></div>"#,
+                r#"<div class="gally">{}<div><p class="gname"><strong>{}</strong> {} <span>{} {}</span></p>{}<p class="gsmall">{} {}/{}</p>{}<p class="gsmall">{} {}/{}</p></div></div>"#,
                 art(c.species, c.stage, "gally__art"),
                 text::species(c.species, c.stage),
+                sex(c, lang),
                 t.play_level,
                 c.level,
                 bar("gbar--hp", u32::from(c.hp), u32::from(c.max_hp()), t.play_energy),
                 t.play_energy,
                 c.hp,
-                c.max_hp()
+                c.max_hp(),
+                xp(c, lang),
+                text::ui("xp", lang),
+                c.xp,
+                c.xp_to_next()
             ));
         }
     } else {
@@ -110,14 +143,16 @@ fn scene(game: &Game, fx: &str, n: u32, lang: GameLang, t: &crate::i18n::Texts) 
         ));
         for c in &game.team {
             html.push_str(&format!(
-                r#"<li class="{}">{}<p class="gname"><strong>{}</strong> <span>{} {}</span></p>{}{}</li>"#,
+                r#"<li class="{}">{}<p class="gname"><strong>{}</strong> {} <span>{} {}</span></p>{}{}{}</li>"#,
                 if c.can_evolve() { "gmate is-ready" } else { "gmate" },
                 art(c.species, c.stage, "gmate__art"),
                 text::species(c.species, c.stage),
+                sex(c, lang),
                 t.play_level,
                 c.level,
                 bar("gbar--hp", u32::from(c.hp), u32::from(c.max_hp()), t.play_energy),
                 bar("gbar--bond", u32::from(c.bond), 100, t.bond),
+                xp(c, lang),
             ));
         }
         html.push_str("</ul>");
@@ -288,7 +323,20 @@ pub fn play(props: &str) -> Node {
                     let (class, n) = fx.get();
                     game.with(|g| scene(g, class, n, gl, t))
                 }))
-                .child(p().class("ghint").text(t.play_hint)),
+                .child(p().class("ghint").text(t.play_hint))
+                // Free movement: a joystick on the side of the hand that plays (and the
+                // arrow keys). Hidden in battles.
+                .child(
+                    div()
+                        .class("gstick")
+                        .attr("role", "application")
+                        .attr("aria-label", t.play_move)
+                        .child(div().class("gstick__knob"))
+                        .on_mount(move |_el| {
+                            #[cfg(target_arch = "wasm32")]
+                            stick(_el.clone(), play_first);
+                        }),
+                ),
         )
         .child(ol().class("glog").attr("aria-live", "polite").attr("aria-label", t.play_story).children_dyn(move || {
             log.with(|l| {
@@ -546,6 +594,7 @@ fn card<F: Fn(Command) + Copy + 'static>(
             .child(
                 p().class("gname")
                     .child(strong().text(text::species(c.species, c.stage)))
+                    .child(span().class("gsexwrap").html(sex(c, gl)))
                     .child(span().text(format!(
                         "{} {} · {}",
                         t.play_level,
@@ -554,14 +603,15 @@ fn card<F: Fn(Command) + Copy + 'static>(
                     ))),
             )
             .child(div().class("gcard__bars").html(format!(
-                "{}{}",
+                "{}{}{}",
                 bar(
                     "gbar--hp",
                     u32::from(c.hp),
                     u32::from(c.max_hp()),
                     t.play_energy
                 ),
-                bar("gbar--bond", u32::from(c.bond), 100, t.bond)
+                bar("gbar--bond", u32::from(c.bond), 100, t.bond),
+                xp(c, gl)
             ))),
     )
     .child(
@@ -645,4 +695,122 @@ fn js_seed() -> u64 {
     {
         2026
     }
+}
+
+/// The joystick and the arrow keys: while one is held, the character keeps walking that
+/// way, a step every quarter of a second.
+#[cfg(target_arch = "wasm32")]
+fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use wasm_bindgen::JsCast;
+    let push = Rc::new(Cell::new((0.0f32, 0.0f32)));
+    let keys = Rc::new(Cell::new((0.0f32, 0.0f32)));
+    let held = Rc::new(Cell::new(false));
+    let knob = el
+        .query_selector(".gstick__knob")
+        .ok()
+        .flatten()
+        .and_then(|k| k.dyn_into::<web_sys::HtmlElement>().ok());
+    let place = {
+        let knob = knob.clone();
+        move |x: f32, y: f32| {
+            if let Some(k) = &knob {
+                let _ = k.style().set_property(
+                    "transform",
+                    &format!("translate({:.0}%, {:.0}%)", x * 60.0, -y * 60.0),
+                );
+            }
+        }
+    };
+    let aim = {
+        let el = el.clone();
+        let push = push.clone();
+        let place = place.clone();
+        move |e: &web_sys::PointerEvent| {
+            let r = el.get_bounding_client_rect();
+            let radius = (r.width() / 2.0).max(1.0);
+            let mut x = ((f64::from(e.client_x()) - r.left() - radius) / radius) as f32;
+            let mut y = -((f64::from(e.client_y()) - r.top() - radius) / radius) as f32;
+            let len = (x * x + y * y).sqrt();
+            if len > 1.0 {
+                x /= len;
+                y /= len;
+            }
+            push.set((x, y));
+            place(x, y);
+        }
+    };
+    {
+        let (held, aim, el2) = (held.clone(), aim.clone(), el.clone());
+        crate::client::on::<web_sys::PointerEvent>(&el, "pointerdown", false, move |e| {
+            e.prevent_default();
+            let _ = el2.set_pointer_capture(e.pointer_id());
+            held.set(true);
+            aim(&e);
+        });
+    }
+    {
+        let (held, aim) = (held.clone(), aim.clone());
+        crate::client::on::<web_sys::PointerEvent>(&el, "pointermove", true, move |e| {
+            if held.get() {
+                aim(&e);
+            }
+        });
+    }
+    for event in ["pointerup", "pointercancel", "lostpointercapture"] {
+        let (held, push, place) = (held.clone(), push.clone(), place.clone());
+        crate::client::on::<web_sys::PointerEvent>(&el, event, true, move |_| {
+            held.set(false);
+            push.set((0.0, 0.0));
+            place(0.0, 0.0);
+        });
+    }
+    // The arrow keys (and W A S D / Z Q S D), on a keyboard.
+    let key = |k: &str| -> Option<(f32, f32)> {
+        match k {
+            "ArrowUp" | "w" | "z" | "W" | "Z" => Some((0.0, 1.0)),
+            "ArrowDown" | "s" | "S" => Some((0.0, -1.0)),
+            "ArrowLeft" | "a" | "q" | "A" | "Q" => Some((-1.0, 0.0)),
+            "ArrowRight" | "d" | "D" => Some((1.0, 0.0)),
+            _ => None,
+        }
+    };
+    let window: web_sys::EventTarget = crate::client::window().into();
+    {
+        let keys = keys.clone();
+        crate::client::on::<web_sys::KeyboardEvent>(&window, "keydown", true, move |e| {
+            let typing = e
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                .is_some_and(|t| matches!(t.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT"));
+            if let (Some((x, y)), false) = (key(&e.key()), typing) {
+                let (kx, ky) = keys.get();
+                keys.set(((kx + x).clamp(-1.0, 1.0), (ky + y).clamp(-1.0, 1.0)));
+                // A first step at once.
+                if let Some(c) = crate::client::world3d::steer(x, y) {
+                    play(vec![c]);
+                }
+            }
+        });
+    }
+    {
+        let keys = keys.clone();
+        crate::client::on::<web_sys::KeyboardEvent>(&window, "keyup", true, move |e| {
+            if let Some((x, y)) = key(&e.key()) {
+                let (kx, ky) = keys.get();
+                let (nx, ny) = (
+                    if x != 0.0 { 0.0 } else { kx },
+                    if y != 0.0 { 0.0 } else { ky },
+                );
+                keys.set((nx, ny));
+            }
+        });
+    }
+    crate::client::every(250, move || {
+        let (x, y) = if held.get() { push.get() } else { keys.get() };
+        if let Some(c) = crate::client::world3d::steer(x, y) {
+            play(vec![c]);
+        }
+    });
 }

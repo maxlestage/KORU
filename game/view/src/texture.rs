@@ -73,7 +73,7 @@ fn rounded(fill: &str, stroke: &str, defs: &str) -> String {
 }
 
 /// The names of the interface images, for `koru_view_image`.
-pub const NAMES: [&str; 12] = [
+pub const NAMES: [&str; 13] = [
     "panel_contrast",
     "button_contrast",
     "button_main_contrast",
@@ -85,6 +85,7 @@ pub const NAMES: [&str; 12] = [
     "bar_energy",
     "bar_trust",
     "bar_bond",
+    "bar_xp",
     "logo",
 ];
 
@@ -113,6 +114,7 @@ pub fn image(name: &str, size: u32) -> Option<Image> {
         "bar_energy" => rounded("url(#g)", "none", &gradient("g", "#6fe09a", "#b8f5a8")),
         "bar_trust" => rounded("url(#g)", "none", &gradient("g", "#ff8a9c", "#ffcf6e")),
         "bar_bond" => rounded("url(#g)", "none", &gradient("g", "#ff8a9c", "#c4b2ff")),
+        "bar_xp" => rounded("url(#g)", "none", &gradient("g", "#5cb8ff", "#9fe3ff")),
         "logo" => koru_art::app_icon(0.0, true),
         // High contrast: black, white edges, yellow for the main button.
         "panel_contrast" => {

@@ -63,7 +63,7 @@ void koru_view_free(KoruModel *model);
 void koru_view_pose(uint32_t anim, float phase, float amount, float time, bool calm, float *out);
 
 /* Interface images: "panel", "button", "button_main", "button_pressed", "bar_track",
-   "bar_energy", "bar_trust", "bar_bond", "logo", "portrait:<species>:<stage>".
+   "bar_energy", "bar_trust", "bar_bond", "bar_xp", "logo", "portrait:<species>:<stage>".
    RGBA, rows from the bottom. */
 KoruImage *koru_view_image(const char *name, uint32_t size);
 uint32_t koru_view_image_size(const KoruImage *image);
@@ -95,6 +95,9 @@ KoruModel *koru_director_grass(KoruDirector *director);
 /* A tap (pixels from the top left): a JSON array of command strings to try in order, or
    NULL. Free with koru_string_free. */
 char *koru_director_tap(const KoruDirector *director, float x, float y, float width, float height);
+/* A joystick step (x, y from -1 to 1, right and up): a command (JSON) or NULL.
+   Free with koru_string_free. */
+char *koru_director_steer(const KoruDirector *director, float x, float y);
 /* A model by its key ("creature:fernu:1", "life:rabbit", "sky:Meadow:dome"…). */
 KoruModel *koru_view_model(const char *key);
 /* The whole open world: land, water, props by chunks, far grass, moving decorations. */

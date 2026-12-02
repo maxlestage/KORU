@@ -39,6 +39,8 @@ pub enum Anim {
     Twinkle = 14,
     /// Effect: an attack: a spring forward, then back.
     Lunge = 15,
+    /// Legs and arms swing while walking.
+    Walk = 16,
 }
 
 impl Anim {
@@ -46,7 +48,7 @@ impl Anim {
         use Anim::*;
         [
             None, Breathe, Blink, Wag, Flap, Sway, Flicker, Float, Spin, Ripple, Shake, Hop, Pop,
-            Rise, Twinkle, Lunge,
+            Rise, Twinkle, Lunge, Walk,
         ]
         .get(n as usize)
         .copied()
@@ -96,6 +98,7 @@ pub fn pose(anim: Anim, phase: f32, amount: f32, time: f32) -> Pose {
         }
         Anim::Wag => p[5] = (t * tau / 1.6).sin() * 14.0 * amount,
         Anim::Flap => p[5] = (t * tau * 2.2).sin() * 24.0 * amount,
+        Anim::Walk => p[3] = (time * tau * 1.7).sin() * 30.0 * amount,
         Anim::Sway => p[5] = (t * tau / 3.0).sin() * 7.0 * amount,
         Anim::Flicker => {
             let s = (t * tau * 1.7).sin() * 0.5 + (t * tau * 2.9).sin() * 0.5;
