@@ -344,10 +344,12 @@ modelé. En combat, la caméra se rapproche pour bien les voir.
 - **La barre d'expérience** se voit en combat sous la créature de tête, et dans l'équipe.
 - **La Graine d'éveil** : on la trouve par terre (prairie, rivière, clairière, lac,
   sommet), plusieurs fois ; une créature qui la croque gagne un niveau (hors combat).
-- **Le personnage du joueur** : un jeune explorateur dessiné comme les créatures —
-  grosse tête ronde, mêmes grands yeux brillants, joues roses et sourire, cheveux
-  volumineux avec une frange et une pousse de fougère, écharpe rouge, moufles, bottes
-  rondes et sac à dos avec sa couverture roulée. La créature de tête marche à ses côtés,
+- **Le personnage du joueur** : un jeune explorateur au style chibi — grosse tête ronde,
+  grands yeux brillants avec iris coloré, reflets, cils et sourcils, joues roses et petit
+  sourire ; cheveux faits de mèches effilées (courts avec un épi, longs jusqu'aux épaules
+  ou en chignon à ruban) et une pousse de fougère ; veste à boutons, foulard noué, bottes
+  à revers, et sur le dos (ce que la caméra voit le plus) un sac à rabat avec poches et
+  couverture roulée. La créature de tête marche à ses côtés,
   jamais entre lui et la caméra. Peau, cheveux, coiffure (courte, longue, chignon) et
   tenue se choisissent dans les réglages.
 - **Se déplacer librement** : un joystick du côté de la main qui joue (et les flèches
