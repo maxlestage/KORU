@@ -182,21 +182,27 @@ pub fn play(props: &str) -> Node {
         });
         confirm.set(false);
         #[cfg(target_arch = "wasm32")]
-        game.with(|g| crate::client::store(SAVE_KEY, Some(&g.save())));
-    };
-
-    let set_hand = move |hand: Hand| {
-        let mut settings = game.with(|g| g.settings.clone());
-        settings.hand = hand;
-        game.update(|g| {
-            let _ = g.apply(Command::Settings { settings });
-        });
-        #[cfg(target_arch = "wasm32")]
-        game.with(|g| crate::client::store(SAVE_KEY, Some(&g.save())));
+        {
+            game.with(|g| crate::client::store(SAVE_KEY, Some(&g.save())));
+            if game.with(|g| g.settings.haptics) {
+                let pattern = haptic(&events);
+                if pattern > 0 {
+                    crate::client::vibrate(pattern);
+                }
+            }
+        }
     };
 
     div()
         .class("game")
+        .class_if("is-calm", move || game.with(|g| g.settings.reduce_motion))
+        .class_if("is-contrast", move || game.with(|g| g.settings.high_contrast))
+        .attr_dyn("data-speed", move || {
+            game.with(|g| format!("{:?}", g.settings.text_speed).to_lowercase())
+        })
+        .style_dyn("--gscale", move || {
+            game.with(|g| format!("{:.2}", f32::from(g.settings.target_scale) / 100.0))
+        })
         .attr_dyn("data-hand", move || {
             game.with(|g| if g.settings.hand == Hand::Left { "left" } else { "right" }.to_owned())
         })
@@ -329,40 +335,46 @@ pub fn play(props: &str) -> Node {
                 .child(ul().class("gbest").html_dyn(move || game.with(|g| bestiary(g, t, gl)))),
         )
         .child(
-            div()
+            section()
                 .class("gsettings")
-                .child(
-                    div()
-                        .class("gseg")
-                        .attr("role", "group")
-                        .attr("aria-label", t.play_hand)
-                        .child(
-                            button()
-                                .attr("type", "button")
-                                .attr_dyn("aria-pressed", move || game.with(|g| (g.settings.hand == Hand::Left).to_string()))
-                                .on_click(move |_e| set_hand(Hand::Left))
-                                .text(t.hand_left),
-                        )
-                        .child(
-                            button()
-                                .attr("type", "button")
-                                .attr_dyn("aria-pressed", move || game.with(|g| (g.settings.hand == Hand::Right).to_string()))
-                                .on_click(move |_e| set_hand(Hand::Right))
-                                .text(t.hand_right),
-                        ),
-                )
-                .child(
-                    button()
-                        .class("gtoggle")
-                        .attr("type", "button")
-                        .attr_dyn("aria-pressed", move || game.with(|g| g.settings.gentle.to_string()))
-                        .on_click(move |_e| {
-                            let mut settings = game.with(|g| g.settings.clone());
-                            settings.gentle = !settings.gentle;
-                            play(Command::Settings { settings });
+                .attr("aria-label", t.play_settings)
+                .child(h2().class("groster__title").text(t.play_settings))
+                .child(div().class("gsettings__list").children_dyn(move || {
+                    let rows: Vec<SettingRow> = game.with(|g| {
+                        koru_core::SettingKey::ALL
+                            .iter()
+                            .map(|key| {
+                                let choices = g
+                                    .settings
+                                    .choices(*key)
+                                    .into_iter()
+                                    .map(|c| {
+                                        let label = text::setting_value(*key, &c.settings, gl);
+                                        (Command::Settings { settings: c.settings }, label, c.selected)
+                                    })
+                                    .collect();
+                                (text::setting(*key, gl).to_owned(), text::setting_help(*key, gl).to_owned(), choices)
+                            })
+                            .collect()
+                    });
+                    rows.into_iter()
+                        .map(|(name, help, choices)| {
+                            div()
+                                .class("gsetting")
+                                .child(p().class("gsetting__name").child(strong().text(name)).child(span().text(help)))
+                                .child(div().class("gseg").attr("role", "group").children(choices.into_iter().map(
+                                    |(command, label, selected)| {
+                                        button()
+                                            .attr("type", "button")
+                                            .attr("aria-pressed", selected.to_string())
+                                            .on_click(move |_e| play(command.clone()))
+                                            .text(label)
+                                    },
+                                )))
+                                .into()
                         })
-                        .text(t.play_gentle),
-                )
+                        .collect()
+                }))
                 .child(
                     button()
                         .class("gtoggle gtoggle--reset")
@@ -384,6 +396,37 @@ pub fn play(props: &str) -> Node {
         )
         .into()
 }
+
+/// How long the phone vibrates after a tap (0: not at all), from its events.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn haptic(events: &[Event]) -> u32 {
+    let has = |f: fn(&Event) -> bool| events.iter().any(f);
+    if has(|e| {
+        matches!(
+            e,
+            Event::Befriended { .. } | Event::Evolved { .. } | Event::QuestCompleted { .. }
+        )
+    }) {
+        120
+    } else if has(|e| {
+        matches!(
+            e,
+            Event::Moved {
+                side: koru_core::Side::Wild,
+                ..
+            } | Event::Encounter { .. }
+        )
+    }) {
+        40
+    } else if has(|e| matches!(e, Event::Trust { .. } | Event::Petted { .. })) {
+        20
+    } else {
+        0
+    }
+}
+
+/// A row of the settings screen: name, help, and its choices (command, label, selected).
+type SettingRow = (String, String, Vec<(Command, String, bool)>);
 
 /// Buttons: a command and its label.
 type Buttons = Vec<(Command, String)>;

@@ -107,6 +107,11 @@ pub async fn export(out: &Path, base_path: &str, site_url: Option<String>) -> io
             .filter(|n| *n != "og.png" && *n != "favicon.png")
             .map(|n| format!("/icons/{n}")),
     );
+    files.extend(
+        super::gallery::SHOTS
+            .iter()
+            .map(|(name, _)| format!("/assets/3d/{name}.png")),
+    );
     for file in files {
         write(&file, &get(file.clone(), 200).await?)?;
     }

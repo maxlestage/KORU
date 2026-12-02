@@ -39,4 +39,4 @@ pub mod text;
 pub use creature::Creature;
 pub use data::{Element, ItemId, MoveId, PlaceId, SpeciesId};
 pub use game::{Command, Event, Game, GameError, LoadError, Side};
-pub use settings::{Hand, Settings, TextSpeed};
+pub use settings::{Hand, SettingKey, Settings, TextSpeed};

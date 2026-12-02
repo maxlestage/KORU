@@ -727,6 +727,56 @@ fn creatures(ctx: &Ctx<'_>) -> Element {
         )
 }
 
+/// The world of KORU in 3D: pictures drawn by the game's own presentation code.
+fn gallery(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    let gl = match ctx.lang() {
+        Lang::Fr => koru_core::text::Lang::Fr,
+        Lang::En => koru_core::text::Lang::En,
+        Lang::Es => koru_core::text::Lang::Es,
+    };
+    let shots = super::gallery::SHOTS
+        .iter()
+        .enumerate()
+        .map(|(i, (name, place))| {
+            let caption = match place {
+                Some(p) => koru_core::text::place(*p, gl).to_owned(),
+                None => t.gallery_battle.to_owned(),
+            };
+            figure()
+                .class("shot")
+                .attr("data-reveal", "zoom")
+                .style(delay(i))
+                .child(
+                    img()
+                        .attr("src", link(&format!("/assets/3d/{name}.png")))
+                        .attr("alt", caption.clone())
+                        .attr("width", super::gallery::WIDTH.to_string())
+                        .attr("height", super::gallery::HEIGHT.to_string())
+                        .attr("loading", "lazy")
+                        .attr("decoding", "async"),
+                )
+                .child(figcaption().text(caption))
+        });
+    section().class("section").id("gallery").child(
+        div()
+            .class("wrap")
+            .child(
+                div()
+                    .class("head")
+                    .attr("data-reveal", "")
+                    .child(
+                        p().class("eyebrow")
+                            .child(el("b").text("3D"))
+                            .child(span().text(t.gallery_eyebrow)),
+                    )
+                    .child(h2().class("h2 grad").text(t.gallery_title))
+                    .child(p().class("lead").text(t.gallery_lead)),
+            )
+            .child(div().class("gallery").children(shots)),
+    )
+}
+
 fn access(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
     let icons = [
@@ -1030,6 +1080,7 @@ pub fn home(ctx: &Ctx<'_>) -> Page {
         .child(marquee(ctx))
         .child(game(ctx))
         .child(creatures(ctx))
+        .child(gallery(ctx))
         .child(access(ctx))
         .child(systems(ctx))
         .child(tech(ctx))

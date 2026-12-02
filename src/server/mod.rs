@@ -2,6 +2,7 @@
 //! illustrations and icons drawn in Rust, the sitemap and the installable app (PWA).
 
 pub mod export;
+pub mod gallery;
 pub mod icons;
 pub mod pages;
 
@@ -142,6 +143,23 @@ fn logo(_site: &Site, _req: &Request) -> Response {
     )
 }
 
+/// `/assets/3d/{name}.png`: a picture of the game in 3D.
+fn picture(site: &Site, req: &Request) -> Response {
+    let name = req
+        .path()
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(".png");
+    match gallery::image(name) {
+        Some(png) => Response::new()
+            .header("content-type", "image/png")
+            .header("cache-control", "public, max-age=86400")
+            .send(png.to_vec()),
+        None => not_found(site, req),
+    }
+}
+
 /// The PNG icons and the Open Graph image, drawn once at startup.
 fn png(site: &Site, req: &Request) -> Response {
     let name = req.path().rsplit('/').next().unwrap_or("");
@@ -211,6 +229,7 @@ pub fn app(site: Arc<Site>) -> App {
     route(&mut app, "/assets/logo.svg", &site, logo);
     route(&mut app, "/assets/og.png", &site, png);
     route(&mut app, "/icons/:file", &site, png);
+    route(&mut app, "/assets/3d/:file", &site, picture);
     route(&mut app, "/favicon.ico", &site, png);
     route(&mut app, "/sitemap.xml", &site, sitemap);
     route(&mut app, "/robots.txt", &site, robots);

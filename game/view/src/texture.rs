@@ -67,7 +67,10 @@ fn rounded(fill: &str, stroke: &str, defs: &str) -> String {
 }
 
 /// The names of the interface images, for `koru_view_image`.
-pub const NAMES: [&str; 9] = [
+pub const NAMES: [&str; 12] = [
+    "panel_contrast",
+    "button_contrast",
+    "button_main_contrast",
     "panel",
     "button",
     "button_main",
@@ -104,6 +107,16 @@ pub fn image(name: &str, size: u32) -> Option<Image> {
         "bar_trust" => rounded("url(#g)", "none", &gradient("g", "#ff8a9c", "#ffcf6e")),
         "bar_bond" => rounded("url(#g)", "none", &gradient("g", "#ff8a9c", "#c4b2ff")),
         "logo" => koru_art::app_icon(0.0, true),
+        // High contrast: black, white edges, yellow for the main button.
+        "panel_contrast" => {
+            rounded("#000000", "#ffffff", "").replace("stroke-width=\"2\"", "stroke-width=\"5\"")
+        }
+        "button_contrast" => {
+            rounded("#000000", "#ffffff", "").replace("stroke-width=\"2\"", "stroke-width=\"5\"")
+        }
+        "button_main_contrast" => {
+            rounded("#ffe14d", "#ffffff", "").replace("stroke-width=\"2\"", "stroke-width=\"5\"")
+        }
         _ => {
             let mut parts = name.strip_prefix("portrait:")?.split(':');
             let key = parts.next()?;

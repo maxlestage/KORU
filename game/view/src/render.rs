@@ -180,6 +180,44 @@ pub fn render(
     }
 }
 
+/// The picture of the game as it is now: its place, the creatures where the staging
+/// puts them, seen from its camera. `effect` plays on the wild creature, if any.
+pub fn stage_image(
+    game: &koru_core::Game,
+    width: u32,
+    height: u32,
+    time: f32,
+    effect: Option<(Anim, f32)>,
+) -> Image {
+    let s = crate::stage::stage(game);
+    let place = crate::world::place(s.place);
+    let models: Vec<_> = s
+        .actors
+        .iter()
+        .filter_map(|a| crate::species(a.species).map(|sp| crate::model::creature(sp, a.stage)))
+        .collect();
+    let mut instances = vec![Instance {
+        model: &place,
+        place: Place::at([0.0; 3]),
+        effect: None,
+    }];
+    for (a, m) in s.actors.iter().zip(&models) {
+        instances.push(Instance {
+            model: m,
+            place: Place::at(a.position)
+                .rot([0.0, a.yaw, if a.resting { 12.0 } else { 0.0 }])
+                .uniform(a.scale),
+            effect: if a.role == crate::stage::Role::Wild {
+                effect
+            } else {
+                None
+            },
+        });
+    }
+    let env = place.environment.expect("a place has an environment");
+    render(&env, &s.camera, &instances, width, height, time)
+}
+
 fn to_u8(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }

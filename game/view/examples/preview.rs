@@ -7,44 +7,12 @@ use std::path::{Path, PathBuf};
 use koru_core::{Command, Game, PlaceId, SpeciesId};
 use koru_view::anim::Anim;
 use koru_view::mesh::Place;
-use koru_view::render::{Instance, render};
-use koru_view::stage::{Camera, stage};
+use koru_view::render::{Instance, render, stage_image};
+use koru_view::stage::Camera;
 use koru_view::{model, world};
 
 fn shot(game: &Game, dir: &Path, name: &str, effect: Option<(Anim, f32)>) {
-    let s = stage(game);
-    let place = world::place(s.place);
-    let models: Vec<_> = s
-        .actors
-        .iter()
-        .map(|a| model::creature(koru_view::species(a.species).unwrap(), a.stage))
-        .collect();
-    let mut instances = vec![Instance {
-        model: &place,
-        place: Place::at([0.0; 3]),
-        effect: None,
-    }];
-    for (a, m) in s.actors.iter().zip(&models) {
-        instances.push(Instance {
-            model: m,
-            place: Place::at(a.position)
-                .rot([0.0, a.yaw, if a.resting { 12.0 } else { 0.0 }])
-                .uniform(a.scale),
-            effect: if a.role == koru_view::stage::Role::Wild {
-                effect
-            } else {
-                None
-            },
-        });
-    }
-    let img = render(
-        place.environment.as_ref().unwrap(),
-        &s.camera,
-        &instances,
-        540,
-        960,
-        1.3,
-    );
+    let img = stage_image(game, 540, 960, 1.3, effect);
     std::fs::write(dir.join(format!("{name}.png")), img.to_png()).unwrap();
     println!("{name}.png");
 }
