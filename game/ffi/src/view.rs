@@ -332,7 +332,7 @@ pub unsafe extern "C" fn koru_game_map_image(
     };
     let map = koru_view::map::minimap(&g.game);
     let size = size.clamp(32, 512);
-    let image = texture::rasterise(&koru_view::map::svg(&map, turn), size);
+    let image = texture::rasterise(&koru_view::map::svg(&map, turn, g.lang), size);
     Box::into_raw(Box::new(KoruImage(image.flipped())))
 }
 

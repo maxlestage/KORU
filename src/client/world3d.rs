@@ -199,11 +199,32 @@ fn turn_map(eye: V3, target: V3) {
         return;
     }
     HEADING.with(|h| h.set(angle));
-    if let Ok(Some(g)) = window()
-        .document()
-        .map_or(Ok(None), |d| d.query_selector(".gmap__turn"))
-    {
+    let Some(doc) = window().document() else {
+        return;
+    };
+    if let Ok(Some(g)) = doc.query_selector(".gmap__turn") {
         let _ = g.set_attribute("transform", &format!("rotate({angle:.1})"));
+    }
+    // The cardinal points turn with the map, but stay upright.
+    if let Ok(points) = doc.query_selector_all(".gmap__dir") {
+        for i in 0..points.length() {
+            let Some(p) = points
+                .item(i)
+                .and_then(|n| n.dyn_into::<web_sys::Element>().ok())
+            else {
+                continue;
+            };
+            let at = |k: &str| p.get_attribute(k).unwrap_or_default();
+            let _ = p.set_attribute(
+                "transform",
+                &format!(
+                    "translate({} {}) rotate({:.1})",
+                    at("data-x"),
+                    at("data-y"),
+                    -angle
+                ),
+            );
+        }
     }
 }
 

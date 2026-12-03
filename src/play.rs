@@ -613,7 +613,7 @@ pub fn play(props: &str) -> Node {
                         .class("gmap")
                         .attr("role", "img")
                         .attr("aria-label", text::ui("map", gl))
-                        .html_dyn(move || game.with(map_svg)),
+                        .html_dyn(move || game.with(|g| map_svg(g, gl))),
                 )
                 // The view, beside the joystick, for one hand: turn it, bring it closer or
                 // further (a drag and a pinch on the world do the same).
@@ -1120,12 +1120,12 @@ fn item_emoji(item: ItemId) -> &'static str {
 
 /// The little map around the player, as SVG (drawn by `koru_view::map`), the way the
 /// camera looks up.
-fn map_svg(game: &Game) -> String {
+fn map_svg(game: &Game, lang: GameLang) -> String {
     #[cfg(target_arch = "wasm32")]
     let turn = crate::client::world3d::heading();
     #[cfg(not(target_arch = "wasm32"))]
     let turn = 0.0f32;
-    koru_view::map::svg(&koru_view::map::minimap(game), turn)
+    koru_view::map::svg(&koru_view::map::minimap(game), turn, lang)
 }
 
 /// A seed for a new game: the clock in the browser, fixed on the server.

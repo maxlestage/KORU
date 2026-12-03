@@ -303,7 +303,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Une carte en haut de l'écran** : un petit rond en haut à droite (à gauche pour les
   gauchers) montre ce qu'il y a à 60 m : l'eau profonde, les maisons, les gens, les
   créatures (corail, ou rose si déjà amie), les objets au sol, les montures à trouver et
-  une étoile vers la prochaine étape de l'histoire (au bord quand elle est plus loin). Elle
+  une étoile vers la prochaine étape de l'histoire (au bord quand elle est plus loin), et
+  les points cardinaux N, E, S, O (W en anglais), le nord en rouge, toujours à l'endroit.
+  Elle
   tourne avec la caméra (ce qu'on regarde est en haut) et se cache pendant un combat. Le
   même dessin, fait en Rust ([`map.rs`](game/view/src/map.rs)), sert au site et à Unity :
   Unity le reçoit en image (`koru_game_map_image`), sous les boutons du haut, du côté de
