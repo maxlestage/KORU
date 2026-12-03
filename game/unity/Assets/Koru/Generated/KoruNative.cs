@@ -66,6 +66,9 @@ namespace Koru
         [DllImport(Lib)] public static extern IntPtr koru_director_steer(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern void koru_director_drive(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern IntPtr koru_director_settle(IntPtr director);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_head_for_map(IntPtr director, float u, float v, float turn);
+        [DllImport(Lib)] public static extern void koru_director_stop_heading(IntPtr director);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_guide(IntPtr director, [Out] float[] stick);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
         [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
         [DllImport(Lib)] public static extern IntPtr koru_view_valley();

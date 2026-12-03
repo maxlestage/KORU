@@ -131,6 +131,14 @@ void koru_director_drive(KoruDirector *director, float x, float y);
 /* When the joystick is let go: the command (JSON) telling the game where the character
    stops, or NULL. Free with koru_string_free. */
 char *koru_director_settle(const KoruDirector *director);
+/* A touch on the little map (u, v from -1 to 1, right and down; the map turned by
+   `turn` degrees): the character walks there on its own. False off the round map. */
+bool koru_director_head_for_map(KoruDirector *director, float u, float v, float turn);
+/* Forgets the place of the little map (the joystick takes over). */
+void koru_director_stop_heading(KoruDirector *director);
+/* The joystick to the place of the little map in out[2] (0, 0 once there: settle).
+   False when it goes nowhere. */
+bool koru_director_guide(KoruDirector *director, float *out);
 /* A model by its key ("creature:fernu:1", "life:rabbit", "sky:Meadow:dome"…). */
 KoruModel *koru_view_model(const char *key);
 /* The whole valley with its land, in one model (for pictures; engines stream chunks). */

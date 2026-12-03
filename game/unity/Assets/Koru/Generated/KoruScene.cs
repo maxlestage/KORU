@@ -113,6 +113,32 @@ namespace Koru
             return KoruNative.Take(KoruNative.koru_director_settle(director));
         }
 
+        /// A touch on the little map (u, v from -1 to 1, right and down; the map turned by
+        /// `turn` degrees): the character walks there on its own. False off the round map.
+        public bool HeadForMap(float u, float v, float turn)
+        {
+            Wake();
+            return director != IntPtr.Zero && KoruNative.koru_director_head_for_map(director, u, v, turn);
+        }
+
+        /// Forgets the place of the little map (the joystick takes over).
+        public void StopHeading()
+        {
+            if (director != IntPtr.Zero) KoruNative.koru_director_stop_heading(director);
+        }
+
+        readonly float[] guide = new float[2];
+
+        /// The joystick to the place of the little map (zero once there). False when it
+        /// goes nowhere.
+        public bool Guide(out Vector2 stick)
+        {
+            stick = Vector2.zero;
+            if (director == IntPtr.Zero || !KoruNative.koru_director_guide(director, guide)) return false;
+            stick = new Vector2(guide[0], guide[1]);
+            return true;
+        }
+
         /// Turns the camera around the character (a drag across the world).
         public void Orbit(float degrees)
         {

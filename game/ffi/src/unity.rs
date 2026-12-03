@@ -97,6 +97,9 @@ namespace Koru
         [DllImport(Lib)] public static extern IntPtr koru_director_steer(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern void koru_director_drive(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern IntPtr koru_director_settle(IntPtr director);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_head_for_map(IntPtr director, float u, float v, float turn);
+        [DllImport(Lib)] public static extern void koru_director_stop_heading(IntPtr director);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_guide(IntPtr director, [Out] float[] stick);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
         [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
         [DllImport(Lib)] public static extern IntPtr koru_view_valley();
@@ -364,8 +367,14 @@ namespace Koru
             }
             // The character walks every frame while the joystick is held (or on its own,
             // straight ahead of the view); let go, the game learns where it stops.
-            bool walking = steering || cruising;
-            var push = steering ? stick : (cruising ? new Vector2(0f, 1f) : Vector2.zero);
+            // A place touched on the little map: the character walks there on its own,
+            // until the joystick takes over.
+            var guide = Vector2.zero;
+            bool guided = false;
+            if (steering) scene.StopHeading();
+            else if (!cruising && scene.Guide(out guide)) guided = guide.x != 0f || guide.y != 0f;
+            bool walking = steering || cruising || guided;
+            var push = steering ? stick : (cruising ? new Vector2(0f, 1f) : guide);
             scene.Drive(push.x, push.y);
             if (!walking && wasSteering)
             {
@@ -377,6 +386,7 @@ namespace Koru
             nextStep = Time.time + 0.25f;
             string command = scene.Steer(push.x, push.y);
             if (command != null) Play(command);
+            else if (guided) scene.StopHeading();
         }
 
         /// A tap on the world itself, not on a button (the buttons take their taps first):
@@ -471,6 +481,20 @@ namespace Koru
                 }
             }
             if (mapTexture != null) GUI.DrawTexture(r, mapTexture, ScaleMode.ScaleToFit);
+            // A touch on it: the character walks there on its own.
+            var e = Event.current;
+            if (e != null && e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
+            {
+                float half = Mathf.Max(1f, r.width * 0.5f);
+                float tu = (e.mousePosition.x - r.center.x) / half;
+                float tv = (e.mousePosition.y - r.center.y) / half;
+                if (scene.HeadForMap(tu, tv, mapTurn))
+                {
+                    cruising = false;
+                    mapStale = true;
+                    e.Use();
+                }
+            }
         }
 
         Texture2D Image(string name, int size)
@@ -1394,6 +1418,32 @@ namespace Koru
             return KoruNative.Take(KoruNative.koru_director_settle(director));
         }
 
+        /// A touch on the little map (u, v from -1 to 1, right and down; the map turned by
+        /// `turn` degrees): the character walks there on its own. False off the round map.
+        public bool HeadForMap(float u, float v, float turn)
+        {
+            Wake();
+            return director != IntPtr.Zero && KoruNative.koru_director_head_for_map(director, u, v, turn);
+        }
+
+        /// Forgets the place of the little map (the joystick takes over).
+        public void StopHeading()
+        {
+            if (director != IntPtr.Zero) KoruNative.koru_director_stop_heading(director);
+        }
+
+        readonly float[] guide = new float[2];
+
+        /// The joystick to the place of the little map (zero once there). False when it
+        /// goes nowhere.
+        public bool Guide(out Vector2 stick)
+        {
+            stick = Vector2.zero;
+            if (director == IntPtr.Zero || !KoruNative.koru_director_guide(director, guide)) return false;
+            stick = new Vector2(guide[0], guide[1]);
+            return true;
+        }
+
         /// Turns the camera around the character (a drag across the world).
         public void Orbit(float degrees)
         {
@@ -2039,6 +2089,11 @@ static class Program
             if (tap == null || !tap.Contains("walk")) return Fail("tap: " + tap);
             string step = KoruNative.Take(KoruNative.koru_director_steer(director, 0f, 1f));
             if (step == null || !step.Contains("walk")) return Fail("steer: " + step);
+            var guide = new float[2];
+            if (!KoruNative.koru_director_head_for_map(director, 0f, -0.5f, 0f)) return Fail("map touch");
+            if (!KoruNative.koru_director_guide(director, guide) || guide[0] * guide[0] + guide[1] * guide[1] < 0.5f) return Fail("guide");
+            KoruNative.koru_director_stop_heading(director);
+            if (KoruNative.koru_director_guide(director, guide)) return Fail("stop heading");
             IntPtr valley = KoruNative.koru_view_valley();
             if (KoruNative.koru_view_part_count(valley) < 10) return Fail("valley");
             KoruNative.koru_view_free(valley);

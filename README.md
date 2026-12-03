@@ -305,11 +305,17 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   créatures (corail, ou rose si déjà amie), les objets au sol, les montures à trouver et
   une étoile vers la prochaine étape de l'histoire (au bord quand elle est plus loin), et
   les points cardinaux N, E, S, O (W en anglais), le nord en rouge, toujours à l'endroit.
-  Elle
-  tourne avec la caméra (ce qu'on regarde est en haut) et se cache pendant un combat. Le
+  Elle tourne avec la caméra (ce qu'on regarde est en haut) et se cache pendant un combat. Le
   même dessin, fait en Rust ([`map.rs`](game/view/src/map.rs)), sert au site et à Unity :
   Unity le reçoit en image (`koru_game_map_image`), sous les boutons du haut, du côté de
   la main qui joue, redessinée quand la partie change ou que la caméra tourne.
+- **Toucher la carte pour y aller** : un doigt sur un endroit de la petite carte et le
+  personnage y marche tout seul (un anneau le montre sur la carte, des étincelles au
+  sol), à une main, sans tenir le joystick. Il s'arrête en arrivant, quand le joystick
+  ou les touches reprennent la main, devant un obstacle ou quand un combat commence. La
+  direction est calculée en Rust (`Director::head_for`, `Director::guide`,
+  `map::from_map`) ; Unity l'appelle par `koru_director_head_for_map` et
+  `koru_director_guide`.
 - **Moins de batterie, moins de chaleur** : le monde 3D ne se redessine qu'à 30 images
   par seconde quand quelque chose bouge (marche, combat, caméra, un doigt sur l'écran),
   15 juste après, 10 quand tout est immobile depuis quelques secondes, et plus du tout

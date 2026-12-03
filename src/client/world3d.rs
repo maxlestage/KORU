@@ -642,6 +642,36 @@ pub fn drive(x: f32, y: f32) {
     });
 }
 
+/// Walk on its own to a place `east`, `north` metres away (a touch on the little map).
+pub fn head_for(east: f32, north: f32) {
+    SCENE.with(|s| {
+        if let Some(scene) = s.borrow_mut().as_mut() {
+            scene.wake();
+            scene.director.head_for(east, north);
+        }
+    });
+}
+
+/// Forget the place the little map pointed at.
+pub fn stop_heading() {
+    SCENE.with(|s| {
+        if let Some(scene) = s.borrow_mut().as_mut() {
+            scene.director.stop_heading();
+        }
+    });
+}
+
+/// The joystick that takes the character to the place of the little map (see
+/// `Director::guide`).
+pub fn guide() -> Option<[f32; 2]> {
+    SCENE.with(|s| s.borrow_mut().as_mut()?.director.guide())
+}
+
+/// Where the character is going, from it (metres east and north).
+pub fn goal() -> Option<[f32; 2]> {
+    SCENE.with(|s| s.borrow().as_ref()?.director.goal())
+}
+
 /// When the joystick is let go: the step telling the game where the character stops.
 pub fn settle() -> Option<Command> {
     SCENE.with(|s| s.borrow().as_ref()?.director.settle())

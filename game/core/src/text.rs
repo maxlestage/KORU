@@ -352,9 +352,9 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
                 "Nada que hacer con esto por ahora.",
             ],
             "map" => [
-                "Carte des environs",
-                "Map of the surroundings",
-                "Mapa de los alrededores",
+                "Carte des environs : touche un endroit pour y aller",
+                "Map of the surroundings: touch a place to go there",
+                "Mapa de los alrededores: toca un lugar para ir allí",
             ],
             "camera_left" => [
                 "Tourner la vue à gauche",
