@@ -152,7 +152,7 @@ pub enum Event {
     },
     Encounter {
         species: SpeciesId,
-        level: u8,
+        level: u16,
     },
     /// A bike, a motorbike or a quad found: it is the player's now.
     FoundMount {
@@ -213,7 +213,7 @@ pub enum Event {
     LevelUp {
         species: SpeciesId,
         stage: u8,
-        level: u8,
+        level: u16,
     },
     Learned {
         species: SpeciesId,
@@ -259,7 +259,7 @@ pub enum Event {
     RivalSends {
         species: SpeciesId,
         stage: u8,
-        level: u8,
+        level: u16,
     },
     /// Someone says something.
     Said {
@@ -534,7 +534,7 @@ impl Game {
                         }
                     })
                     .unwrap_or(&table[0]);
-                let level = self.rng.range(u32::from(min), u32::from(max)) as u8;
+                let level = self.rng.range(u32::from(min), u32::from(max)) as u16;
                 let at = spot(&mut self.rng);
                 let sex = crate::creature::Sex::of(species, self.rng.unit());
                 self.wilds.push(Wild {
@@ -584,7 +584,7 @@ impl Game {
         self.loot.retain(|l| !far(l.at));
         let near = |p: Point| !world::in_valley(p) && world::distance(p, here) <= 450;
         let from_home = f64::from(world::distance(here, world::REGIONS[0].center)) / 10.0;
-        let level = (3.0 + from_home / 40.0).min(40.0) as u32;
+        let level = (3.0 + from_home / 40.0).min(f64::from(crate::data::MAX_LEVEL) - 2.0) as u32;
         let mut tries = 0;
         while self.wilds.iter().filter(|w| near(w.at)).count() < 6 && tries < 30 {
             tries += 1;
@@ -622,7 +622,7 @@ impl Game {
             } else {
                 at
             };
-            let level = self.rng.range(level.saturating_sub(2).max(1), level + 2) as u8;
+            let level = self.rng.range(level.saturating_sub(2).max(1), level + 2) as u16;
             let sex = crate::creature::Sex::of(species, self.rng.unit());
             self.wilds.push(Wild {
                 id: self.next_id,
@@ -850,8 +850,9 @@ impl Game {
             .pick_species(crate::data::Element::Water, true)
             .ok_or(GameError::NotNow)?;
         let from_home = world::distance(self.position, world::region(PlaceId::Camp).center);
-        let level = (4.0 + f64::from(from_home) / 40.0).min(42.0) as u32;
-        let level = self.rng.range(level.saturating_sub(1).max(1), level + 2) as u8;
+        let level =
+            (4.0 + f64::from(from_home) / 40.0).min(f64::from(crate::data::MAX_LEVEL) - 2.0) as u32;
+        let level = self.rng.range(level.saturating_sub(1).max(1), level + 2) as u16;
         events.push(Event::Dived);
         self.petted = false;
         self.journal.explorations += 1;
@@ -885,7 +886,7 @@ impl Game {
                 .chain(&self.refuge)
                 .any(|c| c.element() == crate::data::Element::Water),
             Need::Visited(p) => self.journal.visited.contains(&p),
-            Need::LeadLevel(l) => self.team.first().is_some_and(|c| c.level >= l),
+            Need::LeadLevel(l) => self.team.first().is_some_and(|c| c.level >= u16::from(l)),
             Need::Species(n) => self.journal.befriended.len() >= n,
             Need::Evolved => self.team.iter().chain(&self.refuge).any(|c| c.stage > 0),
             // Won by beating him: talking only starts the battle.
@@ -1868,7 +1869,7 @@ impl Game {
     }
 
     /// Experience and bond for the creature that played.
-    fn reward(&mut self, slot: usize, wild_level: u8, events: &mut Vec<Event>) {
+    fn reward(&mut self, slot: usize, wild_level: u16, events: &mut Vec<Event>) {
         let xp = 4 + u32::from(wild_level) * 3;
         events.push(Event::Calmed { xp });
         let c = &mut self.team[slot];

@@ -316,6 +316,8 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   direction est calculée en Rust (`Director::head_for`, `Director::guide`,
   `map::from_map`) ; Unity l'appelle par `koru_director_head_for_map` et
   `koru_director_guide`.
+- **Jusqu'au niveau 500** : les créatures ne s'arrêtent plus au niveau 30 ; les
+  créatures sauvages montent elles aussi avec la distance au campement, jusqu'à 500.
 - **Une grande carte** : le bouton 🗺️ sous le sac ouvre, par-dessus le monde, une carte
   de 160 m autour (au lieu de 60), grande comme l'écran : un toucher moins précis suffit
   pour choisir où aller, et elle se referme quand le personnage part. Même dessin en Rust

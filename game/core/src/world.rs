@@ -213,7 +213,7 @@ pub fn region_at(p: Point) -> PlaceId {
 pub struct Wild {
     pub id: u32,
     pub species: SpeciesId,
-    pub level: u8,
+    pub level: u16,
     pub at: Point,
     pub place: PlaceId,
     /// Male, female or both: it keeps it when it is met.

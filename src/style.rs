@@ -547,6 +547,10 @@ html:has(.gworld.is-live) .firefly{display:none}
 .gstage:has(.gworld.is-live) .ghint{display:block;position:absolute;left:.75rem;right:.75rem;bottom:.6rem;margin:0;padding:.4rem .7rem;border-radius:.8rem;background:rgba(6,25,26,.7);font-size:.8rem;font-weight:700;color:var(--muted);pointer-events:none;text-align:center}
 .gstage:has(.gworld.is-live):has(.gfoe) .ghint{display:none}
 .gstage:has(.gworld.is-live) .ghint{animation:ghint-out .8s ease 7s forwards}
+/* Without animations (calm mode, less motion) the hint would never fade and would stay
+   under the joystick and the view buttons: read aloud only. */
+html.calm .gstage:has(.gworld.is-live) .ghint,.game.is-calm .gstage:has(.gworld.is-live) .ghint{width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.gstage:has(.gworld.is-live) .ghint{width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;white-space:nowrap}}
 .gstick{display:none}
 .gstage:has(.gworld.is-live) .gstick{display:block;position:absolute;bottom:.8rem;right:.8rem;width:calc(7.5rem * var(--gscale,1));height:calc(7.5rem * var(--gscale,1));border-radius:50%;background:radial-gradient(circle,rgba(6,25,26,.35),rgba(6,25,26,.6));border:3px solid rgba(201,247,201,.55);touch-action:none;z-index:3;box-shadow:0 .4rem 1.2rem rgba(0,0,0,.3)}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gstick{right:auto;left:.8rem}
@@ -558,6 +562,9 @@ html:has(.gworld.is-live) .firefly{display:none}
 .gbagbtn[aria-expanded=true]{background:var(--fern);color:#0b2c1c}
 .gstage:has(.gworld.is-live) .gbagbtn{left:auto;right:.6rem;top:calc(1.1rem + 5.6rem * var(--gscale,1))}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gbagbtn{right:auto;left:.6rem}
+/* In a battle, the bag goes down on the right, away from the creature's panel (bottom
+   left), whichever hand plays. */
+.game[data-hand=left] .gstage:has(.gworld.is-live):has(.gfoe) .gbagbtn{top:auto;bottom:.6rem;left:auto;right:.6rem}
 .gstage:has(.gworld.is-live):has(.gfoe) .gbagbtn{top:auto;bottom:.6rem;right:.6rem}
 .gbagpanel{display:none}
 .gbagpanel.is-open{display:grid;gap:.5rem;position:absolute;z-index:8;left:.6rem;right:.6rem;top:.6rem;max-height:calc(100% - 1.2rem);overflow:auto;padding:.8rem;border-radius:1.2rem;background:rgba(8,30,28,.95);border:1px solid var(--line);overscroll-behavior:contain}
@@ -580,7 +587,7 @@ html:has(.gworld.is-live) .firefly{display:none}
 .gstage:has(.gworld.is-live) .gbigmapbtn{display:flex;align-items:center;justify-content:center;position:absolute;z-index:4;right:.6rem;top:calc(1.6rem + 5.6rem * var(--gscale,1) + 2.75rem);min-width:2.75rem;min-height:2.75rem;padding:.3rem .7rem;border-radius:999px;border:2px solid rgba(201,247,201,.6);background:rgba(8,30,28,.78);color:var(--text);font-size:1.2rem}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gbigmapbtn{right:auto;left:.6rem}
 .gbigmapbtn[aria-expanded=true]{background:var(--fern);color:#0b2c1c}
-.gstage:has(.gfoe) .gbigmapbtn,.gstage:has(.gfoe) .gbigmap{display:none}
+.gstage:has(.gworld.is-live):has(.gfoe) .gbigmapbtn,.gstage:has(.gworld.is-live):has(.gfoe) .gbigmap.is-open{display:none}
 .gbigmap p{margin:0}
 .gbigmap__map{width:min(100%,62vh);aspect-ratio:1;margin:0 auto;cursor:pointer;touch-action:none}
 .gbigmap__map svg{width:100%;height:100%;display:block}

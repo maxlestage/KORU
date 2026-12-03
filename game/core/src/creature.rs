@@ -49,7 +49,7 @@ pub struct Creature {
     pub species: SpeciesId,
     /// 0, 1 or 2.
     pub stage: u8,
-    pub level: u8,
+    pub level: u16,
     /// Experience gathered toward the next level.
     pub xp: u32,
     /// Current energy; 0 means tired (never "defeated").
@@ -65,18 +65,18 @@ pub struct Creature {
 /// What happened when a creature gained experience.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Growth {
-    pub levels: Vec<u8>,
+    pub levels: Vec<u16>,
     pub learned: Vec<MoveId>,
 }
 
 impl Creature {
-    pub fn new(species: SpeciesId, level: u8) -> Creature {
+    pub fn new(species: SpeciesId, level: u16) -> Creature {
         let level = level.clamp(1, MAX_LEVEL);
         let mut moves: Vec<MoveId> = species
             .def()
             .learnset
             .iter()
-            .filter(|(at, _)| *at <= level)
+            .filter(|(at, _)| u16::from(*at) <= level)
             .map(|(_, m)| *m)
             .collect();
         // The most recent moves are kept.
@@ -127,9 +127,13 @@ impl Creature {
     /// The statistics at this level and stage (each stage adds 15 %).
     pub fn stats(&self) -> Stats {
         let def = self.species.def();
-        let lv = u16::from(self.level - 1);
-        let stage = 100 + 15 * u16::from(self.stage);
-        let calc = |base: u16, growth: u16| (base + growth * lv) * stage / 100;
+        let lv = u32::from(self.level.saturating_sub(1));
+        let stage = 100 + 15 * u32::from(self.stage);
+        // In u32: at level 500 the sums go past what u16 holds before the division.
+        let calc = |base: u16, growth: u16| {
+            let v = (u32::from(base) + u32::from(growth) * lv) * stage / 100;
+            u16::try_from(v).unwrap_or(u16::MAX)
+        };
         Stats {
             hp: calc(def.base.hp, def.growth.hp),
             attack: calc(def.base.attack, def.growth.attack),
@@ -172,7 +176,7 @@ impl Creature {
         if self.level >= MAX_LEVEL {
             return growth;
         }
-        self.xp += amount;
+        self.xp = self.xp.saturating_add(amount);
         while self.level < MAX_LEVEL && self.xp >= self.xp_to_next() {
             self.xp -= self.xp_to_next();
             let before = self.max_hp();
@@ -181,7 +185,7 @@ impl Creature {
             self.hp += self.max_hp() - before;
             growth.levels.push(self.level);
             for (at, mv) in self.species.def().learnset {
-                if *at == self.level && !self.moves.contains(mv) {
+                if u16::from(*at) == self.level && !self.moves.contains(mv) {
                     if self.moves.len() >= MAX_MOVES {
                         self.moves.remove(0);
                     }
@@ -202,7 +206,7 @@ impl Creature {
         let Some((level, bond)) = EVOLUTION.get(usize::from(self.stage)) else {
             return false;
         };
-        self.level >= *level && self.bond >= *bond
+        self.level >= u16::from(*level) && self.bond >= *bond
     }
 
     pub fn evolve(&mut self) -> bool {
@@ -219,6 +223,29 @@ impl Creature {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn levels_go_past_thirty_up_to_five_hundred() {
+        let mut c = Creature::new(SpeciesId::Fernu, 30);
+        assert!(c.xp_left() > 0, "level 30 is no longer the top");
+        c.gain_xp(10_000);
+        assert!(c.level > 30, "{}", c.level);
+        // Every species, every stage, at the top: no overflow, and stronger than before.
+        for species in SpeciesId::ALL {
+            for stage in 0..=2 {
+                let mut top = Creature::new(species, MAX_LEVEL);
+                top.stage = stage;
+                let mut low = Creature::new(species, 30);
+                low.stage = stage;
+                assert!(top.stats().hp > low.stats().hp, "{species:?}");
+                assert!(top.stats().attack >= low.stats().attack, "{species:?}");
+            }
+        }
+        let mut top = Creature::new(SpeciesId::Fernu, MAX_LEVEL - 1);
+        top.gain_xp(u32::MAX / 2);
+        assert_eq!(top.level, MAX_LEVEL);
+        assert_eq!(top.xp_left(), 0);
+    }
 
     #[test]
     fn grows_learns_and_evolves() {
