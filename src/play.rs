@@ -193,7 +193,8 @@ fn command_icon(command: &Command) -> &'static str {
         Command::Befriend { item: None } => "hand",
         Command::Befriend { .. } => "heart",
         Command::Switch { .. } => "mirror",
-        Command::Leave => "down",
+        Command::Leave | Command::GetOff => "down",
+        Command::Ride { .. } => "speed",
         _ => "pointer",
     }
 }

@@ -106,7 +106,7 @@ pub fn lod(name: &str) -> u8 {
 }
 
 /// A model by its key: `person:37:walk5` (the character, its pose: `idle`, `walk` or
-/// `jog` and the frame), `creature:fernu:1`, `item:sweet_berry`, `life:rabbit`,
+/// `jog` and the frame), `creature:fernu:1`, `mount:horse`, `item:sweet_berry`, `life:rabbit`,
 /// `sky:Meadow:dome` (or `sun`, `clouds`; `sky:Meadow:dome:18` at a step of the day), or a particle (`heart`, `leaf`, `leaf:burst`…),
 /// or a marker that stays put (`talk`, `duel`, `heart:still`).
 pub fn model(key: &str) -> Option<Model> {
@@ -118,6 +118,9 @@ pub fn model(key: &str) -> Option<Model> {
         let (species, stage) = rest.split_once(':')?;
         return crate::species(species)
             .map(|s| crate::model::creature(s, stage.parse().unwrap_or(0)));
+    }
+    if let Some(mount) = key.strip_prefix("mount:") {
+        return Some(crate::mount::model(crate::mount::parse(mount)?));
     }
     if let Some(item) = key.strip_prefix("item:") {
         let item: koru_core::ItemId =
@@ -354,6 +357,11 @@ impl Director {
         &self.env
     }
 
+    /// What the player rides now, if anything.
+    fn mount(&self) -> Option<koru_core::data::Mount> {
+        crate::mount::parse(self.stage.as_ref()?.riding?)
+    }
+
     /// The camera: eye, the point looked at, and the vertical field of view (degrees).
     pub fn camera(&self) -> (V3, V3, f32) {
         (self.camera.0, self.camera.1, self.fov)
@@ -366,9 +374,10 @@ impl Director {
         if stage.battle.is_some() || self.avatar.key.is_empty() {
             return None;
         }
+        let lift = self.mount().map_or(0.0, |m| crate::mount::rider(m)[1]);
         Some(add(
             self.avatar.at,
-            [0.0, if self.swimming { 0.3 } else { 0.9 }, 0.0],
+            [0.0, if self.swimming { 0.3 } else { 0.9 + lift }, 0.0],
         ))
     }
 
@@ -446,6 +455,37 @@ impl Director {
                 }
             }
             None => self.foe = None,
+        }
+        // Getting on or off: the team vanishes, or comes back beside the character, in a
+        // puff of sparkles, at that very moment.
+        let was = self.stage.as_ref().and_then(|s| s.riding);
+        if was.is_some() != stage.riding.is_some() {
+            let getting_off = stage.riding.is_none();
+            for (i, a) in self.team.iter_mut().enumerate() {
+                if getting_off {
+                    a.at = add(
+                        self.avatar.at,
+                        [1.1 - i as f32 * 0.9, 0.0, 0.3 + i as f32 * 0.6],
+                    );
+                    a.at[1] = ground_height(a.at[0], a.at[2]);
+                }
+                for k in 0..6 {
+                    let angle = k as f32 * 1.05 + i as f32;
+                    self.bursts.push(Burst {
+                        key: "sparkle".to_owned(),
+                        at: add(
+                            a.at,
+                            [
+                                angle.cos() * 0.35,
+                                0.3 + (k % 3) as f32 * 0.15,
+                                angle.sin() * 0.35,
+                            ],
+                        ),
+                        start: now + f64::from(k) * 0.03,
+                        phase: k as f32 * 0.17,
+                    });
+                }
+            }
         }
         self.stage = Some(stage);
         for e in effects {
@@ -592,7 +632,9 @@ impl Director {
             let r = [f[2], 0.0, -f[0]];
             let [x, y] = self.drive;
             let dir = normalize([r[0] * x + f[0] * y, 0.0, r[2] * x + f[2] * y]);
-            let speed = (1.2 + 3.0 * push) * if self.swimming { 0.6 } else { 1.0 };
+            let speed = (1.2 + 3.0 * push)
+                * if self.swimming { 0.6 } else { 1.0 }
+                * self.mount().map_or(1.0, |m| m.speed());
             let k = 1.0 - (-dt * 8.0).exp();
             for (v, w) in self.velocity.iter_mut().zip(dir) {
                 *v += (w * speed - *v) * k;
@@ -611,7 +653,7 @@ impl Director {
                 let speed = if far < 0.8 {
                     (far * 4.5).max(0.3)
                 } else {
-                    3.6f32.max(far * 2.0)
+                    3.6f32.max(far * 2.0) * self.mount().map_or(1.0, |m| m.speed())
                 };
                 self.avatar.walk(goal, speed, dt);
             }
@@ -625,7 +667,10 @@ impl Director {
         let a = self.avatar.at;
         let surface = water_surface(a[0], a[2]);
         let depth = surface.map_or(0.0, |w| w - a[1]);
-        self.swimming = if self.swimming {
+        // Riding, one fords the streams.
+        self.swimming = if self.mount().is_some() {
+            false
+        } else if self.swimming {
             depth > 0.0
         } else {
             depth > 0.04
@@ -727,8 +772,12 @@ impl Director {
         let (eye, look, speed) = match &stage.battle {
             Some(b) => (b.camera, b.target, 2.5),
             None => {
-                let p = self.avatar.at;
-                let (eye, look) = orbit_camera(p, self.view[0], self.view[1], self.view[2]);
+                // Riding: a little higher and further back, to see the mount whole.
+                let (lift, back) = self
+                    .mount()
+                    .map_or((0.0, 1.0), |m| (crate::mount::rider(m)[1], 1.25));
+                let p = add(self.avatar.at, [0.0, lift, 0.0]);
+                let (eye, look) = orbit_camera(p, self.view[0], self.view[1], self.view[2] * back);
                 (eye, look, 6.0)
             }
         };
@@ -747,6 +796,8 @@ impl Director {
     /// a few steps from where the game has it (a step the game refused, at the edge of
     /// the world or of a region still closed).
     fn glide(&mut self, stage: &OpenStage, dt: f32) {
+        // Riding, the character runs further ahead of the game between two steps.
+        let drift = DRIFT * self.mount().map_or(1.0, |m| m.speed());
         let a = &mut self.avatar;
         a.at = add(a.at, [self.velocity[0] * dt, 0.0, self.velocity[2] * dt]);
         let off = sub(
@@ -754,8 +805,8 @@ impl Director {
             [stage.player[0], 0.0, stage.player[2]],
         );
         let len = dot(off, off).sqrt();
-        if len > DRIFT {
-            a.at = add(stage.player, mul(off, DRIFT / len));
+        if len > drift {
+            a.at = add(stage.player, mul(off, drift / len));
         }
         a.at[1] = ground_height(a.at[0], a.at[2]);
         a.face(self.velocity);
@@ -962,17 +1013,46 @@ impl Director {
             d.effect = a.effect.map(|(anim, start)| (anim, (t - start) as f32));
             d
         };
-        // The player's character, walking or standing.
+        // The player's character, walking or standing; or seated on its mount, which
+        // trots with the ground covered (its team out of sight meanwhile).
+        let riding = self.mount();
+        let mut seat = self.avatar.at;
+        if let Some(m) = riding {
+            let mut horse = draw(
+                format!("mount:{}", m.key()),
+                self.avatar.at,
+                [0.0, self.avatar.yaw, 0.0],
+                1.0,
+                if self.calm { 0.0 } else { self.stride * 0.32 },
+            );
+            horse.creature = true;
+            out.push(horse);
+            let r = crate::mount::rider(m);
+            let gait = if m == koru_core::data::Mount::Horse && self.walking && !self.calm {
+                (self.stride * 0.32 * std::f32::consts::TAU * 3.4)
+                    .sin()
+                    .abs()
+                    * 0.05
+            } else {
+                0.0
+            };
+            seat = add(
+                self.avatar.at,
+                crate::mesh::rotate([r[0], r[1] + gait, r[2]], [0.0, self.avatar.yaw, 0.0]),
+            );
+        }
         let mut me = draw(
             format!("person:{}:{}", self.character, self.pose(t).key()),
-            self.avatar.at,
+            seat,
             [0.0, self.avatar.yaw, 0.0],
             1.0,
             tf,
         );
         me.creature = true;
         out.push(me);
-        out.extend(self.team.iter().map(|a| actor(a, 0.0)));
+        if riding.is_none() {
+            out.extend(self.team.iter().map(|a| actor(a, 0.0)));
+        }
         out.extend(self.wilds.values().map(|a| actor(a, 0.0)));
         // The people of the world, turned towards the player when near; a golden "!" over
         // the one the story leads to.
@@ -1150,9 +1230,16 @@ impl Director {
     fn pose(&self, now: f64) -> crate::people::Pose {
         use crate::people::{
             FLOAT_FRAMES, FLOAT_SECONDS, IDLE_FRAMES, IDLE_SECONDS, JOG_FRAMES, JOG_STRIDE, Pose,
-            SWIM_FRAMES, SWIM_STRIDE, WALK_FRAMES, WALK_STRIDE,
+            RIDE_FRAMES, RIDE_SECONDS, SWIM_FRAMES, SWIM_STRIDE, WALK_FRAMES, WALK_STRIDE,
         };
         let frame = |cycle: f32, n: u8| ((cycle.rem_euclid(1.0)) * f32::from(n)) as u8 % n;
+        if self.mount().is_some() {
+            return Pose::Ride(if self.calm {
+                0
+            } else {
+                frame((now as f32) / RIDE_SECONDS, RIDE_FRAMES)
+            });
+        }
         if self.swimming {
             return if self.walking {
                 Pose::Swim(frame(self.stride / SWIM_STRIDE, SWIM_FRAMES))
@@ -1573,6 +1660,74 @@ mod tests {
         assert!(model("ripple").is_some());
         // The camera above the water.
         assert!(d.camera.0[1] > surface + 0.8, "{:?}", d.camera.0);
+    }
+
+    #[test]
+    fn riding_hides_the_team_in_sparkles_and_goes_faster() {
+        use koru_core::data::Mount;
+        let walked = |mount: Option<Mount>| {
+            let mut game = Game::new(9);
+            let mut d = Director::new();
+            d.show(&game, Vec::new(), 0.0);
+            let mut now = 0.0;
+            for _ in 0..20 {
+                now += 0.1;
+                d.step(now, 0.1, 0.6);
+            }
+            if let Some(m) = mount {
+                game.apply(koru_core::Command::Ride { mount: m }).unwrap();
+                d.show(&game, Vec::new(), now);
+                now += 0.3;
+                d.step(now, 0.1, 0.6);
+                let draws = d.draws();
+                let key = format!("mount:{}", m.key());
+                assert!(draws.iter().any(|x| x.key == key), "{key}");
+                assert!(model(&key).is_some(), "{key}");
+                // The team vanishes in a puff of sparkles, at that very moment.
+                assert!(
+                    !draws
+                        .iter()
+                        .any(|x| x.key.starts_with("creature:") && x.far)
+                );
+                assert!(draws.iter().filter(|x| x.key == "sparkle").count() >= 6);
+                let team: Vec<_> = game.team.iter().map(|c| c.species.key()).collect();
+                assert!(
+                    !draws.iter().any(|x| team
+                        .iter()
+                        .any(|k| x.key.starts_with(&format!("creature:{k}:")))
+                        && {
+                            let v = sub(x.at, d.avatar.at);
+                            v[0] * v[0] + v[2] * v[2] < 9.0
+                        }),
+                    "the team is gone"
+                );
+                // The rider sits up on the mount, in the riding pose.
+                let rider = draws.iter().find(|x| x.key.starts_with("person:")).unwrap();
+                assert!(rider.key.contains(":ride"), "{}", rider.key);
+                assert!(rider.at[1] > d.avatar.at[1] + 0.3, "{:?}", rider.at);
+            }
+            // The joystick pushed for two seconds: how far the character got.
+            let start = d.avatar.at;
+            d.drive(0.0, 1.0);
+            for i in 0..40 {
+                now += 0.05;
+                d.step(now, 0.05, 0.6);
+                // The engine tells the game where the character goes, four times a second.
+                if i % 5 == 4
+                    && let Some(c) = d.steer(0.0, 1.0)
+                {
+                    game.apply(c).unwrap();
+                    d.show(&game, Vec::new(), now);
+                }
+            }
+            let moved = sub(d.avatar.at, start);
+            (moved[0] * moved[0] + moved[2] * moved[2]).sqrt()
+        };
+        let on_foot = walked(None);
+        for m in Mount::ALL {
+            let ridden = walked(Some(m));
+            assert!(ridden > on_foot * 1.5, "{m:?}: {ridden} vs {on_foot}");
+        }
     }
 
     #[test]

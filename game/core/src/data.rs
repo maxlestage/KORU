@@ -619,6 +619,47 @@ pub const EVOLUTION: [(u8, u8); 2] = [(6, 25), (14, 60)];
 /// The highest level.
 pub const MAX_LEVEL: u8 = 30;
 
+// ----- Mounts --------------------------------------------------------------------------
+
+/// What the player can ride to go faster: the team waits out of sight meanwhile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Mount {
+    #[default]
+    Horse,
+    Bike,
+    Motorbike,
+    Quad,
+}
+
+impl Mount {
+    pub const ALL: [Mount; 4] = [Mount::Horse, Mount::Bike, Mount::Motorbike, Mount::Quad];
+
+    /// The one after it, to change without getting off.
+    pub fn next(self) -> Mount {
+        Mount::ALL[(self as usize + 1) % Mount::ALL.len()]
+    }
+
+    /// How many times faster than walking.
+    pub fn speed(self) -> f32 {
+        match self {
+            Mount::Horse => 2.4,
+            Mount::Bike => 2.0,
+            Mount::Motorbike => 3.2,
+            Mount::Quad => 2.8,
+        }
+    }
+
+    /// Its name in model keys (`mount:horse`).
+    pub fn key(self) -> &'static str {
+        match self {
+            Mount::Horse => "horse",
+            Mount::Bike => "bike",
+            Mount::Motorbike => "motorbike",
+            Mount::Quad => "quad",
+        }
+    }
+}
+
 // ----- Places --------------------------------------------------------------------------
 
 /// The places of the first zone, the Fern Glade.

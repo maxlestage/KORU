@@ -9,7 +9,8 @@
 //!
 //! Every piece is moved into the common standing (bind) pose, turned to face −Z, and kept
 //! with its texture slot, its bones and their weights. The poses are, for every bone, the
-//! transform from that standing pose: 10 frames of breathing, 16 of walking, 12 of jogging.
+//! transform from that standing pose: 10 frames of breathing, 16 of walking, 12 of jogging, 12 of swimming, 10 of
+//! treading water and 8 seated, hands forward (riding a horse, a bike, a quad).
 
 use std::path::{Path, PathBuf};
 
@@ -2063,12 +2064,13 @@ fn main() {
         );
     }
 
-    let clips: [(&str, &str, f32, usize); 5] = [
+    let clips: [(&str, &str, f32, usize); 6] = [
         ("idle", "Idle_Loop", 2.5, 10),
         ("walk", "Walk_Loop", 1.333, 16),
         ("jog", "Jog_Fwd_Loop", 0.933, 12),
         ("swim", "Swim_Fwd_Loop", 1.333, 12),
         ("float", "Swim_Idle_Loop", 3.333, 10),
+        ("ride", "Driving_Loop", 1.667, 8),
     ];
     // The moment of the walk when the feet are closest.
     let feet = [
