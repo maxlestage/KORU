@@ -773,9 +773,12 @@ fn on_ground(p: [i32; 2]) -> V3 {
 /// The open-world stage of the game now.
 pub fn open_stage(game: &Game) -> OpenStage {
     let player = on_ground(game.position);
+    // Outside battles, only the creatures that are not put away follow the player; in a
+    // battle the whole team is there.
     let team = game
         .team
         .iter()
+        .filter(|c| game.battle.is_some() || !c.stowed)
         .map(|c| Walker {
             id: 0,
             species: c.species.key(),
@@ -972,9 +975,13 @@ mod tests {
             .sum();
         // (With the lighter copy of the props for far away: about a tenth more.)
         assert!((20_000..1_650_000).contains(&v), "{v} vertices nearby");
-        let game = Game::new(3);
+        let mut game = Game::new(3);
         let s = open_stage(&game);
         assert_eq!(s.team.len(), 1);
+        // Put away, a creature does not follow through the world.
+        game.team[0].stowed = true;
+        assert!(open_stage(&game).team.is_empty());
+        game.team[0].stowed = false;
         assert!(s.wilds.len() >= 6 && !s.loot.is_empty());
         assert!(s.battle.is_none());
         assert_eq!(

@@ -115,6 +115,12 @@ pub enum Command {
         from: usize,
         to: usize,
     },
+    /// Outside battles: a creature of the team is put away (it stays in the team and
+    /// comes out to fight, but no longer follows through the world), or comes out again.
+    Stow {
+        slot: usize,
+        stowed: bool,
+    },
     /// Outside battles: a creature of the team goes to rest at the refuge.
     ToRefuge {
         slot: usize,
@@ -304,6 +310,12 @@ pub enum Event {
     WentToRefuge {
         species: SpeciesId,
         stage: u8,
+    },
+    /// A creature of the team was put away, or came out to follow again.
+    Stowed {
+        species: SpeciesId,
+        stage: u8,
+        stowed: bool,
     },
     JoinedTeam {
         species: SpeciesId,
@@ -1223,6 +1235,24 @@ impl Game {
                 }
                 return Ok(events);
             }
+            Command::Stow { slot, stowed } => {
+                if self.battle.is_some() {
+                    return Err(GameError::NotNow);
+                }
+                let Some(c) = self.team.get_mut(slot) else {
+                    return Err(GameError::NoSuchSlot);
+                };
+                if c.stowed == stowed {
+                    return Err(GameError::NotNow);
+                }
+                c.stowed = stowed;
+                events.push(Event::Stowed {
+                    species: c.species,
+                    stage: c.stage,
+                    stowed,
+                });
+                return Ok(events);
+            }
             Command::ToRefuge { slot } => {
                 if self.battle.is_some() {
                     return Err(GameError::NotNow);
@@ -1987,6 +2017,12 @@ impl Game {
             {
                 out.push(Command::UseItem { item: tea, slot });
             }
+        }
+        if self.battle.is_none() {
+            out.push(Command::Stow {
+                slot,
+                stowed: !self.team[slot].stowed,
+            });
         }
         if self.battle.is_none() && self.team.len() > 1 {
             out.push(Command::ToRefuge { slot });
@@ -3113,6 +3149,43 @@ mod tests {
             let to = [game.position[0], game.position[1] + 15];
             stroll(&mut game, to[0], to[1]);
         }
+    }
+
+    #[test]
+    fn creatures_of_the_team_can_be_put_away_and_brought_out() {
+        let mut game = Game::new(8);
+        game.team.push(Creature::new(SpeciesId::Ondo, 3));
+        let stow = Command::Stow {
+            slot: 1,
+            stowed: true,
+        };
+        assert!(game.team_actions(1).contains(&stow));
+        let events = game.apply(stow.clone()).unwrap();
+        assert!(matches!(events[0], Event::Stowed { stowed: true, .. }));
+        assert!(game.team[1].stowed);
+        assert_eq!(game.apply(stow), Err(GameError::NotNow));
+        // All of them may be put away.
+        game.apply(Command::Stow {
+            slot: 0,
+            stowed: true,
+        })
+        .unwrap();
+        assert!(game.team.iter().all(|c| c.stowed));
+        let out = Command::Stow {
+            slot: 0,
+            stowed: false,
+        };
+        assert!(game.team_actions(0).contains(&out));
+        game.apply(out).unwrap();
+        assert!(!game.team[0].stowed);
+        // Older saves have no such field; it is not written when false.
+        let saved = serde_json::to_string(&game.team[0]).unwrap();
+        assert!(!saved.contains("stowed"));
+        assert!(
+            serde_json::to_string(&game.team[1])
+                .unwrap()
+                .contains("stowed")
+        );
     }
 
     #[test]
