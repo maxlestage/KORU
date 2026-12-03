@@ -536,10 +536,10 @@ namespace Koru
             }
 
             var actions = state.actions ?? new KoruActionDto[0];
-            int shown = Mathf.Min(actions.Length, 6);
+            int buttons = Mathf.Min(actions.Length, 6);
             bool reading = state.settings != null && state.settings.read_aloud;
             // While scanning, "listen again" lights up after the buttons of the game.
-            int lit = Lit(shown + (reading ? 1 : 0));
+            int lit = Lit(buttons + (reading ? 1 : 0));
 
             // The last lines of the story.
             if (log.Count > 0)
@@ -563,7 +563,7 @@ namespace Koru
                 {
                     // On the side of the hand that plays.
                     var again = new Rect(left ? r.x : r.xMax - u * 5f, y, u * 5f, u * 1.2f);
-                    if (GUI.Button(again, labels.listen_again, lit == shown ? main : button)) KoruVoice.Say(lastSpeech);
+                    if (GUI.Button(again, labels.listen_again, lit == buttons ? main : button)) KoruVoice.Say(lastSpeech);
                     y = again.yMax + pad;
                 }
             }
@@ -575,7 +575,7 @@ namespace Koru
             float by = safe.yMax - pad - bh;
             // Scanning with "read aloud": the voice names each button as it lights up.
             if (lit >= 0 && reading && (lit != announcedLit || scanStart != announcedRound)
-                && KoruVoice.Announce(lit < shown ? actions[lit].spoken : labels.listen_again, state.speech_lang, state.speech_rate))
+                && KoruVoice.Announce(lit < buttons ? actions[lit].spoken : labels.listen_again, state.speech_lang, state.speech_rate))
             {
                 announcedLit = lit;
                 announcedRound = scanStart;
@@ -594,7 +594,7 @@ namespace Koru
                 var choose = new Rect(safe.x + pad, safe.yMax - pad - u * 2.4f, safe.width - pad * 2, u * 2.4f);
                 if (GUI.Button(choose, labels.scan_choose, main))
                 {
-                    if (lit < shown)
+                    if (lit < buttons)
                     {
                         Play(actions[lit].command_json);
                         return;
