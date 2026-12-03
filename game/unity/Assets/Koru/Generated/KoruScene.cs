@@ -115,10 +115,10 @@ namespace Koru
 
         /// A touch on the little map (u, v from -1 to 1, right and down; the map turned by
         /// `turn` degrees): the character walks there on its own. False off the round map.
-        public bool HeadForMap(float u, float v, float turn)
+        public bool HeadForMap(float u, float v, float turn, float radius)
         {
             Wake();
-            return director != IntPtr.Zero && KoruNative.koru_director_head_for_map(director, u, v, turn);
+            return director != IntPtr.Zero && KoruNative.koru_director_head_for_map(director, u, v, turn, radius);
         }
 
         /// Forgets the place of the little map (the joystick takes over).

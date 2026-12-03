@@ -26,6 +26,8 @@ namespace Koru
         Vector2 rosterScroll;
         Vector2 settingsScroll;
         bool storyOpen;
+        /// The big map over the world: a bigger touch to choose where to go.
+        bool bigMapOpen;
         bool bagOpen;
         Vector2 bagScroll;
         // A button that draws nothing: the story banner can be touched.
@@ -101,6 +103,7 @@ namespace Koru
         {
             state = now;
             mapStale = true;
+            bigMapStale = true;
             scene.Haptics = state.settings == null || state.settings.haptics;
             scene.Show(client);
         }
@@ -239,6 +242,67 @@ namespace Koru
             return b.ToString().Trim();
         }
 
+        /// How the camera looks, as the maps turn: the way it looks is up.
+        float CameraTurn(float otherwise)
+        {
+            var cam = Camera.main;
+            if (cam == null) return otherwise;
+            var f = cam.transform.forward;
+            if (f.x * f.x + f.z * f.z <= 1e-6f) return otherwise;
+            return -90f - Mathf.Atan2(-f.z, f.x) * Mathf.Rad2Deg;
+        }
+
+        Texture2D bigMapTexture;
+        float bigMapTurn;
+        bool bigMapStale = true;
+
+        /// The big map (160 m around), over the world: a touch on it and the character
+        /// walks there on its own.
+        void BigMapScreen(Rect safe, float u, float pad, bool left, KoruLabelsDto labels)
+        {
+            var area = new Rect(safe.x + pad, safe.y + pad, safe.width - pad * 2, safe.height - pad * 2);
+            GUI.Box(area, GUIContent.none, panel);
+            float bw = Mathf.Min(area.width * 0.4f, u * 5f);
+            var close = new Rect(left ? area.x + pad : area.xMax - pad - bw, area.y + pad, bw, u * 1.4f);
+            if (GUI.Button(close, labels.close ?? "×", main)) { bigMapOpen = false; return; }
+            GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.big_map, title);
+            GUI.Label(new Rect(area.x + pad * 2, close.yMax + pad, area.width - pad * 4, u * 1.2f), labels.big_map_help, small);
+            float top = close.yMax + pad * 2 + u * 1.2f;
+            float side = Mathf.Min(area.width - pad * 4, area.yMax - top - pad * 2);
+            var r = new Rect(area.center.x - side * 0.5f, top, side, side);
+            var e = Event.current;
+            if (e != null && e.type == EventType.Repaint && (bigMapStale || bigMapTexture == null))
+            {
+                bigMapTurn = CameraTurn(bigMapTurn);
+                var handle = client.MapImage(512, bigMapTurn, 160f);
+                if (handle != IntPtr.Zero)
+                {
+                    int s = (int)KoruNative.koru_view_image_size(handle);
+                    var rgba = new byte[s * s * 4];
+                    KoruNative.koru_view_image_copy(handle, rgba);
+                    KoruNative.koru_view_image_free(handle);
+                    if (bigMapTexture == null) bigMapTexture = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                    bigMapTexture.LoadRawTextureData(rgba);
+                    bigMapTexture.Apply();
+                }
+                bigMapStale = false;
+            }
+            if (bigMapTexture != null) GUI.DrawTexture(r, bigMapTexture, ScaleMode.ScaleToFit);
+            if (e != null && e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
+            {
+                float half = Mathf.Max(1f, r.width * 0.5f);
+                float tu = (e.mousePosition.x - r.center.x) / half;
+                float tv = (e.mousePosition.y - r.center.y) / half;
+                if (scene.HeadForMap(tu, tv, bigMapTurn, 160f))
+                {
+                    cruising = false;
+                    bigMapOpen = false;
+                    mapStale = true;
+                    e.Use();
+                }
+            }
+        }
+
         Texture2D mapTexture;
         float mapTurn, mapTime = -1f;
         bool mapStale = true;
@@ -250,17 +314,11 @@ namespace Koru
             if (client == null) return;
             if (Event.current != null && Event.current.type == EventType.Repaint)
             {
-                float turn = mapTurn;
-                var cam = Camera.main;
-                if (cam != null)
-                {
-                    var f = cam.transform.forward;
-                    if (f.x * f.x + f.z * f.z > 1e-6f) turn = -90f - Mathf.Atan2(-f.z, f.x) * Mathf.Rad2Deg;
-                }
+                float turn = CameraTurn(mapTurn);
                 bool turned = Mathf.Abs(Mathf.DeltaAngle(turn, mapTurn)) > 2f && Time.time - mapTime > 0.2f;
                 if (mapStale || turned || mapTexture == null)
                 {
-                    var handle = client.MapImage(192, turn);
+                    var handle = client.MapImage(192, turn, 60f);
                     if (handle != IntPtr.Zero)
                     {
                         int s = (int)KoruNative.koru_view_image_size(handle);
@@ -284,7 +342,7 @@ namespace Koru
                 float half = Mathf.Max(1f, r.width * 0.5f);
                 float tu = (e.mousePosition.x - r.center.x) / half;
                 float tv = (e.mousePosition.y - r.center.y) / half;
-                if (scene.HeadForMap(tu, tv, mapTurn))
+                if (scene.HeadForMap(tu, tv, mapTurn, 60f))
                 {
                     cruising = false;
                     mapStale = true;
@@ -404,6 +462,11 @@ namespace Koru
                 BagScreen(safe, u, pad, left, labels);
                 return;
             }
+            if (bigMapOpen && !state.in_battle)
+            {
+                BigMapScreen(safe, u, pad, left, labels);
+                return;
+            }
             if (storyOpen)
             {
                 StoryScreen(safe, u, pad, left, labels);
@@ -433,6 +496,9 @@ namespace Koru
             if (GUI.Button(settingsRect, "Aa", button)) settingsOpen = true;
             var bagRect = new Rect(handRect.x, settingsRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
             if (GUI.Button(bagRect, labels.bag ?? "Sac", button)) { bagOpen = true; bagScroll = Vector2.zero; }
+            // The big map, out of battles: a bigger touch to choose where to go.
+            var bigMapRect = new Rect(handRect.x, bagRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
+            if (!state.in_battle && GUI.Button(bigMapRect, labels.big_map ?? "Carte", button)) { bigMapOpen = true; bigMapStale = true; }
 
             float y = top.yMax + pad;
             GUI.Label(new Rect(safe.x + pad * 2, y, safe.width - pad * 4, u * 0.8f), state.zone_name + " · " + state.place_name, small);
@@ -502,7 +568,7 @@ namespace Koru
             if (!state.in_battle && lit < 0)
             {
                 float ms = u * 4f;
-                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, bagRect.yMax + pad), ms, ms);
+                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, bigMapRect.yMax + pad), ms, ms);
                 if (mr.yMax < safe.yMax - u * 10f) Minimap(mr);
             }
 

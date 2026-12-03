@@ -315,9 +315,9 @@ pub unsafe extern "C" fn koru_view_image(name: *const c_char, size: u32) -> *mut
         })
 }
 
-/// The little map around the player at `size × size` pixels, turned by `turn` degrees so
-/// that the way the camera looks is up (the same drawing as the website's). Free it with
-/// `koru_view_image_free`.
+/// The map of `radius` metres around the player (60 for the little map, 160 for the big
+/// one) at `size × size` pixels, turned by `turn` degrees so that the way the camera
+/// looks is up (the same drawing as the website's). Free it with `koru_view_image_free`.
 ///
 /// # Safety
 /// `game` comes from `koru_game_new`.
@@ -326,11 +326,12 @@ pub unsafe extern "C" fn koru_game_map_image(
     game: *const KoruGame,
     size: u32,
     turn: f32,
+    radius: f32,
 ) -> *mut KoruImage {
     let Some(g) = (unsafe { game.as_ref() }) else {
         return ptr::null_mut();
     };
-    let map = koru_view::map::minimap(&g.game);
+    let map = koru_view::map::map_around(&g.game, radius);
     let size = size.clamp(32, 512);
     let image = texture::rasterise(&koru_view::map::svg(&map, turn, g.lang), size);
     Box::into_raw(Box::new(KoruImage(image.flipped())))
@@ -434,7 +435,7 @@ mod tests {
         unsafe {
             let lang = CString::new("fr").unwrap();
             let game = crate::koru_game_new(7, ptr::null(), lang.as_ptr());
-            let img = koru_game_map_image(game, 96, 45.0);
+            let img = koru_game_map_image(game, 96, 45.0, 60.0);
             assert!(!img.is_null());
             assert_eq!(koru_view_image_size(img), 96);
             let mut px = vec![0u8; 96 * 96 * 4];
@@ -442,7 +443,7 @@ mod tests {
             // A round map: drawn in the middle.
             assert!(px[(48 * 96 + 48) * 4 + 3] > 200);
             koru_view_image_free(img);
-            assert!(koru_game_map_image(ptr::null(), 96, 0.0).is_null());
+            assert!(koru_game_map_image(ptr::null(), 96, 0.0, 60.0).is_null());
             crate::koru_game_free(game);
         }
     }

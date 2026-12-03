@@ -234,10 +234,15 @@ public final class KoruGame {
         Self.take(koru_game_save(handle))
     }
 
-    /// The little map around the player, turned by `turn` degrees so that the way the
-    /// camera looks is up (the same drawing as the website's and Unity's).
-    public func mapImage(size: Int = 192, turn: Float = 0) -> KoruMapImage? {
-        guard let image = koru_game_map_image(handle, UInt32(clamping: size), turn) else { return nil }
+    /// How far the little map shows, and the big one, in metres.
+    public static let mapRadius: Float = 60
+    public static let bigMapRadius: Float = 160
+
+    /// The map around the player, turned by `turn` degrees so that the way the camera
+    /// looks is up (the same drawing as the website's and Unity's): the little map, or
+    /// with `radius: KoruGame.bigMapRadius` the big one.
+    public func mapImage(size: Int = 192, turn: Float = 0, radius: Float = KoruGame.mapRadius) -> KoruMapImage? {
+        guard let image = koru_game_map_image(handle, UInt32(clamping: size), turn, radius) else { return nil }
         defer { koru_view_image_free(image) }
         let side = Int(koru_view_image_size(image))
         var pixels = [UInt8](repeating: 0, count: side * side * 4)

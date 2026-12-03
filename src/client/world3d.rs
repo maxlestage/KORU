@@ -202,8 +202,16 @@ fn turn_map(eye: V3, target: V3) {
     let Some(doc) = window().document() else {
         return;
     };
-    if let Ok(Some(g)) = doc.query_selector(".gmap__turn") {
-        let _ = g.set_attribute("transform", &format!("rotate({angle:.1})"));
+    // Both maps, the little one and the big one when open.
+    if let Ok(maps) = doc.query_selector_all(".gmap__turn") {
+        for i in 0..maps.length() {
+            if let Some(g) = maps
+                .item(i)
+                .and_then(|n| n.dyn_into::<web_sys::Element>().ok())
+            {
+                let _ = g.set_attribute("transform", &format!("rotate({angle:.1})"));
+            }
+        }
     }
     // The cardinal points turn with the map, but stay upright.
     if let Ok(points) = doc.query_selector_all(".gmap__dir") {

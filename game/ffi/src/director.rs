@@ -345,9 +345,9 @@ pub unsafe extern "C" fn koru_director_settle(director: *const KoruDirector) -> 
         .map_or(ptr::null_mut(), to_c)
 }
 
-/// A touch on the little map, `u`, `v` from −1 to 1 across it (right and down), the
-/// map turned by `turn` degrees: the character walks there on its own. Out of the
-/// round map, nothing.
+/// A touch on the map, `u`, `v` from −1 to 1 across it (right and down), the map of
+/// `radius` metres (60 for the little map, 160 for the big one) turned by `turn`
+/// degrees: the character walks there on its own. Out of the round map, nothing.
 ///
 /// # Safety
 /// `director` comes from this library.
@@ -357,6 +357,7 @@ pub unsafe extern "C" fn koru_director_head_for_map(
     u: f32,
     v: f32,
     turn: f32,
+    radius: f32,
 ) -> bool {
     let Some(d) = (unsafe { director.as_mut() }) else {
         return false;
@@ -364,7 +365,7 @@ pub unsafe extern "C" fn koru_director_head_for_map(
     if u.hypot(v) > 1.0 {
         return false;
     }
-    let [east, north] = koru_view::map::from_map(u, v, turn);
+    let [east, north] = koru_view::map::from_map(u, v, turn, radius);
     d.director.head_for(east, north);
     true
 }
@@ -576,8 +577,8 @@ mod tests {
             assert!(koru_director_steer(d, 0.0, 0.0).is_null());
             // A touch on the little map: a way to go, until the joystick takes over.
             let mut guide = [0f32; 2];
-            assert!(!koru_director_head_for_map(d, 0.9, 0.9, 0.0));
-            assert!(koru_director_head_for_map(d, 0.0, -0.5, 0.0));
+            assert!(!koru_director_head_for_map(d, 0.9, 0.9, 0.0, 60.0));
+            assert!(koru_director_head_for_map(d, 0.0, -0.5, 0.0, 160.0));
             assert!(koru_director_guide(d, guide.as_mut_ptr()));
             assert!(guide[0].hypot(guide[1]) > 0.9, "{guide:?}");
             koru_director_stop_heading(d);

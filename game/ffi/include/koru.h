@@ -78,9 +78,9 @@ void koru_view_pose(uint32_t anim, float phase, float amount, float time, bool c
    "bar_energy", "bar_trust", "bar_bond", "bar_xp", "logo", "portrait:<species>:<stage>".
    RGBA, rows from the bottom. */
 KoruImage *koru_view_image(const char *name, uint32_t size);
-/* The little map around the player, turned by `turn` degrees (the way the camera looks
-   is up). Free it with koru_view_image_free. */
-KoruImage *koru_game_map_image(const KoruGame *game, uint32_t size, float turn);
+/* The map of `radius` metres around the player (60 little, 160 big), turned by `turn`
+   degrees (the way the camera looks is up). Free it with koru_view_image_free. */
+KoruImage *koru_game_map_image(const KoruGame *game, uint32_t size, float turn, float radius);
 uint32_t koru_view_image_size(const KoruImage *image);
 bool koru_view_image_copy(const KoruImage *image, uint8_t *out);
 void koru_view_image_free(KoruImage *image);
@@ -131,9 +131,10 @@ void koru_director_drive(KoruDirector *director, float x, float y);
 /* When the joystick is let go: the command (JSON) telling the game where the character
    stops, or NULL. Free with koru_string_free. */
 char *koru_director_settle(const KoruDirector *director);
-/* A touch on the little map (u, v from -1 to 1, right and down; the map turned by
-   `turn` degrees): the character walks there on its own. False off the round map. */
-bool koru_director_head_for_map(KoruDirector *director, float u, float v, float turn);
+/* A touch on the map (u, v from -1 to 1, right and down; the map of `radius` metres,
+   60 little or 160 big, turned by `turn` degrees): the character walks there on its
+   own. False off the round map. */
+bool koru_director_head_for_map(KoruDirector *director, float u, float v, float turn, float radius);
 /* Forgets the place of the little map (the joystick takes over). */
 void koru_director_stop_heading(KoruDirector *director);
 /* The joystick to the place of the little map in out[2] (0, 0 once there: settle).

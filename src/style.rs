@@ -576,6 +576,14 @@ html:has(.gworld.is-live) .firefly{display:none}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gplace{text-align:right}
 .gstage:has(.gworld.is-live):has(.gfoe) .gmap{display:none}
 .gmap svg{width:100%;height:100%;display:block}
+.gbigmapbtn{display:none}
+.gstage:has(.gworld.is-live) .gbigmapbtn{display:flex;align-items:center;justify-content:center;position:absolute;z-index:4;right:.6rem;top:calc(1.6rem + 5.6rem * var(--gscale,1) + 2.75rem);min-width:2.75rem;min-height:2.75rem;padding:.3rem .7rem;border-radius:999px;border:2px solid rgba(201,247,201,.6);background:rgba(8,30,28,.78);color:var(--text);font-size:1.2rem}
+.game[data-hand=left] .gstage:has(.gworld.is-live) .gbigmapbtn{right:auto;left:.6rem}
+.gbigmapbtn[aria-expanded=true]{background:var(--fern);color:#0b2c1c}
+.gstage:has(.gfoe) .gbigmapbtn,.gstage:has(.gfoe) .gbigmap{display:none}
+.gbigmap p{margin:0}
+.gbigmap__map{width:min(100%,62vh);aspect-ratio:1;margin:0 auto;cursor:pointer;touch-action:none}
+.gbigmap__map svg{width:100%;height:100%;display:block}
 .gcruise{display:none}
 .gstage:has(.gworld.is-live) .gcruise{display:grid;place-items:center;position:absolute;right:calc(.8rem + 2rem * var(--gscale,1));bottom:calc(1.4rem + 7.5rem * var(--gscale,1));width:calc(3.5rem * var(--gscale,1));height:calc(3.5rem * var(--gscale,1));padding:0;border-radius:1rem;border:2px solid rgba(201,247,201,.55);background:rgba(6,25,26,.62);color:#e9fff0;cursor:pointer;z-index:3;box-shadow:0 .3rem .9rem rgba(0,0,0,.3)}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gcruise{right:auto;left:calc(.8rem + 2rem * var(--gscale,1))}
