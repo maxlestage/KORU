@@ -104,6 +104,8 @@ public struct KoruSettings: Codable, Equatable, Sendable {
     /// Scanning (switch access): buttons light up in turn, one big button chooses.
     public var scan: Bool?
     public var scanMs: Int?
+    /// "Read aloud": the device's voice says what happens (see `KoruVoice`).
+    public var readAloud: Bool?
 }
 
 /// What the screen shows.
@@ -120,6 +122,14 @@ public struct KoruState: Decodable, Equatable, Sendable {
     public let quest: KoruQuest?
     public let settings: KoruSettings
     public let actions: [KoruAction]
+}
+
+/// What the device's voice should say after a command, when the player chose "read
+/// aloud": the sentences without pictures, a BCP 47 language and a pace (1: usual).
+public struct KoruSpeech: Decodable, Equatable, Sendable {
+    public let text: String
+    public let lang: String
+    public let rate: Double
 }
 
 /// Something that happened, with its localized sentence.
@@ -175,8 +185,12 @@ public final class KoruGame {
         let ok: Bool
         let error: String?
         let events: [KoruEvent]?
+        let speak: KoruSpeech?
         let state: KoruState?
     }
+
+    /// What to read aloud after the last command (nil: nothing, or "read aloud" is off).
+    public private(set) var speech: KoruSpeech?
 
     /// Plays one of the commands offered by `state().actions`.
     @discardableResult
@@ -188,6 +202,7 @@ public final class KoruGame {
         guard result.ok, let events = result.events, let state = result.state else {
             throw KoruError.refused(result.error ?? "unknown")
         }
+        speech = result.speak
         return (events, state)
     }
 

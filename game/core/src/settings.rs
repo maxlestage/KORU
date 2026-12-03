@@ -77,6 +77,8 @@ pub struct Settings {
     pub detail: Detail,
     /// The player's character: one of the [`CHARACTERS`] young explorers.
     pub character: u8,
+    /// What happens is read aloud by the device's voice (see [`crate::text::spoken`]).
+    pub read_aloud: bool,
 }
 
 /// How many characters there are to choose from.
@@ -96,6 +98,7 @@ impl Default for Settings {
             scan_ms: 1500,
             detail: Detail::Rich,
             character: 0,
+            read_aloud: false,
         }
     }
 }
@@ -115,15 +118,17 @@ pub enum SettingKey {
     ScanSpeed,
     Detail,
     Character,
+    ReadAloud,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 11] = [
+    pub const ALL: [SettingKey; 12] = [
         SettingKey::Hand,
         SettingKey::Scan,
         SettingKey::ScanSpeed,
         SettingKey::TargetScale,
         SettingKey::TextSpeed,
+        SettingKey::ReadAloud,
         SettingKey::Haptics,
         SettingKey::ReduceMotion,
         SettingKey::Detail,
@@ -198,6 +203,10 @@ impl Settings {
                 .iter()
                 .map(|v| with(&|s| s.detail = *v))
                 .collect(),
+            SettingKey::ReadAloud => [false, true]
+                .iter()
+                .map(|v| with(&|s| s.read_aloud = *v))
+                .collect(),
             SettingKey::Character => (0..CHARACTERS)
                 .map(|v| with(&|s| s.character = v))
                 .collect(),
@@ -210,6 +219,16 @@ impl Settings {
         self.scan_ms = self.scan_ms.clamp(600, 5000);
         self.character = self.character.min(CHARACTERS - 1);
         self
+    }
+
+    /// How fast the voice reads, when reading aloud: 1 is the voice's usual pace. It
+    /// follows the speed of the texts, a little slower for "slow".
+    pub fn speech_rate(&self) -> f32 {
+        match self.text_speed {
+            TextSpeed::Slow => 0.8,
+            TextSpeed::Normal => 1.0,
+            TextSpeed::Fast | TextSpeed::Instant => 1.15,
+        }
     }
 
     /// Milliseconds per character for dialogue, 0 for instant text.

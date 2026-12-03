@@ -96,6 +96,7 @@ namespace Koru
             if (!result.ok) return false;
             Refresh(result.state);
             scene.Feel(result.effects);
+            KoruVoice.Say(result.speak);
             foreach (var e in result.events) log.Add(Plain(e.text));
             lineStart = Time.time;
             scanStart = Time.time;

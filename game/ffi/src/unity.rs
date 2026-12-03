@@ -181,7 +181,8 @@ namespace Koru
     [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
-    [Serializable] public class KoruResultDto { public bool ok; public string error; public KoruEventDto[] events; public KoruEffectDto[] effects; public KoruStateDto state; }
+    [Serializable] public class KoruSpeakDto { public string text; public string lang; public float rate; }
+    [Serializable] public class KoruResultDto { public bool ok; public string error; public KoruEventDto[] events; public KoruEffectDto[] effects; public KoruSpeakDto speak; public KoruStateDto state; }
     [Serializable] public class KoruActorDto { public string role; public string species; public int stage; public float[] position; public float yaw; public float scale; public bool resting; }
     [Serializable] public class KoruCameraDto { public float[] position; public float[] target; public float fov; }
     [Serializable] public class KoruStageDto { public string place; public bool battle; public KoruActorDto[] actors; public KoruCameraDto camera; }
@@ -284,6 +285,7 @@ namespace Koru
             if (!result.ok) return false;
             Refresh(result.state);
             scene.Feel(result.effects);
+            KoruVoice.Say(result.speak);
             foreach (var e in result.events) log.Add(Plain(e.text));
             lineStart = Time.time;
             scanStart = Time.time;
@@ -1242,6 +1244,56 @@ namespace Koru
             }
         }
     }
+    /// "Read aloud": hands the sentence the game chose (KoruSpeakDto) to the phone's own
+    /// voice. Platform glue only: what to say, in which language and how fast come from
+    /// the game logic. Android: TextToSpeech; iOS: AVSpeechSynthesizer (KoruSpeech.mm).
+    public static class KoruVoice
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern void KoruSpeak(string text, string lang, float rate);
+#endif
+#if UNITY_ANDROID && !UNITY_EDITOR
+        static AndroidJavaObject tts;
+        static volatile bool ready;
+        static KoruSpeakDto waiting;
+
+        /// Told by Android when the voice is ready.
+        sealed class Ready : AndroidJavaProxy
+        {
+            public Ready() : base("android.speech.tts.TextToSpeech$OnInitListener") { }
+            public void onInit(int status) { ready = status == 0; }
+        }
+#endif
+
+        public static void Say(KoruSpeakDto s)
+        {
+            if (s == null || string.IsNullOrEmpty(s.text)) return;
+#if UNITY_IOS && !UNITY_EDITOR
+            KoruSpeak(s.text, s.lang, s.rate);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            if (tts == null)
+            {
+                var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                tts = new AndroidJavaObject("android.speech.tts.TextToSpeech", activity, new Ready());
+            }
+            if (!ready)
+            {
+                // The voice is still starting: this sentence is said with the next one.
+                waiting = s;
+                return;
+            }
+            string text = waiting != null ? waiting.text + " " + s.text : s.text;
+            waiting = null;
+            var locale = new AndroidJavaClass("java.util.Locale").CallStatic<AndroidJavaObject>("forLanguageTag", s.lang);
+            tts.Call<int>("setLanguage", locale);
+            tts.Call<int>("setSpeechRate", s.rate);
+            // QUEUE_FLUSH (0): what was still being said stops.
+            tts.Call<int>("speak", text, 0, new AndroidJavaObject("android.os.Bundle"), "koru");
+#endif
+        }
+    }
 }
 "##;
 
@@ -1998,6 +2050,26 @@ namespace UnityEngine
     {
         public static void Vibrate() { }
     }
+
+    public class AndroidJavaObject : IDisposable
+    {
+        public AndroidJavaObject(string className, params object[] args) { }
+        public void Call(string methodName, params object[] args) { }
+        public ReturnType Call<ReturnType>(string methodName, params object[] args) { return default(ReturnType); }
+        public ReturnType CallStatic<ReturnType>(string methodName, params object[] args) { return default(ReturnType); }
+        public FieldType GetStatic<FieldType>(string fieldName) { return default(FieldType); }
+        public void Dispose() { }
+    }
+
+    public class AndroidJavaClass : AndroidJavaObject
+    {
+        public AndroidJavaClass(string className) : base(className) { }
+    }
+
+    public class AndroidJavaProxy
+    {
+        public AndroidJavaProxy(string javaInterface) { }
+    }
 }
 "##;
 
@@ -2019,6 +2091,27 @@ const CHECK: &str = r#"<Project Sdk="Microsoft.NET.Sdk">
 </Project>
 "#;
 
+/// The iOS voice for "read aloud" (KoruVoice in KoruScene.cs calls it): the text, its
+/// language and pace come from the game logic.
+const SPEECH_MM: &str = r##"#import <AVFoundation/AVFoundation.h>
+
+static AVSpeechSynthesizer *koruVoice;
+
+extern "C" void KoruSpeak(const char *text, const char *lang, float rate)
+{
+    if (text == NULL) return;
+    if (koruVoice == nil) koruVoice = [[AVSpeechSynthesizer alloc] init];
+    AVSpeechUtterance *utterance = [AVSpeechUtterance speechUtteranceWithString:[NSString stringWithUTF8String:text]];
+    if (lang != NULL) utterance.voice = [AVSpeechSynthesisVoice voiceWithLanguage:[NSString stringWithUTF8String:lang]];
+    utterance.rate = MIN(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * rate);
+    [koruVoice stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+    [koruVoice speakUtterance:utterance];
+}
+"##;
+
+/// Unity's import settings of KoruSpeech.mm: built into the iOS player only.
+const SPEECH_MM_META: &str = "fileFormatVersion: 2\nguid: 5b0f3c1e9a7d4e2f8c6b1a2d3e4f5a6b\nPluginImporter:\n  externalObjects: {}\n  serializedVersion: 2\n  iconMap: {}\n  executionOrder: {}\n  defineConstraints: []\n  isPreloaded: 0\n  isOverridable: 0\n  isExplicitlyReferenced: 0\n  validateReferences: 1\n  platformData:\n  - first:\n      Any: \n    second:\n      enabled: 0\n      settings: {}\n  - first:\n      iPhone: iOS\n    second:\n      enabled: 1\n      settings: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n";
+
 /// Every file of the Unity project, relative to `game/unity`.
 pub fn files() -> Vec<(&'static str, String)> {
     let cs = |body: &str| format!("{HEADER}{body}");
@@ -2031,6 +2124,14 @@ pub fn files() -> Vec<(&'static str, String)> {
         ("Assets/Koru/Generated/KoruScene.cs", cs(SCENE)),
         ("Assets/Koru/Resources/KoruToon.shader", format!("{HEADER}{SHADER}")),
         ("Assets/Koru/Editor/KoruBuild.cs", cs(BUILD)),
+        (
+            "Assets/Koru/Plugins/iOS/KoruSpeech.mm",
+            format!("{HEADER}{SPEECH_MM}"),
+        ),
+        (
+            "Assets/Koru/Plugins/iOS/KoruSpeech.mm.meta",
+            SPEECH_MM_META.to_owned(),
+        ),
         (
             "Assets/Koru/Main.unity",
             "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n".to_owned(),

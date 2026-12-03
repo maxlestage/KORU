@@ -485,7 +485,7 @@ bouton `n/7` ouvre le même écran. Les boutons viennent du cœur du jeu (`Game:
 
 ### Les réglages d'accessibilité
 
-Dix réglages d'accessibilité (et le choix du personnage), définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
+Onze réglages d'accessibilité (et le choix du personnage), définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
 trois langues, et affichés tels quels par le prototype web et par Unity :
 
 | Réglage | Choix |
@@ -495,6 +495,7 @@ trois langues, et affichés tels quels par le prototype web et par Unity :
 | Vitesse du balayage | lent 2,5 s, normal 1,5 s, rapide 1 s |
 | Taille des boutons | 100 à 200 % |
 | Vitesse des textes | lente, normale, rapide, immédiate |
+| Lire à voix haute | oui, non : la voix du téléphone lit ce qui se passe (paroles des gens, combats, découvertes), sans les emojis, dans la langue du jeu et au rythme de la vitesse des textes ; le cœur choisit le texte (`text::spoken`), le navigateur (Web Speech), iOS (`KoruVoice`, AVSpeechSynthesizer) et Unity (TextToSpeech sur Android, `KoruSpeech.mm` sur iOS) le disent |
 | Vibrations | oui, non (le téléphone vibre aux moments importants) |
 | Réduire les animations | oui, non (seuls les mouvements utiles restent) |
 | Détails du décor | légers, moyens, riches : la portée de vue, l'herbe épaisse et la faune ; un écran plus calme et un téléphone moins sollicité (navigateur et Unity) |

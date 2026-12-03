@@ -81,6 +81,21 @@ pub fn vibrate(ms: u32) {
     let _ = window().navigator().vibrate_with_duration(ms);
 }
 
+/// Reads `text` aloud with the browser's voice for `lang` (a BCP 47 tag), at `rate` (1:
+/// the voice's pace). What was still being read stops: the newest sentence matters most.
+pub fn speak(text: &str, lang: &str, rate: f32) {
+    let Ok(voice) = window().speech_synthesis() else {
+        return;
+    };
+    let Ok(utterance) = web_sys::SpeechSynthesisUtterance::new_with_text(text) else {
+        return;
+    };
+    utterance.set_lang(lang);
+    utterance.set_rate(rate);
+    voice.cancel();
+    voice.speak(&utterance);
+}
+
 /// Keeps a value in the browser, or forgets it with `None`.
 pub fn store(key: &str, value: Option<&str>) {
     if let Some(storage) = window().local_storage().ok().flatten() {

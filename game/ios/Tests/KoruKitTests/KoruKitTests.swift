@@ -15,6 +15,9 @@ final class KoruKitTests: XCTestCase {
         let (events, after) = try game.play(go.command)
         XCTAssertEqual(after.place, "Meadow")
         XCTAssertTrue(events.contains { $0.text.contains("La prairie") })
+        // Nothing to read aloud: the player has not asked for it.
+        XCTAssertNil(game.speech)
+        XCTAssertEqual(after.settings.readAloud, false)
 
         let saved = game.save()
         let again = try KoruGame(save: saved, language: "es")
