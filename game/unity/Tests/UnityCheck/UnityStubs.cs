@@ -54,6 +54,7 @@ namespace UnityEngine
         public void SetParent(Transform parent) { }
         public void SetParent(Transform parent, bool worldPositionStays) { }
         public void LookAt(Vector3 worldPosition) { }
+        public Vector3 forward { get { return new Vector3(0, 0, 1); } }
     }
 
     public struct Vector2
@@ -247,6 +248,9 @@ namespace UnityEngine
         public static float Lerp(float a, float b, float t) { return a; }
         public static float Exp(float power) { return power; }
         public static float Abs(float f) { return f; }
+        public const float Rad2Deg = 57.29578f;
+        public static float Atan2(float y, float x) { return (float)Math.Atan2(y, x); }
+        public static float DeltaAngle(float current, float target) { return target - current; }
         public static float Sin(float f) { return f; }
         public static float Cos(float f) { return f; }
         public static float Repeat(float t, float length) { return t; }

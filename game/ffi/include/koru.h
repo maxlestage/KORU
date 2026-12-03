@@ -78,6 +78,9 @@ void koru_view_pose(uint32_t anim, float phase, float amount, float time, bool c
    "bar_energy", "bar_trust", "bar_bond", "bar_xp", "logo", "portrait:<species>:<stage>".
    RGBA, rows from the bottom. */
 KoruImage *koru_view_image(const char *name, uint32_t size);
+/* The little map around the player, turned by `turn` degrees (the way the camera looks
+   is up). Free it with koru_view_image_free. */
+KoruImage *koru_game_map_image(const KoruGame *game, uint32_t size, float turn);
 uint32_t koru_view_image_size(const KoruImage *image);
 bool koru_view_image_copy(const KoruImage *image, uint8_t *out);
 void koru_view_image_free(KoruImage *image);

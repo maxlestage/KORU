@@ -139,6 +139,69 @@ pub fn minimap(game: &Game) -> MiniMap {
     }
 }
 
+/// The map as an SVG drawing (100 × 100), turned by `turn` degrees so that the way the
+/// camera looks is up: a round of land, the deep water, the marks, the player as an arrow
+/// in the middle. The site shows it as it is; Unity gets it rasterised
+/// (`koru_game_map_image`).
+pub fn svg(map: &MiniMap, turn: f32) -> String {
+    let k = 46.0 / map.radius;
+    let mut out = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100" aria-hidden="true"><defs><clipPath id="gmap-clip"><circle r="47"/></clipPath></defs><circle r="47" fill="#1c4a34" fill-opacity="0.82"/><g clip-path="url(#gmap-clip)"><g class="gmap__turn" transform="rotate({turn:.1})">"##
+    );
+    let c = WATER_CELL * k;
+    for w in &map.water {
+        out.push_str(&format!(
+            r##"<rect x="{:.1}" y="{:.1}" width="{c:.1}" height="{c:.1}" rx="{:.1}" fill="#4aa3d8"/>"##,
+            w[0] * k - c / 2.0,
+            -w[1] * k - c / 2.0,
+            c / 2.5
+        ));
+    }
+    // The bigger marks last, on top.
+    let order = |m: &Mark| match m {
+        Mark::Home => 0,
+        Mark::Item => 1,
+        Mark::Person => 2,
+        Mark::Wild | Mark::Friend => 3,
+        Mark::Mount(_) => 4,
+        Mark::Story => 5,
+    };
+    let mut spots = map.spots.clone();
+    spots.sort_by_key(|s| order(&s.mark));
+    let dot = |x: f32, y: f32, r: f32, fill: &str, stroke: &str| {
+        format!(
+            r#"<circle cx="{x:.1}" cy="{y:.1}" r="{r}" fill="{fill}" stroke="{stroke}" stroke-width="0.8"/>"#
+        )
+    };
+    for s in &spots {
+        let (x, y) = (s.at[0] * k, -s.at[1] * k);
+        let mark = match s.mark {
+            Mark::Home => format!(
+                r##"<path d="M{:.1} {y:.1}l4 -4 4 4v4h-8z" fill="#e8b57a" stroke="#6b4423" stroke-width="0.8"/>"##,
+                x - 4.0
+            ),
+            Mark::Item => dot(x, y, 1.6, "#ffe08a", "none"),
+            Mark::Person => dot(x, y, 2.2, "#ffffff", "#1b3a2c"),
+            Mark::Wild => dot(x, y, 2.6, "#ff7a5c", "#3a1408"),
+            Mark::Friend => dot(x, y, 2.6, "#ff9fc0", "#4a1830"),
+            Mark::Mount(_) => format!(
+                r##"<rect x="{:.1}" y="{:.1}" width="6" height="6" rx="1.5" transform="rotate(45 {x:.1} {y:.1})" fill="#5fc8ff" stroke="#0b2c44" stroke-width="0.9"/>"##,
+                x - 3.0,
+                y - 3.0
+            ),
+            Mark::Story => format!(
+                r##"<path d="M{x:.1} {:.1}l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="#ffd23f" stroke="#5a3a00" stroke-width="0.7"/>"##,
+                y - 5.0
+            ),
+        };
+        out.push_str(&mark);
+    }
+    out.push_str(
+        r##"</g></g><path d="M0 -6l4.5 10-4.5-2.6-4.5 2.6z" fill="#c9f7c9" stroke="#0b2c1c" stroke-width="1.2" stroke-linejoin="round"/><circle r="47" fill="none" stroke="#c9f7c9" stroke-opacity="0.75" stroke-width="2.5"/></svg>"##,
+    );
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,5 +240,23 @@ mod tests {
             .expect("a lake");
         game.position = lake;
         assert!(!minimap(&game).water.is_empty());
+    }
+
+    #[test]
+    fn the_map_draws_and_turns_with_the_camera() {
+        let game = Game::new(21);
+        let map = minimap(&game);
+        let drawing = svg(&map, 30.0);
+        assert!(drawing.contains("rotate(30.0)"));
+        // A star for the story, a mark for the bike to find.
+        assert!(drawing.contains("#ffd23f") && drawing.contains("#5fc8ff"));
+        #[cfg(feature = "images")]
+        {
+            let image = crate::texture::rasterise(&drawing, 128);
+            assert_eq!(image.rgba.len(), 128 * 128 * 4);
+            // Round: the corners are clear, the middle is not.
+            assert_eq!(image.rgba[3], 0);
+            assert!(image.rgba[(64 * 128 + 64) * 4 + 3] > 200);
+        }
     }
 }

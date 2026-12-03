@@ -299,8 +299,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   gauchers) montre ce qu'il y a à 60 m : l'eau profonde, les maisons, les gens, les
   créatures (corail, ou rose si déjà amie), les objets au sol, les montures à trouver et
   une étoile vers la prochaine étape de l'histoire (au bord quand elle est plus loin). Elle
-  tourne avec la caméra (ce qu'on regarde est en haut) et se cache pendant un combat
-  ([`map.rs`](game/view/src/map.rs)).
+  tourne avec la caméra (ce qu'on regarde est en haut) et se cache pendant un combat. Le
+  même dessin, fait en Rust ([`map.rs`](game/view/src/map.rs)), sert au site et à Unity :
+  Unity le reçoit en image (`koru_game_map_image`), sous les boutons du haut, du côté de
+  la main qui joue, redessinée quand la partie change ou que la caméra tourne.
 - **Moins de batterie** : le monde 3D ne se redessine qu'à 30 images par seconde quand
   quelque chose bouge (marche, combat, caméra), 15 quand tout est calme, et plus du tout
   quand il est hors de l'écran ; la netteté baisse si un appareil peine. Unity suit le

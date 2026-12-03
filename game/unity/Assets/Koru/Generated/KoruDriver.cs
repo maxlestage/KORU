@@ -98,6 +98,7 @@ namespace Koru
         void Refresh(KoruStateDto now)
         {
             state = now;
+            mapStale = true;
             scene.Haptics = state.settings == null || state.settings.haptics;
             scene.Show(client);
         }
@@ -227,6 +228,46 @@ namespace Koru
                 b.Append(c);
             }
             return b.ToString().Trim();
+        }
+
+        Texture2D mapTexture;
+        float mapTurn, mapTime = -1f;
+        bool mapStale = true;
+
+        /// The little map at the top: what is around, the way the camera looks up. Drawn by
+        /// Rust again when the game changes or the camera turns.
+        void Minimap(Rect r)
+        {
+            if (client == null) return;
+            if (Event.current != null && Event.current.type == EventType.Repaint)
+            {
+                float turn = mapTurn;
+                var cam = Camera.main;
+                if (cam != null)
+                {
+                    var f = cam.transform.forward;
+                    if (f.x * f.x + f.z * f.z > 1e-6f) turn = -90f - Mathf.Atan2(-f.z, f.x) * Mathf.Rad2Deg;
+                }
+                bool turned = Mathf.Abs(Mathf.DeltaAngle(turn, mapTurn)) > 2f && Time.time - mapTime > 0.2f;
+                if (mapStale || turned || mapTexture == null)
+                {
+                    var handle = client.MapImage(192, turn);
+                    if (handle != IntPtr.Zero)
+                    {
+                        int s = (int)KoruNative.koru_view_image_size(handle);
+                        var rgba = new byte[s * s * 4];
+                        KoruNative.koru_view_image_copy(handle, rgba);
+                        KoruNative.koru_view_image_free(handle);
+                        if (mapTexture == null) mapTexture = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                        mapTexture.LoadRawTextureData(rgba);
+                        mapTexture.Apply();
+                    }
+                    mapTurn = turn;
+                    mapTime = Time.time;
+                    mapStale = false;
+                }
+            }
+            if (mapTexture != null) GUI.DrawTexture(r, mapTexture, ScaleMode.ScaleToFit);
         }
 
         Texture2D Image(string name, int size)
@@ -422,6 +463,15 @@ namespace Koru
                     if (GUI.Button(again, labels.listen_again, lit == buttons ? main : button)) KoruVoice.Say(lastSpeech);
                     y = again.yMax + pad;
                 }
+            }
+
+            // The little map, under the buttons at the top, on the side of the hand; not in a
+            // battle, nor where the buttons at the bottom would cover it.
+            if (!state.in_battle && lit < 0)
+            {
+                float ms = u * 4f;
+                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, settingsRect.yMax + pad), ms, ms);
+                if (mr.yMax < safe.yMax - u * 10f) Minimap(mr);
             }
 
             // Bottom: the buttons on the side of the hand that plays, the team on the other.
