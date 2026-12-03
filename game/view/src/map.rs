@@ -4,6 +4,7 @@
 
 use koru_core::Game;
 use koru_core::data::Mount;
+use koru_core::text::Lang;
 use koru_core::world::{self, Point};
 use serde::Serialize;
 
@@ -139,11 +140,45 @@ pub fn minimap(game: &Game) -> MiniMap {
     }
 }
 
+/// Where the cardinal points stand on the map (before it turns): north up, east right.
+pub const COMPASS_RADIUS: f32 = 38.0;
+
+/// The four cardinal points, each in a little round at the edge of the map, turning
+/// with it but always upright: the letter as lines (no font needed, so that the engines
+/// draw it too), north in red. West is « O » in French and Spanish, « W » in English.
+fn compass(turn: f32, lang: Lang) -> String {
+    let west = if lang == Lang::En {
+        "M-3 -3L-1.6 3L0 -1L1.6 3L3 -3"
+    } else {
+        "M0 -3.1C1.9 -3.1 2.7 -1.6 2.7 0S1.9 3.1 0 3.1S-2.7 1.6 -2.7 0S-1.9 -3.1 0 -3.1Z"
+    };
+    let r = COMPASS_RADIUS;
+    let points = [
+        (0.0, -r, "M-2.4 3V-3L2.4 3V-3", "#ff5a4f"),
+        (r, 0.0, "M2.3 -3H-2.3V3H2.3M-2.3 0H1.3", "#ffffff"),
+        (
+            0.0,
+            r,
+            "M2.3 -2.2C1.6 -3.3 -2.3 -3.5 -2.3 -1.4C-2.3 0.6 2.4 -0.4 2.4 1.6C2.4 3.6 -1.6 3.4 -2.4 2.2",
+            "#ffffff",
+        ),
+        (-r, 0.0, west, "#ffffff"),
+    ];
+    let mut out = String::new();
+    for (x, y, letter, color) in points {
+        out.push_str(&format!(
+            r##"<g class="gmap__dir" data-x="{x}" data-y="{y}" transform="translate({x} {y}) rotate({:.1})"><circle r="7" fill="#0b2c1c" fill-opacity="0.85" stroke="{color}" stroke-width="0.9"/><path d="{letter}" transform="scale(1.35)" fill="none" stroke="{color}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/></g>"##,
+            -turn
+        ));
+    }
+    out
+}
+
 /// The map as an SVG drawing (100 × 100), turned by `turn` degrees so that the way the
-/// camera looks is up: a round of land, the deep water, the marks, the player as an arrow
-/// in the middle. The site shows it as it is; Unity gets it rasterised
-/// (`koru_game_map_image`).
-pub fn svg(map: &MiniMap, turn: f32) -> String {
+/// camera looks is up: a round of land, the deep water, the marks, the cardinal points,
+/// the player as an arrow in the middle. The site shows it as it is; Unity and iOS get it
+/// rasterised (`koru_game_map_image`).
+pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
     let k = 46.0 / map.radius;
     let mut out = format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100" aria-hidden="true"><defs><clipPath id="gmap-clip"><circle r="47"/></clipPath></defs><circle r="47" fill="#1c4a34" fill-opacity="0.82"/><g clip-path="url(#gmap-clip)"><g class="gmap__turn" transform="rotate({turn:.1})">"##
@@ -196,6 +231,7 @@ pub fn svg(map: &MiniMap, turn: f32) -> String {
         };
         out.push_str(&mark);
     }
+    out.push_str(&compass(turn, lang));
     out.push_str(
         r##"</g></g><path d="M0 -6l4.5 10-4.5-2.6-4.5 2.6z" fill="#c9f7c9" stroke="#0b2c1c" stroke-width="1.2" stroke-linejoin="round"/><circle r="47" fill="none" stroke="#c9f7c9" stroke-opacity="0.75" stroke-width="2.5"/></svg>"##,
     );
@@ -246,8 +282,14 @@ mod tests {
     fn the_map_draws_and_turns_with_the_camera() {
         let game = Game::new(21);
         let map = minimap(&game);
-        let drawing = svg(&map, 30.0);
+        let drawing = svg(&map, 30.0, Lang::Fr);
         assert!(drawing.contains("rotate(30.0)"));
+        // The four cardinal points, upright whatever the turn; west is W in English.
+        assert_eq!(drawing.matches("gmap__dir").count(), 4);
+        assert!(drawing.contains("rotate(-30.0)"));
+        let english = svg(&map, 30.0, Lang::En);
+        assert_ne!(drawing, english);
+        assert!(english.contains("M-3 -3L-1.6 3"));
         // A star for the story, a mark for the bike to find.
         assert!(drawing.contains("#ffd23f") && drawing.contains("#5fc8ff"));
         #[cfg(feature = "images")]
