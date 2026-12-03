@@ -848,6 +848,7 @@ fn card<F: Fn(Command) + Copy + 'static>(
                     Command::Reorder { from, to } if to < from => "up",
                     Command::Reorder { .. } => "down",
                     Command::ToRefuge { .. } => "home",
+                    Command::UseItem { .. } => "leaf",
                     _ => "right",
                 };
                 button()
