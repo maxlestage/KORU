@@ -346,11 +346,234 @@ fn read(b: &[u8]) -> Option<Kit> {
             indices,
         });
     }
+    refit_tops(&mut pieces, &bones, &sexes);
     Some(Kit {
         bones,
         sexes,
         pieces,
     })
+}
+
+/// The men's tops come out of the converter as boxes: from the shoulders down, the cloth
+/// falls straight at the width of the shoulders. Below the armpits, each ring of the body
+/// of the top is brought back towards the trunk it covers (a little room, a little more
+/// towards the hem), never wider than it was, and drapes smoothly from one ring to the
+/// next. The sleeves and what is above the armpits stay as they are.
+fn refit_tops(pieces: &mut [Piece], bones: &[String], sexes: &[Sex; 2]) {
+    const BINS: usize = 32;
+    let trunk_bone = |j: u8| {
+        bones
+            .get(usize::from(j))
+            .is_some_and(|b| b == "pelvis" || b.starts_with("spine") || b.starts_with("clavicle"))
+    };
+    let main = |v: &Vertex| {
+        let mut best = 0;
+        for k in 1..4 {
+            if v.weights[k] > v.weights[best] {
+                best = k;
+            }
+        }
+        v.joints[best]
+    };
+    let rest = |sex: usize, name: &str| {
+        bones
+            .iter()
+            .position(|b| b == name)
+            .and_then(|i| sexes[sex].rest.get(i).copied())
+    };
+    // The trunk, and what is worn under the top (the waist of the trousers), so that the
+    // top always covers it.
+    let mut body: Vec<V3> = match pieces.iter().find(|p| p.name == "m_body") {
+        Some(b) => b
+            .vertices
+            .iter()
+            .filter(|v| {
+                trunk_bone(main(v))
+                    || bones
+                        .get(usize::from(main(v)))
+                        .is_some_and(|b| b.starts_with("thigh"))
+            })
+            .map(|v| v.p)
+            .collect(),
+        None => return,
+    };
+    for under in pieces
+        .iter()
+        .filter(|p| BOTTOMS.iter().any(|b| p.name == format!("m_{b}")))
+    {
+        body.extend(under.vertices.iter().map(|v| v.p));
+    }
+    let Some(arm) = rest(0, "upperarm_l") else {
+        return;
+    };
+    // Below the armpit; and the hips, where the cloth starts to fall freely again.
+    let armpit = arm[1] - 0.07;
+    let hips = rest(0, "pelvis").map_or(armpit - 0.4, |p| p[1]);
+    for piece in pieces
+        .iter_mut()
+        .filter(|p| p.name.starts_with("m_") && TOPS.iter().any(|t| p.name.ends_with(t)))
+    {
+        // The body of the top: the part of the texture left of 0.63 (the sleeves are on
+        // the right), in rings around the spine.
+        let trunk: Vec<usize> = (0..piece.vertices.len())
+            .filter(|&i| {
+                let p = piece.vertices[i].p;
+                piece.vertices[i].uv[0] <= 0.63 || (p[1] < armpit - 0.1 && p[0].abs() < 0.3)
+            })
+            .collect();
+        if trunk.is_empty() {
+            continue;
+        }
+        // The spine's depth: where the rings are widest sideways.
+        let mut sides: Vec<(f32, f32)> = trunk
+            .iter()
+            .map(|&i| piece.vertices[i].p)
+            .map(|p| (p[0].abs(), p[2]))
+            .collect();
+        sides.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let take = sides.len().clamp(1, 40);
+        let zc = sides[..take].iter().map(|s| s.1).sum::<f32>() / take as f32;
+        let polar = |p: V3| {
+            let (x, z) = (p[0], p[2] - zc);
+            let a = x.atan2(-z).rem_euclid(std::f32::consts::TAU);
+            (a, x.hypot(z))
+        };
+        let bin = |a: f32| ((a / std::f32::consts::TAU) * BINS as f32) as usize % BINS;
+        // The rings, from the top down.
+        let mut heights: Vec<f32> = trunk.iter().map(|&i| piece.vertices[i].p[1]).collect();
+        heights.sort_by(|a, b| b.total_cmp(a));
+        heights.dedup_by(|a, b| (*a - *b).abs() < 0.004);
+        let rings: Vec<Vec<usize>> = heights
+            .iter()
+            .map(|&y| {
+                trunk
+                    .iter()
+                    .copied()
+                    .filter(|&i| (piece.vertices[i].p[1] - y).abs() < 0.004)
+                    .collect()
+            })
+            .collect();
+        // What each ring measures now, and the body under it, in each direction.
+        let measured: Vec<[f32; BINS]> = rings
+            .iter()
+            .map(|ring| {
+                let mut m = [0.0f32; BINS];
+                for &i in ring {
+                    let (a, r) = polar(piece.vertices[i].p);
+                    m[bin(a)] = m[bin(a)].max(r);
+                }
+                m
+            })
+            .collect();
+        let mut target: Vec<[f32; BINS]> = Vec::with_capacity(rings.len());
+        for (n, &y) in heights.iter().enumerate() {
+            let mut skin = [f32::NAN; BINS];
+            for p in body.iter().filter(|p| (p[1] - y).abs() < 0.02) {
+                let (a, r) = polar(*p);
+                let k = bin(a);
+                if skin[k].is_nan() || r > skin[k] {
+                    skin[k] = r;
+                }
+            }
+            for _ in 0..BINS {
+                let before = skin;
+                for k in 0..BINS {
+                    if before[k].is_nan() {
+                        let (l, r) = (before[(k + BINS - 1) % BINS], before[(k + 1) % BINS]);
+                        skin[k] = if l.is_nan() {
+                            r
+                        } else if r.is_nan() {
+                            l
+                        } else {
+                            (l + r) / 2.0
+                        };
+                    }
+                }
+            }
+            // Smooth around: cloth does not follow every muscle.
+            for _ in 0..4 {
+                let smooth = skin;
+                for k in 0..BINS {
+                    skin[k] =
+                        (smooth[(k + BINS - 1) % BINS] + 2.0 * smooth[k] + smooth[(k + 1) % BINS])
+                            / 4.0;
+                }
+            }
+            // Some room at the chest, more towards the hem.
+            let fall = ((armpit - y) / (armpit - hips).max(0.05)).clamp(0.0, 1.0);
+            let room = 0.026 + 0.02 * fall;
+            let mut now = [0.0f32; BINS];
+            for k in 0..BINS {
+                let fit = if skin[k].is_nan() {
+                    measured[n][k]
+                } else {
+                    skin[k] + room
+                };
+                now[k] = if y > armpit {
+                    measured[n][k]
+                } else {
+                    match target.last() {
+                        // Draping down from the chest; from the hips, straight down.
+                        Some(prev) if y < hips => fit.max(prev[k]),
+                        Some(prev) => fit.max(prev[k] - 0.005),
+                        None => fit,
+                    }
+                };
+                now[k] = now[k].min(measured[n][k]);
+            }
+            target.push(now);
+        }
+        // Smooth along, below the armpits, without going inside what was fitted.
+        for _ in 0..3 {
+            let t = target.clone();
+            for n in 1..t.len().saturating_sub(1) {
+                if heights[n] > armpit {
+                    continue;
+                }
+                for k in 0..BINS {
+                    let s = (t[n - 1][k] + 2.0 * t[n][k] + t[n + 1][k]) / 4.0;
+                    target[n][k] = s.max(t[n][k] * 0.985).min(measured[n][k]);
+                }
+            }
+        }
+        for (n, ring) in rings.iter().enumerate() {
+            if heights[n] > armpit {
+                continue;
+            }
+            for &i in ring {
+                let p = piece.vertices[i].p;
+                let (a, r) = polar(p);
+                let want = target[n][bin(a)].min(r);
+                if r > 1e-4 {
+                    let k = want / r;
+                    piece.vertices[i].p = [p[0] * k, p[1], zc + (p[2] - zc) * k];
+                }
+            }
+        }
+        // Normals again, from the faces, for the body of the top.
+        let mut normals = vec![[0.0f32; 3]; piece.vertices.len()];
+        for t in piece.indices.as_chunks::<3>().0 {
+            let [a, b, c] = t.map(|i| i as usize);
+            let (pa, pb, pc) = (
+                piece.vertices[a].p,
+                piece.vertices[b].p,
+                piece.vertices[c].p,
+            );
+            let n = cross(sub(pb, pa), sub(pc, pa));
+            for i in [a, b, c] {
+                for j in 0..3 {
+                    normals[i][j] += n[j];
+                }
+            }
+        }
+        for &i in &trunk {
+            let n = normalize(normals[i]);
+            // Keep the side the converter chose (outwards).
+            let old = piece.vertices[i].n;
+            let same = n[0] * old[0] + n[1] * old[1] + n[2] * old[2] >= 0.0;
+            piece.vertices[i].n = if same { n } else { [-n[0], -n[1], -n[2]] };
+        }
+    }
 }
 
 static KIT: OnceLock<Option<Kit>> = OnceLock::new();
@@ -580,7 +803,7 @@ fn shade_cloth(mesh: &mut Mesh) {
             k *= 0.8;
         }
         // Shadows: facing down (under the arms, the lower edge), facing sideways.
-        k *= 1.0 - 0.3 * (-n[1]).max(0.0) - 0.3 * n[0].abs();
+        k *= 1.0 - 0.22 * (-n[1]).max(0.0) - 0.12 * n[0].abs();
         // Lighter on the chest and the shoulders, a little darker towards the hem, and
         // soft folds where the cloth gathers at the waist.
         let h = (p[1] - low) / tall;
@@ -981,6 +1204,52 @@ fn sneakers(kit: &Kit, sex: &Sex, bones: &[Bone], colourway: u8) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mens_tops_follow_the_trunk_and_cover_the_trousers() {
+        let kit = kit().expect("the kit");
+        let piece = |name: &str| kit.pieces.iter().find(|p| p.name == name).unwrap();
+        let tee = piece("m_tee");
+        let arm = kit.bones.iter().position(|b| b == "upperarm_l").unwrap();
+        let armpit = kit.sexes[0].rest[arm][1] - 0.07;
+        let trunk = |y: f32| {
+            tee.vertices
+                .iter()
+                .filter(|v| v.uv[0] <= 0.63 && (v.p[1] - y).abs() < 0.012)
+                .map(|v| v.p[0].abs())
+                .fold(0.0f32, f32::max)
+        };
+        let pelvis = kit.bones.iter().position(|b| b == "pelvis").unwrap();
+        let hips = kit.sexes[0].rest[pelvis][1];
+        let waist = (armpit + hips) / 2.0;
+        // Narrower at the waist than under the arms: no more box.
+        assert!(
+            trunk(waist) < trunk(armpit - 0.02) * 0.9,
+            "{} {}",
+            trunk(waist),
+            trunk(armpit - 0.02)
+        );
+        // At the hem, wider than the trousers under it.
+        let low = tee
+            .vertices
+            .iter()
+            .filter(|v| v.uv[0] <= 0.63)
+            .map(|v| v.p[1])
+            .fold(f32::MAX, f32::min);
+        for bottom in ["m_jeans", "m_joggers"] {
+            let under = piece(bottom)
+                .vertices
+                .iter()
+                .filter(|v| (v.p[1] - (low + 0.02)).abs() < 0.01)
+                .map(|v| v.p[0].abs())
+                .fold(0.0f32, f32::max);
+            assert!(
+                trunk(low + 0.02) >= under,
+                "{bottom}: {} < {under}",
+                trunk(low + 0.02)
+            );
+        }
+    }
 
     #[test]
     fn there_are_250_different_characters_who_stand_walk_and_jog() {

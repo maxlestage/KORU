@@ -352,6 +352,12 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les
   bras et la tête sortent de l'eau (les épaules aussi sur place), sans ombre sur l'eau.
+- **Une vraie coupe de t-shirt** : les hauts des hommes sortaient du convertisseur en
+  boîte, tombant tout droit depuis la largeur des épaules. Au chargement
+  (`people::refit_tops`), sous les aisselles, chaque anneau du haut est ramené vers le
+  buste avec un peu d'aisance (plus vers l'ourlet), lissé, puis tombe droit depuis les
+  hanches en recouvrant le pantalon ; les manches et les épaules ne bougent pas. Un test
+  vérifie la taille plus fine que la poitrine et l'ourlet par-dessus le jean.
 - **Jusqu'au niveau 500** : les créatures ne s'arrêtent plus au niveau 30 ; les
   créatures sauvages montent elles aussi avec la distance au campement, jusqu'à 500.
 - **Une grande carte** : le bouton 🗺️ sous le sac ouvre, par-dessus le monde, une carte
