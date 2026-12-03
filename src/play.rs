@@ -102,16 +102,24 @@ fn scene(game: &Game, fx: &str, n: u32, lang: GameLang, t: &crate::i18n::Texts) 
     let mut html = format!(r#"<div class="gscene {fx}" data-n="{n}">"#);
     if let Some(battle) = &game.battle {
         let wild = &battle.wild;
+        // Against Kaï: no trust to win, his team instead.
+        let under = match text::rival_team(battle, lang) {
+            Some(team) => format!(r#"<p class="gsmall grival">{team}</p>"#),
+            None => format!(
+                r#"{}<p class="gsmall">{} {}/100</p>"#,
+                bar("gbar--trust", u32::from(battle.trust), 100, t.play_trust),
+                t.play_trust,
+                battle.trust
+            ),
+        };
         html.push_str(&format!(
-            r#"<div class="gfoe"><p class="gname"><strong>{}</strong> {} <span>{} {}</span></p>{}{}<p class="gsmall">{} {}/100</p>{}</div>"#,
+            r#"<div class="gfoe"><p class="gname"><strong>{}</strong> {} <span>{} {}</span></p>{}{}{}</div>"#,
             text::species(wild.species, wild.stage),
             sex(wild, lang),
             t.play_level,
             wild.level,
             bar("gbar--hp", u32::from(wild.hp), u32::from(wild.max_hp()), t.play_energy),
-            bar("gbar--trust", u32::from(battle.trust), 100, t.play_trust),
-            t.play_trust,
-            battle.trust,
+            under,
             art(wild.species, wild.stage, if battle.resting { "gfoe__art is-resting" } else { "gfoe__art" }),
         ));
         if let Some(c) = game.lead().and_then(|l| game.team.get(l)) {

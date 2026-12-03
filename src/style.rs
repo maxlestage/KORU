@@ -375,6 +375,7 @@ button{font:inherit;color:inherit}
 .gquest--story{border-color:rgba(255,212,92,.45);background:linear-gradient(135deg,rgba(255,212,92,.12),transparent)}
 .gquest strong{color:var(--sun)}
 .gquest__icon{font-size:1.5rem;line-height:1}
+.grival{font-weight:700;letter-spacing:.04em;color:var(--sun)}
 .gquest__chapter{opacity:.8;font-weight:600;white-space:nowrap}
 .grecap{border-radius:var(--radius-sm);border:1px solid rgba(255,212,92,.3);padding:.2rem .9rem;overflow-wrap:anywhere}
 .grecap:has(.grecap__list:empty){display:none}

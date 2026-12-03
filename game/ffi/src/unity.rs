@@ -173,7 +173,7 @@ namespace Koru
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
     [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; }
-    [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; }
+    [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
     [Serializable] public class KoruActionDto { public string label; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
@@ -519,7 +519,11 @@ namespace Koru
                 Portrait(new Rect(r.x + pad, r.y + pad, u * 1.6f, u * 1.6f), b.key, 0);
                 GUI.Label(new Rect(r.x + u * 2.1f, r.y + pad * 0.5f, r.width - u * 2.4f, u * 0.8f), b.name + "  " + b.level + "  · " + b.sex_name, title);
                 Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.0f, r.width - u * 2.5f, u * 0.4f), b.hp, b.max_hp, "bar_energy");
-                Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.6f, r.width - u * 2.5f, u * 0.4f), b.trust, 100, "bar_trust");
+                // Against Kaï: his team, instead of the trust to win.
+                if (!string.IsNullOrEmpty(b.rival_team))
+                    GUI.Label(new Rect(r.x + u * 2.1f, r.y + u * 1.45f, r.width - u * 2.5f, u * 0.8f), b.rival_team, small);
+                else
+                    Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.6f, r.width - u * 2.5f, u * 0.4f), b.trust, 100, "bar_trust");
                 y = r.yMax + pad;
             }
 

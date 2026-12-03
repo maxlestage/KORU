@@ -492,6 +492,22 @@ pub const UI_KEYS: [&str; 16] = [
     "refuge_empty",
 ];
 
+/// In a battle against Kaï: his team, a full dot for each creature still to play, an
+/// empty one for each tired ("Équipe de Kaï : ● ● ○"). None in other battles.
+pub fn rival_team(battle: &crate::game::Battle, lang: Lang) -> Option<String> {
+    let rest = battle.rival.as_ref()?;
+    let left = rest.len() + usize::from(!battle.wild.is_tired());
+    let total = usize::from(battle.rival_total).max(rest.len() + 1);
+    let dots: Vec<&str> = (0..total)
+        .map(|i| if i < left { "●" } else { "○" })
+        .collect();
+    Some(format!(
+        "{} {}",
+        pick(lang, ["Équipe de Kaï :", "Kaï's team:", "Equipo de Kaï:"]),
+        dots.join(" ")
+    ))
+}
+
 /// The name shown for a species never met.
 pub fn unknown(lang: Lang) -> &'static str {
     pick(

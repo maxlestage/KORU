@@ -331,7 +331,11 @@ namespace Koru
                 Portrait(new Rect(r.x + pad, r.y + pad, u * 1.6f, u * 1.6f), b.key, 0);
                 GUI.Label(new Rect(r.x + u * 2.1f, r.y + pad * 0.5f, r.width - u * 2.4f, u * 0.8f), b.name + "  " + b.level + "  · " + b.sex_name, title);
                 Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.0f, r.width - u * 2.5f, u * 0.4f), b.hp, b.max_hp, "bar_energy");
-                Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.6f, r.width - u * 2.5f, u * 0.4f), b.trust, 100, "bar_trust");
+                // Against Kaï: his team, instead of the trust to win.
+                if (!string.IsNullOrEmpty(b.rival_team))
+                    GUI.Label(new Rect(r.x + u * 2.1f, r.y + u * 1.45f, r.width - u * 2.5f, u * 0.8f), b.rival_team, small);
+                else
+                    Bar(new Rect(r.x + u * 2.1f, r.y + u * 1.6f, r.width - u * 2.5f, u * 0.4f), b.trust, 100, "bar_trust");
                 y = r.yMax + pad;
             }
 

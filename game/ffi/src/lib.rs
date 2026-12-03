@@ -128,6 +128,8 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "name": text::species(b.wild.species, b.wild.stage), "level": b.wild.level,
             "hp": b.wild.hp, "max_hp": b.wild.max_hp(), "trust": b.trust, "resting": b.resting,
             "sex": b.wild.sex(), "sex_symbol": b.wild.sex().symbol(), "sex_name": sex_name(b.wild.sex(), g.lang),
+            // Against Kaï: his team, instead of the trust to win.
+            "rival_team": text::rival_team(b, g.lang).unwrap_or_default(),
         })),
         "inventory": game.inventory.iter().map(|(i, n)| serde_json::json!({
             "item": i, "name": text::item(*i, g.lang), "count": n,
