@@ -683,8 +683,13 @@ pub fn open_stage(game: &Game) -> OpenStage {
         let at = on_ground(b.at);
         // The ally faces the wild creature from the player's side.
         let (dx, dz) = (player[0] - at[0], player[2] - at[2]);
-        let len = (dx * dx + dz * dz).sqrt().max(0.01);
-        let (ux, uz) = (dx / len, dz / len);
+        let len = (dx * dx + dz * dz).sqrt();
+        // On the very same spot, the battle is framed from the south.
+        let (ux, uz) = if len < 0.05 {
+            (0.0, 1.0)
+        } else {
+            (dx / len, dz / len)
+        };
         let ally = [at[0] + ux * 2.9, 0.0, at[2] + uz * 2.9];
         let ally = [ally[0], ground_height(ally[0], ally[2]), ally[2]];
         // The camera low behind the ally, over its shoulder: the wild creature in the

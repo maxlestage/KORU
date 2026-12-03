@@ -321,6 +321,9 @@ pub struct Battle {
     /// friends: they cannot be befriended.
     #[serde(default)]
     pub rival: Option<Vec<Creature>>,
+    /// How many creatures the rival came with.
+    #[serde(default)]
+    pub rival_total: u8,
 }
 
 /// A species in the bestiary.
@@ -635,6 +638,7 @@ impl Game {
             wild_id: w.id,
             together: false,
             rival: None,
+            rival_total: 0,
         });
         events.push(Event::Encounter {
             species: w.species,
@@ -698,6 +702,7 @@ impl Game {
             wild_id: 0,
             together: false,
             rival: None,
+            rival_total: 0,
         });
         events.push(Event::Encounter { species, level });
         Ok(())
@@ -789,7 +794,7 @@ impl Game {
                         });
                         // With a team all tired, he only boasts: rest first.
                         if self.lead().is_some() {
-                            self.rival_battle(n, events);
+                            self.rival_battle(n, npc.at, events);
                         }
                         return Ok(());
                     }
@@ -807,7 +812,22 @@ impl Game {
     }
 
     /// Kaï sends his first creature; the others follow when it is tired.
-    fn rival_battle(&mut self, n: u8, events: &mut Vec<Event>) {
+    fn rival_battle(&mut self, n: u8, kai: Point, events: &mut Vec<Event>) {
+        // His creature comes out in front of him, the player faces it: never on the same
+        // spot, so the battle can be framed.
+        let d = world::distance(self.position, kai);
+        let towards = |gap: i32| -> Point {
+            if d == 0 {
+                [kai[0], kai[1] + gap]
+            } else {
+                [
+                    kai[0] + (self.position[0] - kai[0]) * gap / d,
+                    kai[1] + (self.position[1] - kai[1]) * gap / d,
+                ]
+            }
+        };
+        let (at, stand) = (towards(20), towards(50));
+        self.walk_to(stand, events);
         let lead = self
             .lead()
             .map_or(crate::data::Element::Plant, |l| self.team[l].element());
@@ -824,9 +844,10 @@ impl Game {
             resting: false,
             turn: 0,
             healed: false,
-            at: self.position,
+            at,
             wild_id: 0,
             together: false,
+            rival_total: (rest.len() + 1) as u8,
             rival: Some(rest),
         });
     }
@@ -2046,7 +2067,18 @@ mod tests {
             let events = talk(game, Speaker::Kai);
             assert_eq!(said(&events), Some(Line::Ask(chapter)));
             assert!(game.battle.as_ref().is_some_and(|b| b.rival.is_some()));
+            // His creature stands between him and the player, apart from both.
+            let at = game.battle.as_ref().unwrap().at;
+            assert!(world::distance(at, game.position) >= 25);
+            assert!(world::distance(at, crate::story::rival_at(chapter)) >= 15);
             assert!(!game.actions().contains(&Command::Befriend { item: None }));
+            let team =
+                crate::text::rival_team(game.battle.as_ref().unwrap(), crate::text::Lang::Fr)
+                    .unwrap();
+            assert!(
+                team.starts_with("Équipe de Kaï :") && !team.contains('○'),
+                "{team}"
+            );
             game.team[0].level = game.team[0].level.max(40);
             game.team[0].restore();
             let mut sent = 0;
@@ -2181,6 +2213,7 @@ mod tests {
             wild_id: 0,
             together: false,
             rival: None,
+            rival_total: 0,
         });
         assert!(game.actions().contains(&Command::Together { on: true }));
         let events = game.apply(Command::Together { on: true }).unwrap();
@@ -2235,6 +2268,7 @@ mod tests {
             wild_id: 0,
             together: false,
             rival: None,
+            rival_total: 0,
         });
         game.add_item(ItemId::SpicyBerry, 1);
         let events = game
@@ -2267,6 +2301,7 @@ mod tests {
             wild_id: 0,
             together: false,
             rival: None,
+            rival_total: 0,
         });
         let items = game.inventory.clone();
         let mut tired = false;
@@ -2296,6 +2331,7 @@ mod tests {
             wild_id: 0,
             together: false,
             rival: None,
+            rival_total: 0,
         });
         assert_eq!(game.apply(Command::Leave).unwrap(), vec![Event::Left]);
         assert!(game.battle.is_none());
@@ -2316,6 +2352,7 @@ mod tests {
                 wild_id: 0,
                 together: false,
                 rival: None,
+                rival_total: 0,
             });
             let before = game.team[0].hp;
             game.apply(Command::Befriend { item: None }).unwrap();
@@ -2420,6 +2457,7 @@ mod tests {
             wild_id: 0,
             together: false,
             rival: None,
+            rival_total: 0,
         });
         let events = game.apply(Command::Reorder { from: 5, to: 2 }).unwrap();
         assert_eq!(events.len(), 1, "{events:?}");

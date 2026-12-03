@@ -353,7 +353,9 @@ fois. Onze chapitres, chacun demandant quelque chose qu'on fait de toute façon 
 
 **Les combats contre Kaï** : « ⚔ Défier Kaï » lance le combat ; il envoie ses créatures
 l'une après l'autre (`Event::RivalSends`), chacune rapporte de l'expérience, et ses
-créatures sont ses amies : on ne peut pas les adopter. Perdre ne coûte rien (retour au
+créatures sont ses amies : on ne peut pas les adopter. Pendant le combat, « Équipe de Kaï : ● ● ○ » remplace la jauge
+de confiance (une pastille pleine par créature qui lui reste), et sa créature se tient
+devant lui, Kaï visible derrière. Perdre ne coûte rien (retour au
 campement, Kaï attend). Kaï grandit avec l'histoire, de la rivalité à l'amitié ; après le
 dénouement il reste près de sa grand-mère. Les parties sauvegardées avant Kaï reprennent
 au même endroit de l'histoire (`Story::upgraded`).
