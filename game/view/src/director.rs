@@ -55,6 +55,11 @@ impl Style {
     }
 }
 
+/// Seconds of play per step of the day (24 steps: a day of 24 minutes).
+const DAY_MINUTE: f64 = 60.0;
+/// The step of the day a session starts at: late morning, the evening some ten minutes on.
+const DAY_START: u8 = 7;
+
 /// How each part is drawn, by its name; creatures and animals shine and have an outline.
 pub fn style(name: &str, creature: bool) -> Style {
     let style = |gloss, fog, outline, near| Style {
@@ -91,7 +96,7 @@ pub fn style(name: &str, creature: bool) -> Style {
 
 /// A model by its key: `person:37:walk5` (the character, its pose: `idle`, `walk` or
 /// `jog` and the frame), `creature:fernu:1`, `item:sweet_berry`, `life:rabbit`,
-/// `sky:Meadow:dome` (or `sun`, `clouds`), or a particle (`heart`, `leaf`, `leaf:burst`…),
+/// `sky:Meadow:dome` (or `sun`, `clouds`; `sky:Meadow:dome:18` at a step of the day), or a particle (`heart`, `leaf`, `leaf:burst`…),
 /// or a marker that stays put (`talk`, `duel`, `heart:still`).
 pub fn model(key: &str) -> Option<Model> {
     if let Some(rest) = key.strip_prefix("person:") {
@@ -116,7 +121,12 @@ pub fn model(key: &str) -> Option<Model> {
     }
     if let Some(rest) = key.strip_prefix("sky:") {
         let (place, part) = rest.split_once(':')?;
-        let sky = crate::open::sky(crate::place_id(place)?);
+        // `sky:Meadow:dome:18`: at a step of the day.
+        let (part, step) = match part.split_once(':') {
+            Some((part, step)) => (part, Some(step.parse().ok()?)),
+            None => (part, None),
+        };
+        let sky = crate::open::sky_at(crate::place_id(place)?, step);
         let (name, mesh) = match part {
             "dome" => ("dome", sky.dome),
             "sun" => ("sun", sky.sun),
@@ -223,6 +233,8 @@ struct Burst {
 pub struct Director {
     stage: Option<OpenStage>,
     env: Environment,
+    /// The step of the day now (see [`crate::open::DAY_STEPS`]).
+    day: u8,
     team: Vec<Actor>,
     /// The player's character, and how it looks.
     avatar: Actor,
@@ -280,6 +292,7 @@ impl Director {
         Director {
             stage: None,
             env: environment(PlaceId::Camp),
+            day: DAY_START,
             team: Vec::new(),
             avatar: Actor::new(String::new(), [0.0; 3]),
             character: 0,
@@ -481,8 +494,11 @@ impl Director {
         let Some(stage) = self.stage.clone() else {
             return;
         };
-        // The light of the region.
-        let target = environment(stage.place);
+        // The light of the region, at this moment of the day: a day lasts 24 minutes of
+        // play, from late morning to a golden evening and back, never night.
+        self.day = ((t / DAY_MINUTE) as u64 + u64::from(DAY_START))
+            .rem_euclid(u64::from(crate::open::DAY_STEPS)) as u8;
+        let target = crate::open::environment_at(stage.place, self.day);
         let k = (dt * 1.5).min(1.0);
         let blend = |a: [f32; 4], b: [f32; 4]| mix(a, b, k);
         self.env.sky_horizon = blend(self.env.sky_horizon, target.sky_horizon);
@@ -714,7 +730,8 @@ impl Director {
         };
         // Inside the far clipping plane, whatever the detail.
         let size = (self.far() * 0.9).min(190.0);
-        far(format!("sky:{place}:dome"), eye, [0.0; 3], size);
+        let day = self.day;
+        far(format!("sky:{place}:dome:{day}"), eye, [0.0; 3], size);
         let d = self.env.sun_direction;
         let l = normalize([-d[0], -d[1], -d[2]]);
         let l = if l[1] < 0.15 {
@@ -725,7 +742,7 @@ impl Director {
         let pitch = -l[1].asin().to_degrees();
         let yaw = l[0].atan2(l[2]).to_degrees();
         far(
-            format!("sky:{place}:sun"),
+            format!("sky:{place}:sun:{day}"),
             add(
                 eye,
                 [l[0] * size * 0.9, l[1] * size * 0.9, l[2] * size * 0.9],
@@ -1098,6 +1115,42 @@ pub fn swimming_at(p: V3) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_day_goes_from_morning_to_a_golden_evening_and_back() {
+        use crate::open::{DAY_STEPS, environment_at, evening};
+        let warmest = (0..DAY_STEPS)
+            .max_by(|a, b| evening(*a).total_cmp(&evening(*b)))
+            .unwrap();
+        assert!(evening(warmest) > 0.95 && evening(0) < 1e-3 && evening(DAY_STEPS / 4) < 1e-3);
+        // The evening: a warmer horizon and sun, a lower sun, never dark.
+        let noon = environment_at(PlaceId::Meadow, DAY_STEPS / 4);
+        let dusk = environment_at(PlaceId::Meadow, warmest);
+        assert!(
+            dusk.sky_horizon[0] >= noon.sky_horizon[0] && dusk.sky_horizon[2] < noon.sky_horizon[2]
+        );
+        assert!(dusk.sun_direction[1].abs() < noon.sun_direction[1].abs());
+        let light = |c: [f32; 4]| c[0] + c[1] + c[2];
+        assert!(light(dusk.ambient) > light(noon.ambient) * 0.8);
+        // Under the ground, the same at every hour.
+        assert_eq!(
+            environment_at(PlaceId::Cave, warmest).sky_top,
+            environment_at(PlaceId::Cave, 0).sky_top
+        );
+        // The sky of every step is a model; the director draws the one of now.
+        assert!(model(&format!("sky:Meadow:dome:{warmest}")).is_some());
+        assert!(model("sky:Meadow:sun:3").is_some() && model("sky:Meadow:dome:x").is_none());
+        let mut d = Director::new();
+        let game = Game::new(1);
+        d.show(&game, Vec::new(), 0.0);
+        d.step(600.0, 0.1, 0.6);
+        let keys: Vec<String> = d.draws().into_iter().map(|x| x.key).collect();
+        let now = format!(
+            "sky:Camp:dome:{}",
+            (600 / 60 + u64::from(DAY_START)) % u64::from(DAY_STEPS)
+        );
+        assert!(keys.contains(&now), "{keys:?}");
+    }
 
     #[test]
     fn crossed_swords_over_kai_when_talking_to_him_is_a_battle() {

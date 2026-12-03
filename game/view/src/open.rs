@@ -540,7 +540,27 @@ pub struct Sky {
 }
 
 pub fn sky(place: PlaceId) -> Sky {
+    sky_at(place, None)
+}
+
+/// How many steps of the day the sky is drawn in (the light blends between them).
+pub const DAY_STEPS: u8 = 24;
+
+/// How much of the evening glow there is at a step of the day (0: none, 1: the warmest).
+/// The day starts in the morning; the evening comes in the last third, then the morning
+/// again. Never night: everything stays as easy to see.
+pub fn evening(step: u8) -> f32 {
+    let f = f32::from(step % DAY_STEPS) / f32::from(DAY_STEPS);
+    (std::f32::consts::TAU * (f - 0.75)).cos().max(0.0).powi(3)
+}
+
+/// The sky of a region at a step of the day (None: the region's own, untouched).
+pub fn sky_at(place: PlaceId, step: Option<u8>) -> Sky {
     let l = look(place);
+    let env = match step {
+        Some(s) => environment_at(place, s),
+        None => environment(place),
+    };
     let mut noise = Noise(l.seed * 31 + 7);
     let mut clouds = Mesh::default();
     let count = if place == PlaceId::Cave { 4 } else { 14 };
@@ -555,10 +575,32 @@ pub fn sky(place: PlaceId) -> Sky {
         );
     }
     Sky {
-        dome: crate::nature::sky_dome(hex(l.sky_horizon), hex(l.sky_top)),
-        sun: crate::nature::sun(hex(l.sun)),
+        dome: crate::nature::sky_dome(env.sky_horizon, env.sky_top),
+        sun: crate::nature::sun(env.sun),
         clouds,
     }
+}
+
+/// The light of a region at a step of the day: in the evening, a peach horizon, a
+/// lavender sky, a warm and lower sun, a light just a little softer. Under the ground
+/// (the cave), the same at every hour.
+pub fn environment_at(place: PlaceId, step: u8) -> Environment {
+    let mut env = environment(place);
+    let e = evening(step);
+    if place == PlaceId::Cave || e <= 0.0 {
+        return env;
+    }
+    env.sky_horizon = mix(env.sky_horizon, hex("#ffb27a"), 0.55 * e);
+    env.sky_top = mix(env.sky_top, hex("#8a7cc0"), 0.45 * e);
+    env.fog = mix(env.sky_horizon, env.sky_top, 0.25);
+    env.sun = mix(env.sun, hex("#ffbe6a"), 0.65 * e);
+    let soft = 1.0 - 0.06 * e;
+    let warm = mix(env.ambient, hex("#d9b3c8"), 0.3 * e);
+    env.ambient = [warm[0] * soft, warm[1] * soft, warm[2] * soft, warm[3]];
+    // The sun lower over the horizon.
+    let d = env.sun_direction;
+    env.sun_direction = normalize([d[0], d[1] * (1.0 - 0.35 * e), d[2]]);
+    env
 }
 
 pub use crate::chunk::{open_world, valley};
