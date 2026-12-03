@@ -256,7 +256,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Avancer tout seul** : un bouton au-dessus du joystick (»») fait marcher, ou rouler,
   tout droit sans tenir le joystick : une seule main suffit, et les boutons de la vue
   tournent la direction. Toucher le joystick reprend la main ; le lâcher relance la
-  marche ; un combat l'arrête.
+  marche ; un combat l'arrête. Unity a le même bouton, au-dessus du joystick.
 - **Une meilleure caméra** : elle tourne autour du personnage sans jamais passer à
   travers, s'incline et se rapproche ou s'éloigne (en se rapprochant, elle descend un peu
   par-dessus l'épaule). Une colline entre elle et le personnage la rapproche, et les

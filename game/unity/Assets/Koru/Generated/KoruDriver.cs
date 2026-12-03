@@ -44,6 +44,8 @@ namespace Koru
         Vector2 stick;
         bool steering;
         bool wasSteering;
+        /// Walking on its own, straight ahead of the view, without holding the joystick.
+        bool cruising;
         float nextStep;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -148,19 +150,25 @@ namespace Koru
         void Update()
         {
             if (scene == null) return;
-            if (state == null || state.in_battle) steering = false;
-            // The character walks every frame while the joystick is held; let go, the game
-            // learns where it stops.
-            scene.Drive(steering ? stick.x : 0f, steering ? stick.y : 0f);
-            if (!steering && wasSteering)
+            if (state == null || state.in_battle)
+            {
+                steering = false;
+                cruising = false;
+            }
+            // The character walks every frame while the joystick is held (or on its own,
+            // straight ahead of the view); let go, the game learns where it stops.
+            bool walking = steering || cruising;
+            var push = steering ? stick : (cruising ? new Vector2(0f, 1f) : Vector2.zero);
+            scene.Drive(push.x, push.y);
+            if (!walking && wasSteering)
             {
                 string stop = scene.Settle();
                 if (stop != null) Play(stop);
             }
-            wasSteering = steering;
-            if (!steering || Time.time < nextStep) return;
+            wasSteering = walking;
+            if (!walking || Time.time < nextStep) return;
             nextStep = Time.time + 0.25f;
-            string command = scene.Steer(stick.x, stick.y);
+            string command = scene.Steer(push.x, push.y);
             if (command != null) Play(command);
         }
 
@@ -446,6 +454,15 @@ namespace Koru
                     else if (v == 1) scene.Orbit(45f);
                     else scene.Zoom(v == 2 ? 0.8f : 1.25f);
                 }
+                // Walking on its own, without holding the joystick: one hand is free, the
+                // view buttons steer, the joystick takes over while touched.
+                var cruise = new Rect(bx, by, bw, bh);
+                if (GUI.Button(cruise, (cruising ? ">> " : "") + labels.auto_walk, cruising ? main : button))
+                {
+                    cruising = !cruising;
+                    nextStep = 0f;
+                }
+                by = cruise.y - pad * 0.5f - bh;
             }
             if (lit >= 0)
             {

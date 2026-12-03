@@ -383,6 +383,7 @@ mod tests {
             let state = &result["state"];
             assert_eq!(state["speech_lang"], "fr-FR");
             assert_eq!(state["labels"]["listen_again"], "Réécouter");
+            assert_eq!(state["labels"]["auto_walk"], "Avancer tout seul");
             for a in state["actions"].as_array().unwrap() {
                 let spoken = a["spoken"].as_str().unwrap();
                 assert!(
