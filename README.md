@@ -495,7 +495,7 @@ trois langues, et affichés tels quels par le prototype web et par Unity :
 | Vitesse du balayage | lent 2,5 s, normal 1,5 s, rapide 1 s |
 | Taille des boutons | 100 à 200 % |
 | Vitesse des textes | lente, normale, rapide, immédiate |
-| Lire à voix haute | oui, non : la voix du téléphone lit ce qui se passe (paroles des gens, combats, découvertes), sans les emojis, dans la langue du jeu et au rythme de la vitesse des textes ; le cœur choisit le texte (`text::spoken`), le navigateur (Web Speech), iOS (`KoruVoice`, AVSpeechSynthesizer) et Unity (TextToSpeech sur Android, `KoruSpeech.mm` sur iOS) le disent. Avec le balayage, la voix **nomme chaque bouton quand il s'allume** (balayage sonore, sans jamais couper ce qui se passe), et un bouton « Réécouter » redit les dernières phrases |
+| Lire à voix haute | oui, non : la voix du téléphone lit ce qui se passe (paroles des gens, combats, découvertes), sans les emojis, dans la langue du jeu et au rythme de la vitesse des textes ; le cœur choisit le texte (`text::spoken`), le navigateur (Web Speech), iOS (`KoruVoice`, AVSpeechSynthesizer) et Unity (TextToSpeech sur Android, `KoruSpeech.mm` sur iOS) le disent. Avec le balayage, la voix **nomme chaque bouton quand il s'allume** (balayage sonore, sans jamais couper ce qui se passe), et un bouton « Réécouter » redit les dernières phrases ; il s'allume lui aussi au balayage, après les boutons du jeu, pour être atteint au contacteur |
 | Vibrations | oui, non (le téléphone vibre aux moments importants) |
 | Réduire les animations | oui, non (seuls les mouvements utiles restent) |
 | Détails du décor | légers, moyens, riches : la portée de vue, l'herbe épaisse et la faune ; un écran plus calme et un téléphone moins sollicité (navigateur et Unity) |

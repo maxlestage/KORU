@@ -231,6 +231,23 @@ pub fn play(props: &str) -> Node {
         Some(steps % count)
     };
 
+    // What scanning lights up in turn: the buttons of the game, then "listen again".
+    let scan_count = move || game.with(|g| g.actions().len() + usize::from(g.settings.read_aloud));
+    // "Listen again": the last thing said, or the last line of the story.
+    let replay = move || {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let rate = game.with(|g| g.settings.speech_rate());
+            let again = said.get();
+            let again = if again.is_empty() {
+                log.with(|l| l.last().map(|s| text::speakable(s)).unwrap_or_default())
+            } else {
+                again
+            };
+            crate::client::speak(&again, text::speech_lang(gl), rate);
+        }
+    };
+
     let play = move |command: Command| {
         let mut events = Vec::new();
         game.update(|g| events = g.apply(command).unwrap_or_default());
@@ -331,7 +348,11 @@ pub fn play(props: &str) -> Node {
                         // Scanning with "read aloud": the voice names each button as it
                         // lights up, so nothing needs to be read on screen.
                         let (read, rate, labels) = game.with(|g| {
-                            let labels: Vec<String> = g.actions().iter().map(|a| text::action(a, g, gl)).collect();
+                            let mut labels: Vec<String> = g.actions().iter().map(|a| text::action(a, g, gl)).collect();
+                            // "Listen again" lights up last.
+                            if g.settings.read_aloud {
+                                labels.push(text::ui("listen_again", gl).to_owned());
+                            }
                             (g.settings.read_aloud, g.settings.speech_rate(), labels)
                         });
                         let round = scan_start.get() as u64;
@@ -426,27 +447,18 @@ pub fn play(props: &str) -> Node {
                     .collect()
             })
         }))
-        // "Read aloud": hear the last sentences again.
+        // "Read aloud": hear the last sentences again. While scanning, it lights up after
+        // the buttons of the game, so a switch reaches it too.
         .child(div().class("glisten").children_dyn(move || {
             if !game.with(|g| g.settings.read_aloud) {
                 return Vec::new();
             }
+            let here = lit(scan_count()) == Some(game.with(|g| g.actions().len()));
             vec![button()
-                .class("gtoggle")
+                .class(if here { "gtoggle is-lit" } else { "gtoggle" })
                 .attr("type", "button")
-                .on_click(move |_e| {
-                    #[cfg(target_arch = "wasm32")]
-                    {
-                        let rate = game.with(|g| g.settings.speech_rate());
-                        let again = said.get();
-                        let again = if again.is_empty() {
-                            log.with(|l| l.last().map(|s| text::speakable(s)).unwrap_or_default())
-                        } else {
-                            again
-                        };
-                        crate::client::speak(&again, text::speech_lang(gl), rate);
-                    }
-                })
+                .attr("aria-current", if here { "true" } else { "false" })
+                .on_click(move |_e| replay())
                 .child(span().attr("aria-hidden", "true").html(icon("sound")))
                 .child(span().text(text::ui("listen_again", gl)))
                 .into()]
@@ -457,7 +469,7 @@ pub fn play(props: &str) -> Node {
                 let labels: Vec<String> = actions.iter().map(|a| text::action(a, g, gl)).collect();
                 (actions, labels)
             });
-            let lit = lit(actions.len());
+            let lit = lit(scan_count());
             actions
                 .into_iter()
                 .zip(labels)
@@ -490,8 +502,10 @@ pub fn play(props: &str) -> Node {
                 .attr("type", "button")
                 .on_click(move |_e| {
                     let actions = game.with(|g| g.actions());
-                    if let Some(i) = lit(actions.len()) {
-                        play(actions[i].clone());
+                    match lit(scan_count()) {
+                        Some(i) if i < actions.len() => play(actions[i].clone()),
+                        Some(_) => replay(),
+                        None => {}
                     }
                 })
                 .child(span().attr("aria-hidden", "true").html(icon("tap")))

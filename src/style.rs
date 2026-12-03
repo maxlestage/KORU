@@ -524,7 +524,7 @@ button{font:inherit;color:inherit}
 .game.is-contrast .gbtn--main{background:#ffe14d;color:#000;border-color:#ffe14d}
 .game.is-contrast .gbtn .icon{color:currentColor}
 /* Scanning: the lit button, and the big button that chooses it */
-.game .gbtn.is-lit{outline:4px solid var(--sun);outline-offset:3px;transform:scale(1.04);box-shadow:0 0 0 8px rgba(255,207,110,.3)}
+.game .gbtn.is-lit,.game .glisten .gtoggle.is-lit{outline:4px solid var(--sun);outline-offset:3px;transform:scale(1.04);box-shadow:0 0 0 8px rgba(255,207,110,.3)}
 .gscan{position:sticky;bottom:calc(var(--bar) + .5rem + env(safe-area-inset-bottom));z-index:5}
 .gchoose{display:flex;align-items:center;justify-content:center;gap:.75rem;width:100%;min-height:calc(4.5rem * var(--gscale));border:0;border-radius:1.4rem;background:linear-gradient(135deg,#ffe29b,var(--sun) 50%,#ffab4a);color:#2a1a05;font-weight:900;font-size:calc(1rem * var(--gscale));cursor:pointer;box-shadow:0 12px 30px -10px rgba(0,0,0,.6)}
 .gchoose .icon{width:calc(1.6rem * var(--gscale));height:calc(1.6rem * var(--gscale))}
