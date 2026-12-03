@@ -748,6 +748,9 @@ pub struct OpenStage {
     pub loot: Vec<Thing>,
     /// Where the battle takes place, the ally's spot, the wild creature and the camera.
     pub battle: Option<OpenBattle>,
+    /// What the player rides, if anything (`horse`, `bike`, `motorbike`, `quad`): the
+    /// team is then out of sight.
+    pub riding: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -843,6 +846,7 @@ pub fn open_stage(game: &Game) -> OpenStage {
         wilds,
         loot,
         battle,
+        riding: game.riding.map(|m| m.key()),
     }
 }
 

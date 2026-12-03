@@ -124,6 +124,7 @@ pub fn icon(name: &str) -> String {
         "up" => "M12 19V5M6 11l6-6 6 6",
         "right" => "M5 12h14M13 6l6 6-6 6",
         "down" => "M12 5v14M6 13l6 6 6-6",
+        "forward" => "M5 6l6 6-6 6M12 6l6 6-6 6",
         "pause" => "M9 6v12M15 6v12",
         "play" => "M8 5l11 7-11 7z",
         "home" => "M4 11l8-7 8 7v9h-5v-6H9v6H4z",

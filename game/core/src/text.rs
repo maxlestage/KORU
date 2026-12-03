@@ -297,6 +297,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             ],
             "listen_again" => ["Réécouter", "Listen again", "Escuchar otra vez"],
             "more_actions" => ["Autres actions", "More actions", "Más acciones"],
+            "auto_walk" => ["Avancer tout seul", "Walk on its own", "Avanzar solo"],
             "camera_left" => [
                 "Tourner la vue à gauche",
                 "Turn the view left",
@@ -536,10 +537,11 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 22] = [
+pub const UI_KEYS: [&str; 23] = [
     "story_recap",
     "listen_again",
     "more_actions",
+    "auto_walk",
     "camera_left",
     "camera_right",
     "camera_closer",
@@ -928,6 +930,29 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         ),
         Command::Leave => pick(lang, ["S'éloigner", "Walk away", "Alejarse"]).into(),
         Command::Dive => pick(lang, ["Plonger", "Dive", "Bucear"]).into(),
+        Command::Ride { mount } => {
+            let what: T3 = match mount {
+                crate::data::Mount::Horse => ["à cheval", "a horse", "a caballo"],
+                crate::data::Mount::Bike => ["le vélo", "the bike", "la bici"],
+                crate::data::Mount::Motorbike => ["la moto", "the motorbike", "la moto"],
+                crate::data::Mount::Quad => ["le quad", "the quad", "el quad"],
+            };
+            let verb: T3 = match (mount, game.riding.is_some()) {
+                (crate::data::Mount::Horse, false) => ["Monter", "Ride", "Montar"],
+                (_, false) => ["Prendre", "Take", "Coger"],
+                (crate::data::Mount::Horse, true) => {
+                    ["Changer : monter", "Change: ride", "Cambiar: montar"]
+                }
+                (_, true) => ["Changer : prendre", "Change: take", "Cambiar: coger"],
+            };
+            format!(
+                "{} {} {}",
+                mount_icon(*mount),
+                pick(lang, verb),
+                pick(lang, what)
+            )
+        }
+        Command::GetOff => pick(lang, ["Descendre", "Get off", "Bajar"]).into(),
         Command::Follow => {
             let (target, who) = game.story_target().unwrap_or(([0, 0], None));
             let name = match who {
@@ -1191,6 +1216,37 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             "Una sola criatura juega a la vez.",
         ])
         .into(),
+        Event::Mounted { mount } => {
+            let what: T3 = match mount {
+                crate::data::Mount::Horse => ["montes à cheval", "ride a horse", "montas a caballo"],
+                crate::data::Mount::Bike => ["prends le vélo", "take the bike", "coges la bici"],
+                crate::data::Mount::Motorbike => ["prends la moto", "take the motorbike", "coges la moto"],
+                crate::data::Mount::Quad => ["prends le quad", "take the quad", "coges el quad"],
+            };
+            match lang {
+                Lang::Fr => format!(
+                    "{} Tu {} ! Ton équipe file se reposer ; elle revient dès que tu descends.",
+                    mount_icon(*mount),
+                    what[0]
+                ),
+                Lang::En => format!(
+                    "{} You {}! Your team slips away to rest; it comes back as soon as you get off.",
+                    mount_icon(*mount),
+                    what[1]
+                ),
+                Lang::Es => format!(
+                    "{} ¡{}! Tu equipo se va a descansar; vuelve en cuanto bajes.",
+                    mount_icon(*mount),
+                    capital_first(what[2])
+                ),
+            }
+        }
+        Event::GotOff => pick(lang, [
+            "Tu descends. Ton équipe te rejoint !",
+            "You get off. Your team joins you!",
+            "Bajas. ¡Tu equipo se une a ti!",
+        ])
+        .into(),
         Event::Dived => pick(lang, [
             "🌊 Tu plonges… Quelque chose bouge dans l'eau bleue !",
             "🌊 You dive… Something moves in the blue water!",
@@ -1260,6 +1316,23 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Es => format!("🗺️ Se abre un nuevo camino: ¡{}!", zone(*z, lang)),
         },
     }
+}
+
+/// The picture of a mount.
+fn mount_icon(mount: crate::data::Mount) -> &'static str {
+    match mount {
+        crate::data::Mount::Horse => "🐴",
+        crate::data::Mount::Bike => "🚲",
+        crate::data::Mount::Motorbike => "🏍️",
+        crate::data::Mount::Quad => "🏁",
+    }
+}
+
+fn capital_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
 }
 
 /// The story of a built species: its shape, where it is met, and one of the habits of

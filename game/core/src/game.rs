@@ -79,6 +79,13 @@ pub enum Command {
     Leave,
     /// In the deep water of a lake: dive, and meet what lives there.
     Dive,
+    /// Get on a horse, a bike, a motorbike or a quad to go faster (or change to another
+    /// one): the team waits out of sight until the player gets off.
+    Ride {
+        mount: crate::data::Mount,
+    },
+    /// Get off: the team comes back.
+    GetOff,
     /// Talk with someone of the world (a person of the story or someone who lives there).
     Talk {
         id: u32,
@@ -210,6 +217,12 @@ pub enum Event {
     },
     /// The player dives under the surface.
     Dived,
+    /// The player gets on a mount; the team waits out of sight.
+    Mounted {
+        mount: crate::data::Mount,
+    },
+    /// The player gets off; the team comes back.
+    GotOff,
     /// The rival sends one of his creatures.
     RivalSends {
         species: SpeciesId,
@@ -374,6 +387,12 @@ pub struct Game {
     /// The story: the chapter reached.
     #[serde(default)]
     pub story: crate::story::Story,
+    /// What the player rides now, if anything (the team is then out of sight).
+    #[serde(default)]
+    pub riding: Option<crate::data::Mount>,
+    /// The mount chosen last, offered first.
+    #[serde(default)]
+    pub mount: crate::data::Mount,
 }
 
 /// The deep water of a lake within about 25 m of `p`, if there is one.
@@ -410,6 +429,8 @@ impl Game {
             loot: Vec::new(),
             next_id: 1,
             story: crate::story::Story::default(),
+            riding: None,
+            mount: crate::data::Mount::Horse,
         };
         let roll = game.rng.unit();
         game.team[0].sex = Some(crate::creature::Sex::of(SpeciesId::Fernu, roll));
@@ -1100,6 +1121,12 @@ impl Game {
         } else {
             self.explore_command(command, &mut events)?;
         }
+        // No riding into a battle or into deep water: the player gets off, and the team
+        // comes back.
+        if self.riding.is_some() && (self.battle.is_some() || world::deep_water(self.position)) {
+            self.riding = None;
+            events.push(Event::GotOff);
+        }
         self.check_quests(&mut events);
         self.populate();
         Ok(events)
@@ -1141,19 +1168,39 @@ impl Game {
                 if d <= FOLLOW_STOP {
                     return Err(GameError::NotNow);
                 }
-                let to = if d - FOLLOW_STOP <= STEP {
+                // Riding, the stretches are longer.
+                let step = if self.riding.is_some() {
+                    STEP * 2
+                } else {
+                    STEP
+                };
+                let to = if d - FOLLOW_STOP <= step {
                     self.before(target, FOLLOW_STOP)
                 } else {
                     let [x, z] = self.position;
                     [
-                        x + (target[0] - x) * STEP / d,
-                        z + (target[1] - z) * STEP / d,
+                        x + (target[0] - x) * step / d,
+                        z + (target[1] - z) * step / d,
                     ]
                 };
                 self.walk_to(to, events);
             }
             Command::Talk { id } => self.talk(id, events)?,
             Command::Dive => self.dive(events)?,
+            Command::Ride { mount } => {
+                if world::deep_water(self.position) || self.riding == Some(mount) {
+                    return Err(GameError::NotNow);
+                }
+                self.riding = Some(mount);
+                self.mount = mount;
+                events.push(Event::Mounted { mount });
+            }
+            Command::GetOff => {
+                if self.riding.take().is_none() {
+                    return Err(GameError::NotNow);
+                }
+                events.push(Event::GotOff);
+            }
             Command::PickUp { id } => self.pick_up(id, events)?,
             Command::Explore => {
                 if self.lead().is_none() {
@@ -1869,6 +1916,17 @@ impl Game {
         if self.lead().is_some() && world::deep_water(self.position) {
             out.push(Command::Dive);
         }
+        // Riding: get off, or change to the next mount; on foot, get on the last one.
+        match self.riding {
+            Some(m) => {
+                out.push(Command::GetOff);
+                out.push(Command::Ride { mount: m.next() });
+            }
+            None if !world::deep_water(self.position) => {
+                out.push(Command::Ride { mount: self.mount });
+            }
+            None => {}
+        }
         // The people around: talk with them.
         for n in self.nearby_people().into_iter().take(2) {
             out.push(Command::Talk { id: n.id });
@@ -2146,6 +2204,10 @@ mod tests {
                     to: PlaceId::Meadow
                 },
                 Command::Pet { slot: 0 },
+                // A horse to go faster.
+                Command::Ride {
+                    mount: crate::data::Mount::Horse
+                },
                 // Mamie Aroha, at the camp, starts the story.
                 Command::Talk { id: 0 },
             ]
@@ -2392,6 +2454,87 @@ mod tests {
             }
         }
         assert!(wet > 5, "{wet}");
+    }
+
+    #[test]
+    fn one_rides_a_horse_a_bike_a_motorbike_or_a_quad_and_gets_off_for_battles() {
+        use crate::data::Mount;
+        let mut game = Game::new(7);
+        // On foot: the last mount is offered (the horse at first).
+        assert!(game.actions().contains(&Command::Ride {
+            mount: Mount::Horse
+        }));
+        assert!(!game.actions().contains(&Command::GetOff));
+        assert_eq!(game.apply(Command::GetOff), Err(GameError::NotNow));
+        let events = game
+            .apply(Command::Ride {
+                mount: Mount::Horse,
+            })
+            .unwrap();
+        assert!(events.contains(&Event::Mounted {
+            mount: Mount::Horse
+        }));
+        assert_eq!(game.riding, Some(Mount::Horse));
+        // Riding: get off, or change to the next one.
+        let actions = game.actions();
+        assert!(actions.contains(&Command::GetOff));
+        assert!(actions.contains(&Command::Ride { mount: Mount::Bike }));
+        for m in [Mount::Bike, Mount::Motorbike, Mount::Quad] {
+            game.apply(Command::Ride { mount: m }).unwrap();
+            assert_eq!(game.riding, Some(m));
+        }
+        assert_eq!(game.mount, Mount::Quad);
+        assert_eq!(Mount::Quad.next(), Mount::Horse);
+        assert!(Mount::ALL.iter().all(|m| m.speed() > 1.5));
+        // Every button and event has words in every language.
+        for lang in crate::text::Lang::ALL {
+            for c in game.actions() {
+                assert!(!crate::text::action(&c, &game, lang).is_empty());
+            }
+            assert!(crate::text::describe(&Event::Mounted { mount: Mount::Quad }, lang).len() > 10);
+            assert!(crate::text::describe(&Event::GotOff, lang).len() > 10);
+        }
+        let events = game.apply(Command::GetOff).unwrap();
+        assert!(events.contains(&Event::GotOff) && game.riding.is_none());
+        // The last one is offered next time.
+        assert!(
+            game.actions()
+                .contains(&Command::Ride { mount: Mount::Quad })
+        );
+        // A battle: the player gets off first.
+        let mut game = Game::new(21);
+        let meadow = world::region(PlaceId::Meadow).center;
+        game.apply(Command::Ride {
+            mount: Mount::Horse,
+        })
+        .unwrap();
+        game.apply(Command::Walk {
+            x: meadow[0] + 20,
+            z: meadow[1],
+        })
+        .unwrap();
+        assert_eq!(game.riding, Some(Mount::Horse), "riding through the meadow");
+        let id = game.nearby_wilds()[0].id;
+        let events = game.apply(Command::Approach { id }).unwrap();
+        assert!(game.battle.is_some());
+        assert!(game.riding.is_none() && events.contains(&Event::GotOff));
+        // Not in deep water.
+        let lake = (0..400)
+            .flat_map(|i| (0..400).map(move |j| [-20_000 + i * 100, -20_000 + j * 100]))
+            .find(|p| world::deep_water(*p))
+            .expect("a lake");
+        let mut game = Game::new(7);
+        game.position = lake;
+        assert!(
+            !game
+                .actions()
+                .iter()
+                .any(|c| matches!(c, Command::Ride { .. }))
+        );
+        assert_eq!(
+            game.apply(Command::Ride { mount: Mount::Bike }),
+            Err(GameError::NotNow)
+        );
     }
 
     #[test]

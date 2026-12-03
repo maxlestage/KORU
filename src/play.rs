@@ -193,7 +193,8 @@ fn command_icon(command: &Command) -> &'static str {
         Command::Befriend { item: None } => "hand",
         Command::Befriend { .. } => "heart",
         Command::Switch { .. } => "mirror",
-        Command::Leave => "down",
+        Command::Leave | Command::GetOff => "down",
+        Command::Ride { .. } => "speed",
         _ => "pointer",
     }
 }
@@ -437,6 +438,23 @@ pub fn play(props: &str) -> Node {
                             stick(_el.clone(), play_first);
                         }),
                 )
+                // Walking on its own, straight ahead of the view, without holding the
+                // joystick: one hand is free, and the view buttons steer. The joystick
+                // still takes over while touched; a battle stops it.
+                .child({
+                    let label = text::ui("auto_walk", gl);
+                    button()
+                        .class("gcruise")
+                        .attr("type", "button")
+                        .attr("aria-pressed", "false")
+                        .attr("aria-label", label)
+                        .attr("title", label)
+                        .on_click(move |_e| {
+                            #[cfg(target_arch = "wasm32")]
+                            cruise(!CRUISE.with(std::cell::Cell::get), play_first);
+                        })
+                        .child(span().attr("aria-hidden", "true").html(icon("forward")))
+                })
                 // The view, beside the joystick, for one hand: turn it, bring it closer or
                 // further (a drag and a pinch on the world do the same).
                 .child(div().class("gview").children(
@@ -955,8 +973,32 @@ fn js_seed() -> u64 {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// Walking on its own (the « Avancer tout seul » button).
+    static CRUISE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Starts or stops walking on its own, and shows it on the button.
+#[cfg(target_arch = "wasm32")]
+fn cruise(on: bool, play: impl Fn(Vec<Command>)) {
+    CRUISE.with(|c| c.set(on));
+    if let Ok(Some(b)) = crate::client::document().query_selector(".gcruise") {
+        let _ = b.set_attribute("aria-pressed", if on { "true" } else { "false" });
+    }
+    if on {
+        crate::client::world3d::drive(0.0, 1.0);
+    } else {
+        crate::client::world3d::drive(0.0, 0.0);
+        if let Some(c) = crate::client::world3d::settle() {
+            play(vec![c]);
+        }
+    }
+}
+
 /// The joystick and the arrow keys: while one is held, the character keeps walking that
-/// way, a step every quarter of a second.
+/// way, a step every quarter of a second. Let go while walking on its own, it goes on
+/// straight ahead of the view.
 #[cfg(target_arch = "wasm32")]
 fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
     use std::cell::Cell;
@@ -1026,6 +1068,10 @@ fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
             held.set(false);
             push.set((0.0, 0.0));
             place(0.0, 0.0);
+            if CRUISE.with(Cell::get) {
+                crate::client::world3d::drive(0.0, 1.0);
+                return;
+            }
             // Let go: a few steps to stop, and the game learns where.
             crate::client::world3d::drive(0.0, 0.0);
             if let Some(c) = crate::client::world3d::settle() {
@@ -1073,6 +1119,10 @@ fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
                     if y != 0.0 { 0.0 } else { ky },
                 );
                 keys.set((nx, ny));
+                if (nx, ny) == (0.0, 0.0) && CRUISE.with(Cell::get) {
+                    crate::client::world3d::drive(0.0, 1.0);
+                    return;
+                }
                 crate::client::world3d::drive(nx, ny);
                 if (nx, ny) == (0.0, 0.0)
                     && let Some(c) = crate::client::world3d::settle()
@@ -1083,9 +1133,18 @@ fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
         });
     }
     crate::client::every(250, move || {
-        let (x, y) = if held.get() { push.get() } else { keys.get() };
-        if let Some(c) = crate::client::world3d::steer(x, y) {
-            play(vec![c]);
+        let (mut x, mut y) = if held.get() { push.get() } else { keys.get() };
+        let cruising = CRUISE.with(Cell::get) && (x, y) == (0.0, 0.0);
+        if cruising {
+            (x, y) = (0.0, 1.0);
+            // The view may have turned: straight ahead of it again.
+            crate::client::world3d::drive(x, y);
+        }
+        match crate::client::world3d::steer(x, y) {
+            Some(c) => play(vec![c]),
+            // A battle (or the end of the game): no more walking on its own.
+            None if cruising => cruise(false, play),
+            None => {}
         }
     });
 }
