@@ -329,6 +329,7 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
             ],
             K::Detail => ["Détails du décor", "Scenery detail", "Detalle del paisaje"],
             K::Character => ["Personnage", "Character", "Personaje"],
+            K::ReadAloud => ["Lire à voix haute", "Read aloud", "Leer en voz alta"],
         },
     )
 }
@@ -376,6 +377,7 @@ pub fn setting_value(
         K::HighContrast => on_off(s.high_contrast),
         K::Gentle => on_off(s.gentle),
         K::Scan => on_off(s.scan),
+        K::ReadAloud => on_off(s.read_aloud),
         K::Character => match lang {
             Lang::Fr => format!("Personnage {}", u16::from(s.character) + 1),
             Lang::En => format!("Character {}", u16::from(s.character) + 1),
@@ -463,6 +465,11 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Less scenery: a calmer screen and a lighter load for the phone.",
                 "Menos paisaje: una pantalla más tranquila y menos carga para el teléfono.",
             ],
+            K::ReadAloud => [
+                "Une voix lit ce qui se passe : les paroles des gens, les combats, les découvertes.",
+                "A voice reads what happens: what people say, battles, discoveries.",
+                "Una voz lee lo que pasa: lo que dice la gente, los combates, los descubrimientos.",
+            ],
             K::Character => [
                 "Choisis ton personnage parmi 250 jeunes explorateurs et exploratrices.",
                 "Choose your character among 250 young explorers.",
@@ -470,6 +477,44 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
             ],
         },
     )
+}
+
+/// What a tap made happen, as one text for the device's voice to read (the "read aloud"
+/// setting): the sentences of the events, without the pictures (emoji, arrows, dots) a
+/// voice would spell out. Empty when there is nothing to say (walking).
+pub fn spoken(events: &[Event], lang: Lang) -> String {
+    events
+        .iter()
+        .map(|e| speakable(&describe(e, lang)))
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A sentence as a voice should read it: letters, digits and punctuation kept, pictures
+/// dropped, the minus sign of damage written as a dash, spaces tidied.
+pub fn speakable(line: &str) -> String {
+    const PUNCTUATION: &str = ".,;:!?'\u{2019}\"«»()-–—…¡¿%/";
+    let kept: String = line
+        .chars()
+        .map(|c| if c == '\u{2212}' { '-' } else { c })
+        .filter(|c| c.is_alphanumeric() || c.is_whitespace() || PUNCTUATION.contains(*c))
+        .collect();
+    let mut s = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    // A picture inside brackets leaves them empty.
+    for empty in ["( )", "()"] {
+        s = s.replace(empty, "");
+    }
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim_matches(|c: char| c.is_whitespace() || c == '—' || c == '–' || c == '-' || c == '·')
+        .to_owned()
+}
+
+/// The language of the voice: a BCP 47 tag the browser, iOS and Android understand.
+pub fn speech_lang(lang: Lang) -> &'static str {
+    pick(lang, ["fr-FR", "en-GB", "es-ES"])
 }
 
 /// The keys of [`ui`].
@@ -1370,6 +1415,37 @@ fn kin_story(i: u16, lang: Lang) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_voice_reads_sentences_not_pictures() {
+        let events = [
+            Event::Walked { x: 10, z: 20 },
+            Event::Dived,
+            Event::StoryAdvanced { chapter: 1 },
+        ];
+        for lang in Lang::ALL {
+            let said = spoken(&events, lang);
+            assert!(!said.is_empty());
+            assert!(
+                said.chars().all(|c| c.is_alphanumeric()
+                    || c.is_whitespace()
+                    || ".,;:!?'\u{2019}\"«»()-–—…¡¿%/".contains(c)),
+                "{said}"
+            );
+            assert!(!said.starts_with(' ') && !said.contains("  "), "{said}");
+        }
+        assert!(spoken(&events, Lang::Fr).starts_with("Tu plonges"));
+        assert_eq!(spoken(&events[..1], Lang::Fr), "");
+        assert_eq!(
+            speakable("⚔ Kaï envoie Braiso (niv. 9) !"),
+            "Kaï envoie Braiso (niv. 9) !"
+        );
+        assert_eq!(
+            speakable("Fernu utilise Charge (\u{2212}6)."),
+            "Fernu utilise Charge (-6)."
+        );
+        assert_eq!(speech_lang(Lang::Es), "es-ES");
+    }
     use crate::game::Game;
 
     #[test]

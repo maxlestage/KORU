@@ -250,6 +250,12 @@ pub fn play(props: &str) -> Node {
             game.with(|g| crate::client::world3d::show(g, effects));
             game.with(|g| crate::client::store(SAVE_KEY, Some(&g.save())));
             log.with(|l| crate::client::store(LOG_KEY, serde_json::to_string(l).ok().as_deref()));
+            // "Read aloud": the device's voice says what happened (nothing while walking).
+            let (read, rate) = game.with(|g| (g.settings.read_aloud, g.settings.speech_rate()));
+            let said = text::spoken(&events, gl);
+            if read && !said.is_empty() {
+                crate::client::speak(&said, text::speech_lang(gl), rate);
+            }
             if game.with(|g| g.settings.haptics) {
                 let pattern = haptic(&events);
                 if pattern > 0 {

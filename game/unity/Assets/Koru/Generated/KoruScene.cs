@@ -229,4 +229,54 @@ namespace Koru
             }
         }
     }
+    /// "Read aloud": hands the sentence the game chose (KoruSpeakDto) to the phone's own
+    /// voice. Platform glue only: what to say, in which language and how fast come from
+    /// the game logic. Android: TextToSpeech; iOS: AVSpeechSynthesizer (KoruSpeech.mm).
+    public static class KoruVoice
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern void KoruSpeak(string text, string lang, float rate);
+#endif
+#if UNITY_ANDROID && !UNITY_EDITOR
+        static AndroidJavaObject tts;
+        static volatile bool ready;
+        static KoruSpeakDto waiting;
+
+        /// Told by Android when the voice is ready.
+        sealed class Ready : AndroidJavaProxy
+        {
+            public Ready() : base("android.speech.tts.TextToSpeech$OnInitListener") { }
+            public void onInit(int status) { ready = status == 0; }
+        }
+#endif
+
+        public static void Say(KoruSpeakDto s)
+        {
+            if (s == null || string.IsNullOrEmpty(s.text)) return;
+#if UNITY_IOS && !UNITY_EDITOR
+            KoruSpeak(s.text, s.lang, s.rate);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            if (tts == null)
+            {
+                var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                tts = new AndroidJavaObject("android.speech.tts.TextToSpeech", activity, new Ready());
+            }
+            if (!ready)
+            {
+                // The voice is still starting: this sentence is said with the next one.
+                waiting = s;
+                return;
+            }
+            string text = waiting != null ? waiting.text + " " + s.text : s.text;
+            waiting = null;
+            var locale = new AndroidJavaClass("java.util.Locale").CallStatic<AndroidJavaObject>("forLanguageTag", s.lang);
+            tts.Call<int>("setLanguage", locale);
+            tts.Call<int>("setSpeechRate", s.rate);
+            // QUEUE_FLUSH (0): what was still being said stops.
+            tts.Call<int>("speak", text, 0, new AndroidJavaObject("android.os.Bundle"), "koru");
+#endif
+        }
+    }
 }

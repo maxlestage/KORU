@@ -181,7 +181,9 @@ pub unsafe extern "C" fn koru_game_new(
 }
 
 /// Plays one command (JSON, as listed in the `actions` of the state). Returns
-/// `{"ok":true,"events":[{"event":…,"text":"…"}],"state":…}` or `{"ok":false,"error":…}`.
+/// `{"ok":true,"events":[{"event":…,"text":"…"}],"speak":…,"state":…}` or
+/// `{"ok":false,"error":…}`. `speak` is `{"text","lang","rate"}` for the device's voice
+/// when the player chose "read aloud" (null otherwise, or when there is nothing to say).
 ///
 /// # Safety
 /// `game` comes from [`koru_game_new`]; `command` is a valid NUL-terminated string.
@@ -214,8 +216,17 @@ pub unsafe extern "C" fn koru_game_apply(
                 .collect();
             let effects = koru_view::stage::effects(&raw);
             g.effects = effects.clone();
+            // "Read aloud": what the device's voice says, cleaned of pictures.
+            let said = text::spoken(&raw, g.lang);
+            let speak = (g.game.settings.read_aloud && !said.is_empty()).then(|| {
+                serde_json::json!({
+                    "text": said,
+                    "lang": text::speech_lang(g.lang),
+                    "rate": g.game.settings.speech_rate(),
+                })
+            });
             to_c(
-                serde_json::json!({ "ok": true, "events": events, "effects": effects, "state": snapshot(g) })
+                serde_json::json!({ "ok": true, "events": events, "effects": effects, "speak": speak, "state": snapshot(g) })
                     .to_string(),
             )
         }
@@ -334,7 +345,7 @@ mod tests {
             assert_eq!(state["story"]["recap"].as_array().unwrap().len(), 0);
             assert_eq!(state["labels"]["story_recap"], "Relire l'histoire");
             let screen = state["settings_screen"].as_array().unwrap();
-            assert_eq!(screen.len(), 11);
+            assert_eq!(screen.len(), 12);
             // The character picker: 250 choices, its key as Unity reads it.
             let character = screen.iter().find(|r| r["key"] == "character").unwrap();
             assert_eq!(character["choices"].as_array().unwrap().len(), 250);
@@ -347,6 +358,21 @@ mod tests {
                     .unwrap(),
                 first["command"]
             );
+
+            // Silent by default; with "read aloud", the voice confirms the new setting.
+            assert!(result["speak"].is_null());
+            let read = screen
+                .iter()
+                .find(|r| r["key"] == "read_aloud")
+                .unwrap()["choices"][1]["command_json"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let read = CString::new(read).unwrap();
+            let result = take(koru_game_apply(game, read.as_ptr()));
+            assert_eq!(result["speak"]["text"], "Réglages enregistrés.");
+            assert_eq!(result["speak"]["lang"], "fr-FR");
+            assert_eq!(result["speak"]["rate"], 1.0);
 
             let bad = CString::new("{\"type\":\"fight\",\"slot\":0}").unwrap();
             assert_eq!(take(koru_game_apply(game, bad.as_ptr()))["ok"], false);

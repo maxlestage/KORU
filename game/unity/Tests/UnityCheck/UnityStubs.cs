@@ -334,4 +334,24 @@ namespace UnityEngine
     {
         public static void Vibrate() { }
     }
+
+    public class AndroidJavaObject : IDisposable
+    {
+        public AndroidJavaObject(string className, params object[] args) { }
+        public void Call(string methodName, params object[] args) { }
+        public ReturnType Call<ReturnType>(string methodName, params object[] args) { return default(ReturnType); }
+        public ReturnType CallStatic<ReturnType>(string methodName, params object[] args) { return default(ReturnType); }
+        public FieldType GetStatic<FieldType>(string fieldName) { return default(FieldType); }
+        public void Dispose() { }
+    }
+
+    public class AndroidJavaClass : AndroidJavaObject
+    {
+        public AndroidJavaClass(string className) : base(className) { }
+    }
+
+    public class AndroidJavaProxy
+    {
+        public AndroidJavaProxy(string javaInterface) { }
+    }
 }

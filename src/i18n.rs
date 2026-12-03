@@ -361,7 +361,7 @@ pub static FR: Texts = Texts {
         ),
         (
             "Retours multisensoriels",
-            "Vibrations, sons et repères visuels confirment chaque action.",
+            "Vibrations, sons et repères visuels confirment chaque action ; une voix peut lire les textes.",
         ),
         (
             "Sauvegarde continue",
@@ -777,7 +777,7 @@ pub static EN: Texts = Texts {
         ),
         (
             "Multisensory feedback",
-            "Vibrations, sounds and visual cues confirm every action.",
+            "Vibrations, sounds and visual cues confirm every action; a voice can read the texts aloud.",
         ),
         (
             "Continuous saving",
@@ -1184,7 +1184,7 @@ pub static ES: Texts = Texts {
         ),
         (
             "Respuestas multisensoriales",
-            "Vibraciones, sonidos y señales visuales confirman cada acción.",
+            "Vibraciones, sonidos y señales visuales confirman cada acción; una voz puede leer los textos.",
         ),
         (
             "Guardado continuo",
