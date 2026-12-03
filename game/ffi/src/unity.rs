@@ -71,6 +71,7 @@ namespace Koru
         [DllImport(Lib)] public static extern void koru_view_free(IntPtr model);
         [DllImport(Lib)] public static extern void koru_view_pose(uint anim, float phase, float amount, float time, [MarshalAs(UnmanagedType.I1)] bool calm, [Out] float[] pose);
         [DllImport(Lib)] public static extern IntPtr koru_view_image(byte[] name, uint size);
+        [DllImport(Lib)] public static extern IntPtr koru_game_map_image(IntPtr game, uint size, float turn);
         [DllImport(Lib)] public static extern uint koru_view_image_size(IntPtr image);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_image_copy(IntPtr image, [Out] byte[] rgba);
         [DllImport(Lib)] public static extern void koru_view_image_free(IntPtr image);
@@ -148,6 +149,9 @@ namespace Koru
         public string Save() { return KoruNative.Take(KoruNative.koru_game_save(game)); }
         /// The staging of the 3D scene now (JSON).
         public string Stage() { return KoruNative.Take(KoruNative.koru_game_stage(game)); }
+        /// The little map around the player, turned so that the camera looks up (an image
+        /// to free with `koru_view_image_free`).
+        public IntPtr MapImage(uint size, float turn) { return KoruNative.koru_game_map_image(game, size, turn); }
         public bool SetLanguage(string code) { return KoruNative.koru_game_set_lang(game, KoruNative.Utf8(code)); }
         /// The game itself, for the director of the 3D world (koru_director_show).
         public IntPtr Handle { get { return game; } }
@@ -294,6 +298,7 @@ namespace Koru
         void Refresh(KoruStateDto now)
         {
             state = now;
+            mapStale = true;
             scene.Haptics = state.settings == null || state.settings.haptics;
             scene.Show(client);
         }
@@ -423,6 +428,46 @@ namespace Koru
                 b.Append(c);
             }
             return b.ToString().Trim();
+        }
+
+        Texture2D mapTexture;
+        float mapTurn, mapTime = -1f;
+        bool mapStale = true;
+
+        /// The little map at the top: what is around, the way the camera looks up. Drawn by
+        /// Rust again when the game changes or the camera turns.
+        void Minimap(Rect r)
+        {
+            if (client == null) return;
+            if (Event.current != null && Event.current.type == EventType.Repaint)
+            {
+                float turn = mapTurn;
+                var cam = Camera.main;
+                if (cam != null)
+                {
+                    var f = cam.transform.forward;
+                    if (f.x * f.x + f.z * f.z > 1e-6f) turn = -90f - Mathf.Atan2(-f.z, f.x) * Mathf.Rad2Deg;
+                }
+                bool turned = Mathf.Abs(Mathf.DeltaAngle(turn, mapTurn)) > 2f && Time.time - mapTime > 0.2f;
+                if (mapStale || turned || mapTexture == null)
+                {
+                    var handle = client.MapImage(192, turn);
+                    if (handle != IntPtr.Zero)
+                    {
+                        int s = (int)KoruNative.koru_view_image_size(handle);
+                        var rgba = new byte[s * s * 4];
+                        KoruNative.koru_view_image_copy(handle, rgba);
+                        KoruNative.koru_view_image_free(handle);
+                        if (mapTexture == null) mapTexture = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                        mapTexture.LoadRawTextureData(rgba);
+                        mapTexture.Apply();
+                    }
+                    mapTurn = turn;
+                    mapTime = Time.time;
+                    mapStale = false;
+                }
+            }
+            if (mapTexture != null) GUI.DrawTexture(r, mapTexture, ScaleMode.ScaleToFit);
         }
 
         Texture2D Image(string name, int size)
@@ -618,6 +663,15 @@ namespace Koru
                     if (GUI.Button(again, labels.listen_again, lit == buttons ? main : button)) KoruVoice.Say(lastSpeech);
                     y = again.yMax + pad;
                 }
+            }
+
+            // The little map, under the buttons at the top, on the side of the hand; not in a
+            // battle, nor where the buttons at the bottom would cover it.
+            if (!state.in_battle && lit < 0)
+            {
+                float ms = u * 4f;
+                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, settingsRect.yMax + pad), ms, ms);
+                if (mr.yMax < safe.yMax - u * 10f) Minimap(mr);
             }
 
             // Bottom: the buttons on the side of the hand that plays, the team on the other.
@@ -1989,6 +2043,7 @@ namespace UnityEngine
         public void SetParent(Transform parent) { }
         public void SetParent(Transform parent, bool worldPositionStays) { }
         public void LookAt(Vector3 worldPosition) { }
+        public Vector3 forward { get { return new Vector3(0, 0, 1); } }
     }
 
     public struct Vector2
@@ -2182,6 +2237,9 @@ namespace UnityEngine
         public static float Lerp(float a, float b, float t) { return a; }
         public static float Exp(float power) { return power; }
         public static float Abs(float f) { return f; }
+        public const float Rad2Deg = 57.29578f;
+        public static float Atan2(float y, float x) { return (float)Math.Atan2(y, x); }
+        public static float DeltaAngle(float current, float target) { return target - current; }
         public static float Sin(float f) { return f; }
         public static float Cos(float f) { return f; }
         public static float Repeat(float t, float length) { return t; }

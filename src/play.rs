@@ -979,76 +979,14 @@ fn bestiary(
     html
 }
 
-/// The little map around the player, as SVG: the deep water, the houses, the people,
-/// the creatures, the mounts to find and where the story goes next; the player in the
-/// middle, the way the camera looks up.
+/// The little map around the player, as SVG (drawn by `koru_view::map`), the way the
+/// camera looks up.
 fn map_svg(game: &Game) -> String {
-    use koru_view::map::{Mark, WATER_CELL, minimap};
-    let map = minimap(game);
-    let k = 46.0 / map.radius;
     #[cfg(target_arch = "wasm32")]
     let turn = crate::client::world3d::heading();
     #[cfg(not(target_arch = "wasm32"))]
     let turn = 0.0f32;
-    let mut out = format!(
-        r#"<svg viewBox="-50 -50 100 100" aria-hidden="true"><defs><clipPath id="gmap-clip"><circle r="47"/></clipPath></defs><circle r="47" class="gmap__land"/><g clip-path="url(#gmap-clip)"><g class="gmap__turn" transform="rotate({turn:.1})">"#
-    );
-    let c = WATER_CELL * k;
-    for w in &map.water {
-        out.push_str(&format!(
-            r#"<rect class="gmap__water" x="{:.1}" y="{:.1}" width="{c:.1}" height="{c:.1}" rx="{:.1}"/>"#,
-            w[0] * k - c / 2.0,
-            -w[1] * k - c / 2.0,
-            c / 2.5
-        ));
-    }
-    // The bigger marks last, on top.
-    let order = |m: &Mark| match m {
-        Mark::Home => 0,
-        Mark::Item => 1,
-        Mark::Person => 2,
-        Mark::Wild | Mark::Friend => 3,
-        Mark::Mount(_) => 4,
-        Mark::Story => 5,
-    };
-    let mut spots = map.spots.clone();
-    spots.sort_by_key(|s| order(&s.mark));
-    for s in &spots {
-        let (x, y) = (s.at[0] * k, -s.at[1] * k);
-        let mark = match s.mark {
-            Mark::Home => format!(
-                r#"<path class="gmap__home" d="M{:.1} {:.1}l4 -4 4 4v4h-8z"/>"#,
-                x - 4.0,
-                y
-            ),
-            Mark::Item => {
-                format!(r#"<circle class="gmap__item" cx="{x:.1}" cy="{y:.1}" r="1.6"/>"#)
-            }
-            Mark::Person => {
-                format!(r#"<circle class="gmap__person" cx="{x:.1}" cy="{y:.1}" r="2.2"/>"#)
-            }
-            Mark::Wild => {
-                format!(r#"<circle class="gmap__wild" cx="{x:.1}" cy="{y:.1}" r="2.6"/>"#)
-            }
-            Mark::Friend => {
-                format!(r#"<circle class="gmap__friend" cx="{x:.1}" cy="{y:.1}" r="2.6"/>"#)
-            }
-            Mark::Mount(_) => format!(
-                r#"<rect class="gmap__mount" x="{:.1}" y="{:.1}" width="6" height="6" rx="1.5" transform="rotate(45 {x:.1} {y:.1})"/>"#,
-                x - 3.0,
-                y - 3.0
-            ),
-            Mark::Story => format!(
-                r#"<path class="gmap__story" d="M{x:.1} {:.1}l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6z"/>"#,
-                y - 5.0
-            ),
-        };
-        out.push_str(&mark);
-    }
-    out.push_str(
-        r#"</g></g><path class="gmap__me" d="M0 -6l4.5 10-4.5-2.6-4.5 2.6z"/><circle r="47" class="gmap__rim"/></svg>"#,
-    );
-    out
+    koru_view::map::svg(&koru_view::map::minimap(game), turn)
 }
 
 /// A seed for a new game: the clock in the browser, fixed on the server.

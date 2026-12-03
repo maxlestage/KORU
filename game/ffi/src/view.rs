@@ -315,6 +315,27 @@ pub unsafe extern "C" fn koru_view_image(name: *const c_char, size: u32) -> *mut
         })
 }
 
+/// The little map around the player at `size × size` pixels, turned by `turn` degrees so
+/// that the way the camera looks is up (the same drawing as the website's). Free it with
+/// `koru_view_image_free`.
+///
+/// # Safety
+/// `game` comes from `koru_game_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_game_map_image(
+    game: *const KoruGame,
+    size: u32,
+    turn: f32,
+) -> *mut KoruImage {
+    let Some(g) = (unsafe { game.as_ref() }) else {
+        return ptr::null_mut();
+    };
+    let map = koru_view::map::minimap(&g.game);
+    let size = size.clamp(32, 512);
+    let image = texture::rasterise(&koru_view::map::svg(&map, turn), size);
+    Box::into_raw(Box::new(KoruImage(image.flipped())))
+}
+
 /// # Safety
 /// `image` comes from `koru_view_image`.
 #[unsafe(no_mangle)]
@@ -405,6 +426,24 @@ mod tests {
             let mut px = vec![0u8; 64 * 64 * 4];
             assert!(koru_view_image_copy(img, px.as_mut_ptr()));
             koru_view_image_free(img);
+        }
+    }
+
+    #[test]
+    fn the_little_map_crosses_the_bridge() {
+        unsafe {
+            let lang = CString::new("fr").unwrap();
+            let game = crate::koru_game_new(7, ptr::null(), lang.as_ptr());
+            let img = koru_game_map_image(game, 96, 45.0);
+            assert!(!img.is_null());
+            assert_eq!(koru_view_image_size(img), 96);
+            let mut px = vec![0u8; 96 * 96 * 4];
+            assert!(koru_view_image_copy(img, px.as_mut_ptr()));
+            // A round map: drawn in the middle.
+            assert!(px[(48 * 96 + 48) * 4 + 3] > 200);
+            koru_view_image_free(img);
+            assert!(koru_game_map_image(ptr::null(), 96, 0.0).is_null());
+            crate::koru_game_free(game);
         }
     }
 }
