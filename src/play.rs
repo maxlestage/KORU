@@ -1097,7 +1097,13 @@ fn card<F: Fn(Command) + Copy + 'static>(
                         t.play_level,
                         c.level,
                         text::kind(c.species, gl)
-                    ))),
+                    )))
+                    // Put away: it does not follow through the world.
+                    .child(span().class("gtag").text(if c.stowed {
+                        text::ui("stowed", gl)
+                    } else {
+                        ""
+                    })),
             )
             .child(div().class("gcard__bars").html(format!(
                 "{}{}{}",
@@ -1121,6 +1127,8 @@ fn card<F: Fn(Command) + Copy + 'static>(
                     Command::Reorder { from, to } if to < from => "up",
                     Command::Reorder { .. } => "down",
                     Command::ToRefuge { .. } => "home",
+                    Command::Stow { stowed: true, .. } => "pause",
+                    Command::Stow { stowed: false, .. } => "paw",
                     Command::UseItem { .. } => "leaf",
                     _ => "right",
                 };

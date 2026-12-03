@@ -194,11 +194,11 @@ namespace Koru
     [Serializable] public class KoruTapDto { public string[] list; }
     [Serializable] public class KoruPlaceDto { public string label; public float east; public float north; }
     [Serializable] public class KoruPlacesDto { public KoruPlaceDto[] list; }
-    [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; public int xp; public int xp_next; public string sex_name; }
+    [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; public int xp; public int xp_next; public string sex_name; public bool stowed; }
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string bag; public string bag_empty; public string bag_nothing_now; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string bag; public string bag_empty; public string bag_nothing_now; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
@@ -1145,7 +1145,7 @@ namespace Koru
         {
             GUI.Box(r, GUIContent.none, panel);
             Portrait(new Rect(r.x + pad, r.y + pad, u * 1.5f, u * 1.5f), c.key, c.stage);
-            string head = (position > 0 ? position + ". " : "") + c.name + "  " + c.level + "  ·  " + c.element;
+            string head = (position > 0 ? position + ". " : "") + c.name + "  " + c.level + "  ·  " + c.element + (c.stowed && state.labels != null ? "  " + state.labels.stowed : "");
             GUI.Label(new Rect(r.x + u * 2f, r.y + pad * 0.5f, r.width - u * 2.2f, u * 0.8f), head, text);
             Bar(new Rect(r.x + u * 2f, r.y + u * 0.95f, r.width - u * 2.4f, u * 0.28f), c.hp, c.max_hp, "bar_energy");
             Bar(new Rect(r.x + u * 2f, r.y + u * 1.3f, r.width - u * 2.4f, u * 0.2f), c.bond, 100, "bar_bond");

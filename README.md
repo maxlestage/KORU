@@ -316,6 +316,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   direction est calculée en Rust (`Director::head_for`, `Director::guide`,
   `map::from_map`) ; Unity l'appelle par `koru_director_head_for_map` et
   `koru_director_guide`.
+- **Choisir qui te suit** : chaque créature de l'équipe a un bouton « Ranger » / « Faire
+  sortir » (`Command::Stow`). Rangée, elle reste dans l'équipe et vient se battre, mais ne
+  suit plus le personnage dans le monde ; on peut toutes les ranger. Sa carte affiche
+  « 📦 Rangé » (site et Unity).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les

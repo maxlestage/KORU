@@ -82,6 +82,7 @@ fn creature(
         "can_evolve": c.can_evolve(), "actions": actions,
         "xp": c.xp, "xp_next": c.xp_to_next(), "sex": c.sex(), "sex_symbol": c.sex().symbol(),
         "sex_name": sex_name(c.sex(), g.lang),
+        "stowed": c.stowed,
     })
 }
 

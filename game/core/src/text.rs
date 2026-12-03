@@ -352,6 +352,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
                 "Nada que hacer con esto por ahora.",
             ],
             "big_map" => ["Grande carte", "Big map", "Mapa grande"],
+            "stowed" => ["📦 Rangé", "📦 Put away", "📦 Guardado"],
             "big_map_help" => [
                 "Touche un endroit : tu y vas tout seul.",
                 "Touch a place: you walk there on your own.",
@@ -601,7 +602,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 29] = [
+pub const UI_KEYS: [&str; 30] = [
     "story_recap",
     "listen_again",
     "more_actions",
@@ -609,6 +610,7 @@ pub const UI_KEYS: [&str; 29] = [
     "map",
     "big_map",
     "big_map_help",
+    "stowed",
     "bag",
     "bag_empty",
     "bag_nothing_now",
@@ -1126,6 +1128,15 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             };
             format!("{verb} · {}", creature(*from))
         }
+        Command::Stow { slot, stowed } => format!(
+            "{} · {}",
+            if *stowed {
+                pick(lang, ["Ranger", "Put away", "Guardar"])
+            } else {
+                pick(lang, ["Faire sortir", "Bring out", "Sacar"])
+            },
+            creature(*slot)
+        ),
         Command::ToRefuge { slot } => format!(
             "{} · {}",
             pick(lang, ["Au refuge", "To the refuge", "Al refugio"]),
@@ -1421,6 +1432,20 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Fr => format!("{} va se reposer au refuge.", name(*s, *stage)),
             Lang::En => format!("{} goes to rest at the refuge.", name(*s, *stage)),
             Lang::Es => format!("{} va a descansar al refugio.", name(*s, *stage)),
+        },
+        Event::Stowed {
+            species: s,
+            stage,
+            stowed: true,
+        } => match lang {
+            Lang::Fr => format!("{} est rangé : il ne te suit plus, mais viendra se battre.", name(*s, *stage)),
+            Lang::En => format!("{} is put away: it no longer follows you, but will come to fight.", name(*s, *stage)),
+            Lang::Es => format!("{} está guardado: ya no te sigue, pero vendrá a luchar.", name(*s, *stage)),
+        },
+        Event::Stowed { species: s, stage, .. } => match lang {
+            Lang::Fr => format!("{} sort et te suit.", name(*s, *stage)),
+            Lang::En => format!("{} comes out and follows you.", name(*s, *stage)),
+            Lang::Es => format!("{} sale y te sigue.", name(*s, *stage)),
         },
         Event::JoinedTeam { species: s, stage } => match lang {
             Lang::Fr => format!("{} rejoint l'équipe !", name(*s, *stage)),

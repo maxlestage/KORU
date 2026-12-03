@@ -60,6 +60,10 @@ pub struct Creature {
     /// Male, female or both (older saves get one when they are loaded).
     #[serde(default)]
     pub sex: Option<Sex>,
+    /// Put away: it stays in the team and comes out to fight, but does not follow the
+    /// player through the world.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stowed: bool,
 }
 
 /// What happened when a creature gained experience.
@@ -91,6 +95,7 @@ impl Creature {
             moves,
             bond: 0,
             sex: Some(Sex::of(species, 0.3)),
+            stowed: false,
         };
         creature.hp = creature.stats().hp;
         creature

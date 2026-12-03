@@ -583,6 +583,7 @@ html.calm .gstage:has(.gworld.is-live) .ghint,.game.is-calm .gstage:has(.gworld.
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gplace{text-align:right}
 .gstage:has(.gworld.is-live):has(.gfoe) .gmap{display:none}
 .gmap svg{width:100%;height:100%;display:block}
+.gtag:not(:empty){display:inline-block;margin-left:.35rem;padding:.05rem .45rem;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);font-size:.75rem;font-weight:800}
 .gbigmapbtn{display:none}
 .gstage:has(.gworld.is-live) .gbigmapbtn{display:flex;align-items:center;justify-content:center;position:absolute;z-index:4;right:.6rem;top:calc(1.6rem + 5.6rem * var(--gscale,1) + 2.75rem);min-width:2.75rem;min-height:2.75rem;padding:.3rem .7rem;border-radius:999px;border:2px solid rgba(201,247,201,.6);background:rgba(8,30,28,.78);color:var(--text);font-size:1.2rem}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gbigmapbtn{right:auto;left:.6rem}
