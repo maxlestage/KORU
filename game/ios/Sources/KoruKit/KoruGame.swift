@@ -149,6 +149,8 @@ public struct KoruState: Decodable, Equatable, Sendable {
     public let inventory: [KoruItem]
     /// Coins, earned in battles and quests, spent at the merchants'.
     public let coins: Int?
+    /// Arena badges: the champions beaten.
+    public let badges: Int?
     /// The bag, pocket by pocket.
     public let bag: [KoruBagEntry]?
     public let quest: KoruQuest?

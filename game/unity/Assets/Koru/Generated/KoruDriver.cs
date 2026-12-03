@@ -799,7 +799,7 @@ namespace Koru
             float bw = Mathf.Min(area.width * 0.4f, u * 5f);
             var close = new Rect(left ? area.x + pad : area.xMax - pad - bw, area.y + pad, bw, u * 1.4f);
             if (GUI.Button(close, labels.close ?? "×", main)) { bagOpen = false; return; }
-            GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.bag + "  ·  🪙 " + state.coins, title);
+            GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.bag + "  ·  🪙 " + state.coins + "  ·  🏅 " + state.badges, title);
             var entries = state.bag ?? new KoruBagEntryDto[0];
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
             if (entries.Length == 0)

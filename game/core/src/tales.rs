@@ -62,8 +62,43 @@ pub fn settlement(index: u32, kind: SettlementKind, lang: Lang) -> &'static str 
             ),
             SettlementKind::Village => pick(lang, ["Un village", "A village", "Un pueblo"]),
             SettlementKind::Town => pick(lang, ["Une ville", "A town", "Una ciudad"]),
+            SettlementKind::Arena => arena(crate::story::arena_element(index), lang),
         },
     }
+}
+
+/// The name of an arena, from its element.
+fn arena(e: crate::data::Element, lang: Lang) -> &'static str {
+    use crate::data::Element;
+    pick(
+        lang,
+        match e {
+            Element::Plant => [
+                "L'arène des Plantes",
+                "The Plant Arena",
+                "La arena de las Plantas",
+            ],
+            Element::Stone => [
+                "L'arène de la Pierre",
+                "The Stone Arena",
+                "La arena de la Piedra",
+            ],
+            Element::Light => [
+                "L'arène de la Lumière",
+                "The Light Arena",
+                "La arena de la Luz",
+            ],
+            Element::Water => ["L'arène de l'Eau", "The Water Arena", "La arena del Agua"],
+            Element::Fire => ["L'arène du Feu", "The Fire Arena", "La arena del Fuego"],
+            Element::Air => ["L'arène de l'Air", "The Air Arena", "La arena del Aire"],
+            Element::Fairy => [
+                "L'arène des Fées",
+                "The Fairy Arena",
+                "La arena de las Hadas",
+            ],
+            Element::Ice => ["L'arène de la Glace", "The Ice Arena", "La arena del Hielo"],
+        },
+    )
 }
 
 /// What a settlement is, in a few words.
@@ -83,6 +118,14 @@ pub fn settlement_kind(kind: SettlementKind, lang: Lang) -> &'static str {
                 "Un village autour de son puits. On s'y salue.",
                 "A village around its well. People greet each other.",
                 "Un pueblo alrededor de su pozo. La gente se saluda.",
+            ],
+        ),
+        SettlementKind::Arena => pick(
+            lang,
+            [
+                "Une arène : trois dresseurs à battre, puis le champion, et son badge.",
+                "An arena: three challengers to beat, then the champion, and their badge.",
+                "Una arena: tres retadores que vencer, luego el campeón, y su insignia.",
             ],
         ),
         SettlementKind::House => pick(
@@ -127,6 +170,30 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
                 "Encore merci pour ton aide ! Tout le village en parle.",
                 "Thanks again for your help! The whole village talks about it.",
                 "¡Gracias otra vez por tu ayuda! Todo el pueblo habla de ello.",
+            ],
+        )
+        .into(),
+        Line::ArenaLocked(left) => match lang {
+            Lang::Fr => format!("Je suis le champion de cette arène. Bats d'abord mes dresseurs : il en reste {left}."),
+            Lang::En => format!("I am the champion of this arena. Beat my challengers first: {left} left."),
+            Lang::Es => format!("Soy el campeón de esta arena. Vence antes a mis retadores: quedan {left}."),
+        }
+        .into(),
+        Line::ArenaChampionAsk => pick(
+            lang,
+            [
+                "Tu as battu mes trois dresseurs. À moi, maintenant ! Montre-moi ce que ton équipe sait faire.",
+                "You beat my three challengers. My turn now! Show me what your team can do.",
+                "Has vencido a mis tres retadores. ¡Ahora me toca a mí! Muéstrame lo que sabe hacer tu equipo.",
+            ],
+        )
+        .into(),
+        Line::ArenaChampionWon => pick(
+            lang,
+            [
+                "Quelle équipe ! Tu as gagné le badge de l'arène. Tiens, une graine d'éveil pour la route.",
+                "What a team! You won the arena badge. Here, an awakening seed for the road.",
+                "¡Qué equipo! Has ganado la insignia de la arena. Toma, una semilla del despertar para el camino.",
             ],
         )
         .into(),
