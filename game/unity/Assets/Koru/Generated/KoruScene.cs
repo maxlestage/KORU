@@ -234,14 +234,19 @@ namespace Koru
     /// the game logic. Android: TextToSpeech; iOS: AVSpeechSynthesizer (KoruSpeech.mm).
     public static class KoruVoice
     {
+        /// Whether the voice is naming a button (scanning), not telling what happened.
+        static bool announcing;
 #if UNITY_IOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")]
         static extern void KoruSpeak(string text, string lang, float rate);
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.I1)]
+        static extern bool KoruSpeaking();
 #endif
 #if UNITY_ANDROID && !UNITY_EDITOR
         static AndroidJavaObject tts;
         static volatile bool ready;
-        static KoruSpeakDto waiting;
+        static string waiting;
 
         /// Told by Android when the voice is ready.
         sealed class Ready : AndroidJavaProxy
@@ -249,31 +254,62 @@ namespace Koru
             public Ready() : base("android.speech.tts.TextToSpeech$OnInitListener") { }
             public void onInit(int status) { ready = status == 0; }
         }
-#endif
 
-        public static void Say(KoruSpeakDto s)
+        static bool Start()
         {
-            if (s == null || string.IsNullOrEmpty(s.text)) return;
-#if UNITY_IOS && !UNITY_EDITOR
-            KoruSpeak(s.text, s.lang, s.rate);
-#elif UNITY_ANDROID && !UNITY_EDITOR
             if (tts == null)
             {
                 var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
                 var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
                 tts = new AndroidJavaObject("android.speech.tts.TextToSpeech", activity, new Ready());
             }
-            if (!ready)
+            return ready;
+        }
+#endif
+
+        /// Says what happened, cutting off what was still being said.
+        public static void Say(KoruSpeakDto s)
+        {
+            if (s == null || string.IsNullOrEmpty(s.text)) return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!Start())
             {
                 // The voice is still starting: this sentence is said with the next one.
-                waiting = s;
+                waiting = waiting == null ? s.text : waiting + " " + s.text;
                 return;
             }
-            string text = waiting != null ? waiting.text + " " + s.text : s.text;
+            string text = waiting == null ? s.text : waiting + " " + s.text;
             waiting = null;
-            var locale = new AndroidJavaClass("java.util.Locale").CallStatic<AndroidJavaObject>("forLanguageTag", s.lang);
+            Speak(text, s.lang, s.rate);
+#else
+            Speak(s.text, s.lang, s.rate);
+#endif
+            announcing = false;
+        }
+
+        /// Names the button lit while scanning, unless the voice is still telling what
+        /// happened (that matters more). False when it stayed quiet, to try again later.
+        public static bool Announce(string text, string lang, float rate)
+        {
+            if (string.IsNullOrEmpty(text)) return true;
+#if UNITY_IOS && !UNITY_EDITOR
+            if (KoruSpeaking() && !announcing) return false;
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            if (!Start() || (tts.Call<bool>("isSpeaking") && !announcing)) return false;
+#endif
+            Speak(text, lang, rate);
+            announcing = true;
+            return true;
+        }
+
+        static void Speak(string text, string lang, float rate)
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            KoruSpeak(text, lang, rate);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            var locale = new AndroidJavaClass("java.util.Locale").CallStatic<AndroidJavaObject>("forLanguageTag", lang);
             tts.Call<int>("setLanguage", locale);
-            tts.Call<int>("setSpeechRate", s.rate);
+            tts.Call<int>("setSpeechRate", rate);
             // QUEUE_FLUSH (0): what was still being said stops.
             tts.Call<int>("speak", text, 0, new AndroidJavaObject("android.os.Bundle"), "koru");
 #endif

@@ -18,6 +18,8 @@ final class KoruKitTests: XCTestCase {
         // Nothing to read aloud: the player has not asked for it.
         XCTAssertNil(game.speech)
         XCTAssertEqual(after.settings.readAloud, false)
+        XCTAssertEqual(after.speechLang, "fr-FR")
+        XCTAssertTrue(after.actions.allSatisfy { !($0.spoken ?? "").isEmpty })
 
         let saved = game.save()
         let again = try KoruGame(save: saved, language: "es")

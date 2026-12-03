@@ -32,6 +32,11 @@ namespace Koru
         bool contrast;
         float lineStart;
         float scanStart;
+        // "Read aloud": the last thing said (to hear it again), and the lit button already
+        // named while scanning (its place, in which round of scanning).
+        KoruSpeakDto lastSpeech;
+        int announcedLit = -1;
+        float announcedRound = -1f;
         Vector2 downAt;
         bool down;
         Vector2 stick;
@@ -97,6 +102,7 @@ namespace Koru
             Refresh(result.state);
             scene.Feel(result.effects);
             KoruVoice.Say(result.speak);
+            if (result.speak != null && !string.IsNullOrEmpty(result.speak.text)) lastSpeech = result.speak;
             foreach (var e in result.events) log.Add(Plain(e.text));
             lineStart = Time.time;
             scanStart = Time.time;
@@ -356,6 +362,15 @@ namespace Koru
                     }
                     GUI.Label(new Rect(r.x + pad * 1.5f, r.y + pad * 0.7f + i * u * 0.75f, r.width - pad * 3, u * 0.8f), line, i == log.Count - 1 ? text : small);
                 }
+                y = r.yMax + pad * 0.5f;
+                // "Read aloud": hear the last sentences again.
+                if (state.settings != null && state.settings.read_aloud && lastSpeech != null)
+                {
+                    // On the side of the hand that plays.
+                    var again = new Rect(left ? r.x : r.xMax - u * 5f, y, u * 5f, u * 1.2f);
+                    if (GUI.Button(again, labels.listen_again, button)) KoruVoice.Say(lastSpeech);
+                    y = again.yMax + pad;
+                }
             }
 
             // Bottom: the buttons on the side of the hand that plays, the team on the other.
@@ -365,6 +380,13 @@ namespace Koru
             float bx = left ? safe.x + pad : safe.xMax - pad - bw;
             float by = safe.yMax - pad - bh;
             int lit = Lit(Mathf.Min(actions.Length, 6));
+            // Scanning with "read aloud": the voice names each button as it lights up.
+            if (lit >= 0 && state.settings.read_aloud && (lit != announcedLit || scanStart != announcedRound)
+                && KoruVoice.Announce(actions[lit].spoken, state.speech_lang, state.speech_rate))
+            {
+                announcedLit = lit;
+                announcedRound = scanStart;
+            }
             // Free movement: a joystick under the buttons, on the side of the hand that plays.
             if (!state.in_battle && lit < 0)
             {

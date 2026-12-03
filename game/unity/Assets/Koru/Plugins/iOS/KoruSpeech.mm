@@ -14,3 +14,8 @@ extern "C" void KoruSpeak(const char *text, const char *lang, float rate)
     [koruVoice stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
     [koruVoice speakUtterance:utterance];
 }
+
+extern "C" bool KoruSpeaking(void)
+{
+    return koruVoice != nil && koruVoice.speaking;
+}

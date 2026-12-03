@@ -81,9 +81,33 @@ pub fn vibrate(ms: u32) {
     let _ = window().navigator().vibrate_with_duration(ms);
 }
 
+thread_local! {
+    /// Whether the voice is saying a button's name (scanning), not what happened.
+    static ANNOUNCING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Reads `text` aloud with the browser's voice for `lang` (a BCP 47 tag), at `rate` (1:
 /// the voice's pace). What was still being read stops: the newest sentence matters most.
 pub fn speak(text: &str, lang: &str, rate: f32) {
+    say(text, lang, rate);
+    ANNOUNCING.with(|a| a.set(false));
+}
+
+/// Says the name of the button lit while scanning, unless the voice is still telling what
+/// happened (that matters more). False when it stayed quiet, to try again later.
+pub fn announce(text: &str, lang: &str, rate: f32) -> bool {
+    let busy = window()
+        .speech_synthesis()
+        .is_ok_and(|v| v.speaking() && !ANNOUNCING.with(|a| a.get()));
+    if busy {
+        return false;
+    }
+    say(text, lang, rate);
+    ANNOUNCING.with(|a| a.set(true));
+    true
+}
+
+fn say(text: &str, lang: &str, rate: f32) {
     let Ok(voice) = window().speech_synthesis() else {
         return;
     };

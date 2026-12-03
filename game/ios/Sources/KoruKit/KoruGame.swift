@@ -80,6 +80,8 @@ public struct KoruWild: Decodable, Equatable, Sendable {
 public struct KoruAction: Decodable, Equatable, Sendable {
     /// The localized label of the button.
     public let label: String
+    /// The label as the voice names it while scanning ("read aloud"): no pictures.
+    public let spoken: String?
     public let command: JSONValue
 }
 
@@ -122,6 +124,9 @@ public struct KoruState: Decodable, Equatable, Sendable {
     public let quest: KoruQuest?
     public let settings: KoruSettings
     public let actions: [KoruAction]
+    /// The voice of "read aloud": its language (BCP 47) and pace (1: usual).
+    public let speechLang: String?
+    public let speechRate: Double?
 }
 
 /// What the device's voice should say after a command, when the player chose "read
