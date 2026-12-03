@@ -663,7 +663,38 @@ pub fn play(props: &str) -> Node {
                                     #[cfg(target_arch = "wasm32")]
                                     map_touch(_el, koru_view::map::BIG_RADIUS, play_first, move || big_map.set(false));
                                 }),
-                        ),
+                        )
+                        // A button for each place to go: one press, for the switch, the
+                        // keyboard and screen readers.
+                        .child(div().class("gbigmap__go").children_dyn(move || {
+                            if !big_map.get() {
+                                return Vec::new();
+                            }
+                            let places = game.with(|g| {
+                                koru_view::map::places(&koru_view::map::map_around(g, koru_view::map::BIG_RADIUS), gl)
+                            });
+                            places
+                                .into_iter()
+                                .map(|place| {
+                                    let (_east, _north) = (place.east, place.north);
+                                    button()
+                                        .class("gmini")
+                                        .attr("type", "button")
+                                        .on_click(move |_e| {
+                                            #[cfg(target_arch = "wasm32")]
+                                            {
+                                                if CRUISE.with(std::cell::Cell::get) {
+                                                    cruise(false, play_first);
+                                                }
+                                                crate::client::world3d::head_for(_east, _north);
+                                            }
+                                            big_map.set(false);
+                                        })
+                                        .text(place.label)
+                                        .into()
+                                })
+                                .collect()
+                        })),
                 )
                 // The view, beside the joystick, for one hand: turn it, bring it closer or
                 // further (a drag and a pinch on the world do the same).

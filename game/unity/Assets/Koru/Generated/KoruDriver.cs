@@ -253,6 +253,7 @@ namespace Koru
         }
 
         Texture2D bigMapTexture;
+        KoruPlaceDto[] bigMapPlaces = new KoruPlaceDto[0];
         float bigMapTurn;
         bool bigMapStale = true;
 
@@ -268,7 +269,11 @@ namespace Koru
             GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.big_map, title);
             GUI.Label(new Rect(area.x + pad * 2, close.yMax + pad, area.width - pad * 4, u * 1.2f), labels.big_map_help, small);
             float top = close.yMax + pad * 2 + u * 1.2f;
-            float side = Mathf.Min(area.width - pad * 4, area.yMax - top - pad * 2);
+            // Under the map, a button for each place to go: one press (the switch too).
+            int rows = (bigMapPlaces.Length + 1) / 2;
+            float bh = u * 1.4f;
+            float below = rows * (bh + pad * 0.5f);
+            float side = Mathf.Min(area.width - pad * 4, area.yMax - top - pad * 3 - below);
             var r = new Rect(area.center.x - side * 0.5f, top, side, side);
             var e = Event.current;
             if (e != null && e.type == EventType.Repaint && (bigMapStale || bigMapTexture == null))
@@ -285,9 +290,26 @@ namespace Koru
                     bigMapTexture.LoadRawTextureData(rgba);
                     bigMapTexture.Apply();
                 }
+                string placesJson = client.MapPlaces(160f);
+                var places = string.IsNullOrEmpty(placesJson) ? null : JsonUtility.FromJson<KoruPlacesDto>("{\"list\":" + placesJson + "}");
+                bigMapPlaces = places != null && places.list != null ? places.list : new KoruPlaceDto[0];
                 bigMapStale = false;
             }
             if (bigMapTexture != null) GUI.DrawTexture(r, bigMapTexture, ScaleMode.ScaleToFit);
+            float colW = (area.width - pad * 5) * 0.5f;
+            for (int i = 0; i < bigMapPlaces.Length; i++)
+            {
+                var place = bigMapPlaces[i];
+                var b = new Rect(area.x + pad * 2 + (i % 2) * (colW + pad), r.yMax + pad + (i / 2) * (bh + pad * 0.5f), colW, bh);
+                if (GUI.Button(b, place.label, button))
+                {
+                    scene.HeadFor(place.east, place.north);
+                    cruising = false;
+                    bigMapOpen = false;
+                    mapStale = true;
+                    return;
+                }
+            }
             if (e != null && e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
             {
                 float half = Mathf.Max(1f, r.width * 0.5f);

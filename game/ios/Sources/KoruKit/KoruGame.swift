@@ -111,6 +111,14 @@ public struct KoruMapImage: Equatable, Sendable {
     public let rgba: [UInt8]
 }
 
+/// A place to go from the map, for a button: what it is, how far, which way (in the
+/// game's language), and where, in metres east and north of the player.
+public struct KoruMapPlace: Decodable, Equatable, Sendable {
+    public let label: String
+    public let east: Float
+    public let north: Float
+}
+
 public struct KoruSettings: Codable, Equatable, Sendable {
     public var hand: String
     public var textSpeed: String
@@ -232,6 +240,13 @@ public final class KoruGame {
     /// The whole game, to keep on the device (for example in a file of the app).
     public func save() -> String {
         Self.take(koru_game_save(handle))
+    }
+
+    /// The nearest place of each kind on the map, to go there with one press (for those
+    /// who cannot aim a touch: the switch, the keyboard, VoiceOver).
+    public func mapPlaces(radius: Float = KoruGame.bigMapRadius) -> [KoruMapPlace] {
+        let json = Self.take(koru_game_map_places(handle, radius))
+        return (try? JSONDecoder().decode([KoruMapPlace].self, from: Data(json.utf8))) ?? []
     }
 
     /// How far the little map shows, and the big one, in metres.

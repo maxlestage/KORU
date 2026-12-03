@@ -42,6 +42,10 @@ final class KoruKitTests: XCTestCase {
         let big = try XCTUnwrap(game.mapImage(size: 96, turn: 30, radius: KoruGame.bigMapRadius))
         XCTAssertEqual(big.size, 96)
         XCTAssertNotEqual(big.rgba, map.rgba)
+        // The places to go, one button each.
+        let places = game.mapPlaces()
+        XCTAssertGreaterThanOrEqual(places.count, 3)
+        XCTAssertTrue(places.allSatisfy { $0.label.contains(" m ") })
     }
 
     func testRefusesACommandThatDoesNotFit() throws {

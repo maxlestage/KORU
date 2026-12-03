@@ -25,6 +25,13 @@ namespace Koru
         /// to free with `koru_view_image_free`).
         /// The map around the player (radius in metres: 60 little, 160 big), as an image.
         public IntPtr MapImage(uint size, float turn, float radius) { return KoruNative.koru_game_map_image(game, size, turn, radius); }
+
+        /// The nearest place of each kind on the map, to go there with one press (JSON:
+        /// [{"label", "east", "north"}]).
+        public string MapPlaces(float radius)
+        {
+            return KoruNative.Take(KoruNative.koru_game_map_places(game, radius));
+        }
         public bool SetLanguage(string code) { return KoruNative.koru_game_set_lang(game, KoruNative.Utf8(code)); }
         /// The game itself, for the director of the 3D world (koru_director_show).
         public IntPtr Handle { get { return game; } }

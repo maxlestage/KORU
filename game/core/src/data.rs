@@ -639,7 +639,7 @@ pub const SPECIES: [Species; 10] = [
 pub const EVOLUTION: [(u8, u8); 2] = [(6, 25), (14, 60)];
 
 /// The highest level.
-pub const MAX_LEVEL: u8 = 30;
+pub const MAX_LEVEL: u16 = 500;
 
 // ----- Mounts --------------------------------------------------------------------------
 

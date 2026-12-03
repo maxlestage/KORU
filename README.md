@@ -316,12 +316,24 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   direction est calculée en Rust (`Director::head_for`, `Director::guide`,
   `map::from_map`) ; Unity l'appelle par `koru_director_head_for_map` et
   `koru_director_guide`.
+- **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
+  (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
+  côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les
+  bras et la tête sortent de l'eau (les épaules aussi sur place), sans ombre sur l'eau.
+- **Jusqu'au niveau 500** : les créatures ne s'arrêtent plus au niveau 30 ; les
+  créatures sauvages montent elles aussi avec la distance au campement, jusqu'à 500.
 - **Une grande carte** : le bouton 🗺️ sous le sac ouvre, par-dessus le monde, une carte
   de 160 m autour (au lieu de 60), grande comme l'écran : un toucher moins précis suffit
   pour choisir où aller, et elle se referme quand le personnage part. Même dessin en Rust
   (`map::map_around`, `map::BIG_RADIUS`) ; Unity l'ouvre avec son bouton « Carte »
   (`koru_game_map_image` et `koru_director_head_for_map` prennent le rayon), iOS avec
   `mapImage(size:turn:radius:)`.
+  Sous la carte, **un bouton par endroit où aller** : le plus proche de chaque sorte
+  (l'histoire, une créature sauvage, une déjà amie, quelqu'un, un objet, un véhicule,
+  une maison), avec la distance et la direction (« 🐾 Créature sauvage · 20 m au
+  nord-est ») : un seul appui, au clavier ou avec un lecteur d'écran, sans viser. Fait
+  en Rust (`map::places`), donné à Unity et à iOS par `koru_game_map_places`
+  (`mapPlaces(radius:)`), le personnage y va par `koru_director_head_for`.
 - **Moins de batterie, moins de chaleur** : le monde 3D ne se redessine qu'à 30 images
   par seconde quand quelque chose bouge (marche, combat, caméra, un doigt sur l'écran),
   15 juste après, 10 quand tout est immobile depuis quelques secondes, et plus du tout

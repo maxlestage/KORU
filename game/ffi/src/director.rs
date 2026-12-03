@@ -370,6 +370,22 @@ pub unsafe extern "C" fn koru_director_head_for_map(
     true
 }
 
+/// Walks on its own to the place `east`, `north` metres from the character (a place of
+/// `koru_game_map_places`).
+///
+/// # Safety
+/// `director` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_head_for(
+    director: *mut KoruDirector,
+    east: f32,
+    north: f32,
+) {
+    if let Some(d) = unsafe { director.as_mut() } {
+        d.director.head_for(east, north);
+    }
+}
+
 /// Forgets the place the little map pointed at (the joystick takes over).
 ///
 /// # Safety
@@ -583,6 +599,9 @@ mod tests {
             assert!(guide[0].hypot(guide[1]) > 0.9, "{guide:?}");
             koru_director_stop_heading(d);
             assert!(!koru_director_guide(d, guide.as_mut_ptr()));
+            koru_director_head_for(d, -20.0, 0.0);
+            assert!(koru_director_guide(d, guide.as_mut_ptr()));
+            koru_director_stop_heading(d);
             koru_director_show(d, game, now);
             let valley = koru_view_valley();
             assert!(crate::view::koru_view_part_count(valley) > 10);

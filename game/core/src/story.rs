@@ -622,7 +622,7 @@ pub fn rival_team(n: u8, lead: crate::data::Element) -> Vec<crate::Creature> {
     };
     list.into_iter()
         .map(|(s, level)| {
-            let mut c = crate::Creature::new(s, level);
+            let mut c = crate::Creature::new(s, u16::from(level));
             // Braiso has grown with him.
             if s == SpeciesId::Braiso && level >= 9 {
                 c.stage = if level >= 16 { 2 } else { 1 };
@@ -635,10 +635,10 @@ pub fn rival_team(n: u8, lead: crate::data::Element) -> Vec<crate::Creature> {
 
 /// Kaï's team for a rematch once the story is over: his last team, at the level of the
 /// player's creature in front (one below, the same, one above).
-pub fn rematch_team(level: u8, lead: crate::data::Element) -> Vec<crate::Creature> {
+pub fn rematch_team(level: u16, lead: crate::data::Element) -> Vec<crate::Creature> {
     rival_team(3, lead)
         .into_iter()
-        .zip([0u8, 1, 2])
+        .zip([0u16, 1, 2])
         .map(|(c, i)| {
             let level = (level + i)
                 .saturating_sub(1)

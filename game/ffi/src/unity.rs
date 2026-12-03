@@ -99,6 +99,8 @@ namespace Koru
         [DllImport(Lib)] public static extern IntPtr koru_director_settle(IntPtr director);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_head_for_map(IntPtr director, float u, float v, float turn, float radius);
         [DllImport(Lib)] public static extern void koru_director_stop_heading(IntPtr director);
+        [DllImport(Lib)] public static extern void koru_director_head_for(IntPtr director, float east, float north);
+        [DllImport(Lib)] public static extern IntPtr koru_game_map_places(IntPtr game, float radius);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_guide(IntPtr director, [Out] float[] stick);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
         [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
@@ -156,6 +158,13 @@ namespace Koru
         /// to free with `koru_view_image_free`).
         /// The map around the player (radius in metres: 60 little, 160 big), as an image.
         public IntPtr MapImage(uint size, float turn, float radius) { return KoruNative.koru_game_map_image(game, size, turn, radius); }
+
+        /// The nearest place of each kind on the map, to go there with one press (JSON:
+        /// [{"label", "east", "north"}]).
+        public string MapPlaces(float radius)
+        {
+            return KoruNative.Take(KoruNative.koru_game_map_places(game, radius));
+        }
         public bool SetLanguage(string code) { return KoruNative.koru_game_set_lang(game, KoruNative.Utf8(code)); }
         /// The game itself, for the director of the 3D world (koru_director_show).
         public IntPtr Handle { get { return game; } }
@@ -183,6 +192,8 @@ namespace Koru
 
     /// What a tap on the world means: commands (JSON strings) to try in order.
     [Serializable] public class KoruTapDto { public string[] list; }
+    [Serializable] public class KoruPlaceDto { public string label; public float east; public float north; }
+    [Serializable] public class KoruPlacesDto { public KoruPlaceDto[] list; }
     [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; public int xp; public int xp_next; public string sex_name; }
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
@@ -458,6 +469,7 @@ namespace Koru
         }
 
         Texture2D bigMapTexture;
+        KoruPlaceDto[] bigMapPlaces = new KoruPlaceDto[0];
         float bigMapTurn;
         bool bigMapStale = true;
 
@@ -473,7 +485,11 @@ namespace Koru
             GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.big_map, title);
             GUI.Label(new Rect(area.x + pad * 2, close.yMax + pad, area.width - pad * 4, u * 1.2f), labels.big_map_help, small);
             float top = close.yMax + pad * 2 + u * 1.2f;
-            float side = Mathf.Min(area.width - pad * 4, area.yMax - top - pad * 2);
+            // Under the map, a button for each place to go: one press (the switch too).
+            int rows = (bigMapPlaces.Length + 1) / 2;
+            float bh = u * 1.4f;
+            float below = rows * (bh + pad * 0.5f);
+            float side = Mathf.Min(area.width - pad * 4, area.yMax - top - pad * 3 - below);
             var r = new Rect(area.center.x - side * 0.5f, top, side, side);
             var e = Event.current;
             if (e != null && e.type == EventType.Repaint && (bigMapStale || bigMapTexture == null))
@@ -490,9 +506,26 @@ namespace Koru
                     bigMapTexture.LoadRawTextureData(rgba);
                     bigMapTexture.Apply();
                 }
+                string placesJson = client.MapPlaces(160f);
+                var places = string.IsNullOrEmpty(placesJson) ? null : JsonUtility.FromJson<KoruPlacesDto>("{\"list\":" + placesJson + "}");
+                bigMapPlaces = places != null && places.list != null ? places.list : new KoruPlaceDto[0];
                 bigMapStale = false;
             }
             if (bigMapTexture != null) GUI.DrawTexture(r, bigMapTexture, ScaleMode.ScaleToFit);
+            float colW = (area.width - pad * 5) * 0.5f;
+            for (int i = 0; i < bigMapPlaces.Length; i++)
+            {
+                var place = bigMapPlaces[i];
+                var b = new Rect(area.x + pad * 2 + (i % 2) * (colW + pad), r.yMax + pad + (i / 2) * (bh + pad * 0.5f), colW, bh);
+                if (GUI.Button(b, place.label, button))
+                {
+                    scene.HeadFor(place.east, place.north);
+                    cruising = false;
+                    bigMapOpen = false;
+                    mapStale = true;
+                    return;
+                }
+            }
             if (e != null && e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
             {
                 float half = Mathf.Max(1f, r.width * 0.5f);
@@ -1491,6 +1524,13 @@ namespace Koru
         {
             Wake();
             return director != IntPtr.Zero && KoruNative.koru_director_head_for_map(director, u, v, turn, radius);
+        }
+
+        /// Walks on its own to a place of the map (metres east and north).
+        public void HeadFor(float east, float north)
+        {
+            Wake();
+            if (director != IntPtr.Zero) KoruNative.koru_director_head_for(director, east, north);
         }
 
         /// Forgets the place of the little map (the joystick takes over).

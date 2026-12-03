@@ -514,6 +514,9 @@ pub fn model(n: u16, pose: Pose) -> Option<Model> {
                 mesh.uvs.push(v.uv);
             }
             mesh.indices = piece.indices.clone();
+            if TOPS.iter().any(|t| name.ends_with(t)) {
+                shade_cloth(&mut mesh);
+            }
             parts.push(Part::textured("person", tex, mesh));
         }
     }
@@ -532,17 +535,64 @@ pub fn model(n: u16, pose: Pose) -> Option<Model> {
         shoe.add(&hood(kit, sex, bones, top_colour), Place::at([0.0; 3]));
     }
     parts.push(Part::fixed("person", shoe));
-    parts.push(Part::fixed(
-        "shadow",
-        Mesh::default().with(
-            &Mesh::disc(0.34, glow(hex("#0d2a22")), 16),
-            Place::at([0.0, 0.01, 0.0]),
-        ),
-    ));
+    // A shadow on the ground; none in the water (the ripples show where one swims).
+    if !matches!(pose, Pose::Swim(_) | Pose::Float(_)) {
+        parts.push(Part::fixed(
+            "shadow",
+            Mesh::default().with(
+                &Mesh::disc(0.34, glow(hex("#0d2a22")), 16),
+                Place::at([0.0, 0.01, 0.0]),
+            ),
+        ));
+    }
     Some(Model {
         parts,
         environment: None,
     })
+}
+
+/// The cloth of a top, whose texture is plain: stitched bands at the hem, the collar and
+/// the ends of the sleeves, and soft shadows on the sides and underneath (under the arms,
+/// below the chest), so that it reads as fabric with volume and not as a flat shape.
+fn shade_cloth(mesh: &mut Mesh) {
+    if mesh.positions.is_empty() {
+        return;
+    }
+    let (mut low, mut high, mut wide) = (f32::MAX, f32::MIN, 0.0f32);
+    for p in &mesh.positions {
+        low = low.min(p[1]);
+        high = high.max(p[1]);
+        wide = wide.max(p[0].abs());
+    }
+    let tall = (high - low).max(0.01);
+    for i in 0..mesh.positions.len() {
+        let p = mesh.positions[i];
+        let n = mesh.normals[i];
+        let mut k = 1.0f32;
+        // Stitched bands: the hem, the collar, the cuffs.
+        if p[1] - low < tall * 0.045 {
+            k *= 0.8;
+        }
+        if high - p[1] < tall * 0.06 {
+            k *= 0.78;
+        }
+        if wide - p[0].abs() < wide * 0.05 {
+            k *= 0.8;
+        }
+        // Shadows: facing down (under the arms, the lower edge), facing sideways.
+        k *= 1.0 - 0.3 * (-n[1]).max(0.0) - 0.3 * n[0].abs();
+        // Lighter on the chest and the shoulders, a little darker towards the hem, and
+        // soft folds where the cloth gathers at the waist.
+        let h = (p[1] - low) / tall;
+        k *= 0.86 + 0.18 * h + 0.08 * n[1].max(0.0);
+        if h < 0.35 {
+            k *= 1.0 - 0.06 * ((p[0] * 38.0).sin() * 0.5 + 0.5) * (1.0 - h / 0.35);
+        }
+        let c = &mut mesh.colors[i];
+        for ch in c.iter_mut().take(3) {
+            *ch = (*ch * k).clamp(0.0, 1.0);
+        }
+    }
 }
 
 /// A sole or upper outline: a rounded foot shape, `length` long and `width` wide, the toe
@@ -954,6 +1004,26 @@ mod tests {
                     }
                 }
             }
+        }
+        // The tops are not one flat colour: bands and shadows give them volume.
+        let tee = everyone().iter().position(|p| p.top == 0).unwrap() as u16;
+        let m = model(tee, Pose::Idle(0)).unwrap();
+        let cloth = m
+            .parts
+            .iter()
+            .find(|p| p.texture.is_some_and(|t| t.starts_with("tee_")))
+            .unwrap();
+        let shades: std::collections::BTreeSet<u32> = cloth
+            .mesh
+            .colors
+            .iter()
+            .map(|c| (c[0] * 100.0) as u32)
+            .collect();
+        assert!(shades.len() > 10, "{}", shades.len());
+        // Swimming, no shadow on the water.
+        for pose in [Pose::Swim(2), Pose::Float(1)] {
+            let m = model(0, pose).unwrap();
+            assert!(m.parts.iter().all(|p| p.name != "shadow"));
         }
         assert_eq!(Pose::parse("walk3"), Some(Pose::Walk(3)));
         assert_eq!(Pose::parse(&Pose::Jog(4).key()), Some(Pose::Jog(4)));
