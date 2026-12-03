@@ -144,6 +144,11 @@ La CI compile le pont Rust pour iPhone (XCFramework, sur macOS), lance les tests
 Swift `KoruKit`, et compile les bibliothèques Android (`arm64-v8a`, `armeabi-v7a`,
 `x86_64`). Les fichiers produits se téléchargent depuis *Actions → (exécution) → Artifacts*.
 
+`KoruKit` donne à une app iOS tout ce que montrent le site et Unity : l'état typé (équipe,
+combat, quêtes, **sac** par poches avec les boutons possibles), une commande par geste, la
+voix, et **la petite carte** en image (`mapImage(size:turn:)`, RGBA, lignes du haut).
+Ses tests tournent aussi sous Linux contre la bibliothèque Rust compilée pour la machine.
+
 ### Unity (`game/unity`)
 
 Unity ne peut appeler une bibliothèque native que depuis du C#. Le projet Unity est donc

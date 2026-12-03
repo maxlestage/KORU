@@ -27,6 +27,19 @@ final class KoruKitTests: XCTestCase {
         XCTAssertThrowsError(try KoruGame(save: "{oops"))
     }
 
+    func testTheBagAndTheMap() throws {
+        let game = try KoruGame(seed: 7, language: "fr")
+        let bag = try XCTUnwrap(try game.state().bag)
+        XCTAssertEqual(bag.first?.pocket, "Baies")
+        XCTAssertTrue(bag.allSatisfy { $0.count > 0 && !$0.help.isEmpty })
+        let map = try XCTUnwrap(game.mapImage(size: 96, turn: 30))
+        XCTAssertEqual(map.size, 96)
+        XCTAssertEqual(map.rgba.count, 96 * 96 * 4)
+        // Round: clear in the corner, drawn in the middle.
+        XCTAssertEqual(map.rgba[3], 0)
+        XCTAssertGreaterThan(map.rgba[(48 * 96 + 48) * 4 + 3], 200)
+    }
+
     func testRefusesACommandThatDoesNotFit() throws {
         let game = try KoruGame(seed: 1)
         XCTAssertThrowsError(try game.play(.object(["type": .string("fight"), "slot": .number(0)])))
