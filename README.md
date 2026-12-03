@@ -363,7 +363,9 @@ créatures sont ses amies : on ne peut pas les adopter. Pendant le combat, « É
 de confiance (une pastille pleine par créature qui lui reste), et sa créature se tient
 devant lui, Kaï visible derrière. Perdre ne coûte rien (retour au
 campement, Kaï attend). Kaï grandit avec l'histoire, de la rivalité à l'amitié ; après le
-dénouement il reste près de sa grand-mère. Les parties sauvegardées avant Kaï reprennent
+dénouement il reste près de sa grand-mère, et propose une **revanche** à volonté (« ⚔ Revanche contre
+Kaï ») : sa dernière équipe, au niveau de la créature de tête, et une grande tisane et
+deux baies douces à chaque victoire. Les parties sauvegardées avant Kaï reprennent
 au même endroit de l'histoire (`Story::upgraded`).
 
 **Jouer d'une main** : quand la prochaine personne de l'histoire est loin, le bouton

@@ -793,12 +793,28 @@ impl Game {
                             line: Line::Ask(chapter),
                         });
                         // With a team all tired, he only boasts: rest first.
-                        if self.lead().is_some() {
-                            self.rival_battle(n, npc.at, events);
+                        if let Some(lead) = self.lead() {
+                            let team = crate::story::rival_team(n, self.team[lead].element());
+                            self.rival_battle(team, npc.at, events);
                         }
                         return Ok(());
                     }
                     Line::Ask(chapter)
+                }
+                // The story over, Kaï is up for a friendly rematch, as often as wished.
+                None if sp == crate::story::Speaker::Kai && self.battle.is_none() => {
+                    if let Some(lead) = self.lead() {
+                        let (level, element) = (self.team[lead].level, self.team[lead].element());
+                        events.push(Event::Said {
+                            id,
+                            role: npc.role,
+                            line: Line::RematchAsk,
+                        });
+                        let team = crate::story::rematch_team(level, element);
+                        self.rival_battle(team, npc.at, events);
+                        return Ok(());
+                    }
+                    Line::Chat(sp)
                 }
                 _ => Line::Chat(sp),
             },
@@ -812,7 +828,7 @@ impl Game {
     }
 
     /// Kaï sends his first creature; the others follow when it is tired.
-    fn rival_battle(&mut self, n: u8, kai: Point, events: &mut Vec<Event>) {
+    fn rival_battle(&mut self, mut rest: Vec<Creature>, kai: Point, events: &mut Vec<Event>) {
         // His creature comes out in front of him, the player faces it: never on the same
         // spot, so the battle can be framed.
         let d = world::distance(self.position, kai);
@@ -828,10 +844,6 @@ impl Game {
         };
         let (at, stand) = (towards(20), towards(50));
         self.walk_to(stand, events);
-        let lead = self
-            .lead()
-            .map_or(crate::data::Element::Plant, |l| self.team[l].element());
-        let mut rest = crate::story::rival_team(n, lead);
         let first = rest.remove(0);
         events.push(Event::RivalSends {
             species: first.species,
@@ -857,6 +869,16 @@ impl Game {
         use crate::story::{CHAPTERS, Line, Role, Speaker};
         let chapter = self.story.chapter;
         let Some(ch) = self.story.current() else {
+            // A rematch, the story over: a little something for the road.
+            events.push(Event::Said {
+                id: crate::story::rival(chapter).map_or(0, |k| k.id),
+                role: Role::Story(Speaker::Kai),
+                line: Line::RematchWon,
+            });
+            for (item, count) in [(ItemId::GreatTea, 1), (ItemId::SweetBerry, 2)] {
+                self.add_item(item, count);
+                events.push(Event::Gained { item, count });
+            }
             return;
         };
         if ch.speaker != Speaker::Kai {
@@ -2152,8 +2174,29 @@ mod tests {
         // Kaï stays by his grandmother.
         let kai = crate::story::rival(game.story.chapter).expect("Kaï at the camp");
         game.position = kai.at;
+        // ... and is up for a rematch, at the level of the creature in front.
+        let label =
+            crate::text::action(&Command::Talk { id: kai.id }, &game, crate::text::Lang::Fr);
+        assert!(label.contains("Revanche"), "{label}");
         let events = game.apply(Command::Talk { id: kai.id }).unwrap();
-        assert_eq!(said(&events), Some(Line::Chat(Speaker::Kai)));
+        assert_eq!(said(&events), Some(Line::RematchAsk));
+        let lead_level = game.team[0].level;
+        let b = game.battle.as_ref().expect("a rematch");
+        assert_eq!(b.rival_total, 3);
+        assert!(b.wild.level + 1 >= lead_level.min(crate::data::MAX_LEVEL));
+        let teas = game.count(ItemId::GreatTea);
+        let mut events = Vec::new();
+        for _ in 0..300 {
+            if game.battle.is_none() {
+                break;
+            }
+            game.team[0].restore();
+            events = game.apply(Command::Fight { slot: 0 }).unwrap();
+        }
+        assert!(game.battle.is_none());
+        assert_eq!(said(&events), Some(Line::RematchWon));
+        assert_eq!(game.count(ItemId::GreatTea), teas + 1);
+        assert!(game.story.done());
         // And it is saved.
         let back = Game::load(&game.save()).unwrap();
         assert!(back.story.done());

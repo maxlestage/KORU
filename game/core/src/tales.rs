@@ -103,6 +103,22 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
         Line::Ask(c) => ask(c, lang),
         Line::Chat(sp) => chat(sp, lang),
         Line::Villager(seed) => villager(seed, lang),
+        Line::RematchAsk => pick(
+            lang,
+            [
+                "Encore toi ! J'ai entraîné mon équipe tous les jours. Une revanche, pour le plaisir ?",
+                "You again! I've trained my team every day. A rematch, just for fun?",
+                "¡Tú otra vez! He entrenado a mi equipo todos los días. ¿Una revancha, por diversión?",
+            ],
+        ),
+        Line::RematchWon => pick(
+            lang,
+            [
+                "Encore gagné… Tu sais quoi ? J'adore perdre contre toi. Tiens, pour tes créatures. Reviens quand tu veux !",
+                "You won again… You know what? I love losing to you. Here, for your creatures. Come back any time!",
+                "Has vuelto a ganar… ¿Sabes qué? Me encanta perder contra ti. Toma, para tus criaturas. ¡Vuelve cuando quieras!",
+            ],
+        ),
     };
     match lang {
         Lang::Fr => format!("{} : « {said} »", who(role, lang)),
