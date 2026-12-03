@@ -253,6 +253,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   (animation de conduite de Quaternius), la caméra s'élève et recule un peu. On descend
   tout seul pour un combat ou dans l'eau profonde ; la dernière monture est retenue
   (`Command::Ride`, `Command::GetOff`, [`mount.rs`](game/view/src/mount.rs)).
+- **Avancer tout seul** : un bouton au-dessus du joystick (»») fait marcher, ou rouler,
+  tout droit sans tenir le joystick : une seule main suffit, et les boutons de la vue
+  tournent la direction. Toucher le joystick reprend la main ; le lâcher relance la
+  marche ; un combat l'arrête.
 - **Une meilleure caméra** : elle tourne autour du personnage sans jamais passer à
   travers, s'incline et se rapproche ou s'éloigne (en se rapprochant, elle descend un peu
   par-dessus l'épaule). Une colline entre elle et le personnage la rapproche, et les

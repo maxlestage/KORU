@@ -551,6 +551,13 @@ button{font:inherit;color:inherit}
 .gstage:has(.gworld.is-live):has(.gfoe) .gstick{display:none}
 .gstick__knob{position:absolute;left:30%;top:30%;width:40%;height:40%;border-radius:50%;background:linear-gradient(145deg,#c9f7c9,#5fd38d);box-shadow:0 .2rem .6rem rgba(0,0,0,.35);transition:transform .08s linear;pointer-events:none}
 .is-calm .gstick__knob{transition:none}
+.gcruise{display:none}
+.gstage:has(.gworld.is-live) .gcruise{display:grid;place-items:center;position:absolute;right:calc(.8rem + 2rem * var(--gscale,1));bottom:calc(1.4rem + 7.5rem * var(--gscale,1));width:calc(3.5rem * var(--gscale,1));height:calc(3.5rem * var(--gscale,1));padding:0;border-radius:1rem;border:2px solid rgba(201,247,201,.55);background:rgba(6,25,26,.62);color:#e9fff0;cursor:pointer;z-index:3;box-shadow:0 .3rem .9rem rgba(0,0,0,.3)}
+.game[data-hand=left] .gstage:has(.gworld.is-live) .gcruise{right:auto;left:calc(.8rem + 2rem * var(--gscale,1))}
+.gstage:has(.gworld.is-live):has(.gfoe) .gcruise{display:none}
+.gstage:has(.gworld.is-live) .gcruise[aria-pressed=true]{background:linear-gradient(145deg,#5fd38d,#2a9d63);border-color:#c9f7c9}
+.gcruise:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.gcruise .icon{width:1.7rem;height:1.7rem}
 .gview{display:none}
 .gstage:has(.gworld.is-live) .gview{display:grid;grid-template-columns:repeat(2,calc(3.5rem * var(--gscale,1)));gap:.5rem;position:absolute;bottom:.8rem;right:calc(1.4rem + 7.5rem * var(--gscale,1));z-index:3}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gview{right:auto;left:calc(1.4rem + 7.5rem * var(--gscale,1))}
