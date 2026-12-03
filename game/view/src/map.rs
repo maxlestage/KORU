@@ -170,6 +170,108 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
     }
 }
 
+/// A place to go from the map, for a button: one press and the character walks there
+/// (for those who cannot aim a touch: the switch, the keyboard, a screen reader).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Place {
+    pub mark: Mark,
+    /// Metres east and north of the player.
+    pub east: f32,
+    pub north: f32,
+    /// What it is, how far, which way: « 🐾 Créature sauvage · 20 m au nord-est ».
+    pub label: String,
+}
+
+fn tr(lang: Lang, t: [&'static str; 3]) -> &'static str {
+    match lang {
+        Lang::Fr => t[0],
+        Lang::En => t[1],
+        Lang::Es => t[2],
+    }
+}
+
+/// The way to a place, as a compass word (north is up on the map, as on its letters).
+fn way(east: f32, north: f32, lang: Lang) -> &'static str {
+    const WAYS: [[&str; 3]; 8] = [
+        ["au nord", "north", "al norte"],
+        ["au nord-est", "north-east", "al noreste"],
+        ["à l'est", "east", "al este"],
+        ["au sud-est", "south-east", "al sureste"],
+        ["au sud", "south", "al sur"],
+        ["au sud-ouest", "south-west", "al suroeste"],
+        ["à l'ouest", "west", "al oeste"],
+        ["au nord-ouest", "north-west", "al noroeste"],
+    ];
+    let angle = east.atan2(north).to_degrees().rem_euclid(360.0);
+    let i = ((angle + 22.5) / 45.0) as usize % 8;
+    tr(lang, WAYS[i])
+}
+
+/// The nearest place of each kind on the map, to go there with one press: the story
+/// first, then a wild creature, a known one, someone, something on the ground, a ride,
+/// a house. Places closer than 3 m are left out (already there).
+pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
+    let kinds: [(Mark, &str, [&str; 3]); 7] = [
+        (
+            Mark::Story,
+            "⭐",
+            ["L'histoire", "The story", "La historia"],
+        ),
+        (
+            Mark::Wild,
+            "🐾",
+            ["Créature sauvage", "Wild creature", "Criatura salvaje"],
+        ),
+        (
+            Mark::Friend,
+            "💗",
+            [
+                "Créature déjà amie",
+                "Creature already a friend",
+                "Criatura ya amiga",
+            ],
+        ),
+        (Mark::Person, "🧑", ["Quelqu'un", "Someone", "Alguien"]),
+        (Mark::Item, "✨", ["Un objet", "Something", "Un objeto"]),
+        (
+            Mark::Mount(Mount::Bike),
+            "🚲",
+            ["Un véhicule", "A ride", "Un vehículo"],
+        ),
+        (Mark::Home, "🏠", ["Une maison", "A house", "Una casa"]),
+    ];
+    let mut out = Vec::new();
+    for (kind, icon, name) in kinds {
+        let same = |m: &Mark| match (m, kind) {
+            (Mark::Mount(_), Mark::Mount(_)) => true,
+            (a, b) => *a == b,
+        };
+        let nearest = map
+            .spots
+            .iter()
+            .filter(|s| same(&s.mark))
+            .map(|s| (s, s.at[0].hypot(s.at[1])))
+            .filter(|(_, d)| *d >= 3.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let Some((spot, d)) = nearest else {
+            continue;
+        };
+        let metres = ((d / 5.0).round() * 5.0).max(5.0) as u32;
+        let (east, north) = (spot.at[0], spot.at[1]);
+        out.push(Place {
+            mark: spot.mark,
+            east,
+            north,
+            label: format!(
+                "{icon} {} · {metres} m {}",
+                tr(lang, name),
+                way(east, north, lang)
+            ),
+        });
+    }
+    out
+}
+
 /// Where the cardinal points stand on the map (before it turns): north up, east right.
 pub const COMPASS_RADIUS: f32 = 38.0;
 
@@ -345,6 +447,59 @@ mod tests {
         let mut map = minimap(&Game::new(21));
         map.goal = Some([10.0, 0.0]);
         assert!(svg(&map, 0.0, Lang::Fr).contains(r#"r="4.2""#));
+    }
+
+    #[test]
+    fn the_places_to_go_are_the_nearest_of_each_kind() {
+        let map = MiniMap {
+            radius: RADIUS,
+            cell: WATER_CELL,
+            water: Vec::new(),
+            spots: vec![
+                Spot {
+                    mark: Mark::Wild,
+                    at: [20.0, 20.0],
+                },
+                Spot {
+                    mark: Mark::Wild,
+                    at: [0.0, -8.0],
+                },
+                Spot {
+                    mark: Mark::Wild,
+                    at: [1.0, 1.0],
+                },
+                Spot {
+                    mark: Mark::Mount(Mount::Quad),
+                    at: [-30.0, 0.0],
+                },
+                Spot {
+                    mark: Mark::Story,
+                    at: [0.0, 50.0],
+                },
+            ],
+            goal: None,
+        };
+        let fr = places(&map, Lang::Fr);
+        assert_eq!(fr.len(), 3);
+        // The story first; the nearest wild creature (not the one already there).
+        assert_eq!(fr[0].mark, Mark::Story);
+        assert_eq!(fr[0].label, "⭐ L'histoire · 50 m au nord");
+        assert_eq!((fr[1].east, fr[1].north), (0.0, -8.0));
+        assert_eq!(fr[1].label, "🐾 Créature sauvage · 10 m au sud");
+        assert_eq!(fr[2].label, "🚲 Un véhicule · 30 m à l'ouest");
+        assert_eq!(
+            places(&map, Lang::En)[1].label,
+            "🐾 Wild creature · 10 m south"
+        );
+        assert_eq!(
+            places(&map, Lang::Es)[2].label,
+            "🚲 Un vehículo · 30 m al oeste"
+        );
+        assert_eq!(way(10.0, 10.0, Lang::Fr), "au nord-est");
+        assert_eq!(way(-10.0, -10.0, Lang::En), "south-west");
+        // A real game has places around the camp.
+        let game = Game::new(21);
+        assert!(places(&map_around(&game, BIG_RADIUS), Lang::Fr).len() >= 3);
     }
 
     #[test]

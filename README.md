@@ -322,6 +322,12 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   (`map::map_around`, `map::BIG_RADIUS`) ; Unity l'ouvre avec son bouton « Carte »
   (`koru_game_map_image` et `koru_director_head_for_map` prennent le rayon), iOS avec
   `mapImage(size:turn:radius:)`.
+  Sous la carte, **un bouton par endroit où aller** : le plus proche de chaque sorte
+  (l'histoire, une créature sauvage, une déjà amie, quelqu'un, un objet, un véhicule,
+  une maison), avec la distance et la direction (« 🐾 Créature sauvage · 20 m au
+  nord-est ») : un seul appui, au clavier ou avec un lecteur d'écran, sans viser. Fait
+  en Rust (`map::places`), donné à Unity et à iOS par `koru_game_map_places`
+  (`mapPlaces(radius:)`), le personnage y va par `koru_director_head_for`.
 - **Moins de batterie, moins de chaleur** : le monde 3D ne se redessine qu'à 30 images
   par seconde quand quelque chose bouge (marche, combat, caméra, un doigt sur l'écran),
   15 juste après, 10 quand tout est immobile depuis quelques secondes, et plus du tout

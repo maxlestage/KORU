@@ -8,6 +8,8 @@ namespace Koru
 
     /// What a tap on the world means: commands (JSON strings) to try in order.
     [Serializable] public class KoruTapDto { public string[] list; }
+    [Serializable] public class KoruPlaceDto { public string label; public float east; public float north; }
+    [Serializable] public class KoruPlacesDto { public KoruPlaceDto[] list; }
     [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; public int xp; public int xp_next; public string sex_name; }
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }

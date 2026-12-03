@@ -337,6 +337,26 @@ pub unsafe extern "C" fn koru_game_map_image(
     Box::into_raw(Box::new(KoruImage(image.flipped())))
 }
 
+/// The nearest place of each kind on the map of `radius` metres, to go there with one
+/// press (the switch, the keyboard): JSON `[{"label", "east", "north"}]`, the label in
+/// the game's language (« 🐾 Créature sauvage · 20 m au nord-est »), metres east and
+/// north of the player (for `koru_director_head_for`). Free with `koru_string_free`.
+///
+/// # Safety
+/// `game` comes from `koru_game_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_game_map_places(game: *const KoruGame, radius: f32) -> *mut c_char {
+    let Some(g) = (unsafe { game.as_ref() }) else {
+        return ptr::null_mut();
+    };
+    let map = koru_view::map::map_around(&g.game, radius);
+    let places: Vec<_> = koru_view::map::places(&map, g.lang)
+        .into_iter()
+        .map(|p| serde_json::json!({ "label": p.label, "east": p.east, "north": p.north }))
+        .collect();
+    to_c(serde_json::Value::Array(places).to_string())
+}
+
 /// # Safety
 /// `image` comes from `koru_view_image`.
 #[unsafe(no_mangle)]
@@ -444,6 +464,21 @@ mod tests {
             assert!(px[(48 * 96 + 48) * 4 + 3] > 200);
             koru_view_image_free(img);
             assert!(koru_game_map_image(ptr::null(), 96, 0.0, 60.0).is_null());
+            // The places to go, for a button each.
+            let places = koru_game_map_places(game, 160.0);
+            let json = std::ffi::CStr::from_ptr(places)
+                .to_str()
+                .unwrap()
+                .to_owned();
+            crate::koru_string_free(places);
+            let list: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
+            assert!(list.len() >= 3, "{json}");
+            assert!(
+                list.iter()
+                    .all(|p| p["label"].as_str().is_some_and(|l| l.contains(" m "))
+                        && p["east"].is_number())
+            );
+            assert!(koru_game_map_places(ptr::null(), 160.0).is_null());
             crate::koru_game_free(game);
         }
     }

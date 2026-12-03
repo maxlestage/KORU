@@ -121,6 +121,13 @@ namespace Koru
             return director != IntPtr.Zero && KoruNative.koru_director_head_for_map(director, u, v, turn, radius);
         }
 
+        /// Walks on its own to a place of the map (metres east and north).
+        public void HeadFor(float east, float north)
+        {
+            Wake();
+            if (director != IntPtr.Zero) KoruNative.koru_director_head_for(director, east, north);
+        }
+
         /// Forgets the place of the little map (the joystick takes over).
         public void StopHeading()
         {

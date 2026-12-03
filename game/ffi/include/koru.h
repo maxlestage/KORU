@@ -81,6 +81,10 @@ KoruImage *koru_view_image(const char *name, uint32_t size);
 /* The map of `radius` metres around the player (60 little, 160 big), turned by `turn`
    degrees (the way the camera looks is up). Free it with koru_view_image_free. */
 KoruImage *koru_game_map_image(const KoruGame *game, uint32_t size, float turn, float radius);
+/* The nearest place of each kind on the map of `radius` metres, to go there with one
+   press: JSON [{"label", "east", "north"}], the label in the game's language. Free with
+   koru_string_free. */
+char *koru_game_map_places(const KoruGame *game, float radius);
 uint32_t koru_view_image_size(const KoruImage *image);
 bool koru_view_image_copy(const KoruImage *image, uint8_t *out);
 void koru_view_image_free(KoruImage *image);
@@ -135,6 +139,9 @@ char *koru_director_settle(const KoruDirector *director);
    60 little or 160 big, turned by `turn` degrees): the character walks there on its
    own. False off the round map. */
 bool koru_director_head_for_map(KoruDirector *director, float u, float v, float turn, float radius);
+/* Walks on its own to the place `east`, `north` metres from the character (a place of
+   koru_game_map_places). */
+void koru_director_head_for(KoruDirector *director, float east, float north);
 /* Forgets the place of the little map (the joystick takes over). */
 void koru_director_stop_heading(KoruDirector *director);
 /* The joystick to the place of the little map in out[2] (0, 0 once there: settle).
