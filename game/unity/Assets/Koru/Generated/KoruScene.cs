@@ -23,6 +23,7 @@ namespace Koru
         readonly Dictionary<string, int> used = new Dictionary<string, int>();
         readonly float[] draw = new float[13];
         readonly float[] lens = new float[8];
+        readonly float[] focus = new float[3];
         readonly float[] light = new float[27];
 
         /// Vibrations (the player's "haptics" setting).
@@ -98,6 +99,18 @@ namespace Koru
             if (director != IntPtr.Zero) KoruNative.koru_director_orbit(director, degrees);
         }
 
+        /// Tilts the camera (a drag up or down the world): more looks down from higher.
+        public void Tilt(float degrees)
+        {
+            if (director != IntPtr.Zero) KoruNative.koru_director_tilt(director, degrees);
+        }
+
+        /// Brings the camera closer (below 1) or further (above 1).
+        public void Zoom(float factor)
+        {
+            if (director != IntPtr.Zero) KoruNative.koru_director_zoom(director, factor);
+        }
+
         static Color C(float[] e, int i)
         {
             return new Color(e[i], e[i + 1], e[i + 2], 1f);
@@ -168,6 +181,9 @@ namespace Koru
             view.fieldOfView = lens[6];
             // Nothing beyond the fog: lighter scenery draws less.
             view.farClipPlane = lens[7];
+            // The props between the camera and the character open around the line of sight.
+            Shader.SetGlobalVector("_KoruFocus", KoruNative.koru_director_focus(director, focus)
+                ? new Vector4(focus[0], focus[1], focus[2], 1f) : new Vector4(0f, 0f, 0f, 0f));
 
             // The endless land comes and goes by chunks, as the director says.
             while (KoruNative.koru_director_chunk_drop(director, cell))

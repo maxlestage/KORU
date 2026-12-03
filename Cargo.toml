@@ -52,6 +52,7 @@ web-sys = { version = "0.3.107", features = [
   "Navigator",
   "NodeList",
   "PointerEvent",
+  "WheelEvent",
   "HtmlCanvasElement",
   "HtmlImageElement",
   "Response",

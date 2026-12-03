@@ -34,6 +34,7 @@ Shader "Koru/Toon"
         float _Outline;
         float _Fog;
         float _Near;
+        float4 _KoruFocus;
         float _Detail;
         float _KoruWind;
         sampler2D _MainTex;
@@ -102,6 +103,25 @@ Shader "Koru/Toon"
             #endif
             return rgb;
         }
+
+        // Props right in front of the camera fade away, and those between the camera and
+        // the character open around the line of sight: a tree never hides it.
+        void SeeThrough(float3 world, float4 pos)
+        {
+            float2 pixel = floor(pos.xy);
+            float pattern = frac(sin(dot(pixel, float2(12.9898, 78.233))) * 43758.5453);
+            float dist = distance(_WorldSpaceCameraPos, world);
+            if (dist < _Near) clip((dist - _Near * 0.4) / (_Near * 0.6) - pattern);
+            if (_Near > 0 && _KoruFocus.w > 0)
+            {
+                float3 seg = _KoruFocus.xyz - _WorldSpaceCameraPos;
+                float len = max(length(seg), 1e-3);
+                float along = dot(world - _WorldSpaceCameraPos, seg) / len;
+                float off = distance(world, _WorldSpaceCameraPos + seg * saturate(along / len));
+                // Open in front of the character, never at it or behind it.
+                clip(max(smoothstep(0.45, 1.0, off / 1.7), 1 - smoothstep(0.25, 0.6, len - along)) - pattern);
+            }
+        }
         ENDCG
 
         // The outline: the back of a hull a little bigger than the shape.
@@ -128,6 +148,7 @@ Shader "Koru/Toon"
             fixed4 frag(v2f i) : SV_Target
             {
                 clip(_Outline - 0.0001);
+                SeeThrough(i.world, i.pos);
                 float3 base = GammaToLinearSpace(i.color.rgb);
                 return fixed4(Finish(base * 0.12 + float3(0.008, 0.012, 0.02), i.world), 1);
             }
@@ -162,14 +183,8 @@ Shader "Koru/Toon"
 
             fixed4 frag(v2f i) : SV_Target
             {
-                // Props right in front of the camera fade away instead of hiding the player.
+                SeeThrough(i.world, i.pos);
                 float dist = distance(_WorldSpaceCameraPos, i.world);
-                if (dist < _Near)
-                {
-                    float2 pixel = floor(i.pos.xy);
-                    float pattern = frac(sin(dot(pixel, float2(12.9898, 78.233))) * 43758.5453);
-                    clip((dist - _Near * 0.4) / (_Near * 0.6) - pattern);
-                }
                 float3 n = normalize(i.normal);
                 float3 v = normalize(_WorldSpaceCameraPos - i.world);
                 if (dot(n, v) < 0) n = -n;

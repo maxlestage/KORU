@@ -297,6 +297,22 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             ],
             "listen_again" => ["Réécouter", "Listen again", "Escuchar otra vez"],
             "more_actions" => ["Autres actions", "More actions", "Más acciones"],
+            "camera_left" => [
+                "Tourner la vue à gauche",
+                "Turn the view left",
+                "Girar la vista a la izquierda",
+            ],
+            "camera_right" => [
+                "Tourner la vue à droite",
+                "Turn the view right",
+                "Girar la vista a la derecha",
+            ],
+            "camera_closer" => [
+                "Rapprocher la vue",
+                "Bring the view closer",
+                "Acercar la vista",
+            ],
+            "camera_further" => ["Éloigner la vue", "Move the view back", "Alejar la vista"],
             _ => ["", "", ""],
         },
     )
@@ -520,10 +536,14 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 18] = [
+pub const UI_KEYS: [&str; 22] = [
     "story_recap",
     "listen_again",
     "more_actions",
+    "camera_left",
+    "camera_right",
+    "camera_closer",
+    "camera_further",
     "settings",
     "xp",
     "male",

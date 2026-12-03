@@ -108,6 +108,25 @@ pub unsafe extern "C" fn koru_director_camera(director: *const KoruDirector, out
     unsafe { ptr::copy_nonoverlapping(v.as_ptr(), out, v.len()) };
 }
 
+/// Writes 3 floats: the character the camera follows (its chest), whose props between
+/// it and the camera open around the line of sight. False (nothing written) in battles.
+///
+/// # Safety
+/// `director` comes from this library; `out` has room for 3 floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_focus(director: *const KoruDirector, out: *mut f32) -> bool {
+    let Some(d) = (unsafe { director.as_ref() }) else {
+        return false;
+    };
+    match d.director.focus() {
+        Some(at) if !out.is_null() => {
+            unsafe { ptr::copy_nonoverlapping(at.as_ptr(), out, 3) };
+            true
+        }
+        _ => false,
+    }
+}
+
 /// Writes the 27 floats of the light now (as `koru_view_environment`).
 ///
 /// # Safety
@@ -239,6 +258,30 @@ pub unsafe extern "C" fn koru_director_tap(
 pub unsafe extern "C" fn koru_director_orbit(director: *mut KoruDirector, degrees: f32) {
     if let Some(d) = unsafe { director.as_mut() } {
         d.director.orbit(degrees);
+    }
+}
+
+/// Tilts the camera by `degrees` (a drag up or down the world): more looks down from
+/// higher.
+///
+/// # Safety
+/// `director` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_tilt(director: *mut KoruDirector, degrees: f32) {
+    if let Some(d) = unsafe { director.as_mut() } {
+        d.director.tilt(degrees);
+    }
+}
+
+/// Brings the camera closer (`factor` below 1) or further (above 1): a pinch, the wheel,
+/// the buttons of the view.
+///
+/// # Safety
+/// `director` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_zoom(director: *mut KoruDirector, factor: f32) {
+    if let Some(d) = unsafe { director.as_mut() } {
+        d.director.zoom(factor);
     }
 }
 
@@ -380,6 +423,9 @@ mod tests {
             let mut cam = [0f32; 8];
             koru_director_camera(d, cam.as_mut_ptr());
             assert!(cam[6] >= 50.0 && cam[7] > 60.0);
+            let mut focus = [0f32; 3];
+            assert!(koru_director_focus(d, focus.as_mut_ptr()));
+            assert!(focus[1] > 0.0);
             let mut env = [0f32; 27];
             koru_director_environment(d, env.as_mut_ptr());
             assert!(env[10] > env[9]);

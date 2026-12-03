@@ -232,13 +232,23 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Toucher une créature** fait marcher jusqu'à elle ; un combat ne commence qu'avec le
   bouton « Rencontrer ». Au-dessus d'une espèce déjà amie flotte un cœur, et son bouton
   le dit (« ♥ déjà ami »).
-- **Nager et plonger** : les lacs des Terres sauvages ont un fond ; là où on n'a plus pied,
-  le personnage nage (crawl en avançant, sur place à l'arrêt, animations de la bibliothèque
-  libre de Quaternius) et les créatures flottent. « Plonger » fait rencontrer ce qui vit
+- **Nager et plonger** : dans toute eau, quelle qu'en soit la profondeur (les lacs des
+  Terres sauvages, le ruisseau de la vallée et ses bassins), le personnage nage (crawl en
+  avançant, sur place à l'arrêt, animations de la bibliothèque libre de Quaternius) et les
+  créatures flottent. Là où l'eau est profonde, « Plonger » fait rencontrer ce qui vit
   sous l'eau (`Command::Dive`).
-- **La caméra tourne** : glisser le doigt sur le monde fait tourner la caméra autour du
-  personnage, dans le navigateur comme dans Unity (`koru_director_orbit`) ; le joystick
-  suit la direction de la caméra.
+- **Une meilleure caméra** : elle tourne autour du personnage sans jamais passer à
+  travers, s'incline et se rapproche ou s'éloigne (en se rapprochant, elle descend un peu
+  par-dessus l'épaule). Une colline entre elle et le personnage la rapproche, et les
+  arbres ou maisons qui le cacheraient s'ouvrent autour de lui. En marchant, elle revient
+  doucement derrière le personnage, sauf juste après que le joueur l'a bougée, si le
+  personnage vient vers elle, ou avec « mouvements réduits ». Quatre boutons à côté du
+  joystick, du côté de la main qui joue, suffisent à une seule main : tourner à gauche, à
+  droite, rapprocher, éloigner. Glisser le doigt la fait aussi tourner (à la souris, aussi
+  l'incliner), pincer à deux doigts la rapproche. Le personnage reste au-dessus des
+  boutons de l'écran. Même directeur Rust pour le navigateur et Unity
+  (`koru_director_orbit`, `koru_director_tilt`, `koru_director_zoom`,
+  `koru_director_focus`) ; le joystick suit la direction de la caméra.
 - **Tous ensemble** : en combat, jusqu'à trois créatures de l'équipe jouent en même
   temps (la première avec l'attaque choisie, les autres avec leur meilleure), la
   créature sauvage joue avec l'une d'elles, et toutes gagnent de l'expérience.

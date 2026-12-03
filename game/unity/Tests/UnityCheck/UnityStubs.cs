@@ -140,7 +140,7 @@ namespace UnityEngine
     public enum CameraClearFlags { Skybox, SolidColor, Depth, Nothing }
     public enum LightType { Spot, Directional, Point }
     public enum LightShadows { None, Hard, Soft }
-    public enum EventType { MouseDown, MouseUp, MouseDrag, Repaint, Layout, Used }
+    public enum EventType { MouseDown, MouseUp, MouseDrag, ScrollWheel, Repaint, Layout, Used }
     public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad }
 
     [AttributeUsage(AttributeTargets.Method)]
@@ -191,6 +191,8 @@ namespace UnityEngine
     public class GUIContent
     {
         public static GUIContent none = new GUIContent();
+        public GUIContent() { }
+        public GUIContent(string text, string tooltip) { }
     }
 
     public static class GUI
@@ -198,6 +200,7 @@ namespace UnityEngine
         public static GUISkin skin { get; set; }
         public static void Label(Rect position, string text, GUIStyle style) { }
         public static bool Button(Rect position, string text, GUIStyle style) { return false; }
+        public static bool Button(Rect position, GUIContent content, GUIStyle style) { return false; }
         public static void Box(Rect position, GUIContent content, GUIStyle style) { }
         public static void DrawTexture(Rect position, Texture image, ScaleMode scaleMode) { }
         public static Vector2 BeginScrollView(Rect position, Vector2 scrollPosition, Rect viewRect) { return scrollPosition; }
@@ -210,6 +213,7 @@ namespace UnityEngine
         public EventType type { get; set; }
         public int button { get; set; }
         public Vector2 mousePosition { get; set; }
+        public Vector2 delta { get; set; }
         public void Use() { }
     }
 
@@ -246,6 +250,7 @@ namespace UnityEngine
         public static float Sin(float f) { return f; }
         public static float Cos(float f) { return f; }
         public static float Repeat(float t, float length) { return t; }
+        public static float Pow(float f, float p) { return f; }
     }
 
     public sealed class Camera : Behaviour
