@@ -69,6 +69,11 @@ fn xp(c: &koru_core::Creature, lang: GameLang) -> String {
     )
 }
 
+thread_local! {
+    /// The last evolution: the species, from and to which form (for its banner).
+    static EVOLVED: std::cell::Cell<Option<(koru_core::SpeciesId, u8, u8)>> = const { std::cell::Cell::new(None) };
+}
+
 /// The animation that follows the last tap, from its events.
 fn effect(events: &[Event]) -> &'static str {
     let has = |f: fn(&Event) -> bool| events.iter().any(f);
@@ -100,6 +105,16 @@ fn effect(events: &[Event]) -> &'static str {
 /// The scene, as HTML: rebuilt after every tap so its animations play again.
 fn scene(game: &Game, fx: &str, n: u32, lang: GameLang, t: &crate::i18n::Texts) -> String {
     let mut html = format!(r#"<div class="gscene {fx}" data-n="{n}">"#);
+    // An evolution: a flash of light, and the old name becoming the new one.
+    if fx == "fx-evolve"
+        && let Some((species, from, to)) = EVOLVED.with(std::cell::Cell::get)
+    {
+        html.push_str(&format!(
+            r#"<div class="gevolve" aria-hidden="true"><span class="gevolve__from">{}</span><b>✨</b><span class="gevolve__to">{}</span></div>"#,
+            text::species(species, from),
+            text::species(species, to),
+        ));
+    }
     if let Some(battle) = &game.battle {
         let wild = &battle.wild;
         // The opening of the battle: the two names meet in the middle.
@@ -223,6 +238,10 @@ pub fn play(props: &str) -> Node {
     )]);
     let fx = use_state(("fx-none", 0u32));
     let confirm = use_state(false);
+    // The bag, open over the world, and what is in it (it changes with the game, not at
+    // every step).
+    let bag_open = use_state(false);
+    let bag = memo(move || game.with(|g| g.bag()));
     // Scanning: the time now, and when the buttons started lighting up in turn.
     let now = use_state(0.0f64);
     let scan_start = use_state(0.0f64);
@@ -265,6 +284,12 @@ pub fn play(props: &str) -> Node {
         if events.is_empty() {
             return;
         }
+        if let Some(Event::Evolved {
+            species, from, to, ..
+        }) = events.iter().find(|e| matches!(e, Event::Evolved { .. }))
+        {
+            EVOLVED.with(|c| c.set(Some((*species, *from, *to))));
+        }
         fx.update(|f| *f = (effect(&events), f.1 + 1));
         log.update(|l| {
             l.extend(
@@ -282,8 +307,20 @@ pub fn play(props: &str) -> Node {
         {
             let effects = koru_view::stage::effects(&events);
             game.with(|g| crate::client::world3d::show(g, effects));
-            game.with(|g| crate::client::store(SAVE_KEY, Some(&g.save())));
-            log.with(|l| crate::client::store(LOG_KEY, serde_json::to_string(l).ok().as_deref()));
+            // Kept in the browser at once, except the steps of a walk: those every few
+            // seconds (and when the page hides), so that walking does not heat the phone.
+            let walking = events.iter().all(|e| matches!(e, Event::Walked { .. }));
+            let t = crate::client::now_ms();
+            if !walking || t - LAST_SAVE.with(std::cell::Cell::get) > 3000.0 {
+                LAST_SAVE.with(|c| c.set(t));
+                UNSAVED.with(|c| c.set(false));
+                game.with(|g| crate::client::store(SAVE_KEY, Some(&g.save())));
+                log.with(|l| {
+                    crate::client::store(LOG_KEY, serde_json::to_string(l).ok().as_deref())
+                });
+            } else {
+                UNSAVED.with(|c| c.set(true));
+            }
             // "Read aloud": the device's voice says what happened (nothing while walking).
             let (read, rate) = game.with(|g| (g.settings.read_aloud, g.settings.speech_rate()));
             let spoken = text::spoken(&events, gl);
@@ -310,6 +347,29 @@ pub fn play(props: &str) -> Node {
             }
         }
     };
+
+    // The steps of a walk not yet kept: kept a few seconds later, or when the page hides.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let flush = move |force: bool| {
+            let t = crate::client::now_ms();
+            if UNSAVED.with(std::cell::Cell::get)
+                && (force || t - LAST_SAVE.with(std::cell::Cell::get) > 3000.0)
+            {
+                LAST_SAVE.with(|c| c.set(t));
+                UNSAVED.with(|c| c.set(false));
+                game.with(|g| crate::client::store(SAVE_KEY, Some(&g.save())));
+                log.with(|l| {
+                    crate::client::store(LOG_KEY, serde_json::to_string(l).ok().as_deref())
+                });
+            }
+        };
+        crate::client::every(1000, move || flush(false));
+        let doc: web_sys::EventTarget = crate::client::document().into();
+        crate::client::on::<web_sys::Event>(&doc, "visibilitychange", true, move |_| flush(true));
+        let win: web_sys::EventTarget = web_sys::window().expect("window").into();
+        crate::client::on::<web_sys::Event>(&win, "pagehide", true, move |_| flush(true));
+    }
 
     // The bestiary changes only when a species is met or befriended: not at every step.
     // With 150 species, redrawing it at each step of the joystick would be costly.
@@ -465,6 +525,88 @@ pub fn play(props: &str) -> Node {
                         })
                         .child(span().attr("aria-hidden", "true").html(icon("forward")))
                 })
+                // The bag: a button under the little map; open, the bag over the world.
+                .child(
+                    button()
+                        .class("gbagbtn")
+                        .attr("type", "button")
+                        .attr("aria-label", text::ui("bag", gl))
+                        .attr("title", text::ui("bag", gl))
+                        .attr_dyn("aria-expanded", move || bag_open.get().to_string())
+                        .on_click(move |_e| bag_open.update(|o| *o = !*o))
+                        .child(span().attr("aria-hidden", "true").text("🎒"))
+                        .child(span().class("gbagbtn__n").text_dyn(move || {
+                            bag.with(|b| b.iter().map(|e| u32::from(e.count)).sum::<u32>().to_string())
+                        })),
+                )
+                .child(
+                    div()
+                        .class("gbagpanel")
+                        .class_if("is-open", move || bag_open.get())
+                        .attr("role", "dialog")
+                        .attr("aria-label", text::ui("bag", gl))
+                        .child(
+                            div()
+                                .class("gbagpanel__head")
+                                .child(h3().text(format!("🎒 {}", text::ui("bag", gl))))
+                                .child(
+                                    button()
+                                        .class("gmini")
+                                        .attr("type", "button")
+                                        .on_click(move |_e| bag_open.set(false))
+                                        .text(text::ui("close", gl)),
+                                ),
+                        )
+                        .child(div().class("gbagpanel__list").children_dyn(move || {
+                            let entries = bag.with(Clone::clone);
+                            if entries.is_empty() {
+                                return vec![p().class("gsmall").text(text::ui("bag_empty", gl)).into()];
+                            }
+                            let mut out: Vec<Node> = Vec::new();
+                            for pocket in koru_core::Pocket::ALL {
+                                let here: Vec<_> = entries.iter().filter(|e| e.pocket == pocket).collect();
+                                if here.is_empty() {
+                                    continue;
+                                }
+                                out.push(h4().class("gbagpanel__pocket").text(text::pocket(pocket, gl)).into());
+                                for e in here {
+                                    let buttons: Vec<(Command, String)> = game.with(|g| {
+                                        e.actions.iter().map(|a| (a.clone(), text::action(a, g, gl))).collect()
+                                    });
+                                    let mut actions = div().class("gbagitem__actions");
+                                    if buttons.is_empty() {
+                                        actions = actions.child(span().class("gsmall").text(text::ui("bag_nothing_now", gl)));
+                                    }
+                                    for (command, label) in buttons {
+                                        actions = actions.child(
+                                            button()
+                                                .class("gmini")
+                                                .attr("type", "button")
+                                                .on_click(move |_e| {
+                                                    bag_open.set(false);
+                                                    play(command.clone());
+                                                })
+                                                .text(label),
+                                        );
+                                    }
+                                    out.push(
+                                        div()
+                                            .class("gbagitem")
+                                            .child(span().class("gbagitem__icon").attr("aria-hidden", "true").text(item_emoji(e.item)))
+                                            .child(
+                                                div()
+                                                    .class("gbagitem__info")
+                                                    .child(p().class("gname").child(strong().text(text::item(e.item, gl))).child(span().text(format!(" × {}", e.count))))
+                                                    .child(p().class("gsmall").text(text::item_help(e.item, gl)))
+                                                    .child(actions),
+                                            )
+                                            .into(),
+                                    );
+                                }
+                            }
+                            out
+                        })),
+                )
                 // The little map, at the top: what is around, the way the camera looks up.
                 .child(
                     div()
@@ -576,21 +718,6 @@ pub fn play(props: &str) -> Node {
                 .child(span().attr("aria-hidden", "true").html(icon("tap")))
                 .child(span().text(label))
                 .into()]
-        }))
-        .child(div().class("gbag").html_dyn(move || {
-            game.with(|g| {
-                let mut html = format!(r#"<strong>{}</strong> "#, t.play_bag);
-                if g.inventory.is_empty() {
-                    html.push_str(t.play_empty_bag);
-                }
-                for item in ItemId::ALL {
-                    let n = g.count(item);
-                    if n > 0 {
-                        html.push_str(&format!(r#"<span class="gchip">{} × {n}</span>"#, text::item(item, gl)));
-                    }
-                }
-                html
-            })
         }))
         .child(
             section()
@@ -979,6 +1106,18 @@ fn bestiary(
     html
 }
 
+/// The picture of a thing of the bag.
+fn item_emoji(item: ItemId) -> &'static str {
+    match item {
+        ItemId::SweetBerry => "🍓",
+        ItemId::SourBerry => "🍋",
+        ItemId::SpicyBerry => "🌶️",
+        ItemId::Tea => "🍵",
+        ItemId::GreatTea => "🫖",
+        ItemId::AwakeningSeed => "🌱",
+    }
+}
+
 /// The little map around the player, as SVG (drawn by `koru_view::map`), the way the
 /// camera looks up.
 fn map_svg(game: &Game) -> String {
@@ -1003,6 +1142,9 @@ fn js_seed() -> u64 {
 
 #[cfg(target_arch = "wasm32")]
 thread_local! {
+    /// When the game was last kept in the browser (ms), and whether steps came since.
+    static LAST_SAVE: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+    static UNSAVED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Walking on its own (the « Avancer tout seul » button).
     static CRUISE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

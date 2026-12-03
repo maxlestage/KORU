@@ -133,6 +133,48 @@ pub fn item(i: ItemId, lang: Lang) -> &'static str {
     )
 }
 
+/// What a thing of the bag is for.
+pub fn item_help(i: ItemId, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match i {
+            ItemId::SweetBerry | ItemId::SourBerry | ItemId::SpicyBerry => [
+                "À offrir à une créature sauvage pour gagner sa confiance (sa préférée compte double).",
+                "Offer it to a wild creature to win its trust (its favourite counts twice).",
+                "Ofrécela a una criatura salvaje para ganar su confianza (su favorita cuenta doble).",
+            ],
+            ItemId::Tea => [
+                "Rend 30 points d'énergie à une créature.",
+                "Gives a creature 30 energy back.",
+                "Devuelve 30 puntos de energía a una criatura.",
+            ],
+            ItemId::GreatTea => [
+                "Rend toute son énergie à une créature.",
+                "Gives a creature all its energy back.",
+                "Devuelve toda su energía a una criatura.",
+            ],
+            ItemId::AwakeningSeed => [
+                "La créature qui la mange gagne un niveau.",
+                "The creature that eats it grows one level.",
+                "La criatura que se la come sube un nivel.",
+            ],
+        },
+    )
+}
+
+/// A pocket of the bag.
+pub fn pocket(p: crate::data::Pocket, lang: Lang) -> &'static str {
+    use crate::data::Pocket;
+    pick(
+        lang,
+        match p {
+            Pocket::Berries => ["Baies", "Berries", "Bayas"],
+            Pocket::Teas => ["Tisanes", "Teas", "Infusiones"],
+            Pocket::Seeds => ["Graines", "Seeds", "Semillas"],
+        },
+    )
+}
+
 pub fn place(p: PlaceId, lang: Lang) -> &'static str {
     pick(
         lang,
@@ -298,6 +340,17 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "listen_again" => ["Réécouter", "Listen again", "Escuchar otra vez"],
             "more_actions" => ["Autres actions", "More actions", "Más acciones"],
             "auto_walk" => ["Avancer tout seul", "Walk on its own", "Avanzar solo"],
+            "bag" => ["Sac", "Bag", "Bolsa"],
+            "bag_empty" => [
+                "Ton sac est vide : ramasse ce qui brille par terre !",
+                "Your bag is empty: pick up what shines on the ground!",
+                "Tu bolsa está vacía: ¡recoge lo que brilla en el suelo!",
+            ],
+            "bag_nothing_now" => [
+                "Rien à en faire pour l'instant.",
+                "Nothing to do with it right now.",
+                "Nada que hacer con esto por ahora.",
+            ],
             "map" => [
                 "Carte des environs",
                 "Map of the surroundings",
@@ -542,12 +595,15 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 24] = [
+pub const UI_KEYS: [&str; 27] = [
     "story_recap",
     "listen_again",
     "more_actions",
     "auto_walk",
     "map",
+    "bag",
+    "bag_empty",
+    "bag_nothing_now",
     "camera_left",
     "camera_right",
     "camera_closer",
@@ -1232,7 +1288,7 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("🌱 {} is ready to evolve, whenever you like.", name(*s, *stage)),
             Lang::Es => format!("🌱 {} está listo para evolucionar, cuando quieras.", name(*s, *stage)),
         },
-        Event::Evolved { species: s, from, to } => match lang {
+        Event::Evolved { species: s, from, to, .. } => match lang {
             Lang::Fr => format!("🌟 {} devient {} !", name(*s, *from), name(*s, *to)),
             Lang::En => format!("🌟 {} becomes {}!", name(*s, *from), name(*s, *to)),
             Lang::Es => format!("🌟 ¡{} se convierte en {}!", name(*s, *from), name(*s, *to)),

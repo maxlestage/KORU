@@ -22,6 +22,16 @@ pub const TEAM_SIZE: usize = 7;
 /// Trust needed for a wild creature to join.
 pub const TRUST_NEEDED: u8 = 100;
 
+/// A thing in the bag (see [`Game::bag`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BagEntry {
+    pub pocket: crate::data::Pocket,
+    pub item: ItemId,
+    pub count: u16,
+    /// What can be done with it now.
+    pub actions: Vec<Command>,
+}
+
 /// One tap of the player.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -219,6 +229,9 @@ pub enum Event {
         species: SpeciesId,
         from: u8,
         to: u8,
+        /// Its place in the team.
+        #[serde(default)]
+        slot: u8,
     },
     ItemUsed {
         item: ItemId,
@@ -1097,6 +1110,43 @@ impl Game {
         self.inventory.get(&item).copied().unwrap_or(0)
     }
 
+    /// The bag, pocket by pocket: each thing in it, how many, and what can be done with it
+    /// now (offer a berry in a battle, give a tea or a seed to one of the team).
+    pub fn bag(&self) -> Vec<BagEntry> {
+        let mut uses: Vec<Command> = self.actions();
+        for slot in 0..self.team.len() {
+            uses.extend(self.team_actions(slot));
+        }
+        let mut out = Vec::new();
+        for pocket in crate::data::Pocket::ALL {
+            for item in ItemId::ALL.into_iter().filter(|i| i.pocket() == pocket) {
+                let count = self.count(item);
+                if count == 0 {
+                    continue;
+                }
+                let mut actions: Vec<Command> = Vec::new();
+                for c in &uses {
+                    let fits = match c {
+                        Command::Befriend { item: Some(i) } | Command::UseItem { item: i, .. } => {
+                            *i == item
+                        }
+                        _ => false,
+                    };
+                    if fits && !actions.contains(c) {
+                        actions.push(c.clone());
+                    }
+                }
+                out.push(BagEntry {
+                    pocket,
+                    item,
+                    count,
+                    actions,
+                });
+            }
+        }
+        out
+    }
+
     fn add_item(&mut self, item: ItemId, count: u16) {
         *self.inventory.entry(item).or_insert(0) += count;
     }
@@ -1380,6 +1430,7 @@ impl Game {
                     species: c.species,
                     from,
                     to: c.stage,
+                    slot: slot as u8,
                 });
             }
             Command::UseItem { item, slot } => self.give_tea(item, slot, events)?,
@@ -2722,6 +2773,55 @@ mod tests {
         assert_eq!(
             game.apply(Command::Ride { mount: Mount::Bike }),
             Err(GameError::NotNow)
+        );
+    }
+
+    #[test]
+    fn the_bag_sorts_things_by_pocket_and_says_what_to_do_with_them() {
+        let mut game = Game::new(5);
+        game.team.push(Creature::new(SpeciesId::Ondo, 6));
+        game.add_item(ItemId::AwakeningSeed, 1);
+        game.add_item(ItemId::Tea, 2);
+        let before = game.count(ItemId::SweetBerry);
+        game.add_item(ItemId::SweetBerry, 3);
+        let bag = game.bag();
+        let pockets: Vec<_> = bag.iter().map(|e| e.pocket).collect();
+        let mut sorted = pockets.clone();
+        sorted.sort();
+        assert_eq!(pockets, sorted);
+        let entry =
+            |bag: &[BagEntry], i: ItemId| bag.iter().find(|e| e.item == i).cloned().unwrap();
+        // Outside battles: the seed for any creature, the berry not yet.
+        assert_eq!(entry(&bag, ItemId::SweetBerry).count, before + 3);
+        assert!(entry(&bag, ItemId::SweetBerry).actions.is_empty());
+        assert_eq!(entry(&bag, ItemId::AwakeningSeed).actions.len(), 2);
+        // A tea only for the one that is tired.
+        game.team[1].hp = 1;
+        let bag = game.bag();
+        assert_eq!(
+            entry(&bag, ItemId::Tea).actions,
+            vec![Command::UseItem {
+                item: ItemId::Tea,
+                slot: 1
+            }]
+        );
+        // Every action of the bag is one the game takes.
+        for e in &bag {
+            for a in &e.actions {
+                assert!(game.clone().apply(a.clone()).is_ok(), "{a:?}");
+            }
+        }
+        // In a battle: the berry is offered to the wild creature.
+        let wild = game.wilds[0].id;
+        game.position = game.wilds[0].at;
+        game.apply(Command::Approach { id: wild }).unwrap();
+        let bag = game.bag();
+        assert!(
+            entry(&bag, ItemId::SweetBerry)
+                .actions
+                .contains(&Command::Befriend {
+                    item: Some(ItemId::SweetBerry)
+                })
         );
     }
 

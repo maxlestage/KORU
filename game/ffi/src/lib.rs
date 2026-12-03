@@ -137,6 +137,12 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             // Against Kaï: his team, instead of the trust to win.
             "rival_team": text::rival_team(b, g.lang).unwrap_or_default(),
         })),
+        // The bag, pocket by pocket, with what can be done with each thing now.
+        "bag": game.bag().into_iter().map(|e| serde_json::json!({
+            "item": e.item, "name": text::item(e.item, g.lang), "help": text::item_help(e.item, g.lang),
+            "pocket": text::pocket(e.pocket, g.lang), "count": e.count,
+            "actions": button_list(g, e.actions),
+        })).collect::<Vec<_>>(),
         "inventory": game.inventory.iter().map(|(i, n)| serde_json::json!({
             "item": i, "name": text::item(*i, g.lang), "count": n,
         })).collect::<Vec<_>>(),
@@ -384,6 +390,13 @@ mod tests {
             assert_eq!(state["speech_lang"], "fr-FR");
             assert_eq!(state["labels"]["listen_again"], "Réécouter");
             assert_eq!(state["labels"]["auto_walk"], "Avancer tout seul");
+            // The bag: pocket by pocket, with what each thing is for.
+            assert_eq!(state["labels"]["bag"], "Sac");
+            let bag = state["bag"].as_array().unwrap();
+            assert!(!bag.is_empty());
+            assert_eq!(bag[0]["pocket"], "Baies");
+            assert!(bag[0]["help"].as_str().unwrap().contains("confiance"));
+            assert!(bag[0]["actions"].is_array());
             for a in state["actions"].as_array().unwrap() {
                 let spoken = a["spoken"].as_str().unwrap();
                 assert!(

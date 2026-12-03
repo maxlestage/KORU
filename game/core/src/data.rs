@@ -286,6 +286,15 @@ impl ItemId {
         ItemId::AwakeningSeed,
     ];
 
+    /// The pocket of the bag it goes in.
+    pub fn pocket(self) -> Pocket {
+        match self {
+            ItemId::SweetBerry | ItemId::SourBerry | ItemId::SpicyBerry => Pocket::Berries,
+            ItemId::Tea | ItemId::GreatTea => Pocket::Teas,
+            ItemId::AwakeningSeed => Pocket::Seeds,
+        }
+    }
+
     /// Berries are offered to wild creatures to earn their trust.
     pub fn is_berry(self) -> bool {
         matches!(
@@ -302,6 +311,19 @@ impl ItemId {
             _ => None,
         }
     }
+}
+
+/// The pockets of the bag: the berries (to make friends), the teas (to give energy back)
+/// and the seeds (to grow).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Pocket {
+    Berries,
+    Teas,
+    Seeds,
+}
+
+impl Pocket {
+    pub const ALL: [Pocket; 3] = [Pocket::Berries, Pocket::Teas, Pocket::Seeds];
 }
 
 // ----- Species -------------------------------------------------------------------------

@@ -166,6 +166,8 @@ struct Scene {
     next: f64,
     /// Until when a finger on the world keeps the pictures coming at full pace.
     awake: f64,
+    /// When something last moved: a while after, the world only breathes, slowly.
+    stirred: f64,
     /// Whether the world is on the screen (checked a few times a second).
     seen: bool,
     ticks: u32,
@@ -286,6 +288,14 @@ impl Scene {
         }
     }
 
+    /// A finger, the joystick or the game: pictures at full pace again, from now.
+    fn wake(&mut self) {
+        let t = now();
+        self.awake = t + 1.5;
+        self.stirred = t;
+        self.next = t;
+    }
+
     /// Whether a picture is due now (see `next`).
     fn due(&mut self) -> bool {
         let t = now();
@@ -302,10 +312,15 @@ impl Scene {
         if !self.seen || t + 0.004 < self.next {
             return false;
         }
+        // 30 pictures a second while something moves, 15 just after, 10 once all is
+        // still for a few seconds: the phone stays cool.
         let pace = if self.director.busy() || t < self.awake {
+            self.stirred = t;
             1.0 / 30.0
-        } else {
+        } else if t - self.stirred < 4.0 {
             1.0 / 15.0
+        } else {
+            1.0 / 10.0
         };
         self.next = (self.next + pace).max(t);
         true
@@ -319,7 +334,7 @@ impl Scene {
         // needs; less sharp when a picture takes the phone long to draw, sharper again
         // when it is quick.
         let best = window().device_pixel_ratio().clamp(1.0, MAX_SHARPNESS);
-        if t - self.tuned > 1.5 && self.frame_time > 0.016 && self.sharpness > 1.0 {
+        if t - self.tuned > 1.5 && self.frame_time > 0.012 && self.sharpness > 1.0 {
             self.sharpness = (self.sharpness - 0.25).max(1.0);
             self.tuned = t;
         } else if t - self.tuned > 12.0 && self.frame_time < 0.007 && self.sharpness < best {
@@ -450,6 +465,7 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
             frame_time: 0.008,
             next: 0.0,
             awake: 0.0,
+            stirred: now(),
             seen: true,
             ticks: 0,
             tuned: now(),
@@ -461,7 +477,7 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
                 let (x, y) = (e.offset_x() as f32, e.offset_y() as f32);
                 scene.fingers.retain(|f| f.0 != e.pointer_id());
                 scene.fingers.push((e.pointer_id(), x, y));
-                scene.awake = now() + 1.5;
+                scene.wake();
                 if scene.fingers.len() == 1 {
                     scene.down = Some((x, y));
                     scene.drag = Some((x, y, false));
@@ -581,6 +597,7 @@ pub fn show(game: &Game, effects: Vec<Effect>) {
     SCENE.with(|s| {
         if let Some(scene) = s.borrow_mut().as_mut() {
             scene.director.show(game, effects, now());
+            scene.wake();
         }
     });
 }
@@ -596,6 +613,9 @@ pub fn steer(x: f32, y: f32) -> Option<Command> {
 pub fn drive(x: f32, y: f32) {
     SCENE.with(|s| {
         if let Some(scene) = s.borrow_mut().as_mut() {
+            if (x, y) != (0.0, 0.0) {
+                scene.wake();
+            }
             scene.director.drive(x, y);
         }
     });
@@ -610,6 +630,7 @@ pub fn settle() -> Option<Command> {
 pub fn turn(degrees: f32) {
     SCENE.with(|s| {
         if let Some(scene) = s.borrow_mut().as_mut() {
+            scene.wake();
             scene.director.orbit(degrees);
         }
     });
@@ -619,6 +640,7 @@ pub fn turn(degrees: f32) {
 pub fn zoom(factor: f32) {
     SCENE.with(|s| {
         if let Some(scene) = s.borrow_mut().as_mut() {
+            scene.wake();
             scene.director.zoom(factor);
         }
     });
