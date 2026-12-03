@@ -316,6 +316,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   direction est calculée en Rust (`Director::head_for`, `Director::guide`,
   `map::from_map`) ; Unity l'appelle par `koru_director_head_for_map` et
   `koru_director_guide`.
+- **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
+  (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
+  côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les
+  bras et la tête sortent de l'eau (les épaules aussi sur place), sans ombre sur l'eau.
 - **Jusqu'au niveau 500** : les créatures ne s'arrêtent plus au niveau 30 ; les
   créatures sauvages montent elles aussi avec la distance au campement, jusqu'à 500.
 - **Une grande carte** : le bouton 🗺️ sous le sac ouvre, par-dessus le monde, une carte

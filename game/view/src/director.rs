@@ -757,8 +757,8 @@ impl Director {
         let moved = sub(self.avatar.at, before);
         let step = dot([moved[0], 0.0, moved[2]], [moved[0], 0.0, moved[2]]).sqrt();
         self.walking = step > 0.4 * dt.max(1e-3);
-        // In the water, however deep: swimming, the back just above the surface (lower
-        // when treading), never in the bed. A little more water to start than to stop, so
+        // In the water, however deep: swimming, the back above the surface (the shoulders
+        // too when treading), never in the bed. A little more water to start than to stop, so
         // that the shore does not make it flicker.
         let a = self.avatar.at;
         let surface = water_surface(a[0], a[2]);
@@ -772,7 +772,9 @@ impl Director {
             depth > 0.04
         };
         if let (true, Some(w)) = (self.swimming, surface) {
-            let body = w - if self.walking { 0.12 } else { 0.22 };
+            // Swimming, the back, the arms and the head out of the water; treading
+            // water, the shoulders too: one sees the character swim.
+            let body = w + if self.walking { 0.02 } else { 0.06 };
             self.avatar.at[1] = body.max(a[1] + 0.05);
         }
         if step < 2.0 {
