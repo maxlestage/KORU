@@ -571,7 +571,7 @@ html:has(.gworld.is-live) .firefly{display:none}
 .gbagitem__info .gsmall{margin:.15rem 0 0}
 .gbagitem__actions{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.4rem}
 .gmap{display:none}
-.gstage:has(.gworld.is-live) .gmap{display:block;position:absolute;top:.6rem;right:.6rem;width:calc(5.6rem * var(--gscale,1));aspect-ratio:1;z-index:3;pointer-events:none;filter:drop-shadow(0 .3rem .6rem rgba(0,0,0,.35))}
+.gstage:has(.gworld.is-live) .gmap{display:block;position:absolute;top:.6rem;right:.6rem;width:calc(5.6rem * var(--gscale,1));aspect-ratio:1;z-index:3;cursor:pointer;touch-action:none;filter:drop-shadow(0 .3rem .6rem rgba(0,0,0,.35))}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gmap{right:auto;left:.6rem}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gplace{text-align:right}
 .gstage:has(.gworld.is-live):has(.gfoe) .gmap{display:none}

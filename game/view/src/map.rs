@@ -1,5 +1,5 @@
 //! The little map at the top of the screen: what lies around the player, within a few
-//! tens of metres, as marks placed from the player (metres east and south of them). The
+//! tens of metres, as marks placed from the player (metres east and north of them). The
 //! engines draw it, turned so that the way the camera looks is up.
 
 use koru_core::Game;
@@ -36,7 +36,7 @@ pub enum Mark {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Spot {
     pub mark: Mark,
-    /// Metres east (x) and south (z) of the player.
+    /// Metres east (x) and north (z) of the player.
     pub at: [f32; 2],
 }
 
@@ -46,6 +46,20 @@ pub struct MiniMap {
     /// The deep water around: the centres of cells of [`WATER_CELL`] metres.
     pub water: Vec<[f32; 2]>,
     pub spots: Vec<Spot>,
+    /// Where the player asked to go by touching the map (metres east and north), if
+    /// anywhere: a ring, at the edge when further away.
+    pub goal: Option<[f32; 2]>,
+}
+
+/// Where a touch on the map takes the player: `u`, `v` from −1 to 1 across the map
+/// (from its middle, right and down), on a map turned by `turn` degrees. Metres east and
+/// north of the player.
+pub fn from_map(u: f32, v: f32, turn: f32) -> [f32; 2] {
+    let k = 46.0 / RADIUS;
+    let (x, y) = (u * 50.0, v * 50.0);
+    let (s, c) = (-turn).to_radians().sin_cos();
+    let (cx, cy) = (x * c - y * s, x * s + y * c);
+    [cx / k, -cy / k]
 }
 
 /// The map around the player now.
@@ -137,6 +151,7 @@ pub fn minimap(game: &Game) -> MiniMap {
         radius: RADIUS,
         water,
         spots,
+        goal: None,
     }
 }
 
@@ -231,6 +246,21 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
         };
         out.push_str(&mark);
     }
+    if let Some(g) = map.goal {
+        let d = g[0].hypot(g[1]).max(1e-3);
+        let g = if d > map.radius * 0.9 {
+            [g[0] / d * map.radius * 0.9, g[1] / d * map.radius * 0.9]
+        } else {
+            g
+        };
+        out.push_str(&format!(
+            r##"<circle cx="{:.1}" cy="{:.1}" r="4.2" fill="none" stroke="#ffffff" stroke-width="1.6"/><circle cx="{:.1}" cy="{:.1}" r="1.4" fill="#ffffff"/>"##,
+            g[0] * k,
+            -g[1] * k,
+            g[0] * k,
+            -g[1] * k
+        ));
+    }
     out.push_str(&compass(turn, lang));
     out.push_str(
         r##"</g></g><path d="M0 -6l4.5 10-4.5-2.6-4.5 2.6z" fill="#c9f7c9" stroke="#0b2c1c" stroke-width="1.2" stroke-linejoin="round"/><circle r="47" fill="none" stroke="#c9f7c9" stroke-opacity="0.75" stroke-width="2.5"/></svg>"##,
@@ -276,6 +306,26 @@ mod tests {
             .expect("a lake");
         game.position = lake;
         assert!(!minimap(&game).water.is_empty());
+    }
+
+    #[test]
+    fn a_touch_on_the_map_is_a_place_to_go() {
+        let k = 46.0 / RADIUS;
+        for turn in [0.0f32, 30.0, -120.0] {
+            // Where a spot 20 m east and 10 m north is drawn, turned.
+            let (x, y) = (20.0 * k, -10.0 * k);
+            let (s, c) = turn.to_radians().sin_cos();
+            let (sx, sy) = (x * c - y * s, x * s + y * c);
+            let at = from_map(sx / 50.0, sy / 50.0, turn);
+            assert!(
+                (at[0] - 20.0).abs() < 0.01 && (at[1] - 10.0).abs() < 0.01,
+                "{turn} {at:?}"
+            );
+        }
+        // The goal shows as a ring.
+        let mut map = minimap(&Game::new(21));
+        map.goal = Some([10.0, 0.0]);
+        assert!(svg(&map, 0.0, Lang::Fr).contains(r#"r="4.2""#));
     }
 
     #[test]

@@ -345,6 +345,61 @@ pub unsafe extern "C" fn koru_director_settle(director: *const KoruDirector) -> 
         .map_or(ptr::null_mut(), to_c)
 }
 
+/// A touch on the little map, `u`, `v` from −1 to 1 across it (right and down), the
+/// map turned by `turn` degrees: the character walks there on its own. Out of the
+/// round map, nothing.
+///
+/// # Safety
+/// `director` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_head_for_map(
+    director: *mut KoruDirector,
+    u: f32,
+    v: f32,
+    turn: f32,
+) -> bool {
+    let Some(d) = (unsafe { director.as_mut() }) else {
+        return false;
+    };
+    if u.hypot(v) > 1.0 {
+        return false;
+    }
+    let [east, north] = koru_view::map::from_map(u, v, turn);
+    d.director.head_for(east, north);
+    true
+}
+
+/// Forgets the place the little map pointed at (the joystick takes over).
+///
+/// # Safety
+/// `director` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_stop_heading(director: *mut KoruDirector) {
+    if let Some(d) = unsafe { director.as_mut() } {
+        d.director.stop_heading();
+    }
+}
+
+/// The joystick that takes the character to the place of the little map, in `out[2]`
+/// (x, y as for `koru_director_drive`; 0, 0 once there: settle). False when it goes
+/// nowhere.
+///
+/// # Safety
+/// `director` comes from this library; `out` points to 2 floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_guide(director: *mut KoruDirector, out: *mut f32) -> bool {
+    let Some(d) = (unsafe { director.as_mut() }) else {
+        return false;
+    };
+    let Some([x, y]) = d.director.guide() else {
+        return false;
+    };
+    if !out.is_null() {
+        unsafe { std::slice::from_raw_parts_mut(out, 2) }.copy_from_slice(&[x, y]);
+    }
+    true
+}
+
 /// A model by its key (from `koru_director_draw`). Null if unknown. Free with
 /// `koru_view_free`.
 ///
@@ -519,6 +574,14 @@ mod tests {
             assert!(CStr::from_ptr(step).to_str().unwrap().contains("walk"));
             crate::koru_string_free(step);
             assert!(koru_director_steer(d, 0.0, 0.0).is_null());
+            // A touch on the little map: a way to go, until the joystick takes over.
+            let mut guide = [0f32; 2];
+            assert!(!koru_director_head_for_map(d, 0.9, 0.9, 0.0));
+            assert!(koru_director_head_for_map(d, 0.0, -0.5, 0.0));
+            assert!(koru_director_guide(d, guide.as_mut_ptr()));
+            assert!(guide[0].hypot(guide[1]) > 0.9, "{guide:?}");
+            koru_director_stop_heading(d);
+            assert!(!koru_director_guide(d, guide.as_mut_ptr()));
             koru_director_show(d, game, now);
             let valley = koru_view_valley();
             assert!(crate::view::koru_view_part_count(valley) > 10);

@@ -277,6 +277,9 @@ pub struct Director {
     /// The joystick as it is held, and the character's speed (metres per second).
     drive: [f32; 2],
     velocity: V3,
+    /// Where the player asked to go by touching the little map: the character walks
+    /// there on its own.
+    goal: Option<V3>,
     /// Metres walked (the step of the walk cycle), and the pace in metres per second.
     stride: f32,
     pace: f32,
@@ -340,6 +343,7 @@ impl Director {
             walking: false,
             swimming: false,
             drive: [0.0; 2],
+            goal: None,
             velocity: [0.0; 3],
             stride: 0.0,
             pace: 0.0,
@@ -986,6 +990,50 @@ impl Director {
         self.drive = [x.clamp(-1.0, 1.0), y.clamp(-1.0, 1.0)];
     }
 
+    /// Go there on its own: `east` and `north` metres from the character (a touch on the
+    /// little map). A battle or the joystick stops it.
+    pub fn head_for(&mut self, east: f32, north: f32) {
+        let d = east.hypot(north);
+        if d < 0.5 {
+            self.goal = None;
+            return;
+        }
+        let at = self.avatar.at;
+        self.goal = Some([at[0] + east, at[1], at[2] + north]);
+    }
+
+    /// Stops going where the little map said.
+    pub fn stop_heading(&mut self) {
+        self.goal = None;
+    }
+
+    /// Where the character is going (`east`, `north` metres from it), if it is.
+    pub fn goal(&self) -> Option<[f32; 2]> {
+        let g = self.goal?;
+        Some([g[0] - self.avatar.at[0], g[2] - self.avatar.at[2]])
+    }
+
+    /// The joystick that takes the character to its goal, the way the camera looks:
+    /// `Some([0, 0])` once there (let go, the goal forgotten), `None` without a goal or in
+    /// a battle.
+    pub fn guide(&mut self) -> Option<[f32; 2]> {
+        let goal = self.goal?;
+        if self.stage.as_ref().is_none_or(|s| s.battle.is_some()) {
+            self.goal = None;
+            return None;
+        }
+        let to = sub(goal, self.avatar.at);
+        if to[0].hypot(to[2]) < 1.2 {
+            self.goal = None;
+            return Some([0.0, 0.0]);
+        }
+        let (eye, target) = self.camera;
+        let f = normalize([target[0] - eye[0], 0.0, target[2] - eye[2]]);
+        let r = [f[2], 0.0, -f[0]];
+        let dir = normalize([to[0], 0.0, to[2]]);
+        Some([dot(dir, r), dot(dir, f)])
+    }
+
     /// When the joystick is let go: the step that tells the game where the character
     /// stops, if it is not there already.
     pub fn settle(&self) -> Option<Command> {
@@ -1461,6 +1509,22 @@ impl Director {
                         out.push(d);
                     }
                 }
+            }
+        }
+        // Where the player asked to go on the little map: a column of sparkles there.
+        if let Some(g) = self.goal {
+            let at = [g[0], ground_height(g[0], g[2]), g[2]];
+            for k in 0..5 {
+                let age = (t + f64::from(k) * 0.3).rem_euclid(1.5) as f32;
+                let mut d = draw(
+                    "sparkle".to_owned(),
+                    add(at, [0.0, 0.2 + age * 1.0, 0.0]),
+                    [0.0; 3],
+                    1.6,
+                    age,
+                );
+                d.burst = Some(k as f32 * 0.19);
+                out.push(d);
             }
         }
         // The opening of a battle: a « ! » pops up over the wild creature.
@@ -1994,6 +2058,63 @@ mod tests {
         assert!(model("ripple").is_some());
         // The camera above the water.
         assert!(d.camera.0[1] > surface + 0.8, "{:?}", d.camera.0);
+    }
+
+    #[test]
+    fn a_touch_on_the_little_map_walks_the_character_there() {
+        let mut game = Game::new(4);
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        let mut now = 0.0;
+        for _ in 0..20 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+        }
+        assert_eq!(d.guide(), None);
+        let start = d.avatar.at;
+        // 12 m to the north-east.
+        d.head_for(8.0, 9.0);
+        let goal = d.goal().unwrap();
+        assert!((goal[0] - 8.0).abs() < 0.01 && (goal[1] - 9.0).abs() < 0.01);
+        assert!(d.draws().iter().filter(|x| x.key == "sparkle").count() >= 5);
+        let mut arrived = false;
+        for i in 0..400 {
+            now += 0.05;
+            if i % 5 == 0 {
+                match d.guide() {
+                    Some([0.0, 0.0]) => {
+                        arrived = true;
+                        d.drive(0.0, 0.0);
+                        break;
+                    }
+                    Some([x, y]) => {
+                        d.drive(x, y);
+                        if let Some(c) = d.steer(x, y)
+                            && let Ok(events) = game.apply(c)
+                        {
+                            d.show(&game, crate::stage::effects(&events), now);
+                        }
+                        if game.battle.is_some() {
+                            break;
+                        }
+                    }
+                    None => break,
+                }
+            }
+            d.step(now, 0.05, 0.6);
+        }
+        assert!(game.battle.is_none(), "no creature on the way");
+        assert!(arrived);
+        let moved = sub(d.avatar.at, start);
+        assert!(
+            (moved[0] - 8.0).abs() < 1.5 && (moved[2] - 9.0).abs() < 1.5,
+            "{moved:?}"
+        );
+        assert_eq!(d.goal(), None);
+        // The joystick or a battle forgets it.
+        d.head_for(5.0, 0.0);
+        d.stop_heading();
+        assert_eq!(d.guide(), None);
     }
 
     #[test]

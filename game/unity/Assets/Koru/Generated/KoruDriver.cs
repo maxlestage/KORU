@@ -163,8 +163,14 @@ namespace Koru
             }
             // The character walks every frame while the joystick is held (or on its own,
             // straight ahead of the view); let go, the game learns where it stops.
-            bool walking = steering || cruising;
-            var push = steering ? stick : (cruising ? new Vector2(0f, 1f) : Vector2.zero);
+            // A place touched on the little map: the character walks there on its own,
+            // until the joystick takes over.
+            var guide = Vector2.zero;
+            bool guided = false;
+            if (steering) scene.StopHeading();
+            else if (!cruising && scene.Guide(out guide)) guided = guide != Vector2.zero;
+            bool walking = steering || cruising || guided;
+            var push = steering ? stick : (cruising ? new Vector2(0f, 1f) : guide);
             scene.Drive(push.x, push.y);
             if (!walking && wasSteering)
             {
@@ -176,6 +182,7 @@ namespace Koru
             nextStep = Time.time + 0.25f;
             string command = scene.Steer(push.x, push.y);
             if (command != null) Play(command);
+            else if (guided) scene.StopHeading();
         }
 
         /// A tap on the world itself, not on a button (the buttons take their taps first):
@@ -270,6 +277,20 @@ namespace Koru
                 }
             }
             if (mapTexture != null) GUI.DrawTexture(r, mapTexture, ScaleMode.ScaleToFit);
+            // A touch on it: the character walks there on its own.
+            var e = Event.current;
+            if (e != null && e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
+            {
+                float half = Mathf.Max(1f, r.width * 0.5f);
+                float tu = (e.mousePosition.x - r.center.x) / half;
+                float tv = (e.mousePosition.y - r.center.y) / half;
+                if (scene.HeadForMap(tu, tv, mapTurn))
+                {
+                    cruising = false;
+                    mapStale = true;
+                    e.Use();
+                }
+            }
         }
 
         Texture2D Image(string name, int size)

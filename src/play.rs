@@ -1122,10 +1122,14 @@ fn item_emoji(item: ItemId) -> &'static str {
 /// camera looks up.
 fn map_svg(game: &Game, lang: GameLang) -> String {
     #[cfg(target_arch = "wasm32")]
-    let turn = crate::client::world3d::heading();
+    let (map, turn) = {
+        let mut map = koru_view::map::minimap(game);
+        map.goal = crate::client::world3d::goal();
+        (map, crate::client::world3d::heading())
+    };
     #[cfg(not(target_arch = "wasm32"))]
-    let turn = 0.0f32;
-    koru_view::map::svg(&koru_view::map::minimap(game), turn, lang)
+    let (map, turn) = (koru_view::map::minimap(game), 0.0f32);
+    koru_view::map::svg(&map, turn, lang)
 }
 
 /// A seed for a new game: the clock in the browser, fixed on the server.
@@ -1302,8 +1306,51 @@ fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
             }
         });
     }
+    // A touch on the little map: the character walks there on its own.
+    if let Ok(Some(map)) = crate::client::document().query_selector(".gmap") {
+        let target = map.clone();
+        crate::client::on::<web_sys::PointerEvent>(&map, "pointerdown", false, move |e| {
+            e.prevent_default();
+            let r = target.get_bounding_client_rect();
+            let half = (r.width() / 2.0).max(1.0);
+            let u = ((f64::from(e.client_x()) - r.left() - half) / half) as f32;
+            let v = ((f64::from(e.client_y()) - r.top() - half) / half) as f32;
+            if u.hypot(v) > 1.0 {
+                return;
+            }
+            if CRUISE.with(Cell::get) {
+                cruise(false, play);
+            }
+            let [east, north] = koru_view::map::from_map(u, v, crate::client::world3d::heading());
+            crate::client::world3d::head_for(east, north);
+        });
+    }
     crate::client::every(250, move || {
         let (mut x, mut y) = if held.get() { push.get() } else { keys.get() };
+        // The joystick or the keys take over from the little map.
+        if (x, y) != (0.0, 0.0) {
+            crate::client::world3d::stop_heading();
+        } else if !CRUISE.with(Cell::get)
+            && let Some([gx, gy]) = crate::client::world3d::guide()
+        {
+            if (gx, gy) == (0.0, 0.0) {
+                // There: a few steps to stop, and the game learns where.
+                crate::client::world3d::drive(0.0, 0.0);
+                if let Some(c) = crate::client::world3d::settle() {
+                    play(vec![c]);
+                }
+                return;
+            }
+            crate::client::world3d::drive(gx, gy);
+            match crate::client::world3d::steer(gx, gy) {
+                Some(c) => play(vec![c]),
+                None => {
+                    crate::client::world3d::stop_heading();
+                    crate::client::world3d::drive(0.0, 0.0);
+                }
+            }
+            return;
+        }
         let cruising = CRUISE.with(Cell::get) && (x, y) == (0.0, 0.0);
         if cruising {
             (x, y) = (0.0, 1.0);
