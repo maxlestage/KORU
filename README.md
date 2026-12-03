@@ -348,6 +348,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   rare. Leur niveau suit celui du joueur et grandit loin du camp. Le champion battu
   donne un badge 🏅, 200 pièces et une graine d'éveil ; les badges s'affichent dans le
   sac (`Game::badges`, `Event::Badge`).
+- **La grande carte guide vers l'arène et le marchand les plus proches**, même à
+  plusieurs kilomètres : « 🏟️ Une arène · 1,2 km au nord », « 🪙 Un marchand · 175 m au
+  sud-ouest » ; un appui suffit pour être guidé (`MiniMap::far`, `Mark::Shop`).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les

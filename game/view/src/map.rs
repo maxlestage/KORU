@@ -38,6 +38,8 @@ pub enum Mark {
     Home,
     /// An arena, its challengers and its champion.
     Arena,
+    /// Someone who sells and buys things.
+    Shop,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -58,7 +60,14 @@ pub struct MiniMap {
     /// Where the player asked to go by touching the map (metres east and north), if
     /// anywhere: a ring, at the edge when further away.
     pub goal: Option<[f32; 2]>,
+    /// On the big map, also further than it shows: the nearest arena and the nearest
+    /// merchant, to go there with one press (not drawn).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub far: Vec<Spot>,
 }
+
+/// How far the big map looks for the nearest arena and merchant, in decimetres.
+const FAR: i32 = 150_000;
 
 /// Where a touch on the map takes the player: `u`, `v` from −1 to 1 across the map
 /// (from its middle, right and down), on a map of `radius` metres turned by `turn`
@@ -167,12 +176,54 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
             }
         }
     }
+    // The big map: the nearest arena and merchant, however far.
+    let mut far = Vec::new();
+    if radius >= BIG_RADIUS {
+        let near = koru_core::story::settlements_near(me, FAR);
+        let nearest = |points: Vec<Point>| {
+            points
+                .into_iter()
+                .min_by_key(|p| world::distance(*p, me))
+                .map(rel)
+        };
+        let arenas = near
+            .iter()
+            .filter(|s| s.kind == koru_core::story::SettlementKind::Arena)
+            .map(|s| s.at)
+            .collect();
+        if let Some(at) = nearest(arenas) {
+            far.push(Spot {
+                mark: Mark::Arena,
+                at,
+            });
+        }
+        let merchants = near
+            .iter()
+            .filter(|s| {
+                matches!(
+                    s.kind,
+                    koru_core::story::SettlementKind::Village
+                        | koru_core::story::SettlementKind::Town
+                )
+            })
+            .flat_map(koru_core::story::residents)
+            .filter(koru_core::story::is_merchant)
+            .map(|n| n.at)
+            .collect();
+        if let Some(at) = nearest(merchants) {
+            far.push(Spot {
+                mark: Mark::Shop,
+                at,
+            });
+        }
+    }
     MiniMap {
         radius,
         cell: size,
         water,
         spots,
         goal: None,
+        far,
     }
 }
 
@@ -217,7 +268,7 @@ fn way(east: f32, north: f32, lang: Lang) -> &'static str {
 /// first, then a wild creature, a known one, someone, something on the ground, a ride,
 /// a house. Places closer than 3 m are left out (already there).
 pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
-    let kinds: [(Mark, &str, [&str; 3]); 8] = [
+    let kinds: [(Mark, &str, [&str; 3]); 9] = [
         (
             Mark::Story,
             "⭐",
@@ -245,6 +296,11 @@ pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
             ["Un véhicule", "A ride", "Un vehículo"],
         ),
         (Mark::Arena, "🏟️", ["Une arène", "An arena", "Una arena"]),
+        (
+            Mark::Shop,
+            "🪙",
+            ["Un marchand", "A merchant", "Un comerciante"],
+        ),
         (Mark::Home, "🏠", ["Une maison", "A house", "Una casa"]),
     ];
     let mut out = Vec::new();
@@ -256,6 +312,7 @@ pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
         let nearest = map
             .spots
             .iter()
+            .chain(&map.far)
             .filter(|s| same(&s.mark))
             .map(|s| (s, s.at[0].hypot(s.at[1])))
             .filter(|(_, d)| *d >= 3.0)
@@ -263,14 +320,24 @@ pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
         let Some((spot, d)) = nearest else {
             continue;
         };
-        let metres = ((d / 5.0).round() * 5.0).max(5.0) as u32;
+        // Metres, rounded to 5; kilometres further than one.
+        let far = if d >= 1000.0 {
+            let km = format!("{:.1} km", d / 1000.0);
+            if lang == Lang::En {
+                km
+            } else {
+                km.replace('.', ",")
+            }
+        } else {
+            format!("{} m", ((d / 5.0).round() * 5.0).max(5.0) as u32)
+        };
         let (east, north) = (spot.at[0], spot.at[1]);
         out.push(Place {
             mark: spot.mark,
             east,
             north,
             label: format!(
-                "{icon} {} · {metres} m {}",
+                "{icon} {} · {far} {}",
                 tr(lang, name),
                 way(east, north, lang)
             ),
@@ -334,6 +401,7 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
     // The bigger marks last, on top.
     let order = |m: &Mark| match m {
         Mark::Home | Mark::Arena => 0,
+        Mark::Shop => 2,
         Mark::Item => 1,
         Mark::Person => 2,
         Mark::Wild | Mark::Friend => 3,
@@ -358,6 +426,7 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
                 r##"<circle cx="{x:.1}" cy="{y:.1}" r="4.6" fill="#f2d36b" stroke="#7a3a10" stroke-width="1"/><circle cx="{x:.1}" cy="{y:.1}" r="2" fill="#e2603a"/>"##
             ),
             Mark::Item => dot(x, y, 1.6, "#ffe08a", "none"),
+            Mark::Shop => dot(x, y, 2.4, "#ffd23f", "#5a3a00"),
             Mark::Person => dot(x, y, 2.2, "#ffffff", "#1b3a2c"),
             Mark::Wild => dot(x, y, 2.6, "#ff7a5c", "#3a1408"),
             Mark::Friend => dot(x, y, 2.6, "#ff9fc0", "#4a1830"),
@@ -460,6 +529,57 @@ mod tests {
     }
 
     #[test]
+    fn the_big_map_offers_the_nearest_arena_and_merchant_however_far() {
+        let mut game = Game::new(21);
+        game.position = [40_000, 40_000];
+        // The little map does not look that far.
+        assert!(minimap(&game).far.is_empty());
+        let big = map_around(&game, BIG_RADIUS);
+        let places = places(&big, Lang::Fr);
+        let arena = places
+            .iter()
+            .find(|p| p.mark == Mark::Arena)
+            .expect("an arena");
+        assert!(
+            arena.label.starts_with("🏟️ Une arène · "),
+            "{}",
+            arena.label
+        );
+
+        let shop = places
+            .iter()
+            .find(|p| p.mark == Mark::Shop)
+            .expect("a merchant");
+        assert!(
+            shop.label.starts_with("🪙 Un marchand · "),
+            "{}",
+            shop.label
+        );
+        // It is where the merchant stands.
+        let merchant = koru_core::story::settlements_near(game.position, FAR)
+            .iter()
+            .flat_map(koru_core::story::residents)
+            .filter(koru_core::story::is_merchant)
+            .min_by_key(|n| world::distance(n.at, game.position))
+            .unwrap();
+        let at = [
+            (merchant.at[0] - game.position[0]) as f32 / 10.0,
+            (merchant.at[1] - game.position[1]) as f32 / 10.0,
+        ];
+        assert!((shop.east - at[0]).abs() < 0.01 && (shop.north - at[1]).abs() < 0.01);
+        // The far ones are listed, not drawn.
+        assert!(!big.spots.iter().any(|s| s.mark == Mark::Shop));
+        assert!(places_en_es_ok(&big));
+    }
+
+    fn places_en_es_ok(map: &MiniMap) -> bool {
+        places(map, Lang::En)
+            .iter()
+            .any(|p| p.label.contains("A merchant"))
+            && places(map, Lang::Es).iter().any(|p| p.label.contains(","))
+    }
+
+    #[test]
     fn the_places_to_go_are_the_nearest_of_each_kind() {
         let map = MiniMap {
             radius: RADIUS,
@@ -488,6 +608,7 @@ mod tests {
                 },
             ],
             goal: None,
+            far: Vec::new(),
         };
         let fr = places(&map, Lang::Fr);
         assert_eq!(fr.len(), 3);
