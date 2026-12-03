@@ -351,6 +351,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **La grande carte guide vers l'arène et le marchand les plus proches**, même à
   plusieurs kilomètres : « 🏟️ Une arène · 1,2 km au nord », « 🪙 Un marchand · 175 m au
   sud-ouest » ; un appui suffit pour être guidé (`MiniMap::far`, `Mark::Shop`).
+- **Chaque attaque dit si elle marche bien** contre la créature en face : « Rafale de
+  feuilles · peu efficace », « Braise · très efficace » (`text::action`). Moins de choses à
+  retenir, moins de tours perdus ; la voix le lit aussi, et le site l'écrit sur une petite
+  ligne sous le nom.
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les
@@ -670,7 +674,7 @@ trois langues, et affichés tels quels par le prototype web et par Unity :
 | Réduire les animations | oui, non (seuls les mouvements utiles restent) |
 | Détails du décor | légers, moyens, riches : la portée de vue, l'herbe épaisse et la faune ; un écran plus calme et un téléphone moins sollicité (navigateur et Unity) |
 | Contraste élevé | oui, non (noir, blanc et jaune, bords nets) |
-| Mode doux | oui, non (les créatures sauvages jouent plus doucement) |
+| Mode de jeu | doux, normal, difficile (les créatures sauvages jouent plus doucement ; ou bien des adversaires plus forts et plus de pièces) |
 
 ### Le site montre le jeu en 3D
 
