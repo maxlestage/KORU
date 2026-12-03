@@ -91,7 +91,8 @@ pub fn style(name: &str, creature: bool) -> Style {
 
 /// A model by its key: `person:37:walk5` (the character, its pose: `idle`, `walk` or
 /// `jog` and the frame), `creature:fernu:1`, `item:sweet_berry`, `life:rabbit`,
-/// `sky:Meadow:dome` (or `sun`, `clouds`), or a particle (`heart`, `leaf`, `leaf:burst`…).
+/// `sky:Meadow:dome` (or `sun`, `clouds`), or a particle (`heart`, `leaf`, `leaf:burst`…),
+/// or a marker that stays put (`talk`, `duel`, `heart:still`).
 pub fn model(key: &str) -> Option<Model> {
     if let Some(rest) = key.strip_prefix("person:") {
         let (who, pose) = rest.split_once(':')?;
@@ -786,18 +787,23 @@ impl Director {
             p.creature = true;
             out.push(p);
             if let koru_core::story::Role::Story(sp) = n.role
-                && Some(sp) == self.story_speaker
+                && (Some(sp) == self.story_speaker
+                    || (sp == koru_core::story::Speaker::Kai
+                        && usize::from(self.story_chapter) >= koru_core::story::CHAPTERS.len()))
             {
                 let bob = if self.calm {
                     0.0
                 } else {
                     (tf * 2.2).sin() * 0.08
                 };
+                // A challenge (Kaï in one of his chapters, or once the story is over):
+                // crossed swords instead of the bubble.
+                let duel = sp == koru_core::story::Speaker::Kai;
                 out.push(draw(
-                    "talk".to_owned(),
-                    add(at, [0.0, 2.15 + bob, 0.0]),
+                    if duel { "duel" } else { "talk" }.to_owned(),
+                    add(at, [0.0, if duel { 2.45 } else { 2.15 } + bob, 0.0]),
                     [0.0, tf * 60.0 % 360.0, 0.0],
-                    1.6,
+                    if duel { 2.1 } else { 1.6 },
                     tf,
                 ));
             }
@@ -829,7 +835,7 @@ impl Director {
                     (tf * 2.0).sin() * 0.06
                 };
                 out.push(draw(
-                    "heart".to_owned(),
+                    "heart:still".to_owned(),
                     add(a.at, [0.0, 1.45 + bob, 0.0]),
                     [0.0, a.yaw, 0.0],
                     1.6,
@@ -1092,6 +1098,26 @@ pub fn swimming_at(p: V3) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crossed_swords_over_kai_when_talking_to_him_is_a_battle() {
+        let mut game = Game::new(3);
+        game.story.chapter = 1;
+        game.position = koru_core::story::rival_at(1);
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        d.step(0.1, 0.1, 0.6);
+        let keys: Vec<String> = d.draws().into_iter().map(|x| x.key).collect();
+        assert!(keys.iter().any(|k| k == "duel"), "{keys:?}");
+        assert!(model("duel").is_some());
+        // Tama's chapter: the bubble over Tama, nothing over Kaï (gone ahead).
+        game.story.chapter = 2;
+        game.position = koru_core::story::speaker_at(koru_core::story::Speaker::Tama);
+        d.show(&game, Vec::new(), 0.2);
+        d.step(0.3, 0.1, 0.6);
+        let keys: Vec<String> = d.draws().into_iter().map(|x| x.key).collect();
+        assert!(keys.iter().any(|k| k == "talk") && !keys.iter().any(|k| k == "duel"));
+    }
 
     #[test]
     fn directs_a_walk_a_battle_and_its_attacks() {
