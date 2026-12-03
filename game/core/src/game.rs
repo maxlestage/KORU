@@ -1719,6 +1719,16 @@ impl Game {
                 slot,
             });
         }
+        // Outside battles, every tea for a hurt creature (the bar of buttons offers only
+        // the one that fits best, see [`Game::best_tea`]).
+        if self.battle.is_none() && self.team[slot].hp < self.team[slot].max_hp() {
+            for tea in ItemId::ALL
+                .into_iter()
+                .filter(|i| i.heal().is_some() && self.count(*i) > 0)
+            {
+                out.push(Command::UseItem { item: tea, slot });
+            }
+        }
         if self.battle.is_none() && self.team.len() > 1 {
             out.push(Command::ToRefuge { slot });
         }
@@ -1853,15 +1863,31 @@ impl Game {
                 slot: lead,
             });
         }
-        let teas: Vec<ItemId> = teas.collect();
-        for (slot, c) in self.team.iter().enumerate() {
-            if c.hp < c.max_hp() {
-                for tea in &teas {
-                    out.push(Command::UseItem { item: *tea, slot });
-                }
+        // One tea per hurt creature, the one that fits: fewer buttons to go through (the
+        // creature's own card offers every tea).
+        for slot in 0..self.team.len() {
+            if let Some(tea) = self.best_tea(slot) {
+                out.push(Command::UseItem { item: tea, slot });
             }
         }
         out
+    }
+
+    /// The tea that fits a hurt creature: the smallest that heals it fully, or else the
+    /// strongest there is. None when it is not hurt or there is no tea.
+    pub fn best_tea(&self, slot: usize) -> Option<ItemId> {
+        let c = self.team.get(slot)?;
+        let missing = c.max_hp().checked_sub(c.hp).filter(|m| *m > 0)?;
+        let mut teas: Vec<(u16, ItemId)> = ItemId::ALL
+            .into_iter()
+            .filter(|i| self.count(*i) > 0)
+            .filter_map(|i| i.heal().map(|h| (h, i)))
+            .collect();
+        teas.sort();
+        teas.iter()
+            .find(|(heal, _)| *heal >= missing)
+            .or(teas.last())
+            .map(|(_, tea)| *tea)
     }
 
     /// The whole game as JSON, to keep on the device.
@@ -1992,6 +2018,44 @@ fn choose_move(wild: &Creature, target: &Creature, healed: bool, rng: &mut Rng) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_fitting_tea_per_hurt_creature_and_every_tea_on_its_card() {
+        let mut game = Game::new(4);
+        game.add_item(ItemId::Tea, 3);
+        game.add_item(ItemId::GreatTea, 2);
+        let max = game.team[0].max_hp();
+        let teas = |g: &Game| -> Vec<Command> {
+            g.actions()
+                .into_iter()
+                .filter(|c| matches!(c, Command::UseItem { item, .. } if item.heal().is_some()))
+                .collect()
+        };
+        assert!(teas(&game).is_empty(), "nobody is hurt");
+        // A little hurt: the small tea is enough.
+        game.team[0].hp = max - 5;
+        assert_eq!(
+            teas(&game),
+            [Command::UseItem {
+                item: ItemId::Tea,
+                slot: 0
+            }]
+        );
+        // Badly hurt: the great tea.
+        game.team[0].hp = 1;
+        if max > 31 {
+            assert_eq!(game.best_tea(0), Some(ItemId::GreatTea));
+        }
+        // No great tea left: the small one all the same.
+        game.inventory.remove(&ItemId::GreatTea);
+        assert_eq!(game.best_tea(0), Some(ItemId::Tea));
+        // The creature's card offers every tea there is.
+        game.add_item(ItemId::GreatTea, 1);
+        let card = game.team_actions(0);
+        for item in [ItemId::Tea, ItemId::GreatTea] {
+            assert!(card.contains(&Command::UseItem { item, slot: 0 }));
+        }
+    }
 
     #[test]
     fn the_journal_quests_go_on_up_to_every_species() {
