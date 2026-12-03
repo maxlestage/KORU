@@ -372,7 +372,7 @@ namespace Koru
             var guide = Vector2.zero;
             bool guided = false;
             if (steering) scene.StopHeading();
-            else if (!cruising && scene.Guide(out guide)) guided = guide != Vector2.zero;
+            else if (!cruising && scene.Guide(out guide)) guided = guide.x != 0f || guide.y != 0f;
             bool walking = steering || cruising || guided;
             var push = steering ? stick : (cruising ? new Vector2(0f, 1f) : guide);
             scene.Drive(push.x, push.y);
