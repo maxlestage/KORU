@@ -997,6 +997,7 @@ fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
             }
             push.set((x, y));
             place(x, y);
+            crate::client::world3d::drive(x, y);
         }
     };
     {
@@ -1019,9 +1020,17 @@ fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
     for event in ["pointerup", "pointercancel", "lostpointercapture"] {
         let (held, push, place) = (held.clone(), push.clone(), place.clone());
         crate::client::on::<web_sys::PointerEvent>(&el, event, true, move |_| {
+            if !held.get() {
+                return;
+            }
             held.set(false);
             push.set((0.0, 0.0));
             place(0.0, 0.0);
+            // Let go: a few steps to stop, and the game learns where.
+            crate::client::world3d::drive(0.0, 0.0);
+            if let Some(c) = crate::client::world3d::settle() {
+                play(vec![c]);
+            }
         });
     }
     // The arrow keys (and W A S D / Z Q S D), on a keyboard.
@@ -1044,7 +1053,9 @@ fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
                 .is_some_and(|t| matches!(t.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT"));
             if let (Some((x, y)), false) = (key(&e.key()), typing) {
                 let (kx, ky) = keys.get();
-                keys.set(((kx + x).clamp(-1.0, 1.0), (ky + y).clamp(-1.0, 1.0)));
+                let held = ((kx + x).clamp(-1.0, 1.0), (ky + y).clamp(-1.0, 1.0));
+                keys.set(held);
+                crate::client::world3d::drive(held.0, held.1);
                 // A first step at once.
                 if let Some(c) = crate::client::world3d::steer(x, y) {
                     play(vec![c]);
@@ -1062,6 +1073,12 @@ fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
                     if y != 0.0 { 0.0 } else { ky },
                 );
                 keys.set((nx, ny));
+                crate::client::world3d::drive(nx, ny);
+                if (nx, ny) == (0.0, 0.0)
+                    && let Some(c) = crate::client::world3d::settle()
+                {
+                    play(vec![c]);
+                }
             }
         });
     }

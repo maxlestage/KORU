@@ -183,6 +183,97 @@ impl Mesh {
         out
     }
 
+    /// The mesh cut into `n` meshes: each triangle goes to `which(its centre)` (below
+    /// `n`). Empty pieces stay empty.
+    pub fn split(&self, n: usize, which: impl Fn(V3) -> usize) -> Vec<Mesh> {
+        let mut out: Vec<Mesh> = (0..n).map(|_| Mesh::default()).collect();
+        let mut remap: Vec<Vec<u32>> = vec![vec![u32::MAX; self.positions.len()]; n];
+        for t in self.indices.chunks(3) {
+            let c = t
+                .iter()
+                .fold([0.0; 3], |a, &i| add(a, self.positions[i as usize]));
+            let k = which(mul(c, 1.0 / 3.0)).min(n - 1);
+            let (m, map) = (&mut out[k], &mut remap[k]);
+            for &i in t {
+                let i = i as usize;
+                if map[i] == u32::MAX {
+                    map[i] = m.positions.len() as u32;
+                    m.positions.push(self.positions[i]);
+                    if let Some(v) = self.normals.get(i) {
+                        m.normals.push(*v);
+                    }
+                    if let Some(v) = self.colors.get(i) {
+                        m.colors.push(*v);
+                    }
+                    if let Some(v) = self.uvs.get(i) {
+                        m.uvs.push(*v);
+                    }
+                }
+                m.indices.push(map[i]);
+            }
+        }
+        out
+    }
+
+    /// A lighter copy for far away: the points closer than `cell` metres merge into one,
+    /// the triangles left flat are dropped. Trees, bushes and
+    /// rocks keep their shape and colours with a fraction of the triangles.
+    pub fn simplified(&self, cell: f32) -> Mesh {
+        use std::collections::{HashMap, HashSet};
+        type Fast = std::hash::BuildHasherDefault<Quick>;
+        let key = |i: usize| {
+            let p = self.positions[i];
+            let q = |v: f32| ((v / cell).floor() as i64 as u64) & 0x1F_FFFF;
+            (q(p[0]) << 42) | (q(p[1]) << 21) | q(p[2])
+        };
+        // Each cluster: the sums of its points, normals and colours, and how many.
+        let mut cluster: HashMap<u64, u32, Fast> = HashMap::default();
+        let mut sums: Vec<(V3, V3, [f32; 4], f32)> = Vec::new();
+        let mut remap = vec![0u32; self.positions.len()];
+        for (i, slot) in remap.iter_mut().enumerate() {
+            let id = *cluster.entry(key(i)).or_insert_with(|| {
+                sums.push(([0.0; 3], [0.0; 3], [0.0; 4], 0.0));
+                sums.len() as u32 - 1
+            });
+            let s = &mut sums[id as usize];
+            s.0 = add(s.0, self.positions[i]);
+            s.1 = add(s.1, self.normals.get(i).copied().unwrap_or([0.0, 1.0, 0.0]));
+            let c = self.colors.get(i).copied().unwrap_or([1.0; 4]);
+            for k in 0..4 {
+                s.2[k] += c[k];
+            }
+            s.3 += 1.0;
+            *slot = id;
+        }
+        let mut out = Mesh::default();
+        for (p, n, c, count) in &sums {
+            out.positions.push(mul(*p, 1.0 / count));
+            out.normals.push(normalize(*n));
+            out.colors
+                .push([c[0] / count, c[1] / count, c[2] / count, c[3] / count]);
+        }
+        let mut seen: HashSet<u128, Fast> = HashSet::default();
+        for t in self.indices.chunks(3) {
+            let (a, b, c) = (
+                remap[t[0] as usize],
+                remap[t[1] as usize],
+                remap[t[2] as usize],
+            );
+            if a == b || b == c || a == c {
+                continue;
+            }
+            // The same triangle once, whichever corner it starts from.
+            let mut k = [a, b, c];
+            let first = (0..3).min_by_key(|i| k[*i]).unwrap_or(0);
+            k.rotate_left(first);
+            let packed = (u128::from(k[0]) << 64) | (u128::from(k[1]) << 32) | u128::from(k[2]);
+            if seen.insert(packed) {
+                out.indices.extend([a, b, c]);
+            }
+        }
+        out
+    }
+
     /// Smooth normals again after the shape changed: each vertex takes the average of the
     /// faces around it, turned the way its old normal looked.
     pub fn smooth_normals(&mut self) {
@@ -418,6 +509,59 @@ pub fn koru_path(size: f32, turns: f32, steps: usize) -> Vec<V3> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn far_away_a_lighter_copy_keeps_the_shape_and_the_colour() {
+        let mut m = Mesh::default();
+        for k in 0..6 {
+            m.add(
+                &Mesh::sphere(1.0, hex("#3fa86a"), 32),
+                Place::at([k as f32 * 3.0, 1.0, 0.0]),
+            );
+        }
+        let light = m.simplified(0.45);
+        assert!(
+            light.indices.len() * 3 < m.indices.len(),
+            "{} of {}",
+            light.indices.len(),
+            m.indices.len()
+        );
+        assert!(light.positions.len() * 3 < m.positions.len());
+        // The same size and the same green.
+        let span = |m: &Mesh| {
+            m.positions
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+                    (lo.min(p[0]), hi.max(p[0]))
+                })
+        };
+        let (a, b) = (span(&m), span(&light));
+        assert!((a.0 - b.0).abs() < 0.5 && (a.1 - b.1).abs() < 0.5);
+        assert!(
+            light
+                .colors
+                .iter()
+                .all(|c| (c[1] - hex("#3fa86a")[1]).abs() < 1e-3)
+        );
+        assert!(
+            light
+                .normals
+                .iter()
+                .all(|n| (length(*n) - 1.0).abs() < 1e-3)
+        );
+        // Cut in two halves, nothing is lost.
+        let halves = m.split(2, |p| usize::from(p[0] > 7.0));
+        assert_eq!(
+            halves.iter().map(|h| h.indices.len()).sum::<usize>(),
+            m.indices.len()
+        );
+        assert!(halves.iter().all(|h| !h.indices.is_empty()));
+        assert!(
+            halves
+                .iter()
+                .all(|h| h.indices.iter().all(|&i| (i as usize) < h.positions.len()))
+        );
+    }
+
     fn outward(m: &Mesh, centre: V3) -> bool {
         m.indices.chunks(3).all(|t| {
             let [a, b, c] = [t[0] as usize, t[1] as usize, t[2] as usize];
@@ -463,5 +607,28 @@ mod tests {
             rotate([1.0, 0.0, 0.0], [0.0, 0.0, 90.0]),
             [0.0, 1.0, 0.0]
         ));
+    }
+}
+
+/// A quick hash for the keys of [`Mesh::simplified`] (numbers made here, never chosen by
+/// anyone: no need for a hash that resists attacks).
+#[derive(Default)]
+struct Quick(u64);
+
+impl std::hash::Hasher for Quick {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ u64::from(*b)).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+    fn write_u128(&mut self, n: u128) {
+        self.write_u64(n as u64);
+        self.write_u64((n >> 64) as u64);
     }
 }

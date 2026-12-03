@@ -29,6 +29,10 @@ namespace Koru
             Body = new GameObject("Body").transform;
             Body.SetParent(Root.transform, false);
             var info = new float[6];
+            // The props in full up close, their lighter copy far away.
+            var always = new List<Renderer>();
+            var nearOnly = new List<Renderer>();
+            var farOnly = new List<Renderer>();
             uint count = KoruNative.koru_view_part_count(model);
             for (uint i = 0; i < count; i++)
             {
@@ -78,9 +82,19 @@ namespace Koru
                 renderer.sharedMaterial = KoruMaterials.Get(model, i, creature, far, texture);
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
+                byte lod = KoruNative.koru_view_part_lod(model, i);
+                (lod == 1 ? nearOnly : lod == 2 ? farOnly : always).Add(renderer);
                 parts.Add(part.transform);
                 pivots.Add(pivot);
                 anims.Add(new Vector3(info[3], info[4], info[5]));
+            }
+            if (nearOnly.Count > 0 || farOnly.Count > 0)
+            {
+                nearOnly.AddRange(always);
+                farOnly.AddRange(always);
+                var group = Root.AddComponent<LODGroup>();
+                group.SetLODs(new[] { new LOD(0.55f, nearOnly.ToArray()), new LOD(0f, farOnly.ToArray()) });
+                group.RecalculateBounds();
             }
             var environment = new float[27];
             if (KoruNative.koru_view_environment(model, environment)) Environment = environment;

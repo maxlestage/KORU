@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use koru_core::{Command, Game, PlaceId};
 
 use crate::anim::Anim;
-use crate::mesh::{Mesh, V3, add, cross, dot, mix, normalize, sub};
+use crate::mesh::{Mesh, V3, add, cross, dot, mix, mul, normalize, sub};
 use crate::model::{Environment, Model, Part};
 use crate::open::{
     CAMERA_DISTANCE, CAMERA_DISTANCES, CAMERA_PITCH, CAMERA_PITCHES, OpenStage, decimetres,
@@ -92,6 +92,16 @@ pub fn style(name: &str, creature: bool) -> Style {
         "fern" | "cloud" => style(0.0, 1.0, 0.02, 0.0),
         "dome" | "sun" | "clouds" => Style::FAR,
         _ => Style::MATT,
+    }
+}
+
+/// When a part of a model is drawn: 0 always, 1 only up close (the props in full), 2
+/// only far away (their lighter copy). See [`crate::chunk::PROPS_NEAR`].
+pub fn lod(name: &str) -> u8 {
+    match name {
+        "props" => 1,
+        "props_far" => 2,
+        _ => 0,
     }
 }
 
@@ -261,6 +271,9 @@ pub struct Director {
     walking: bool,
     /// In the water, however deep: the character swims.
     swimming: bool,
+    /// The joystick as it is held, and the character's speed (metres per second).
+    drive: [f32; 2],
+    velocity: V3,
     /// Metres walked (the step of the walk cycle), and the pace in metres per second.
     stride: f32,
     pace: f32,
@@ -316,6 +329,8 @@ impl Director {
             story_chapter: 0,
             walking: false,
             swimming: false,
+            drive: [0.0; 2],
+            velocity: [0.0; 3],
             stride: 0.0,
             pace: 0.0,
             wilds: BTreeMap::new(),
@@ -567,8 +582,40 @@ impl Director {
         let before = self.avatar.at;
         let d = sub(goal, self.avatar.at);
         let far = dot([d[0], 0.0, d[2]], [d[0], 0.0, d[2]]).sqrt();
-        // Quicker from far away: a battle starts without waiting.
-        self.avatar.walk(goal, 3.6f32.max(far * 2.0), dt);
+        let push = (self.drive[0].hypot(self.drive[1])).min(1.0);
+        if stage.battle.is_none() && push >= DRIVE_DEAD {
+            // The joystick held: the character walks at once, every frame, faster the
+            // further it is pushed (slower in the water), gathering speed and turning
+            // smoothly. The game follows a few times a second (see `steer`).
+            let (eye, target) = self.camera;
+            let f = normalize([target[0] - eye[0], 0.0, target[2] - eye[2]]);
+            let r = [f[2], 0.0, -f[0]];
+            let [x, y] = self.drive;
+            let dir = normalize([r[0] * x + f[0] * y, 0.0, r[2] * x + f[2] * y]);
+            let speed = (1.2 + 3.0 * push) * if self.swimming { 0.6 } else { 1.0 };
+            let k = 1.0 - (-dt * 8.0).exp();
+            for (v, w) in self.velocity.iter_mut().zip(dir) {
+                *v += (w * speed - *v) * k;
+            }
+            self.glide(&stage, dt);
+        } else {
+            // Let go: a few steps to stop, then where the game says.
+            let k = (-dt * 9.0).exp();
+            self.velocity = [self.velocity[0] * k, 0.0, self.velocity[2] * k];
+            if stage.battle.is_none() && dot(self.velocity, self.velocity) > 0.09 {
+                self.glide(&stage, dt);
+            } else {
+                self.velocity = [0.0; 3];
+                // Quicker from far away: a battle starts without waiting; softly the last
+                // steps.
+                let speed = if far < 0.8 {
+                    (far * 4.5).max(0.3)
+                } else {
+                    3.6f32.max(far * 2.0)
+                };
+                self.avatar.walk(goal, speed, dt);
+            }
+        }
         let moved = sub(self.avatar.at, before);
         let step = dot([moved[0], 0.0, moved[2]], [moved[0], 0.0, moved[2]]).sqrt();
         self.walking = step > 0.4 * dt.max(1e-3);
@@ -694,6 +741,47 @@ impl Director {
             ]
         };
         self.camera = (towards(self.camera.0, eye), towards(self.camera.1, look));
+    }
+
+    /// Moves the character by its speed for `dt` seconds, facing the way, never more than
+    /// a few steps from where the game has it (a step the game refused, at the edge of
+    /// the world or of a region still closed).
+    fn glide(&mut self, stage: &OpenStage, dt: f32) {
+        let a = &mut self.avatar;
+        a.at = add(a.at, [self.velocity[0] * dt, 0.0, self.velocity[2] * dt]);
+        let off = sub(
+            [a.at[0], 0.0, a.at[2]],
+            [stage.player[0], 0.0, stage.player[2]],
+        );
+        let len = dot(off, off).sqrt();
+        if len > DRIFT {
+            a.at = add(stage.player, mul(off, DRIFT / len));
+        }
+        a.at[1] = ground_height(a.at[0], a.at[2]);
+        a.face(self.velocity);
+    }
+
+    /// The joystick (or the arrow keys) as it is held now: `(x, y)` from −1 to 1, right
+    /// and up on the screen; `(0, 0)` when let go. Engines send it whenever it changes;
+    /// the character then walks every frame (and `steer` tells the game where it is).
+    pub fn drive(&mut self, x: f32, y: f32) {
+        self.drive = [x.clamp(-1.0, 1.0), y.clamp(-1.0, 1.0)];
+    }
+
+    /// When the joystick is let go: the step that tells the game where the character
+    /// stops, if it is not there already.
+    pub fn settle(&self) -> Option<Command> {
+        let stage = self.stage.as_ref()?;
+        if stage.battle.is_some() {
+            return None;
+        }
+        let at = add(self.avatar.at, mul(self.velocity, 0.11));
+        let off = sub(at, stage.player);
+        if off[0].hypot(off[2]) < 0.3 {
+            return None;
+        }
+        let at = decimetres(at[0], at[2]);
+        Some(Command::Walk { x: at[0], z: at[1] })
     }
 
     /// Turns the camera around the character by `degrees` (a drag across the screen).
@@ -1059,6 +1147,13 @@ impl Director {
             return None;
         }
         let push = push.min(1.0);
+        // Already on its way (`drive`): the game goes where the character will be by the
+        // next step.
+        if dot(self.velocity, self.velocity) > 0.04 {
+            let at = add(self.avatar.at, mul(self.velocity, 0.3));
+            let at = decimetres(at[0], at[2]);
+            return Some(Command::Walk { x: at[0], z: at[1] });
+        }
         let (eye, target) = self.camera;
         let f = normalize([target[0] - eye[0], 0.0, target[2] - eye[2]]);
         let r = [f[2], 0.0, -f[0]];
@@ -1189,6 +1284,11 @@ pub fn swimming_at(p: V3) -> bool {
     water_surface(p[0], p[2]).is_some_and(|w| w - ground_height(p[0], p[2]) > 0.04)
 }
 
+/// Pushed less than this, the joystick does nothing.
+const DRIVE_DEAD: f32 = 0.15;
+/// How far ahead of the game the character may walk (metres).
+const DRIFT: f32 = 3.0;
+
 /// After the player moves the camera, how long it stays where they put it (seconds).
 const CAMERA_REST: f64 = 4.0;
 
@@ -1297,6 +1397,68 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_joystick_walks_every_frame_gathering_speed_and_stops_softly() {
+        let mut game = Game::new(9);
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        let mut now = 0.0;
+        for _ in 0..30 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+        }
+        let start = d.avatar.at;
+        // Pushed halfway up: it sets off at once, then walks evenly at 60 frames a second.
+        d.drive(0.0, 0.5);
+        let mut steps = Vec::new();
+        for i in 0..120 {
+            let before = d.avatar.at;
+            now += 1.0 / 60.0;
+            d.step(now, 1.0 / 60.0, 0.6);
+            steps.push(sub(d.avatar.at, before)[2]);
+            // The game follows four times a second.
+            if i % 15 == 14 {
+                let walk = d.steer(0.0, 0.5).expect("a step");
+                game.apply(walk).expect("the game follows");
+                d.show(&game, Vec::new(), now);
+            }
+        }
+        assert!(steps[0] > 0.0, "it sets off at once");
+        assert!(steps[0] < steps[30], "gathering speed");
+        let even = &steps[60..];
+        let (lo, hi) = even
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(a, b), s| (a.min(*s), b.max(*s)));
+        assert!(hi - lo < 0.01, "evenly: {lo} to {hi}");
+        // About 2.7 m/s half pushed.
+        assert!((hi * 60.0 - 2.7).abs() < 0.3, "{}", hi * 60.0);
+        assert!(d.avatar.at[2] - start[2] > 3.5);
+        // Let go: it slows down over a few frames, and the game learns where it stops.
+        d.drive(0.0, 0.0);
+        let stop = d.settle().expect("where it stops");
+        let before = d.avatar.at;
+        now += 1.0 / 60.0;
+        d.step(now, 1.0 / 60.0, 0.6);
+        let first = sub(d.avatar.at, before)[2];
+        assert!(first > 0.0 && first < hi, "{first}");
+        game.apply(stop).expect("the game stops there");
+        d.show(&game, Vec::new(), now);
+        for _ in 0..90 {
+            now += 1.0 / 60.0;
+            d.step(now, 1.0 / 60.0, 0.6);
+        }
+        let off = sub(d.avatar.at, open_stage(&game).player);
+        assert!(off[0].hypot(off[2]) < 0.15, "{off:?}");
+        // Never far ahead of the game, even when it refuses the steps.
+        d.drive(1.0, 0.0);
+        for _ in 0..300 {
+            now += 1.0 / 60.0;
+            d.step(now, 1.0 / 60.0, 0.6);
+        }
+        let off = sub(d.avatar.at, open_stage(&game).player);
+        assert!(off[0].hypot(off[2]) <= DRIFT + 0.01);
     }
 
     #[test]

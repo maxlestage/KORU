@@ -26,6 +26,7 @@ pensé dès le premier jour pour les personnes hémiplégiques.
 | 🏝️ **Îlots WebAssembly** | Fernu, le compagnon interactif, et l'interrupteur d'animations sont des composants Rust rendus par le serveur puis hydratés dans le navigateur. |
 | 📲 **PWA** | Installable sur l'écran d'accueil, utilisable hors ligne, un manifeste par langue. Icônes PNG dessinées en Rust (resvg). |
 | 🌍 **Trois langues** | Français, anglais, espagnol. Une traduction incomplète ne compile pas. |
+| 🎞️ **Fluide sur un téléphone** | Le monde ouvert ne dessine que ce qui est à l'écran ; au-delà de 24 m, les arbres et rochers passent à une copie allégée (cinq fois moins de triangles), sans contour, et les contours s'arrêtent à 38 m ; les créatures lointaines se fondent dans la brume. Au campement, une image passe de 1 044 à 393 appels de dessin et de 3,1 à 0,7 million de triangles. La netteté s'adapte si le téléphone peine, la terre se charge par petits morceaux. Le joystick fait marcher le personnage à chaque image, plus vite poussé plus loin, avec élan et arrêt en douceur (`koru_director_drive`, `koru_director_settle`). Unity reçoit les mêmes niveaux de détail (`koru_view_part_lod`, LODGroup). |
 | ⚡ **Léger sur le réseau** | Pages, styles et WebAssembly compressés en Brotli ou gzip (le jeu en WebAssembly passe de 931 à 371 Ko), les données des 250 personnages en gzip (1,47 Mo → 977 Ko), pour ouvrir le jeu plus vite sur un téléphone. |
 | 🔒 **Aucun traceur** | Pas de cookie, pas de mesure d'audience, aucune ressource externe ; une Content-Security-Policy stricte sur chaque page. |
 
