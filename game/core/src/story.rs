@@ -442,6 +442,9 @@ pub struct Chapter {
     pub reward: &'static [(ItemId, u16)],
 }
 
+/// Where the Great Koru grows: by the camp, ahead on the right of the path to the meadow.
+pub const GREAT_KORU: Point = [50, 100];
+
 /// The chapters, in order.
 pub const CHAPTERS: [Chapter; 11] = [
     Chapter {
