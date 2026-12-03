@@ -292,6 +292,8 @@ pub struct Director {
     /// When the battle on now began: its opening (a « ! », the camera sweeping round,
     /// a clash of stars) plays for [`INTRO`] seconds.
     intro: Option<f64>,
+    /// A creature of the team evolving: its place, its form before, and when it began.
+    evolving: Option<(usize, String, f64)>,
     calm: bool,
     /// How much scenery to show (the player's "scenery detail").
     detail: koru_core::Detail,
@@ -349,6 +351,7 @@ impl Director {
             flying: Vec::new(),
             bursts: Vec::new(),
             intro: None,
+            evolving: None,
             camera_moving: false,
             calm: false,
             now: 0.0,
@@ -382,6 +385,7 @@ impl Director {
             || !self.flying.is_empty()
             || !self.bursts.is_empty()
             || self.intro.is_some_and(|s| t - s < INTRO + 0.5)
+            || self.evolving.as_ref().is_some_and(|e| t - e.2 < EVOLVE)
             || self.camera_moving
     }
 
@@ -453,6 +457,40 @@ impl Director {
             }
             self.view = [self.orbit, self.tilt, self.zoom];
             self.camera = orbit_camera(stage.player, self.orbit, self.tilt, self.zoom);
+        }
+        // A creature that evolves stays where it is: only its form changes, after a while
+        // of light (see `draws`).
+        if self.team.len() == keys.len() {
+            for (i, (a, k)) in self.team.iter_mut().zip(&keys).enumerate() {
+                if a.key != *k && same_species(&a.key, k) {
+                    let from = std::mem::replace(&mut a.key, k.clone());
+                    self.evolving = Some((i, from, now));
+                    let at = add(a.at, [0.0, 0.7, 0.0]);
+                    // Light rises around it, then bursts out with the new form.
+                    let (rising, burst) = if self.calm { (0, 6) } else { (14, 16) };
+                    for n in 0..rising {
+                        let angle = n as f32 * 0.9;
+                        self.bursts.push(Burst {
+                            key: "sparkle".to_owned(),
+                            at: add(at, [angle.cos() * 0.55, -0.5, angle.sin() * 0.55]),
+                            start: now + f64::from(n) * 0.13,
+                            phase: n as f32 * 0.11,
+                        });
+                    }
+                    for n in 0..burst {
+                        let angle = n as f32 * std::f32::consts::TAU / burst as f32;
+                        self.bursts.push(Burst {
+                            key: if n % 2 == 0 { "star:burst" } else { "sparkle" }.to_owned(),
+                            at: add(
+                                at,
+                                [angle.cos() * 0.6, (n % 3) as f32 * 0.15, angle.sin() * 0.6],
+                            ),
+                            start: now + EVOLVE_FLASH,
+                            phase: n as f32 * 0.07,
+                        });
+                    }
+                }
+            }
         }
         if self.team.len() != keys.len() || self.team.iter().zip(&keys).any(|(a, k)| a.key != *k) {
             let start = self.avatar.at;
@@ -871,6 +909,32 @@ impl Director {
                 (eye, b.target, 9.0)
             }
             Some(b) => (b.camera, b.target, 2.5),
+            // An evolution: the camera comes closer and turns slowly round the creature.
+            None if !self.calm
+                && self
+                    .evolving
+                    .as_ref()
+                    .is_some_and(|e| t - e.2 < EVOLVE - 0.3) =>
+            {
+                let (slot, _, start) = self.evolving.clone().unwrap_or_default();
+                let age = (t - start) as f32;
+                let at = self.team.get(slot).map_or(self.avatar.at, |a| a.at);
+                // From the side away from the character, so that nothing hides it,
+                // swinging gently.
+                let (dx, dz) = (at[0] - self.avatar.at[0], at[2] - self.avatar.at[2]);
+                let away = if dx.hypot(dz) > 0.05 {
+                    (-dx).atan2(-dz).to_degrees()
+                } else {
+                    self.view[0]
+                };
+                let (eye, look) = orbit_camera(
+                    [at[0], at[1] - 0.6, at[2]],
+                    away - 25.0 + age * 16.0,
+                    10.0,
+                    (self.view[2] * 0.55).max(2.2),
+                );
+                (eye, look, 3.5)
+            }
             None => {
                 // Riding: a little higher and further back, to see the mount whole.
                 let (lift, back) = self
@@ -1167,7 +1231,55 @@ impl Director {
         me.creature = true;
         out.push(me);
         if riding.is_none() {
-            out.extend(self.team.iter().map(|a| actor(a, 0.0)));
+            for (i, a) in self.team.iter().enumerate() {
+                let mut d = actor(a, 0.0);
+                // Evolving: the creature rises, turns and shines, its old form and the new
+                // one taking turns faster and faster, until the light bursts.
+                if let Some((slot, from, start)) = &self.evolving
+                    && *slot == i
+                    && t - start < EVOLVE
+                {
+                    let age = (t - start) as f32;
+                    let flash = EVOLVE_FLASH as f32;
+                    if age < flash {
+                        let up = (age / 0.8).min(1.0);
+                        d.at[1] += 0.35 * up * up * (3.0 - 2.0 * up);
+                        if !self.calm {
+                            d.euler[1] += age * age * 120.0;
+                            d.scale *= 1.0 + 0.06 * (age * 14.0).sin();
+                            let beat = (age * age * 2.2 * std::f32::consts::TAU).sin();
+                            if age < 0.6 || beat < 0.2 {
+                                d.key = from.clone();
+                            }
+                        } else {
+                            d.key = from.clone();
+                        }
+                        // A ring of light turns round it, closing in.
+                        let ring = 0.75 - 0.45 * (age / flash);
+                        for k in 0..6 {
+                            let angle = age * 4.0 + k as f32 * std::f32::consts::TAU / 6.0;
+                            out.push(draw(
+                                "sparkle:still".to_owned(),
+                                add(
+                                    d.at,
+                                    [
+                                        angle.cos() * ring,
+                                        0.25 + 0.6 * (age / flash),
+                                        angle.sin() * ring,
+                                    ],
+                                ),
+                                [0.0, angle.to_degrees(), 0.0],
+                                1.6,
+                                tf,
+                            ));
+                        }
+                    } else {
+                        let down = ((age - flash) / 0.6).min(1.0);
+                        d.at[1] += 0.35 * (1.0 - down);
+                    }
+                }
+                out.push(d);
+            }
         }
         out.extend(self.wilds.values().map(|a| actor(a, 0.0)));
         // The people of the world, turned towards the player when near; a golden "!" over
@@ -1635,6 +1747,16 @@ fn in_the_way(eye: V3, foe: V3, p: V3) -> bool {
 /// How long the opening of a battle lasts, in seconds.
 const INTRO: f64 = 1.8;
 
+/// How long an evolution lasts, and when, in it, the new form bursts out (seconds).
+pub const EVOLVE: f64 = 3.2;
+pub const EVOLVE_FLASH: f64 = 2.2;
+
+/// Whether two creature keys (`creature:plumo:0`) are of the same species.
+fn same_species(a: &str, b: &str) -> bool {
+    let species = |k: &str| k.rsplit_once(':').map(|(s, _)| s.to_owned());
+    a.starts_with("creature:") && species(a) == species(b)
+}
+
 /// After the player moves the camera, how long it stays where they put it (seconds).
 const CAMERA_REST: f64 = 4.0;
 
@@ -1872,6 +1994,69 @@ mod tests {
         assert!(model("ripple").is_some());
         // The camera above the water.
         assert!(d.camera.0[1] > surface + 0.8, "{:?}", d.camera.0);
+    }
+
+    #[test]
+    fn an_evolution_shines_turns_and_bursts_into_the_new_form() {
+        let mut game = Game::new(4);
+        game.team[0].gain_xp(200);
+        game.team[0].bond = 60;
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        let mut now = 0.0;
+        for _ in 0..30 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+        }
+        let old = d.team[0].key.clone();
+        let before = d.team[0].at;
+        let eye = d.camera.0;
+        let events = game.apply(koru_core::Command::Evolve { slot: 0 }).unwrap();
+        d.show(&game, crate::stage::effects(&events), now);
+        let new = format!("creature:{}:1", game.team[0].species.key());
+        assert_eq!(d.team[0].key, new);
+        // It stays where it was.
+        assert_eq!(d.team[0].at, before);
+        let (mut olds, mut news, mut ring, mut burst) = (0, 0, false, false);
+        let mut flash_key = String::new();
+        let mut closer = eye;
+        for i in 0..36 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+            assert!(d.busy());
+            let draws = d.draws();
+            let lead = draws
+                .iter()
+                .find(|x| x.key == old || x.key == new)
+                .expect("the creature");
+            if i < 20 {
+                if lead.key == old {
+                    olds += 1;
+                } else {
+                    news += 1;
+                }
+                ring |= draws.iter().filter(|x| x.key == "sparkle:still").count() >= 6;
+            }
+            if i == 26 {
+                flash_key = lead.key.clone();
+            }
+            if i == 18 {
+                closer = d.camera.0;
+            }
+            burst |= draws.iter().any(|x| x.key == "star:burst");
+        }
+        // The two forms take turns, light turns round it, then bursts with the new one.
+        assert!(olds > 3 && news > 2, "{olds} {news}");
+        assert!(ring && burst);
+        assert_eq!(flash_key, new);
+        // The camera came closer meanwhile.
+        assert!(dot(sub(closer, eye), sub(closer, eye)) > 0.01);
+        assert!(model("sparkle:still").is_some());
+        for _ in 0..30 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+        }
+        assert!(!d.draws().iter().any(|x| x.key == old));
     }
 
     #[test]

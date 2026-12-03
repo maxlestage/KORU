@@ -26,6 +26,8 @@ namespace Koru
         Vector2 rosterScroll;
         Vector2 settingsScroll;
         bool storyOpen;
+        bool bagOpen;
+        Vector2 bagScroll;
         // A button that draws nothing: the story banner can be touched.
         GUIStyle tapArea;
         Vector2 storyScroll;
@@ -356,6 +358,8 @@ namespace Koru
         void OnGUI()
         {
             if (state == null) return;
+            var touch = Event.current;
+            if (touch != null && (touch.type == EventType.MouseDown || touch.type == EventType.MouseDrag)) scene.Wake();
             Rect safe = Screen.safeArea;
             safe.y = Screen.height - safe.yMax;
             float scale = state.settings != null && state.settings.target_scale > 0 ? state.settings.target_scale / 125f : 1f;
@@ -372,6 +376,11 @@ namespace Koru
             if (settingsOpen)
             {
                 SettingsScreen(safe, u, pad, left, labels);
+                return;
+            }
+            if (bagOpen)
+            {
+                BagScreen(safe, u, pad, left, labels);
                 return;
             }
             if (storyOpen)
@@ -401,6 +410,8 @@ namespace Koru
             if (GUI.Button(rosterRect, (state.team != null ? state.team.Length : 0) + "/" + state.team_size, button)) roster = true;
             var settingsRect = new Rect(handRect.x, rosterRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
             if (GUI.Button(settingsRect, "Aa", button)) settingsOpen = true;
+            var bagRect = new Rect(handRect.x, settingsRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
+            if (GUI.Button(bagRect, labels.bag ?? "Sac", button)) { bagOpen = true; bagScroll = Vector2.zero; }
 
             float y = top.yMax + pad;
             GUI.Label(new Rect(safe.x + pad * 2, y, safe.width - pad * 4, u * 0.8f), state.zone_name + " · " + state.place_name, small);
@@ -470,7 +481,7 @@ namespace Koru
             if (!state.in_battle && lit < 0)
             {
                 float ms = u * 4f;
-                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, settingsRect.yMax + pad), ms, ms);
+                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, bagRect.yMax + pad), ms, ms);
                 if (mr.yMax < safe.yMax - u * 10f) Minimap(mr);
             }
 
@@ -666,6 +677,70 @@ namespace Koru
                 GUI.Box(r, GUIContent.none, panel);
                 GUI.Label(new Rect(r.x + pad, r.y + pad, r.width - pad * 2, r.height - pad * 2), (i + 1) + ". " + lines[i], text);
                 y += heights[i] + pad;
+            }
+            GUI.EndScrollView();
+        }
+
+        /// The bag, pocket by pocket: each thing, how many, what it is for, and a button
+        /// for each thing it can do now (all given by the game).
+        void BagScreen(Rect safe, float u, float pad, bool left, KoruLabelsDto labels)
+        {
+            var area = new Rect(safe.x + pad, safe.y + pad, safe.width - pad * 2, safe.height - pad * 2);
+            GUI.Box(area, GUIContent.none, panel);
+            float bw = Mathf.Min(area.width * 0.4f, u * 5f);
+            var close = new Rect(left ? area.x + pad : area.xMax - pad - bw, area.y + pad, bw, u * 1.4f);
+            if (GUI.Button(close, labels.close ?? "×", main)) { bagOpen = false; return; }
+            GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.bag, title);
+            var entries = state.bag ?? new KoruBagEntryDto[0];
+            var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
+            if (entries.Length == 0)
+            {
+                GUI.Label(view, labels.bag_empty, text);
+                return;
+            }
+            float w = view.width - u * 0.6f;
+            float row = u * 1.3f;
+            // Room for each thing: its name, what it is for, then its buttons.
+            float total = 0f;
+            string pocket = null;
+            foreach (var e in entries)
+            {
+                if (e.pocket != pocket) { total += u * 1.0f; pocket = e.pocket; }
+                int n = e.actions != null ? e.actions.Length : 0;
+                total += u * 2.2f + Mathf.Max(1, n) * (row + pad * 0.5f) + pad * 2;
+            }
+            bagScroll = GUI.BeginScrollView(view, bagScroll, new Rect(0, 0, w, total));
+            float y = 0f;
+            pocket = null;
+            foreach (var e in entries)
+            {
+                if (e.pocket != pocket)
+                {
+                    GUI.Label(new Rect(0, y, w, u * 0.9f), e.pocket, title);
+                    y += u * 1.0f;
+                    pocket = e.pocket;
+                }
+                var actions = e.actions ?? new KoruActionDto[0];
+                float h = u * 2.2f + Mathf.Max(1, actions.Length) * (row + pad * 0.5f) + pad;
+                var r = new Rect(0, y, w, h);
+                GUI.Box(r, GUIContent.none, panel);
+                GUI.Label(new Rect(r.x + pad, r.y + pad * 0.5f, r.width - pad * 2, u * 0.9f), e.name + "  × " + e.count, title);
+                GUI.Label(new Rect(r.x + pad, r.y + u * 0.95f, r.width - pad * 2, u * 1.2f), e.help, small);
+                float by = r.y + u * 2.2f;
+                if (actions.Length == 0)
+                    GUI.Label(new Rect(r.x + pad, by, r.width - pad * 2, row), labels.bag_nothing_now, small);
+                for (int i = 0; i < actions.Length; i++)
+                {
+                    if (GUI.Button(new Rect(r.x + pad, by, r.width - pad * 2, row), Plain(actions[i].label), button))
+                    {
+                        bagOpen = false;
+                        GUI.EndScrollView();
+                        Play(actions[i].command_json);
+                        return;
+                    }
+                    by += row + pad * 0.5f;
+                }
+                y += h + pad;
             }
             GUI.EndScrollView();
         }

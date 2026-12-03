@@ -278,12 +278,18 @@ pub fn effects(events: &[Event]) -> Vec<Effect> {
                 out.push(particles(Target::Ally, "sparkle", 6, delay));
                 delay += 0.4;
             }
-            Event::Evolved { .. } => {
-                let mut pop = motion(Target::Ally, Anim::Pop, delay, 1.0);
+            // The evolution: the creature glows and changes for a while (see the director),
+            // then the new form pops out in a burst of sparkles.
+            Event::Evolved { slot, .. } => {
+                let flash = delay + crate::director::EVOLVE_FLASH as f32;
+                let mut pop = motion(Target::Ally, Anim::Pop, flash, 1.0);
                 pop.haptic = true;
+                pop.slot = *slot;
                 out.push(pop);
-                out.push(particles(Target::Ally, "sparkle", 12, delay + 0.4));
-                delay += 1.2;
+                let mut shine = particles(Target::Ally, "sparkle", 12, flash + 0.05);
+                shine.slot = *slot;
+                out.push(shine);
+                delay = flash + 0.9;
             }
             Event::Rested | Event::QuestCompleted { .. } => {
                 out.push(motion(Target::Team, Anim::Hop, delay, 0.5));

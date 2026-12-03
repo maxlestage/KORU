@@ -41,6 +41,6 @@ pub mod text;
 pub mod world;
 
 pub use creature::Creature;
-pub use data::{Element, ItemId, MoveId, PlaceId, SpeciesId};
-pub use game::{Command, Event, Game, GameError, LoadError, Side};
+pub use data::{Element, ItemId, MoveId, PlaceId, Pocket, SpeciesId};
+pub use game::{BagEntry, Command, Event, Game, GameError, LoadError, Side};
 pub use settings::{Detail, Hand, SettingKey, Settings, TextSpeed};

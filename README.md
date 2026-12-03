@@ -303,10 +303,26 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   même dessin, fait en Rust ([`map.rs`](game/view/src/map.rs)), sert au site et à Unity :
   Unity le reçoit en image (`koru_game_map_image`), sous les boutons du haut, du côté de
   la main qui joue, redessinée quand la partie change ou que la caméra tourne.
-- **Moins de batterie** : le monde 3D ne se redessine qu'à 30 images par seconde quand
-  quelque chose bouge (marche, combat, caméra), 15 quand tout est calme, et plus du tout
-  quand il est hors de l'écran ; la netteté baisse si un appareil peine. Unity suit le
-  même rythme (`koru_director_busy`, `Application.targetFrameRate` à 30 ou 15).
+- **Moins de batterie, moins de chaleur** : le monde 3D ne se redessine qu'à 30 images
+  par seconde quand quelque chose bouge (marche, combat, caméra, un doigt sur l'écran),
+  15 juste après, 10 quand tout est immobile depuis quelques secondes, et plus du tout
+  quand il est hors de l'écran ; la netteté baisse si un appareil peine. Les 493 dessins
+  du bestiaire ne s'animent plus (3 600 animations tournaient en continu sous le jeu),
+  ne sont dessinés que quand on les voit, et les décorations de la page s'arrêtent
+  pendant qu'on joue. La partie n'est plus enregistrée à chaque pas : toutes les
+  3 secondes pendant une marche, aussitôt pour tout le reste, et quand la page se cache.
+  Unity suit le même rythme (`koru_director_busy`, `Application.targetFrameRate` à 30,
+  15 ou 10).
+- **Un sac** : un bouton 🎒 sous la carte (avec le nombre d'objets) ouvre le sac par-dessus
+  le monde, rangé en poches — Baies, Tisanes, Graines. Pour chaque objet : combien il y
+  en a, à quoi il sert, et un bouton pour chaque chose possible maintenant (offrir une
+  baie en combat, donner une tisane à une créature fatiguée, une graine à qui veut
+  grandir) ; ces choix viennent du jeu (`Game::bag`). Unity a le même écran « Sac ».
+- **Une évolution qu'on voit** : la créature s'élève, tourne et brille, son ancienne et sa
+  nouvelle forme alternent de plus en plus vite dans un anneau de lumière, puis la
+  nouvelle jaillit dans une gerbe d'étoiles ; la caméra s'approche et tourne autour,
+  du côté opposé au personnage. Sur le site, un éclair blanc et « Fernu ✨ Fernel ». En
+  mode calme : seulement le changement et quelques étincelles.
 - **Des gens partout** : en plus des villages, des voyageurs parcourent tout le monde,
   environ un tous les 45 m (jamais dans l'eau ni collés au campement) ; on peut leur
   parler comme aux villageois.

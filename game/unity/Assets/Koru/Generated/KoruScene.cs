@@ -13,6 +13,11 @@ namespace Koru
     public sealed class KoruScene : MonoBehaviour
     {
         IntPtr director;
+        /// When something last moved, or a finger touched the screen.
+        float stirred;
+
+        /// A finger on the screen: pictures at full pace again.
+        public void Wake() { stirred = Time.time; }
         Camera view;
         Light sun;
         KoruModelView world;
@@ -184,7 +189,10 @@ namespace Koru
             float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 1f;
             KoruNative.koru_director_step(director, now, dt, aspect);
             bool calm = KoruNative.koru_director_calm(director);
-            Application.targetFrameRate = KoruNative.koru_director_busy(director) ? 30 : 15;
+            // 30 pictures a second while something moves or a finger is down, 15 just
+            // after, 10 once all is still for a few seconds: the phone stays cool.
+            if (KoruNative.koru_director_busy(director)) stirred = Time.time;
+            Application.targetFrameRate = Time.time - stirred < 0.5f ? 30 : Time.time - stirred < 4f ? 15 : 10;
             // The grass sways in the wind, unless motions are reduced.
             Shader.SetGlobalFloat("_KoruWind", calm ? 0f : 1f);
             KoruNative.koru_director_environment(director, light);

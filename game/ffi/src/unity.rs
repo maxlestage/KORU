@@ -183,13 +183,14 @@ namespace Koru
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string bag; public string bag_empty; public string bag_nothing_now; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool scan; public int scan_ms; public bool read_aloud; }
-    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
+    [Serializable] public class KoruBagEntryDto { public string name; public string help; public string pocket; public int count; public KoruActionDto[] actions; }
+    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
     [Serializable] public class KoruSpeakDto { public string text; public string lang; public float rate; }
@@ -226,6 +227,8 @@ namespace Koru
         Vector2 rosterScroll;
         Vector2 settingsScroll;
         bool storyOpen;
+        bool bagOpen;
+        Vector2 bagScroll;
         // A button that draws nothing: the story banner can be touched.
         GUIStyle tapArea;
         Vector2 storyScroll;
@@ -556,6 +559,8 @@ namespace Koru
         void OnGUI()
         {
             if (state == null) return;
+            var touch = Event.current;
+            if (touch != null && (touch.type == EventType.MouseDown || touch.type == EventType.MouseDrag)) scene.Wake();
             Rect safe = Screen.safeArea;
             safe.y = Screen.height - safe.yMax;
             float scale = state.settings != null && state.settings.target_scale > 0 ? state.settings.target_scale / 125f : 1f;
@@ -572,6 +577,11 @@ namespace Koru
             if (settingsOpen)
             {
                 SettingsScreen(safe, u, pad, left, labels);
+                return;
+            }
+            if (bagOpen)
+            {
+                BagScreen(safe, u, pad, left, labels);
                 return;
             }
             if (storyOpen)
@@ -601,6 +611,8 @@ namespace Koru
             if (GUI.Button(rosterRect, (state.team != null ? state.team.Length : 0) + "/" + state.team_size, button)) roster = true;
             var settingsRect = new Rect(handRect.x, rosterRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
             if (GUI.Button(settingsRect, "Aa", button)) settingsOpen = true;
+            var bagRect = new Rect(handRect.x, settingsRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
+            if (GUI.Button(bagRect, labels.bag ?? "Sac", button)) { bagOpen = true; bagScroll = Vector2.zero; }
 
             float y = top.yMax + pad;
             GUI.Label(new Rect(safe.x + pad * 2, y, safe.width - pad * 4, u * 0.8f), state.zone_name + " · " + state.place_name, small);
@@ -670,7 +682,7 @@ namespace Koru
             if (!state.in_battle && lit < 0)
             {
                 float ms = u * 4f;
-                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, settingsRect.yMax + pad), ms, ms);
+                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, bagRect.yMax + pad), ms, ms);
                 if (mr.yMax < safe.yMax - u * 10f) Minimap(mr);
             }
 
@@ -866,6 +878,70 @@ namespace Koru
                 GUI.Box(r, GUIContent.none, panel);
                 GUI.Label(new Rect(r.x + pad, r.y + pad, r.width - pad * 2, r.height - pad * 2), (i + 1) + ". " + lines[i], text);
                 y += heights[i] + pad;
+            }
+            GUI.EndScrollView();
+        }
+
+        /// The bag, pocket by pocket: each thing, how many, what it is for, and a button
+        /// for each thing it can do now (all given by the game).
+        void BagScreen(Rect safe, float u, float pad, bool left, KoruLabelsDto labels)
+        {
+            var area = new Rect(safe.x + pad, safe.y + pad, safe.width - pad * 2, safe.height - pad * 2);
+            GUI.Box(area, GUIContent.none, panel);
+            float bw = Mathf.Min(area.width * 0.4f, u * 5f);
+            var close = new Rect(left ? area.x + pad : area.xMax - pad - bw, area.y + pad, bw, u * 1.4f);
+            if (GUI.Button(close, labels.close ?? "×", main)) { bagOpen = false; return; }
+            GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.bag, title);
+            var entries = state.bag ?? new KoruBagEntryDto[0];
+            var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
+            if (entries.Length == 0)
+            {
+                GUI.Label(view, labels.bag_empty, text);
+                return;
+            }
+            float w = view.width - u * 0.6f;
+            float row = u * 1.3f;
+            // Room for each thing: its name, what it is for, then its buttons.
+            float total = 0f;
+            string pocket = null;
+            foreach (var e in entries)
+            {
+                if (e.pocket != pocket) { total += u * 1.0f; pocket = e.pocket; }
+                int n = e.actions != null ? e.actions.Length : 0;
+                total += u * 2.2f + Mathf.Max(1, n) * (row + pad * 0.5f) + pad * 2;
+            }
+            bagScroll = GUI.BeginScrollView(view, bagScroll, new Rect(0, 0, w, total));
+            float y = 0f;
+            pocket = null;
+            foreach (var e in entries)
+            {
+                if (e.pocket != pocket)
+                {
+                    GUI.Label(new Rect(0, y, w, u * 0.9f), e.pocket, title);
+                    y += u * 1.0f;
+                    pocket = e.pocket;
+                }
+                var actions = e.actions ?? new KoruActionDto[0];
+                float h = u * 2.2f + Mathf.Max(1, actions.Length) * (row + pad * 0.5f) + pad;
+                var r = new Rect(0, y, w, h);
+                GUI.Box(r, GUIContent.none, panel);
+                GUI.Label(new Rect(r.x + pad, r.y + pad * 0.5f, r.width - pad * 2, u * 0.9f), e.name + "  × " + e.count, title);
+                GUI.Label(new Rect(r.x + pad, r.y + u * 0.95f, r.width - pad * 2, u * 1.2f), e.help, small);
+                float by = r.y + u * 2.2f;
+                if (actions.Length == 0)
+                    GUI.Label(new Rect(r.x + pad, by, r.width - pad * 2, row), labels.bag_nothing_now, small);
+                for (int i = 0; i < actions.Length; i++)
+                {
+                    if (GUI.Button(new Rect(r.x + pad, by, r.width - pad * 2, row), Plain(actions[i].label), button))
+                    {
+                        bagOpen = false;
+                        GUI.EndScrollView();
+                        Play(actions[i].command_json);
+                        return;
+                    }
+                    by += row + pad * 0.5f;
+                }
+                y += h + pad;
             }
             GUI.EndScrollView();
         }
@@ -1218,6 +1294,11 @@ namespace Koru
     public sealed class KoruScene : MonoBehaviour
     {
         IntPtr director;
+        /// When something last moved, or a finger touched the screen.
+        float stirred;
+
+        /// A finger on the screen: pictures at full pace again.
+        public void Wake() { stirred = Time.time; }
         Camera view;
         Light sun;
         KoruModelView world;
@@ -1389,7 +1470,10 @@ namespace Koru
             float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 1f;
             KoruNative.koru_director_step(director, now, dt, aspect);
             bool calm = KoruNative.koru_director_calm(director);
-            Application.targetFrameRate = KoruNative.koru_director_busy(director) ? 30 : 15;
+            // 30 pictures a second while something moves or a finger is down, 15 just
+            // after, 10 once all is still for a few seconds: the phone stays cool.
+            if (KoruNative.koru_director_busy(director)) stirred = Time.time;
+            Application.targetFrameRate = Time.time - stirred < 0.5f ? 30 : Time.time - stirred < 4f ? 15 : 10;
             // The grass sways in the wind, unless motions are reduced.
             Shader.SetGlobalFloat("_KoruWind", calm ? 0f : 1f);
             KoruNative.koru_director_environment(director, light);
