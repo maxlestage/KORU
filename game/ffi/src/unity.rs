@@ -172,7 +172,7 @@ namespace Koru
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
@@ -224,6 +224,8 @@ namespace Koru
         // "Read aloud": the last thing said (to hear it again), and the lit button already
         // named while scanning (its place, in which round of scanning).
         KoruSpeakDto lastSpeech;
+        // More than six buttons: they come in pages, the last button turns the page.
+        int page;
         int announcedLit = -1;
         float announcedRound = -1f;
         Vector2 downAt;
@@ -290,6 +292,7 @@ namespace Koru
             if (!result.ok) return false;
             Refresh(result.state);
             scene.Feel(result.effects);
+            page = 0;
             KoruVoice.Say(result.speak);
             if (result.speak != null && !string.IsNullOrEmpty(result.speak.text)) lastSpeech = result.speak;
             foreach (var e in result.events) log.Add(Plain(e.text));
@@ -536,7 +539,16 @@ namespace Koru
             }
 
             var actions = state.actions ?? new KoruActionDto[0];
-            int buttons = Mathf.Min(actions.Length, 6);
+            // Six buttons fit; with more, five per page and "more actions" turns the page,
+            // so every command of the game stays within reach.
+            int perPage = actions.Length > 6 ? 5 : 6;
+            int pages = Mathf.Max(1, (actions.Length + perPage - 1) / perPage);
+            if (page >= pages) page = 0;
+            int first = page * perPage;
+            int shownHere = Mathf.Min(perPage, actions.Length - first);
+            bool paged = pages > 1;
+            string more = labels.more_actions + " (" + (page + 1) + "/" + pages + ")";
+            int buttons = shownHere + (paged ? 1 : 0);
             bool reading = state.settings != null && state.settings.read_aloud;
             // While scanning, "listen again" lights up after the buttons of the game.
             int lit = Lit(buttons + (reading ? 1 : 0));
@@ -575,7 +587,7 @@ namespace Koru
             float by = safe.yMax - pad - bh;
             // Scanning with "read aloud": the voice names each button as it lights up.
             if (lit >= 0 && reading && (lit != announcedLit || scanStart != announcedRound)
-                && KoruVoice.Announce(lit < buttons ? actions[lit].spoken : labels.listen_again, state.speech_lang, state.speech_rate))
+                && KoruVoice.Announce(lit < shownHere ? actions[first + lit].spoken : lit < buttons ? more : labels.listen_again, state.speech_lang, state.speech_rate))
             {
                 announcedLit = lit;
                 announcedRound = scanStart;
@@ -594,21 +606,38 @@ namespace Koru
                 var choose = new Rect(safe.x + pad, safe.yMax - pad - u * 2.4f, safe.width - pad * 2, u * 2.4f);
                 if (GUI.Button(choose, labels.scan_choose, main))
                 {
+                    if (lit < shownHere)
+                    {
+                        Play(actions[first + lit].command_json);
+                        return;
+                    }
                     if (lit < buttons)
                     {
-                        Play(actions[lit].command_json);
+                        page++;
+                        scanStart = Time.time;
                         return;
                     }
                     KoruVoice.Say(lastSpeech);
                 }
                 by = choose.y - pad - bh;
             }
-            for (int i = Mathf.Min(actions.Length, 6) - 1; i >= 0; i--)
+            if (paged)
             {
-                var style = lit >= 0 ? (i == lit ? main : button) : (i == 0 ? main : button);
-                if (GUI.Button(new Rect(bx, by, bw, bh), Plain(actions[i].label), style))
+                var style = lit == shownHere ? main : button;
+                if (GUI.Button(new Rect(bx, by, bw, bh), more, style))
                 {
-                    Play(actions[i].command_json);
+                    page++;
+                    scanStart = Time.time;
+                    return;
+                }
+                by -= bh + pad * 0.5f;
+            }
+            for (int i = shownHere - 1; i >= 0; i--)
+            {
+                var style = lit >= 0 ? (i == lit ? main : button) : (i == 0 && page == 0 ? main : button);
+                if (GUI.Button(new Rect(bx, by, bw, bh), Plain(actions[first + i].label), style))
+                {
+                    Play(actions[first + i].command_json);
                     break;
                 }
                 by -= bh + pad * 0.5f;

@@ -157,7 +157,7 @@ qu'ils sont à jour. Aucun ne contient de règle du jeu :
 | `Assets/Koru/Generated/KoruDto.cs` | la forme du JSON envoyé par le jeu |
 | `Assets/Koru/Generated/KoruModelView.cs` | construit les modèles 3D fabriqués par Rust, un matériau par style décidé en Rust, et les anime |
 | `Assets/Koru/Generated/KoruScene.cs` | le monde ouvert : dessine ce que liste le directeur Rust (terrain, ciel, créatures, faune, herbe, effets), place la caméra et la lumière |
-| `Assets/Koru/Generated/KoruDriver.cs` | l'interface 2D avec les images Rust, boutons du côté de la main qui joue, sauvegarde |
+| `Assets/Koru/Generated/KoruDriver.cs` | l'interface 2D avec les images Rust, boutons du côté de la main qui joue (par pages de cinq avec « Autres actions (1/3) » quand il y en a plus de six, balayage compris), sauvegarde |
 | `Assets/Koru/Resources/KoruToon.shader` | l'éclairage « toon » |
 | `Assets/Koru/Editor/KoruBuild.cs` | builds Android (IL2CPP, ARM64 + ARMv7) et iOS (projet Xcode) |
 | `Tests/Interop` | un programme .NET qui joue avec la vraie bibliothèque Rust, directeur du monde ouvert compris (CI) |
