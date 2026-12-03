@@ -145,6 +145,7 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "actions": button_list(g, e.actions),
         })).collect::<Vec<_>>(),
         "coins": game.coins,
+        "badges": game.badges.len(),
         "inventory": game.inventory.iter().map(|(i, n)| serde_json::json!({
             "item": i, "name": text::item(*i, g.lang), "count": n,
         })).collect::<Vec<_>>(),

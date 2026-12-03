@@ -475,6 +475,13 @@ pub fn grass_around(x: f32, z: f32, radius: f32, clear: &[[f32; 2]]) -> Mesh {
     let (i0, i1) = (((x - radius) / step) as i32, ((x + radius) / step) as i32);
     let (j0, j1) = (((z - radius) / step) as i32, ((z + radius) / step) as i32);
     let density = Noise(31);
+    // Nothing grows on the sand of the arenas.
+    let arenas: Vec<[f32; 2]> =
+        koru_core::story::settlements_near(decimetres(x, z), (radius * 10.0) as i32 + 200)
+            .into_iter()
+            .filter(|s| s.kind == koru_core::story::SettlementKind::Arena)
+            .map(|s| [s.at[0] as f32 / 10.0, s.at[1] as f32 / 10.0])
+            .collect();
     for i in i0..=i1 {
         for j in j0..=j1 {
             let mut noise = Noise(
@@ -484,7 +491,7 @@ pub fn grass_around(x: f32, z: f32, radius: f32, clear: &[[f32; 2]]) -> Mesh {
             let px = i as f32 * step + noise.range(-0.16, 0.16);
             let pz = j as f32 * step + noise.range(-0.16, 0.16);
             let d = ((px - x).powi(2) + (pz - z).powi(2)).sqrt();
-            if d > radius {
+            if d > radius || arenas.iter().any(|a| (px - a[0]).hypot(pz - a[1]) < 13.6) {
                 continue;
             }
             let spot = decimetres(px, pz);

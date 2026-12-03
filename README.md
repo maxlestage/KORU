@@ -339,6 +339,15 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   les siennes (`Side::Duel`), « Équipe adverse : ● ● » en haut. La première victoire
   rapporte 60 pièces et une grande tisane ; on peut la revoir pour une revanche
   (`story::gives_favor`, `story::is_duelist`, `Game::helped`, `Game::duels_won`).
+- **Des arènes, chacune avec son champion** : la première, « L'arène du Feu », est
+  juste à l'est de la vallée ; d'autres attendent dans les terres sauvages, environ une
+  tous les quelques kilomètres, chacune d'un élément (`SettlementKind::Arena`,
+  `story::arena_element`). Sol de sable, anneau et drapeaux de sa couleur, muret, et 🏟️
+  sur la carte. Trois dresseurs à battre d'abord (« ⚔ Défier… »), puis le champion
+  (« 👑 … : encore 2 à battre », puis « 👑 Défier… ») avec quatre créatures dont une
+  rare. Leur niveau suit celui du joueur et grandit loin du camp. Le champion battu
+  donne un badge 🏅, 200 pièces et une graine d'éveil ; les badges s'affichent dans le
+  sac (`Game::badges`, `Event::Badge`).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les

@@ -326,6 +326,10 @@ pub enum Event {
         species: SpeciesId,
         stage: u8,
     },
+    /// The champion of an arena beaten: a badge (how many now).
+    Badge {
+        badges: u32,
+    },
     /// Coins earned (a battle won, a quest done).
     Earned {
         coins: u32,
@@ -385,6 +389,9 @@ pub const HARD_LEVELS: u16 = 3;
 
 /// Coins for a favour done to someone of a village.
 pub const FAVOR_COINS: u32 = 40;
+
+/// Coins for beating the champion of an arena the first time.
+pub const CHAMPION_COINS: u32 = 200;
 
 /// Coins for the first win in a duel against someone.
 pub const DUEL_COINS: u32 = 60;
@@ -515,9 +522,12 @@ pub struct Game {
     /// The people helped (their favour done).
     #[serde(default)]
     pub helped: BTreeSet<u32>,
-    /// The people beaten in a duel.
+    /// The people beaten in a duel (the challengers and champions of the arenas too).
     #[serde(default)]
     pub duels_won: BTreeSet<u32>,
+    /// The badges: the arenas whose champion was beaten (their numbers).
+    #[serde(default)]
+    pub badges: BTreeSet<u32>,
 }
 
 /// The deep water of a lake within about 25 m of `p`, if there is one.
@@ -561,6 +571,7 @@ impl Game {
             coins: 0,
             helped: BTreeSet::new(),
             duels_won: BTreeSet::new(),
+            badges: BTreeSet::new(),
         };
         let roll = game.rng.unit();
         game.team[0].sex = Some(crate::creature::Sex::of(SpeciesId::Fernu, roll));
@@ -1002,6 +1013,33 @@ impl Game {
             .ok_or(GameError::NotNeighbor)?;
         let chats = self.story.chats;
         self.story.chats += 1;
+        if let Some(rank) = crate::story::arena_rank(&npc) {
+            let lead = self.lead().ok_or(GameError::Tired)?;
+            let champion = rank == crate::story::ARENA_CHAMPION;
+            if champion {
+                let left = self.arena_left(npc.id);
+                if left > 0 {
+                    events.push(Event::Said {
+                        id,
+                        role: npc.role,
+                        line: Line::ArenaLocked(left),
+                    });
+                    return Ok(());
+                }
+            }
+            events.push(Event::Said {
+                id,
+                role: npc.role,
+                line: if champion {
+                    Line::ArenaChampionAsk
+                } else {
+                    Line::DuelAsk
+                },
+            });
+            let team = crate::story::arena_team(&npc, self.team[lead].level);
+            self.rival_battle(team, npc.at, Some(npc.id), events);
+            return Ok(());
+        }
         if crate::story::is_merchant(&npc) {
             events.push(Event::Said {
                 id,
@@ -1162,20 +1200,47 @@ impl Game {
         }
     }
 
+    /// How many challengers of the arena of the champion `id` are still to beat.
+    pub fn arena_left(&self, champion: u32) -> u8 {
+        crate::story::arena_challengers(champion)
+            .iter()
+            .filter(|c| !self.duels_won.contains(c))
+            .count() as u8
+    }
+
     /// The last creature of someone of a village is tired: the duel is won.
     fn duel_won(&mut self, id: u32, events: &mut Vec<Event>) {
-        let role = self
-            .nearby_people()
-            .into_iter()
-            .find(|n| n.id == id)
-            .map_or(crate::story::Role::Villager { name: 0, seed: 0 }, |n| {
-                n.role
-            });
+        let npc = self.nearby_people().into_iter().find(|n| n.id == id);
+        let role = npc.map_or(crate::story::Role::Villager { name: 0, seed: 0 }, |n| {
+            n.role
+        });
+        let champion =
+            npc.and_then(|n| crate::story::arena_rank(&n)) == Some(crate::story::ARENA_CHAMPION);
         events.push(Event::Said {
             id,
             role,
-            line: crate::story::Line::DuelWon,
+            line: if champion {
+                crate::story::Line::ArenaChampionWon
+            } else {
+                crate::story::Line::DuelWon
+            },
         });
+        if champion
+            && let Some(arena) = npc.and_then(|n| n.home)
+            && self.badges.insert(arena)
+        {
+            self.duels_won.insert(id);
+            events.push(Event::Badge {
+                badges: self.badges.len() as u32,
+            });
+            self.earn(CHAMPION_COINS, events);
+            self.add_item(ItemId::AwakeningSeed, 1);
+            events.push(Event::Gained {
+                item: ItemId::AwakeningSeed,
+                count: 1,
+            });
+            return;
+        }
         if self.duels_won.insert(id) {
             self.earn(DUEL_COINS, events);
             self.add_item(ItemId::GreatTea, 1);
@@ -2594,6 +2659,111 @@ fn choose_move(wild: &Creature, target: &Creature, healed: bool, rng: &mut Rng) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arenas_have_three_challengers_then_a_champion_and_a_badge() {
+        use crate::story::{ARENA_CHAMPION, Line, SettlementKind};
+        let fr = crate::text::Lang::Fr;
+        let arena = crate::story::settlement(crate::story::FIRST_ARENA).unwrap();
+        assert_eq!(arena.kind, SettlementKind::Arena);
+        assert_eq!(
+            crate::tales::settlement(arena.index, arena.kind, fr),
+            "L'arène du Feu"
+        );
+        assert!(!world::in_valley(arena.at));
+        let people = crate::story::residents(&arena);
+        let ranks: Vec<_> = people.iter().map(crate::story::arena_rank).collect();
+        assert_eq!(ranks, [Some(0), Some(1), Some(2), Some(ARENA_CHAMPION)]);
+        // Nobody else in the world is taken for someone of an arena.
+        let port = crate::story::settlement(crate::story::PORT_KORU).unwrap();
+        assert!(
+            crate::story::residents(&port)
+                .iter()
+                .all(|n| crate::story::arena_rank(n).is_none())
+        );
+        // Their creatures are of the arena's element; the champion's are more, and stronger.
+        let teams: Vec<_> = people
+            .iter()
+            .map(|n| crate::story::arena_team(n, 10))
+            .collect();
+        for t in &teams {
+            assert!(t.iter().all(|c| c.is(crate::data::Element::Fire)), "{t:?}");
+        }
+        assert_eq!(teams[3].len(), 4);
+        let best = |t: &Vec<Creature>| t.iter().map(|c| c.level).max().unwrap();
+        assert!(best(&teams[3]) > best(&teams[0]));
+        assert!(teams[3][3].species.def().rarity == crate::data::Rarity::Rare);
+        let mut game = Game::new(4);
+        let said = |events: &[Event]| {
+            events.iter().find_map(|e| match e {
+                Event::Said { line, .. } => Some(*line),
+                _ => None,
+            })
+        };
+        let win = |game: &mut Game| -> Vec<Event> {
+            let mut all = Vec::new();
+            for _ in 0..300 {
+                if game.battle.is_none() {
+                    break;
+                }
+                for c in &mut game.team {
+                    c.level = 90;
+                    c.restore();
+                }
+                all.extend(game.apply(Command::Fight { slot: 0 }).unwrap());
+            }
+            assert!(game.battle.is_none(), "the battle ends");
+            all
+        };
+        let champion = people[3];
+        game.position = champion.at;
+        let label = crate::text::action(&Command::Talk { id: champion.id }, &game, fr);
+        assert!(label.contains("encore 3"), "{label}");
+        let events = game.apply(Command::Talk { id: champion.id }).unwrap();
+        assert_eq!(said(&events), Some(Line::ArenaLocked(3)));
+        assert!(game.battle.is_none());
+        for n in &people[..3] {
+            game.position = n.at;
+            let events = game.apply(Command::Talk { id: n.id }).unwrap();
+            assert_eq!(said(&events), Some(Line::DuelAsk));
+            assert_eq!(game.battle.as_ref().and_then(|b| b.duel), Some(n.id));
+            win(&mut game);
+            assert!(game.duels_won.contains(&n.id));
+        }
+        game.position = champion.at;
+        assert_eq!(game.arena_left(champion.id), 0);
+        let label = crate::text::action(&Command::Talk { id: champion.id }, &game, fr);
+        assert!(label.starts_with("👑 Défier"), "{label}");
+        let events = game.apply(Command::Talk { id: champion.id }).unwrap();
+        assert_eq!(said(&events), Some(Line::ArenaChampionAsk));
+        let (coins, seeds) = (game.coins, game.count(ItemId::AwakeningSeed));
+        let all = win(&mut game);
+        assert!(all.iter().any(|e| matches!(
+            e,
+            Event::Said {
+                line: Line::ArenaChampionWon,
+                ..
+            }
+        )));
+        assert!(all.contains(&Event::Badge { badges: 1 }));
+        assert!(game.badges.contains(&arena.index));
+        assert!(game.coins >= coins + CHAMPION_COINS);
+        assert_eq!(game.count(ItemId::AwakeningSeed), seeds + 1);
+        // A rematch gives no second badge.
+        game.apply(Command::Talk { id: champion.id }).unwrap();
+        let all = win(&mut game);
+        assert!(!all.iter().any(|e| matches!(e, Event::Badge { .. })));
+        assert_eq!(game.badges.len(), 1);
+        assert_eq!(Game::load(&game.save()).unwrap().badges, game.badges);
+        // More arenas wait in the wild lands, one every few kilometres.
+        let far = [30_000, -20_000];
+        let wild: Vec<_> = crate::story::settlements_near(far, 20_000)
+            .into_iter()
+            .filter(|s| s.kind == SettlementKind::Arena)
+            .collect();
+        assert!(wild.len() >= 3, "{}", wild.len());
+        assert!(wild.iter().all(|s| s.index >= crate::story::WILD_ARENAS));
+    }
 
     #[test]
     fn people_ask_for_favours_and_challenge_to_duels() {

@@ -329,6 +329,53 @@ fn tower() -> Mesh {
     m
 }
 
+/// An arena: a round floor of sand with a ring in the colour of its element, a low stone
+/// wall open towards −Z and +Z, and pillars with flags all around.
+fn arena(colour: u8) -> Mesh {
+    let flag = hex([
+        "#5fae4e", "#9a8a6a", "#f2d36b", "#4f86c6", "#e2603a", "#a8d8ea", "#e88ac6", "#bfe6f5",
+    ][usize::from(colour) % 8]);
+    let sand = hex("#dcc89e");
+    let stone = hex("#b9b2a5");
+    let mut m = Mesh::default();
+    m.add(
+        &Mesh::frustum(12.8, 12.5, 0.25, stone, sand, 32),
+        Place::at([0.0; 3]),
+    );
+    // The ring in the middle, where the creatures meet.
+    m.add(&Mesh::disc(4.2, flag, 32), Place::at([0.0, 0.26, 0.0]));
+    m.add(&Mesh::disc(3.8, sand, 32), Place::at([0.0, 0.27, 0.0]));
+    m.add(&Mesh::disc(0.9, flag, 16), Place::at([0.0, 0.28, 0.0]));
+    // The wall, in 20 stones; two gaps let people in.
+    let n = 20;
+    for i in 0..n {
+        let a = (i as f32 + 0.5) / n as f32 * std::f32::consts::TAU;
+        let (sx, cz) = (a.sin(), a.cos());
+        if cz.abs() > 0.95 {
+            continue;
+        }
+        m.add(
+            &cuboid(3.6, 1.0, 0.6, stone),
+            Place::at([sx * 13.4, 0.0, cz * 13.4]).rot([0.0, a.to_degrees(), 0.0]),
+        );
+    }
+    // Pillars with a flag on top.
+    for i in 0..8 {
+        let a = i as f32 / 8.0 * std::f32::consts::TAU + std::f32::consts::FRAC_PI_8;
+        let (x, z) = (a.sin() * 14.2, a.cos() * 14.2);
+        m.add(
+            &Mesh::frustum(0.4, 0.3, 3.4, stone, stone, 8),
+            Place::at([x, 0.0, z]),
+        );
+        m.add(
+            &cuboid(0.06, 3.0, 0.06, hex("#7a5236")),
+            Place::at([x, 3.4, z]),
+        );
+        m.add(&cuboid(0.05, 0.8, 1.2, flag), Place::at([x, 5.4, z + 0.62]));
+    }
+    m
+}
+
 /// A building, as a mesh standing on the origin, its door towards −Z.
 pub fn building(b: &Building) -> Mesh {
     match b.kind {
@@ -338,6 +385,7 @@ pub fn building(b: &Building) -> Mesh {
         BuildingKind::Fountain => fountain(),
         BuildingKind::Stall(c) => stall(c),
         BuildingKind::Tower => tower(),
+        BuildingKind::Arena(colour) => arena(colour),
     }
 }
 

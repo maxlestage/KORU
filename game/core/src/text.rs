@@ -354,6 +354,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "big_map" => ["Grande carte", "Big map", "Mapa grande"],
             "stowed" => ["📦 Rangé", "📦 Put away", "📦 Guardado"],
             "coins" => ["Pièces", "Coins", "Monedas"],
+            "badges" => ["Badges d'arène", "Arena badges", "Insignias de arena"],
             "big_map_help" => [
                 "Touche un endroit : tu y vas tout seul.",
                 "Touch a place: you walk there on your own.",
@@ -611,9 +612,10 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 31] = [
+pub const UI_KEYS: [&str; 32] = [
     "story_recap",
     "coins",
+    "badges",
     "listen_again",
     "more_actions",
     "auto_walk",
@@ -1116,7 +1118,32 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                     "⚔ {} {who}",
                     pick(lang, ["Défier", "Challenge", "Desafiar a"])
                 )
-            } else if let Some(n) = npc.filter(crate::story::is_duelist) {
+            } else if let Some(n) =
+                npc.filter(|n| crate::story::arena_rank(n) == Some(crate::story::ARENA_CHAMPION))
+            {
+                let left = game.arena_left(n.id);
+                if game.duels_won.contains(&n.id) {
+                    match lang {
+                        Lang::Fr => format!("👑 Revanche contre {who}, champion·ne"),
+                        Lang::En => format!("👑 Rematch with {who}, the champion"),
+                        Lang::Es => format!("👑 Revancha contra {who}, campeón"),
+                    }
+                } else if left > 0 {
+                    match lang {
+                        Lang::Fr => format!("👑 {who}, champion·ne : encore {left} à battre"),
+                        Lang::En => format!("👑 {who}, the champion: {left} more to beat"),
+                        Lang::Es => format!("👑 {who}, campeón: faltan {left}"),
+                    }
+                } else {
+                    match lang {
+                        Lang::Fr => format!("👑 Défier {who}, champion·ne de l'arène"),
+                        Lang::En => format!("👑 Challenge {who}, the arena champion"),
+                        Lang::Es => format!("👑 Desafiar a {who}, campeón de la arena"),
+                    }
+                }
+            } else if let Some(n) =
+                npc.filter(|n| crate::story::is_duelist(n) || crate::story::arena_rank(n).is_some())
+            {
                 if game.duels_won.contains(&n.id) {
                     format!(
                         "⚔ {} {who}",
@@ -1525,6 +1552,11 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Fr => format!("{} sort et te suit.", name(*s, *stage)),
             Lang::En => format!("{} comes out and follows you.", name(*s, *stage)),
             Lang::Es => format!("{} sale y te sigue.", name(*s, *stage)),
+        },
+        Event::Badge { badges } => match lang {
+            Lang::Fr => format!("🏅 Badge de l'arène gagné ! Tu en as {badges}."),
+            Lang::En => format!("🏅 Arena badge won! You have {badges}."),
+            Lang::Es => format!("🏅 ¡Insignia de la arena ganada! Tienes {badges}."),
         },
         Event::Earned { coins } => match lang {
             Lang::Fr => format!("🪙 +{coins} pièces."),

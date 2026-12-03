@@ -25,6 +25,8 @@ pub enum SettlementKind {
     Town,
     Village,
     House,
+    /// An arena: three challengers, and a champion to beat last.
+    Arena,
 }
 
 /// A place where people live: its number (its name), what it is, where, how big.
@@ -43,10 +45,12 @@ pub const LILA_HOUSE: u32 = 1;
 pub const PORT_KORU: u32 = 2;
 pub const PIERREFEU: u32 = 3;
 pub const KEEPER_HUT: u32 = 4;
+/// The first arena, just east of the valley.
+pub const FIRST_ARENA: u32 = 5;
 /// Settlements numbered from here on are houses alone in the wild lands.
 pub const FIRST_HOUSE: u32 = 16;
 
-const FIXED: [Settlement; 5] = [
+const FIXED: [Settlement; 6] = [
     Settlement {
         index: BRUMEVAL,
         kind: SettlementKind::Village,
@@ -77,7 +81,126 @@ const FIXED: [Settlement; 5] = [
         at: [150, 1820],
         radius: 110,
     },
+    Settlement {
+        index: FIRST_ARENA,
+        kind: SettlementKind::Arena,
+        at: [950, 150],
+        radius: 180,
+    },
 ];
+
+/// Arenas of the wild lands are numbered from here on.
+pub const WILD_ARENAS: u32 = FIRST_HOUSE + 4096 * 4096;
+
+/// The arena in a cell of the wild lands, if there is one: about one cell in four, where
+/// no house stands.
+fn cell_arena(cx: i32, cz: i32) -> Option<Settlement> {
+    let h = hash(i64::from(cx), i64::from(cz), 91);
+    if h % 4 != 1 || cell_house(cx, cz).is_some() {
+        return None;
+    }
+    let off = |s: u32| ((h >> s) % (CELL as u64 - 1600)) as i32 + 800;
+    let at = [cx * CELL + off(8), cz * CELL + off(24)];
+    if world::in_valley(at) || !world::inside(at) {
+        return None;
+    }
+    if !matches!(
+        world::biome(at),
+        Some(world::Biome::Plains | world::Biome::Forest | world::Biome::Hills)
+    ) {
+        return None;
+    }
+    if FIXED
+        .iter()
+        .any(|s| world::distance(s.at, at) < s.radius + 900)
+    {
+        return None;
+    }
+    let index = WILD_ARENAS + ((cx + 2048) as u32 & 4095) * 4096 + ((cz + 2048) as u32 & 4095);
+    Some(Settlement {
+        index,
+        kind: SettlementKind::Arena,
+        at,
+        radius: 180,
+    })
+}
+
+/// The element of an arena: its challengers and its champion are of it.
+pub fn arena_element(index: u32) -> crate::data::Element {
+    use crate::data::Element;
+    if index == FIRST_ARENA {
+        return Element::Fire;
+    }
+    Element::ALL[(hash(i64::from(index), 0, 13) % Element::ALL.len() as u64) as usize]
+}
+
+/// The rank of someone of an arena: 0 to 2 for the challengers, [`ARENA_CHAMPION`] for
+/// the champion. None for everyone else.
+pub fn arena_rank(npc: &Npc) -> Option<u8> {
+    let r = npc.id % 16;
+    (npc.home.is_some() && (9..=12).contains(&r)).then(|| (r - 9) as u8)
+}
+
+/// The rank of the champion of an arena.
+pub const ARENA_CHAMPION: u8 = 3;
+
+/// The numbers of the three challengers of the arena of the champion `id`.
+pub fn arena_challengers(champion: u32) -> [u32; 3] {
+    let base = champion - u32::from(ARENA_CHAMPION);
+    [base, base + 1, base + 2]
+}
+
+/// The creatures of someone of an arena: of its element, a little stronger at each rank,
+/// the champion's four with a rare one last. Never weaker than the arena's own level
+/// (higher far from the camp), and close to the player's.
+pub fn arena_team(npc: &Npc, lead_level: u16) -> Vec<crate::Creature> {
+    use crate::data::{Rarity, SpeciesId};
+    let rank = arena_rank(npc).unwrap_or(0);
+    let home = npc.home.unwrap_or(FIRST_ARENA);
+    let element = arena_element(home);
+    let from_camp = f64::from(world::distance(npc.at, world::region(PlaceId::Camp).center)) / 10.0;
+    let floor = (4.0 + from_camp / 40.0).min(f64::from(crate::data::MAX_LEVEL)) as u16;
+    let base = floor.max(lead_level.saturating_sub(1));
+    let of = |rarities: &[Rarity]| -> Vec<SpeciesId> {
+        SpeciesId::ALL
+            .into_iter()
+            .filter(|s| {
+                let d = s.def();
+                (d.element == element || d.second == Some(element)) && rarities.contains(&d.rarity)
+            })
+            .collect()
+    };
+    let common = of(&[Rarity::Common, Rarity::Uncommon]);
+    let rare = of(&[Rarity::Rare]);
+    let count = if rank == ARENA_CHAMPION {
+        4
+    } else {
+        2 + usize::from(rank.min(1))
+    };
+    (0..count)
+        .map(|k| {
+            let ace = rank == ARENA_CHAMPION && k + 1 == count && !rare.is_empty();
+            let list = if ace || common.is_empty() {
+                &rare
+            } else {
+                &common
+            };
+            let list = if list.is_empty() { &common } else { list };
+            let pick = hash(i64::from(npc.id), k as i64, 31) % list.len().max(1) as u64;
+            let species = list
+                .get(pick as usize)
+                .copied()
+                .unwrap_or(SpeciesId::Braiso);
+            let level =
+                (base + u16::from(rank) + k as u16 + if rank == ARENA_CHAMPION { 2 } else { 0 })
+                    .clamp(2, crate::data::MAX_LEVEL);
+            let mut c = crate::Creature::new(species, level);
+            c.stage = u8::from(level >= 18) + u8::from(level >= 36);
+            c.restore();
+            c
+        })
+        .collect()
+}
 
 /// The size of the cells of the wild lands that may hold a house alone.
 const CELL: i32 = 5200;
@@ -140,10 +263,13 @@ pub fn settlements_near(p: Point, range: i32) -> Vec<Settlement> {
     );
     for cx in x0..=x1 {
         for cz in z0..=z1 {
-            if let Some(s) = cell_house(cx, cz)
-                && world::distance(s.at, p) <= range + s.radius
+            for s in [cell_house(cx, cz), cell_arena(cx, cz)]
+                .into_iter()
+                .flatten()
             {
-                out.push(s);
+                if world::distance(s.at, p) <= range + s.radius {
+                    out.push(s);
+                }
             }
         }
     }
@@ -173,6 +299,8 @@ pub enum BuildingKind {
     Stall(u8),
     /// The lighthouse of the port.
     Tower,
+    /// An arena: a round floor, a low wall, pillars and flags; its colour from its element.
+    Arena(u8),
 }
 
 /// A building: what, where (decimetres), and which way its door looks (degrees, 0 is −Z).
@@ -268,6 +396,18 @@ pub fn buildings(s: &Settlement) -> Vec<Building> {
                 yaw: 0,
             });
         }
+        SettlementKind::Arena => {
+            let element = arena_element(s.index);
+            let colour = crate::data::Element::ALL
+                .iter()
+                .position(|e| *e == element)
+                .unwrap_or(0) as u8;
+            out.push(Building {
+                kind: BuildingKind::Arena(colour),
+                at: s.at,
+                yaw: 0,
+            });
+        }
     }
     out
 }
@@ -343,6 +483,26 @@ fn speaker_of(index: u32) -> Option<Speaker> {
 /// The people of a settlement, standing in front of the buildings.
 pub fn residents(s: &Settlement) -> Vec<Npc> {
     let h = |k: u64| hash(i64::from(s.index), k as i64, 9);
+    if s.kind == SettlementKind::Arena {
+        // Three challengers around the floor, the champion at the back, all facing the
+        // way in (the south).
+        let spots = [[-70, -40], [70, -40], [0, 20], [0, 90]];
+        return spots
+            .iter()
+            .enumerate()
+            .map(|(i, d)| Npc {
+                id: s.index * 16 + 9 + i as u32,
+                at: [s.at[0] + d[0], s.at[1] + d[1]],
+                person: (h(400 + i as u64) % 250) as u16,
+                // Four different names.
+                role: Role::Villager {
+                    name: ((h(200) + i as u64 * 5) % 16) as u8,
+                    seed: (h(300 + i as u64) % 251) as u8,
+                },
+                home: Some(s.index),
+            })
+            .collect();
+    }
     let houses: Vec<Building> = buildings(s)
         .into_iter()
         .filter(|b| matches!(b.kind, BuildingKind::House(_) | BuildingKind::Hall))
@@ -350,7 +510,7 @@ pub fn residents(s: &Settlement) -> Vec<Npc> {
     let count = match s.kind {
         SettlementKind::Town => 8,
         SettlementKind::Village => 4,
-        SettlementKind::House => 1,
+        SettlementKind::House | SettlementKind::Arena => 1,
     };
     let story = speaker_of(s.index);
     (0..count)
@@ -819,6 +979,12 @@ pub enum Line {
     DuelAsk,
     /// Beaten in a duel.
     DuelWon,
+    /// The champion of an arena, before the challengers are beaten: how many are left.
+    ArenaLocked(u8),
+    /// The champion, ready.
+    ArenaChampionAsk,
+    /// The champion, beaten: the badge.
+    ArenaChampionWon,
 }
 
 /// Where someone of the story waits for the player.

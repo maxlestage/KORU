@@ -244,7 +244,7 @@ pub fn play(props: &str) -> Node {
     let bag_open = use_state(false);
     let big_map = use_state(false);
     let bag = memo(move || game.with(|g| g.bag()));
-    let coins = memo(move || game.with(|g| g.coins));
+    let coins = memo(move || game.with(|g| (g.coins, g.badges.len())));
     // Scanning: the time now, and when the buttons started lighting up in turn.
     let now = use_state(0.0f64);
     let scan_start = use_state(0.0f64);
@@ -552,7 +552,10 @@ pub fn play(props: &str) -> Node {
                             div()
                                 .class("gbagpanel__head")
                                 .child(h3().text(format!("🎒 {}", text::ui("bag", gl))))
-                                .child(span().class("gcoins").attr("aria-label", text::ui("coins", gl)).text_dyn(move || format!("🪙 {}", coins.get())))
+                                .child(span().class("gcoins").attr("aria-label", text::ui("coins", gl)).text_dyn(move || {
+                                    let (c, b) = coins.get();
+                                    if b > 0 { format!("🪙 {c} · 🏅 {b}") } else { format!("🪙 {c}") }
+                                }))
                                 .child(
                                     button()
                                         .class("gmini")

@@ -36,6 +36,8 @@ pub enum Mark {
     Item,
     /// A house, a village, a town.
     Home,
+    /// An arena, its challengers and its champion.
+    Arena,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -86,7 +88,11 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
         let at = rel(s.at);
         if inside(at) {
             spots.push(Spot {
-                mark: Mark::Home,
+                mark: if s.kind == koru_core::story::SettlementKind::Arena {
+                    Mark::Arena
+                } else {
+                    Mark::Home
+                },
                 at,
             });
         }
@@ -211,7 +217,7 @@ fn way(east: f32, north: f32, lang: Lang) -> &'static str {
 /// first, then a wild creature, a known one, someone, something on the ground, a ride,
 /// a house. Places closer than 3 m are left out (already there).
 pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
-    let kinds: [(Mark, &str, [&str; 3]); 7] = [
+    let kinds: [(Mark, &str, [&str; 3]); 8] = [
         (
             Mark::Story,
             "⭐",
@@ -238,6 +244,7 @@ pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
             "🚲",
             ["Un véhicule", "A ride", "Un vehículo"],
         ),
+        (Mark::Arena, "🏟️", ["Une arène", "An arena", "Una arena"]),
         (Mark::Home, "🏠", ["Une maison", "A house", "Una casa"]),
     ];
     let mut out = Vec::new();
@@ -326,7 +333,7 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
     }
     // The bigger marks last, on top.
     let order = |m: &Mark| match m {
-        Mark::Home => 0,
+        Mark::Home | Mark::Arena => 0,
         Mark::Item => 1,
         Mark::Person => 2,
         Mark::Wild | Mark::Friend => 3,
@@ -346,6 +353,9 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
             Mark::Home => format!(
                 r##"<path d="M{:.1} {y:.1}l4 -4 4 4v4h-8z" fill="#e8b57a" stroke="#6b4423" stroke-width="0.8"/>"##,
                 x - 4.0
+            ),
+            Mark::Arena => format!(
+                r##"<circle cx="{x:.1}" cy="{y:.1}" r="4.6" fill="#f2d36b" stroke="#7a3a10" stroke-width="1"/><circle cx="{x:.1}" cy="{y:.1}" r="2" fill="#e2603a"/>"##
             ),
             Mark::Item => dot(x, y, 1.6, "#ffe08a", "none"),
             Mark::Person => dot(x, y, 2.2, "#ffffff", "#1b3a2c"),
