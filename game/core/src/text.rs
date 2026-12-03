@@ -296,6 +296,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
                 "Releer la historia",
             ],
             "listen_again" => ["Réécouter", "Listen again", "Escuchar otra vez"],
+            "more_actions" => ["Autres actions", "More actions", "Más acciones"],
             _ => ["", "", ""],
         },
     )
@@ -519,9 +520,10 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 17] = [
+pub const UI_KEYS: [&str; 18] = [
     "story_recap",
     "listen_again",
+    "more_actions",
     "settings",
     "xp",
     "male",
