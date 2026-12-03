@@ -144,6 +144,7 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "pocket": text::pocket(e.pocket, g.lang), "count": e.count,
             "actions": button_list(g, e.actions),
         })).collect::<Vec<_>>(),
+        "coins": game.coins,
         "inventory": game.inventory.iter().map(|(i, n)| serde_json::json!({
             "item": i, "name": text::item(*i, g.lang), "count": n,
         })).collect::<Vec<_>>(),
@@ -393,6 +394,11 @@ mod tests {
             assert_eq!(state["labels"]["auto_walk"], "Avancer tout seul");
             // The bag: pocket by pocket, with what each thing is for.
             assert_eq!(state["labels"]["bag"], "Sac");
+            assert_eq!(state["labels"]["coins"], "Pièces");
+            assert!(
+                state["coins"].as_u64().is_some_and(|c| c >= 30),
+                "a quest done pays"
+            );
             let bag = state["bag"].as_array().unwrap();
             assert!(!bag.is_empty());
             assert_eq!(bag[0]["pocket"], "Baies");

@@ -385,6 +385,62 @@ pub fn residents(s: &Settlement) -> Vec<Npc> {
         .collect()
 }
 
+/// Whether someone sells and buys things: in every village and town, the second person
+/// in front of the houses.
+pub fn is_merchant(npc: &Npc) -> bool {
+    npc.home.is_some() && npc.id % 16 == 2 && matches!(npc.role, Role::Villager { .. })
+}
+
+/// Whether someone asks the player for a favour: the third person in front of the
+/// houses of every village and town.
+pub fn gives_favor(npc: &Npc) -> bool {
+    npc.home.is_some() && npc.id % 16 == 3 && matches!(npc.role, Role::Villager { .. })
+}
+
+/// Whether someone challenges the player to a duel: the fourth person.
+pub fn is_duelist(npc: &Npc) -> bool {
+    npc.home.is_some() && npc.id % 16 == 4 && matches!(npc.role, Role::Villager { .. })
+}
+
+/// What someone who asks a favour needs: two or three of something.
+pub fn favor(npc: &Npc) -> (crate::data::ItemId, u16) {
+    use crate::data::ItemId;
+    let seed = match npc.role {
+        Role::Villager { seed, .. } => seed,
+        Role::Story(_) => 0,
+    };
+    let items = [
+        ItemId::SweetBerry,
+        ItemId::SourBerry,
+        ItemId::SpicyBerry,
+        ItemId::Tea,
+    ];
+    (items[usize::from(seed) % 4], 2 + u16::from(seed / 4 % 2))
+}
+
+/// The creatures of someone who challenges the player: two or three, common ones, of
+/// about the player's level.
+pub fn duel_team(npc: &Npc, level: u16) -> Vec<crate::Creature> {
+    use crate::data::{Rarity, SpeciesId};
+    let common: Vec<SpeciesId> = SpeciesId::ALL
+        .into_iter()
+        .filter(|s| matches!(s.def().rarity, Rarity::Common | Rarity::Uncommon))
+        .collect();
+    let count = 2 + (npc.id / 16 % 2) as usize;
+    (0..count)
+        .map(|k| {
+            let pick = hash(i64::from(npc.id), k as i64, 23) % common.len() as u64;
+            let level = (level + k as u16)
+                .saturating_sub(2)
+                .clamp(2, crate::data::MAX_LEVEL);
+            let mut c = crate::Creature::new(common[pick as usize], level);
+            c.stage = u8::from(level >= 20) + u8::from(level >= 40);
+            c.restore();
+            c
+        })
+        .collect()
+}
+
 /// Mamie Aroha, at the camp.
 pub fn aroha() -> Npc {
     let c = world::region(PlaceId::Camp).center;
@@ -745,6 +801,24 @@ pub enum Line {
     RematchAsk,
     /// Kaï, beaten again.
     RematchWon,
+    /// A merchant: what they sell and buy.
+    Shop,
+    /// Someone who needs a few things.
+    FavorAsk {
+        item: crate::data::ItemId,
+        count: u16,
+    },
+    /// They got them: thanks.
+    FavorThanks {
+        item: crate::data::ItemId,
+        count: u16,
+    },
+    /// Helped already.
+    FavorDone,
+    /// Someone who wants a duel.
+    DuelAsk,
+    /// Beaten in a duel.
+    DuelWon,
 }
 
 /// Where someone of the story waits for the player.

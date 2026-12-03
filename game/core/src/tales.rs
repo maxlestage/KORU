@@ -98,11 +98,65 @@ pub fn settlement_kind(kind: SettlementKind, lang: Lang) -> &'static str {
 
 /// What someone says.
 pub fn line(role: Role, line: Line, lang: Lang) -> String {
-    let said = match line {
-        Line::Thanks(c) => thanks(c, lang),
-        Line::Ask(c) => ask(c, lang),
-        Line::Chat(sp) => chat(sp, lang),
-        Line::Villager(seed) => villager(seed, lang),
+    let said: std::borrow::Cow<'static, str> = match line {
+        Line::Thanks(c) => thanks(c, lang).into(),
+        Line::Ask(c) => ask(c, lang).into(),
+        Line::Chat(sp) => chat(sp, lang).into(),
+        Line::Villager(seed) => villager(seed, lang).into(),
+        Line::FavorAsk { item, count } => {
+            let what = crate::text::item(item, lang).to_lowercase();
+            match lang {
+                Lang::Fr => format!("Tu pourrais m'aider ? Il me faudrait {count} × {what}. Reviens me voir quand tu les as : je te paierai."),
+                Lang::En => format!("Could you help me? I need {count} × {what}. Come back when you have them: I'll pay you."),
+                Lang::Es => format!("¿Me ayudas? Necesito {count} × {what}. Vuelve cuando los tengas: te pagaré."),
+            }
+            .into()
+        }
+        Line::FavorThanks { item, count } => {
+            let what = crate::text::item(item, lang).to_lowercase();
+            match lang {
+                Lang::Fr => format!("Merci ! {count} × {what}, c'est exactement ce qu'il me fallait. Voilà pour toi."),
+                Lang::En => format!("Thank you! {count} × {what}, just what I needed. This is for you."),
+                Lang::Es => format!("¡Gracias! {count} × {what}, justo lo que necesitaba. Esto es para ti."),
+            }
+            .into()
+        }
+        Line::FavorDone => pick(
+            lang,
+            [
+                "Encore merci pour ton aide ! Tout le village en parle.",
+                "Thanks again for your help! The whole village talks about it.",
+                "¡Gracias otra vez por tu ayuda! Todo el pueblo habla de ello.",
+            ],
+        )
+        .into(),
+        Line::DuelAsk => pick(
+            lang,
+            [
+                "Toi, tu as l'air d'avoir une belle équipe. Un duel ? Que les meilleurs amis gagnent !",
+                "You look like you have a fine team. A duel? May the best friends win!",
+                "Parece que tienes un buen equipo. ¿Un duelo? ¡Que ganen los mejores amigos!",
+            ],
+        )
+        .into(),
+        Line::DuelWon => pick(
+            lang,
+            [
+                "Bien joué ! Ton équipe est vraiment soudée. Reviens quand tu veux.",
+                "Well played! Your team really sticks together. Come back any time.",
+                "¡Bien jugado! Tu equipo está muy unido. Vuelve cuando quieras.",
+            ],
+        )
+        .into(),
+        Line::Shop => pick(
+            lang,
+            [
+                "Bienvenue ! J'ai des baies et des tisanes. Et je rachète ce que tu trouves : ouvre ton sac pour vendre.",
+                "Welcome! I have berries and teas. And I buy back what you find: open your bag to sell.",
+                "¡Bienvenido! Tengo bayas y tisanas. Y compro lo que encuentres: abre tu bolsa para vender.",
+            ],
+        )
+        .into(),
         Line::RematchAsk => pick(
             lang,
             [
@@ -110,7 +164,8 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
                 "You again! I've trained my team every day. A rematch, just for fun?",
                 "¡Tú otra vez! He entrenado a mi equipo todos los días. ¿Una revancha, por diversión?",
             ],
-        ),
+        )
+        .into(),
         Line::RematchWon => pick(
             lang,
             [
@@ -118,7 +173,8 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
                 "You won again… You know what? I love losing to you. Here, for your creatures. Come back any time!",
                 "Has vuelto a ganar… ¿Sabes qué? Me encanta perder contra ti. Toma, para tus criaturas. ¡Vuelve cuando quieras!",
             ],
-        ),
+        )
+        .into(),
     };
     match lang {
         Lang::Fr => format!("{} : « {said} »", who(role, lang)),

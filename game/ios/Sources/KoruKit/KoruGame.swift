@@ -127,6 +127,8 @@ public struct KoruSettings: Codable, Equatable, Sendable {
     public var reduceMotion: Bool
     public var highContrast: Bool
     public var gentle: Bool
+    /// Hard mode: stronger opponents, more coins (gentle and hard are never both on).
+    public var hard: Bool?
     /// Scanning (switch access): buttons light up in turn, one big button chooses.
     public var scan: Bool?
     public var scanMs: Int?
@@ -145,6 +147,8 @@ public struct KoruState: Decodable, Equatable, Sendable {
     public let bestiary: [KoruBeast]?
     public let battle: KoruWild?
     public let inventory: [KoruItem]
+    /// Coins, earned in battles and quests, spent at the merchants'.
+    public let coins: Int?
     /// The bag, pocket by pocket.
     public let bag: [KoruBagEntry]?
     public let quest: KoruQuest?

@@ -320,6 +320,25 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   sortir » (`Command::Stow`). Rangée, elle reste dans l'équipe et vient se battre, mais ne
   suit plus le personnage dans le monde ; on peut toutes les ranger. Sa carte affiche
   « 📦 Rangé » (site et Unity).
+- **De l'argent et des marchands** : on gagne des pièces 🪙 en calmant une créature
+  sauvage (5 + son niveau, le double contre Kaï) et à chaque quête finie (30). Dans
+  chaque village et chaque ville, une personne tient boutique (« 🪙 Boutique de… ») :
+  près d'elle, des boutons « Acheter » (baies et tisanes, selon les pièces qu'on a) ;
+  le sac propose « Vendre » pour chaque objet, à moitié prix, et reste ouvert pour
+  vendre plusieurs choses. Les pièces s'affichent en haut du sac (site et Unity) et
+  sont sauvegardées (`Game::coins`, `Command::Buy`, `Command::Sell`).
+- **Trois modes de jeu** : le réglage « Mode de jeu » propose Doux (les créatures
+  sauvages frappent doucement), Normal et Difficile : les créatures sauvages et celles de
+  Kaï ont 3 niveaux de plus et frappent plus fort, mais chaque gain de pièces est
+  multiplié par 1,5 (`settings::Mode`, `Settings::hard`). Le mode est sauvegardé ; site,
+  Unity et iOS l'affichent.
+- **Des services et des duels** : dans chaque village et ville, une personne demande un
+  service (« ❓ Aider… ») : deux ou trois baies ou tisanes ; quand on les a, le bouton
+  devient « 🎁 Donner… » et elle paie 40 pièces (une fois). Une autre défie le joueur
+  (« ⚔ Défier… ») : deux ou trois créatures communes de son niveau, racontées comme
+  les siennes (`Side::Duel`), « Équipe adverse : ● ● » en haut. La première victoire
+  rapporte 60 pièces et une grande tisane ; on peut la revoir pour une revanche
+  (`story::gives_favor`, `story::is_duelist`, `Game::helped`, `Game::duels_won`).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les

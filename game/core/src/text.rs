@@ -353,6 +353,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             ],
             "big_map" => ["Grande carte", "Big map", "Mapa grande"],
             "stowed" => ["📦 Rangé", "📦 Put away", "📦 Guardado"],
+            "coins" => ["Pièces", "Coins", "Monedas"],
             "big_map_help" => [
                 "Touche un endroit : tu y vas tout seul.",
                 "Touch a place: you walk there on your own.",
@@ -404,7 +405,7 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
                 "Reducir animaciones",
             ],
             K::HighContrast => ["Contraste élevé", "High contrast", "Alto contraste"],
-            K::Gentle => ["Mode doux", "Gentle mode", "Modo suave"],
+            K::Gentle => ["Mode de jeu", "Game mode", "Modo de juego"],
             K::Scan => ["Balayage", "Scanning", "Barrido"],
             K::ScanSpeed => [
                 "Vitesse du balayage",
@@ -459,7 +460,15 @@ pub fn setting_value(
         K::Haptics => on_off(s.haptics),
         K::ReduceMotion => on_off(s.reduce_motion),
         K::HighContrast => on_off(s.high_contrast),
-        K::Gentle => on_off(s.gentle),
+        K::Gentle => pick(
+            lang,
+            match s.mode() {
+                crate::settings::Mode::Gentle => ["Doux", "Gentle", "Suave"],
+                crate::settings::Mode::Normal => ["Normal", "Normal", "Normal"],
+                crate::settings::Mode::Hard => ["Difficile", "Hard", "Difícil"],
+            },
+        )
+        .into(),
         K::Scan => on_off(s.scan),
         K::ReadAloud => on_off(s.read_aloud),
         K::Character => match lang {
@@ -530,9 +539,9 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Colores más marcados y bordes nítidos.",
             ],
             K::Gentle => [
-                "Les créatures sauvages jouent plus doucement.",
-                "Wild creatures play more gently.",
-                "Las criaturas salvajes juegan con más suavidad.",
+                "Doux : les créatures sauvages jouent plus doucement. Difficile : des adversaires plus forts, qui frappent plus fort, mais une fois et demie plus de pièces.",
+                "Gentle: wild creatures play more gently. Hard: stronger opponents who hit harder, but one and a half times the coins.",
+                "Suave: las criaturas salvajes juegan con más suavidad. Difícil: rivales más fuertes que golpean más fuerte, pero una vez y media más monedas.",
             ],
             K::Scan => [
                 "Les boutons s'allument tour à tour : un seul grand bouton choisit celui qui brille. Rien à viser.",
@@ -602,8 +611,9 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 30] = [
+pub const UI_KEYS: [&str; 31] = [
     "story_recap",
+    "coins",
     "listen_again",
     "more_actions",
     "auto_walk",
@@ -646,7 +656,14 @@ pub fn rival_team(battle: &crate::game::Battle, lang: Lang) -> Option<String> {
         .collect();
     Some(format!(
         "{} {}",
-        pick(lang, ["Équipe de Kaï :", "Kaï's team:", "Equipo de Kaï:"]),
+        if battle.duel.is_some() {
+            pick(
+                lang,
+                ["Équipe adverse :", "Opponent's team:", "Equipo rival:"],
+            )
+        } else {
+            pick(lang, ["Équipe de Kaï :", "Kaï's team:", "Equipo de Kaï:"])
+        },
         dots.join(" ")
     ))
 }
@@ -1099,6 +1116,44 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                     "⚔ {} {who}",
                     pick(lang, ["Défier", "Challenge", "Desafiar a"])
                 )
+            } else if let Some(n) = npc.filter(crate::story::is_duelist) {
+                if game.duels_won.contains(&n.id) {
+                    format!(
+                        "⚔ {} {who}",
+                        pick(lang, ["Revanche contre", "Rematch with", "Revancha contra"])
+                    )
+                } else {
+                    format!(
+                        "⚔ {} {who}",
+                        pick(lang, ["Défier", "Challenge", "Desafiar a"])
+                    )
+                }
+            } else if let Some(n) = npc
+                .filter(crate::story::gives_favor)
+                .filter(|n| !game.helped.contains(&n.id))
+            {
+                let (it, count) = crate::story::favor(&n);
+                if game.count(it) >= count {
+                    match lang {
+                        Lang::Fr => format!(
+                            "🎁 Donner {count} × {} à {who}",
+                            lower_first(item(it, lang))
+                        ),
+                        Lang::En => {
+                            format!("🎁 Give {count} × {} to {who}", lower_first(item(it, lang)))
+                        }
+                        Lang::Es => {
+                            format!("🎁 Dar {count} × {} a {who}", lower_first(item(it, lang)))
+                        }
+                    }
+                } else {
+                    format!("❓ {} {who}", pick(lang, ["Aider", "Help", "Ayudar a"]))
+                }
+            } else if npc.is_some_and(|n| crate::story::is_merchant(&n)) {
+                format!(
+                    "🪙 {} {who}",
+                    pick(lang, ["Boutique de", "Shop of", "Tienda de"])
+                )
             } else {
                 format!(
                     "{} {who}",
@@ -1128,6 +1183,17 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             };
             format!("{verb} · {}", creature(*from))
         }
+        Command::Buy { item: i, .. } => format!(
+            "{} : {} · {} 🪙",
+            pick(lang, ["Acheter", "Buy", "Comprar"]),
+            lower_first(item(*i, lang)),
+            i.price()
+        ),
+        Command::Sell { item: i, .. } => format!(
+            "{} · +{} 🪙",
+            pick(lang, ["Vendre", "Sell", "Vender"]),
+            i.resale()
+        ),
         Command::Stow { slot, stowed } => format!(
             "{} · {}",
             if *stowed {
@@ -1175,6 +1241,11 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("Kaï's {}", name(s, stage)),
             _ => format!("{} de Kaï", name(s, stage)),
         },
+        Side::Duel => match lang {
+            Lang::Fr => format!("{} adverse", name(s, stage)),
+            Lang::En => format!("The opponent's {}", name(s, stage)),
+            Lang::Es => format!("{} rival", name(s, stage)),
+        },
     };
     match event {
         Event::Arrived { place: p, first_time } => {
@@ -1190,7 +1261,12 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("You find {count} × {}.", lower_first(item(*i, lang))),
             Lang::Es => format!("Encuentras {count} × {}.", lower_first(item(*i, lang))),
         },
-        Event::RivalSends { species: s, stage, level } => match lang {
+        Event::RivalSends { species: s, stage, level, duel: true } => match lang {
+            Lang::Fr => format!("Ton adversaire envoie {} (niv. {level}) !", name(*s, *stage)),
+            Lang::En => format!("Your opponent sends out {} (lv. {level})!", name(*s, *stage)),
+            Lang::Es => format!("¡Tu rival saca a {} (nv. {level})!", name(*s, *stage)),
+        },
+        Event::RivalSends { species: s, stage, level, .. } => match lang {
             Lang::Fr => format!("Kaï envoie {} (niv. {level}) !", name(*s, *stage)),
             Lang::En => format!("Kaï sends out {} (lv. {level})!", name(*s, *stage)),
             Lang::Es => format!("¡Kaï saca a {} (nv. {level})!", name(*s, *stage)),
@@ -1261,6 +1337,9 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             (Side::Rival, Lang::Fr) => format!("{} est fatigué et retourne auprès de Kaï.", who(*side, *s, *stage)),
             (Side::Rival, Lang::En) => format!("{} is tired and goes back to Kaï.", who(*side, *s, *stage)),
             (Side::Rival, Lang::Es) => format!("{} está cansado y vuelve con Kaï.", who(*side, *s, *stage)),
+            (Side::Duel, Lang::Fr) => format!("{} est fatigué et retourne auprès de son ami.", who(*side, *s, *stage)),
+            (Side::Duel, Lang::En) => format!("{} is tired and goes back to its friend.", who(*side, *s, *stage)),
+            (Side::Duel, Lang::Es) => format!("{} está cansado y vuelve con su amigo.", who(*side, *s, *stage)),
             (Side::Ally, Lang::Fr) => format!("{} a besoin de repos.", name(*s, *stage)),
             (Side::Ally, Lang::En) => format!("{} needs a rest.", name(*s, *stage)),
             (Side::Ally, Lang::Es) => format!("{} necesita descansar.", name(*s, *stage)),
@@ -1446,6 +1525,21 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Fr => format!("{} sort et te suit.", name(*s, *stage)),
             Lang::En => format!("{} comes out and follows you.", name(*s, *stage)),
             Lang::Es => format!("{} sale y te sigue.", name(*s, *stage)),
+        },
+        Event::Earned { coins } => match lang {
+            Lang::Fr => format!("🪙 +{coins} pièces."),
+            Lang::En => format!("🪙 +{coins} coins."),
+            Lang::Es => format!("🪙 +{coins} monedas."),
+        },
+        Event::Bought { item: i, coins } => match lang {
+            Lang::Fr => format!("Tu achètes {} pour {coins} pièces.", lower_first(item(*i, lang))),
+            Lang::En => format!("You buy {} for {coins} coins.", lower_first(item(*i, lang))),
+            Lang::Es => format!("Compras {} por {coins} monedas.", lower_first(item(*i, lang))),
+        },
+        Event::Sold { item: i, coins } => match lang {
+            Lang::Fr => format!("Tu vends {} : +{coins} pièces.", lower_first(item(*i, lang))),
+            Lang::En => format!("You sell {}: +{coins} coins.", lower_first(item(*i, lang))),
+            Lang::Es => format!("Vendes {}: +{coins} monedas.", lower_first(item(*i, lang))),
         },
         Event::JoinedTeam { species: s, stage } => match lang {
             Lang::Fr => format!("{} rejoint l'équipe !", name(*s, *stage)),

@@ -220,6 +220,7 @@ fn command_icon(command: &Command) -> &'static str {
         Command::Switch { .. } => "mirror",
         Command::Leave | Command::GetOff => "down",
         Command::Ride { .. } => "speed",
+        Command::Buy { .. } | Command::Sell { .. } => "bag",
         _ => "pointer",
     }
 }
@@ -243,6 +244,7 @@ pub fn play(props: &str) -> Node {
     let bag_open = use_state(false);
     let big_map = use_state(false);
     let bag = memo(move || game.with(|g| g.bag()));
+    let coins = memo(move || game.with(|g| g.coins));
     // Scanning: the time now, and when the buttons started lighting up in turn.
     let now = use_state(0.0f64);
     let scan_start = use_state(0.0f64);
@@ -550,6 +552,7 @@ pub fn play(props: &str) -> Node {
                             div()
                                 .class("gbagpanel__head")
                                 .child(h3().text(format!("🎒 {}", text::ui("bag", gl))))
+                                .child(span().class("gcoins").attr("aria-label", text::ui("coins", gl)).text_dyn(move || format!("🪙 {}", coins.get())))
                                 .child(
                                     button()
                                         .class("gmini")
@@ -584,7 +587,10 @@ pub fn play(props: &str) -> Node {
                                                 .class("gmini")
                                                 .attr("type", "button")
                                                 .on_click(move |_e| {
-                                                    bag_open.set(false);
+                                                    // Selling keeps the bag open: one thing after another.
+                                                    if !matches!(command, Command::Sell { .. }) {
+                                                        bag_open.set(false);
+                                                    }
                                                     play(command.clone());
                                                 })
                                                 .text(label),
@@ -942,7 +948,7 @@ fn haptic(events: &[Event]) -> u32 {
         matches!(
             e,
             Event::Moved {
-                side: koru_core::Side::Wild | koru_core::Side::Rival,
+                side: koru_core::Side::Wild | koru_core::Side::Rival | koru_core::Side::Duel,
                 ..
             } | Event::Encounter { .. }
                 | Event::RivalSends { .. }
