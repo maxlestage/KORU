@@ -405,7 +405,7 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
                 "Reducir animaciones",
             ],
             K::HighContrast => ["Contraste élevé", "High contrast", "Alto contraste"],
-            K::Gentle => ["Mode doux", "Gentle mode", "Modo suave"],
+            K::Gentle => ["Mode de jeu", "Game mode", "Modo de juego"],
             K::Scan => ["Balayage", "Scanning", "Barrido"],
             K::ScanSpeed => [
                 "Vitesse du balayage",
@@ -460,7 +460,15 @@ pub fn setting_value(
         K::Haptics => on_off(s.haptics),
         K::ReduceMotion => on_off(s.reduce_motion),
         K::HighContrast => on_off(s.high_contrast),
-        K::Gentle => on_off(s.gentle),
+        K::Gentle => pick(
+            lang,
+            match s.mode() {
+                crate::settings::Mode::Gentle => ["Doux", "Gentle", "Suave"],
+                crate::settings::Mode::Normal => ["Normal", "Normal", "Normal"],
+                crate::settings::Mode::Hard => ["Difficile", "Hard", "Difícil"],
+            },
+        )
+        .into(),
         K::Scan => on_off(s.scan),
         K::ReadAloud => on_off(s.read_aloud),
         K::Character => match lang {
@@ -531,9 +539,9 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Colores más marcados y bordes nítidos.",
             ],
             K::Gentle => [
-                "Les créatures sauvages jouent plus doucement.",
-                "Wild creatures play more gently.",
-                "Las criaturas salvajes juegan con más suavidad.",
+                "Doux : les créatures sauvages jouent plus doucement. Difficile : des adversaires plus forts, qui frappent plus fort, mais une fois et demie plus de pièces.",
+                "Gentle: wild creatures play more gently. Hard: stronger opponents who hit harder, but one and a half times the coins.",
+                "Suave: las criaturas salvajes juegan con más suavidad. Difícil: rivales más fuertes que golpean más fuerte, pero una vez y media más monedas.",
             ],
             K::Scan => [
                 "Les boutons s'allument tour à tour : un seul grand bouton choisit celui qui brille. Rien à viser.",

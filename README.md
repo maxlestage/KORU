@@ -327,6 +327,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   le sac propose « Vendre » pour chaque objet, à moitié prix, et reste ouvert pour
   vendre plusieurs choses. Les pièces s'affichent en haut du sac (site et Unity) et
   sont sauvegardées (`Game::coins`, `Command::Buy`, `Command::Sell`).
+- **Trois modes de jeu** : le réglage « Mode de jeu » propose Doux (les créatures
+  sauvages frappent doucement), Normal et Difficile : les créatures sauvages et celles de
+  Kaï ont 3 niveaux de plus et frappent plus fort, mais chaque gain de pièces est
+  multiplié par 1,5 (`settings::Mode`, `Settings::hard`). Le mode est sauvegardé ; site,
+  Unity et iOS l'affichent.
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les

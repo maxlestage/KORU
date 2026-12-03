@@ -56,6 +56,19 @@ impl Detail {
     }
 }
 
+/// How the game plays: gently, normally, or hard (stronger opponents, better rewards).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    Gentle,
+    Normal,
+    Hard,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 3] = [Mode::Gentle, Mode::Normal, Mode::Hard];
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -68,6 +81,8 @@ pub struct Settings {
     pub high_contrast: bool,
     /// Gentle mode: wild creatures hit softly. Nothing is ever lost anyway.
     pub gentle: bool,
+    /// Hard mode: opponents a few levels higher who hit harder, and more coins.
+    pub hard: bool,
     /// Scanning (switch access): the buttons light up one after the other, and one big
     /// button chooses the lit one. Nothing needs aiming.
     pub scan: bool,
@@ -94,6 +109,7 @@ impl Default for Settings {
             reduce_motion: false,
             high_contrast: false,
             gentle: false,
+            hard: false,
             scan: false,
             scan_ms: 1500,
             detail: Detail::Rich,
@@ -187,9 +203,9 @@ impl Settings {
                 .iter()
                 .map(|v| with(&|s| s.high_contrast = *v))
                 .collect(),
-            SettingKey::Gentle => [false, true]
+            SettingKey::Gentle => Mode::ALL
                 .iter()
-                .map(|v| with(&|s| s.gentle = *v))
+                .map(|m| with(&|s| s.set_mode(*m)))
                 .collect(),
             SettingKey::Scan => [false, true]
                 .iter()
@@ -213,8 +229,26 @@ impl Settings {
         }
     }
 
+    /// The mode of play.
+    pub fn mode(&self) -> Mode {
+        if self.hard {
+            Mode::Hard
+        } else if self.gentle {
+            Mode::Gentle
+        } else {
+            Mode::Normal
+        }
+    }
+
+    pub fn set_mode(&mut self, mode: Mode) {
+        self.gentle = mode == Mode::Gentle;
+        self.hard = mode == Mode::Hard;
+    }
+
     /// The same settings, with values kept in their range.
     pub fn sanitized(mut self) -> Settings {
+        // One mode at a time.
+        self.set_mode(self.mode());
         self.target_scale = self.target_scale.clamp(100, 200);
         self.scan_ms = self.scan_ms.clamp(600, 5000);
         self.character = self.character.min(CHARACTERS - 1);

@@ -375,6 +375,9 @@ impl std::fmt::Display for GameError {
 
 impl std::error::Error for GameError {}
 
+/// How many levels higher the opponents are in hard mode.
+pub const HARD_LEVELS: u16 = 3;
+
 /// Coins for a quest done.
 pub const QUEST_COINS: u32 = 30;
 
@@ -841,6 +844,7 @@ impl Game {
         if w.sex.is_some() {
             wild.sex = w.sex;
         }
+        let wild = self.toughen(wild);
         self.battle = Some(Battle {
             wild,
             trust: 0,
@@ -906,6 +910,7 @@ impl Game {
         self.journal.seen.insert(species);
         let mut wild = Creature::new(species, level);
         wild.sex = Some(crate::creature::Sex::of(species, self.rng.unit()));
+        let wild = self.toughen(wild);
         self.battle = Some(Battle {
             wild,
             trust: 0,
@@ -1050,7 +1055,8 @@ impl Game {
     }
 
     /// Kaï sends his first creature; the others follow when it is tired.
-    fn rival_battle(&mut self, mut rest: Vec<Creature>, kai: Point, events: &mut Vec<Event>) {
+    fn rival_battle(&mut self, rest: Vec<Creature>, kai: Point, events: &mut Vec<Event>) {
+        let mut rest: Vec<Creature> = rest.into_iter().map(|c| self.toughen(c)).collect();
         // His creature comes out in front of him, the player faces it: never on the same
         // spot, so the battle can be framed.
         let d = world::distance(self.position, kai);
@@ -1798,7 +1804,7 @@ impl Game {
             };
             let Some(mv) = mv else { continue };
             let battle = self.battle.as_mut().expect("in battle");
-            let gentle = self.settings.gentle;
+            let mode = self.settings.mode();
             let (user, target) = match side {
                 Side::Ally => (&mut self.team[ally], &mut battle.wild),
                 Side::Wild | Side::Rival => (&mut battle.wild, &mut self.team[aim]),
@@ -1838,9 +1844,14 @@ impl Game {
                     }
                     // Wild creatures play, they do not fight: their hits are softer, and
                     // even softer in gentle mode.
-                    if side == Side::Wild {
-                        damage *= if gentle { 0.4 } else { 0.8 };
-                    }
+                    damage *= match (side, mode) {
+                        (Side::Ally, _) => 1.0,
+                        (Side::Wild, crate::settings::Mode::Gentle) => 0.4,
+                        (Side::Wild, crate::settings::Mode::Normal) => 0.8,
+                        (Side::Wild, crate::settings::Mode::Hard) => 1.0,
+                        (Side::Rival, crate::settings::Mode::Hard) => 1.15,
+                        (Side::Rival, _) => 1.0,
+                    };
                     let damage = (damage.round() as u16).max(1).min(target.hp);
                     target.hp -= damage;
                     events.push(Event::Moved {
@@ -1971,10 +1982,27 @@ impl Game {
 
     /// Coins for the player.
     fn earn(&mut self, coins: u32, events: &mut Vec<Event>) {
+        let coins = if self.settings.mode() == crate::settings::Mode::Hard {
+            coins * 3 / 2
+        } else {
+            coins
+        };
         if coins > 0 {
             self.coins = self.coins.saturating_add(coins);
             events.push(Event::Earned { coins });
         }
+    }
+
+    /// An opponent as the mode wants it: a few levels higher in hard mode.
+    fn toughen(&self, c: Creature) -> Creature {
+        if self.settings.mode() != crate::settings::Mode::Hard {
+            return c;
+        }
+        let mut tough = Creature::new(c.species, c.level.saturating_add(HARD_LEVELS));
+        tough.stage = c.stage;
+        tough.sex = c.sex;
+        tough.restore();
+        tough
     }
 
     /// The merchant `id`, if they are near.
@@ -3314,10 +3342,11 @@ mod tests {
     }
 
     #[test]
-    fn gentle_mode_softens_wild_hits() {
-        let hits = |gentle: bool| {
+    fn the_modes_soften_or_harden_the_game() {
+        use crate::settings::Mode;
+        let hits = |mode: Mode| {
             let mut game = Game::new(9);
-            game.settings.gentle = gentle;
+            game.settings.set_mode(mode);
             game.battle = Some(Battle {
                 wild: Creature::new(SpeciesId::Braiso, 8),
                 trust: 0,
@@ -3334,7 +3363,37 @@ mod tests {
             game.apply(Command::Befriend { item: None }).unwrap();
             before - game.team[0].hp
         };
-        assert!(hits(true) < hits(false));
+        assert!(hits(Mode::Gentle) < hits(Mode::Normal));
+        assert!(hits(Mode::Normal) < hits(Mode::Hard));
+        // Hard: the opponents are a few levels higher, and battles pay more.
+        let mut game = Game::new(9);
+        let wild = Creature::new(SpeciesId::Braiso, 8);
+        assert_eq!(game.toughen(wild.clone()), wild);
+        game.settings.set_mode(Mode::Hard);
+        let tough = game.toughen(wild.clone());
+        assert_eq!(tough.level, 8 + HARD_LEVELS);
+        assert_eq!((tough.species, tough.sex), (wild.species, wild.sex));
+        assert_eq!(tough.hp, tough.max_hp());
+        let mut events = Vec::new();
+        game.earn(10, &mut events);
+        assert_eq!(game.coins, 15);
+        // The setting offers the three modes, one at a time, and keeps them in the save.
+        let choices = game.settings.choices(crate::settings::SettingKey::Gentle);
+        assert_eq!(choices.len(), 3);
+        assert_eq!(
+            choices
+                .iter()
+                .map(|c| c.settings.mode())
+                .collect::<Vec<_>>(),
+            Mode::ALL
+        );
+        assert_eq!(
+            Game::load(&game.save()).unwrap().settings.mode(),
+            Mode::Hard
+        );
+        let mut both = game.settings.clone();
+        both.gentle = true;
+        assert_eq!(both.sanitized().mode(), Mode::Hard);
     }
 
     #[test]
