@@ -211,7 +211,11 @@ téléchargeables depuis chaque exécution de la CI) :
 | La Clairière des fougères | campement, prairie, rivière, clairière, grotte | Pebbo, Lumi, Ondo, Braiso, Plumo |
 | Les Hauts Vents (après une évolution) | falaises, lac aux lucioles (second campement), sommet | Plumo, Pebbo, Lumi, Ondo, Braiso |
 
-Huit quêtes, de « Premiers pas » au « Journal complet » (se lier à toutes les espèces).
+Quinze quêtes : huit de « Premiers pas » au « Journal complet » (six espèces amies), puis
+le carnet continue pour celles et ceux qui veulent tout découvrir : 12, 25, 50, 100, 200 et
+300 espèces, jusqu'à « Ami de toutes les créatures » (les 493), avec des graines d'éveil et
+de grandes tisanes de plus en plus nombreuses. Les quêtes qui comptent montrent où l'on en
+est (« 8 / 12 »).
 
 ### Le monde ouvert
 

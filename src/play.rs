@@ -397,7 +397,7 @@ pub fn play(props: &str) -> Node {
                 Some(q) => format!(
                     r#"<span class="gquest__icon" aria-hidden="true">📜</span><span><strong>{}</strong><br>{}</span>"#,
                     text::quest_title(q, gl),
-                    text::quest_goal(q, gl)
+                    text::quest_goal_now(g, q, gl)
                 ),
                 None => format!(r#"<span class="gquest__icon" aria-hidden="true">🏆</span><span><strong>{}</strong></span>"#, t.play_all_done),
             })

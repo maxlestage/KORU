@@ -95,7 +95,11 @@ fn main() {
     let n = games as f64;
     println!("{kinds:?}\n{places:?}");
     println!("after 900 taps, on average:");
-    println!("  quests done      {:.1} / 8", quests as f64 / n);
+    println!(
+        "  quests done      {:.1} / {}",
+        quests as f64 / n,
+        koru_core::quest::QUESTS.len()
+    );
     println!("  new friends      {:.1}", friends as f64 / n);
     println!("  lead level       {:.1}", f64::from(levels) / n);
     println!("  evolved          {:.1}", evolved as f64 / n);

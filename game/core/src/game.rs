@@ -1993,6 +1993,42 @@ fn choose_move(wild: &Creature, target: &Creature, healed: bool, rng: &mut Rng) 
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_journal_quests_go_on_up_to_every_species() {
+        use crate::text::quest_progress;
+        let mut game = Game::new(5);
+        game.quests.done = 8;
+        assert_eq!(game.quests.active(), Some(QuestId::Journal12));
+        game.journal.befriended = SpeciesId::ALL[..30].iter().copied().collect();
+        // Any command of the game checks the quests: resting at the camp.
+        let same = Command::Rest;
+        let events = game.apply(same.clone()).unwrap();
+        // 12 and 25 at once; then 50, with how far the player is.
+        for quest in [QuestId::Journal12, QuestId::Journal25] {
+            assert!(events.contains(&Event::QuestCompleted { quest }));
+        }
+        assert!(events.contains(&Event::QuestStarted {
+            quest: QuestId::Journal50
+        }));
+        assert_eq!(
+            quest_progress(&game, QuestId::Journal50).as_deref(),
+            Some("30 / 50")
+        );
+        assert_eq!(
+            crate::text::quest_goal_now(&game, QuestId::Journal50, crate::text::Lang::Fr),
+            "Lie-toi d'amitié avec 50 espèces : plonge aussi, des créatures vivent sous l'eau. (30 / 50)"
+        );
+        // Every species: the last quest, and then none.
+        game.journal.befriended = SpeciesId::ALL.iter().copied().collect();
+        let seeds = game.count(ItemId::AwakeningSeed);
+        game.apply(same).unwrap();
+        assert_eq!(game.quests.active(), None);
+        assert_eq!(
+            game.count(ItemId::AwakeningSeed),
+            seeds + 3 + 4 + 5 + 6 + 10
+        );
+    }
+
     /// Plays until the battle ends, always with the first move, then befriends.
     fn calm_and_befriend(game: &mut Game) -> Vec<Event> {
         let mut all = Vec::new();
