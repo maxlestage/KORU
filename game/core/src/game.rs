@@ -152,6 +152,8 @@ pub enum Side {
     Wild,
     /// One of the rival's creatures: it is his friend, not a wild one.
     Rival,
+    /// One of the creatures of someone who challenged the player to a duel.
+    Duel,
 }
 
 /// Something that happened, for the engine to animate and the player to read.
@@ -276,6 +278,9 @@ pub enum Event {
         species: SpeciesId,
         stage: u8,
         level: u16,
+        /// Someone of a village in a duel, not Kaï.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        duel: bool,
     },
     /// Someone says something.
     Said {
@@ -378,6 +383,12 @@ impl std::error::Error for GameError {}
 /// How many levels higher the opponents are in hard mode.
 pub const HARD_LEVELS: u16 = 3;
 
+/// Coins for a favour done to someone of a village.
+pub const FAVOR_COINS: u32 = 40;
+
+/// Coins for the first win in a duel against someone.
+pub const DUEL_COINS: u32 = 60;
+
 /// Coins for a quest done.
 pub const QUEST_COINS: u32 = 30;
 
@@ -432,6 +443,9 @@ pub struct Battle {
     /// How many creatures the rival came with.
     #[serde(default)]
     pub rival_total: u8,
+    /// A duel with someone of a village (their number), not Kaï.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duel: Option<u32>,
 }
 
 /// A species in the bestiary.
@@ -498,6 +512,12 @@ pub struct Game {
     /// Coins, earned in battles and quests and by selling, spent at the merchants'.
     #[serde(default)]
     pub coins: u32,
+    /// The people helped (their favour done).
+    #[serde(default)]
+    pub helped: BTreeSet<u32>,
+    /// The people beaten in a duel.
+    #[serde(default)]
+    pub duels_won: BTreeSet<u32>,
 }
 
 /// The deep water of a lake within about 25 m of `p`, if there is one.
@@ -539,6 +559,8 @@ impl Game {
             spared: None,
             mount: crate::data::Mount::Horse,
             coins: 0,
+            helped: BTreeSet::new(),
+            duels_won: BTreeSet::new(),
         };
         let roll = game.rng.unit();
         game.team[0].sex = Some(crate::creature::Sex::of(SpeciesId::Fernu, roll));
@@ -856,6 +878,7 @@ impl Game {
             together: true,
             rival: None,
             rival_total: 0,
+            duel: None,
         });
         events.push(Event::Encounter {
             species: w.species,
@@ -922,6 +945,7 @@ impl Game {
             together: true,
             rival: None,
             rival_total: 0,
+            duel: None,
         });
         events.push(Event::Encounter { species, level });
         Ok(())
@@ -986,6 +1010,21 @@ impl Game {
             });
             return Ok(());
         }
+        if crate::story::gives_favor(&npc) {
+            self.favor(&npc, events);
+            return Ok(());
+        }
+        if crate::story::is_duelist(&npc) {
+            let lead = self.lead().ok_or(GameError::Tired)?;
+            events.push(Event::Said {
+                id,
+                role: npc.role,
+                line: Line::DuelAsk,
+            });
+            let team = crate::story::duel_team(&npc, self.team[lead].level);
+            self.rival_battle(team, npc.at, Some(npc.id), events);
+            return Ok(());
+        }
         let line = match npc.role {
             Role::Villager { seed, .. } => Line::Villager(seed.wrapping_add(chats as u8)),
             Role::Story(sp) => match self.story.current() {
@@ -1022,7 +1061,7 @@ impl Game {
                         // With a team all tired, he only boasts: rest first.
                         if let Some(lead) = self.lead() {
                             let team = crate::story::rival_team(n, self.team[lead].element());
-                            self.rival_battle(team, npc.at, events);
+                            self.rival_battle(team, npc.at, None, events);
                         }
                         return Ok(());
                     }
@@ -1038,7 +1077,7 @@ impl Game {
                             line: Line::RematchAsk,
                         });
                         let team = crate::story::rematch_team(level, element);
-                        self.rival_battle(team, npc.at, events);
+                        self.rival_battle(team, npc.at, None, events);
                         return Ok(());
                     }
                     Line::Chat(sp)
@@ -1055,7 +1094,13 @@ impl Game {
     }
 
     /// Kaï sends his first creature; the others follow when it is tired.
-    fn rival_battle(&mut self, rest: Vec<Creature>, kai: Point, events: &mut Vec<Event>) {
+    fn rival_battle(
+        &mut self,
+        rest: Vec<Creature>,
+        kai: Point,
+        duel: Option<u32>,
+        events: &mut Vec<Event>,
+    ) {
         let mut rest: Vec<Creature> = rest.into_iter().map(|c| self.toughen(c)).collect();
         // His creature comes out in front of him, the player faces it: never on the same
         // spot, so the battle can be framed.
@@ -1077,6 +1122,7 @@ impl Game {
             species: first.species,
             stage: first.stage,
             level: first.level,
+            duel: duel.is_some(),
         });
         self.battle = Some(Battle {
             wild: first,
@@ -1089,7 +1135,55 @@ impl Game {
             together: true,
             rival_total: (rest.len() + 1) as u8,
             rival: Some(rest),
+            duel,
         });
+    }
+
+    /// Someone who needs a few things: they say what, or take them and pay.
+    fn favor(&mut self, npc: &crate::story::Npc, events: &mut Vec<Event>) {
+        use crate::story::Line;
+        let (item, count) = crate::story::favor(npc);
+        let said = |line| Event::Said {
+            id: npc.id,
+            role: npc.role,
+            line,
+        };
+        if self.helped.contains(&npc.id) {
+            events.push(said(Line::FavorDone));
+        } else if self.count(item) >= count {
+            for _ in 0..count {
+                let _ = self.take_item(item);
+            }
+            self.helped.insert(npc.id);
+            events.push(said(Line::FavorThanks { item, count }));
+            self.earn(FAVOR_COINS, events);
+        } else {
+            events.push(said(Line::FavorAsk { item, count }));
+        }
+    }
+
+    /// The last creature of someone of a village is tired: the duel is won.
+    fn duel_won(&mut self, id: u32, events: &mut Vec<Event>) {
+        let role = self
+            .nearby_people()
+            .into_iter()
+            .find(|n| n.id == id)
+            .map_or(crate::story::Role::Villager { name: 0, seed: 0 }, |n| {
+                n.role
+            });
+        events.push(Event::Said {
+            id,
+            role,
+            line: crate::story::Line::DuelWon,
+        });
+        if self.duels_won.insert(id) {
+            self.earn(DUEL_COINS, events);
+            self.add_item(ItemId::GreatTea, 1);
+            events.push(Event::Gained {
+                item: ItemId::GreatTea,
+                count: 1,
+            });
+        }
     }
 
     /// The last of Kaï's creatures is tired: the chapter is won.
@@ -1734,6 +1828,11 @@ impl Game {
     fn play_turn(&mut self, ally_move: Option<MoveId>, events: &mut Vec<Event>) {
         let start = events.len();
         let rival = self.battle.as_ref().is_some_and(|b| b.rival.is_some());
+        let theirs = if self.battle.as_ref().is_some_and(|b| b.duel.is_some()) {
+            Side::Duel
+        } else {
+            Side::Rival
+        };
         self.play_turn_inner(ally_move, events);
         // Against Kaï, his creatures are told as his, not as wild ones.
         if rival {
@@ -1744,7 +1843,7 @@ impl Game {
                 | Event::Healed { side, .. } = e
                     && *side == Side::Wild
                 {
-                    *side = Side::Rival;
+                    *side = theirs;
                 }
             }
         }
@@ -1800,14 +1899,14 @@ impl Game {
         for side in order {
             let mv = match side {
                 Side::Ally => ally_move,
-                Side::Wild | Side::Rival => wild_move,
+                Side::Wild | Side::Rival | Side::Duel => wild_move,
             };
             let Some(mv) = mv else { continue };
             let battle = self.battle.as_mut().expect("in battle");
             let mode = self.settings.mode();
             let (user, target) = match side {
                 Side::Ally => (&mut self.team[ally], &mut battle.wild),
-                Side::Wild | Side::Rival => (&mut battle.wild, &mut self.team[aim]),
+                Side::Wild | Side::Rival | Side::Duel => (&mut battle.wild, &mut self.team[aim]),
             };
             if user.is_tired() {
                 continue;
@@ -1833,7 +1932,7 @@ impl Game {
                 MoveKind::Damage { power } => {
                     let other = match side {
                         Side::Ally => Side::Wild,
-                        Side::Wild | Side::Rival => Side::Ally,
+                        Side::Wild | Side::Rival | Side::Duel => Side::Ally,
                     };
                     let guarded = guard[other as usize];
                     let effect =
@@ -1849,8 +1948,8 @@ impl Game {
                         (Side::Wild, crate::settings::Mode::Gentle) => 0.4,
                         (Side::Wild, crate::settings::Mode::Normal) => 0.8,
                         (Side::Wild, crate::settings::Mode::Hard) => 1.0,
-                        (Side::Rival, crate::settings::Mode::Hard) => 1.15,
-                        (Side::Rival, _) => 1.0,
+                        (Side::Rival | Side::Duel, crate::settings::Mode::Hard) => 1.15,
+                        (Side::Rival | Side::Duel, _) => 1.0,
                     };
                     let damage = (damage.round() as u16).max(1).min(target.hp);
                     target.hp -= damage;
@@ -1930,6 +2029,7 @@ impl Game {
             && let Some(rest) = battle.rival.as_mut()
         {
             let level = battle.wild.level;
+            let duel = battle.duel;
             let next = (!rest.is_empty()).then(|| rest.remove(0));
             match next {
                 Some(c) => {
@@ -1937,6 +2037,7 @@ impl Game {
                         species: c.species,
                         stage: c.stage,
                         level: c.level,
+                        duel: duel.is_some(),
                     });
                     battle.wild = c;
                     battle.healed = false;
@@ -1950,7 +2051,10 @@ impl Game {
                 self.reward(f, level, events);
             }
             if self.battle.is_none() {
-                self.rival_beaten(events);
+                match duel {
+                    Some(id) => self.duel_won(id, events),
+                    None => self.rival_beaten(events),
+                }
             }
             return;
         }
@@ -2492,6 +2596,104 @@ mod tests {
     use super::*;
 
     #[test]
+    fn people_ask_for_favours_and_challenge_to_duels() {
+        use crate::story::{Line, Role};
+        let said = |events: &[Event]| {
+            events.iter().find_map(|e| match e {
+                Event::Said { line, .. } => Some(*line),
+                _ => None,
+            })
+        };
+        let mut game = Game::new(4);
+        let port = crate::story::settlement(crate::story::PORT_KORU).unwrap();
+        let people = crate::story::residents(&port);
+        let (asker, duelist) = (people[2], people[3]);
+        assert!(crate::story::gives_favor(&asker) && !crate::story::is_duelist(&asker));
+        assert!(crate::story::is_duelist(&duelist) && !crate::story::gives_favor(&duelist));
+        // A favour: they say what they need, and pay once they have it.
+        game.position = asker.at;
+        let (item, count) = crate::story::favor(&asker);
+        game.inventory.remove(&item);
+        let fr = crate::text::Lang::Fr;
+        let label = crate::text::action(&Command::Talk { id: asker.id }, &game, fr);
+        assert!(label.starts_with("❓"), "{label}");
+        let events = game.apply(Command::Talk { id: asker.id }).unwrap();
+        assert_eq!(said(&events), Some(Line::FavorAsk { item, count }));
+        assert!(crate::text::describe(&events[0], fr).contains(&count.to_string()));
+        game.add_item(item, count + 1);
+        let label = crate::text::action(&Command::Talk { id: asker.id }, &game, fr);
+        assert!(label.starts_with("🎁 Donner"), "{label}");
+        let coins = game.coins;
+        let events = game.apply(Command::Talk { id: asker.id }).unwrap();
+        assert_eq!(said(&events), Some(Line::FavorThanks { item, count }));
+        assert_eq!(game.count(item), 1);
+        assert_eq!(game.coins, coins + FAVOR_COINS);
+        assert!(game.helped.contains(&asker.id));
+        let events = game.apply(Command::Talk { id: asker.id }).unwrap();
+        assert_eq!(said(&events), Some(Line::FavorDone));
+        assert_eq!(game.count(item), 1, "helped once");
+        // A duel: their creatures, told as theirs, until the last one is tired.
+        game.position = duelist.at;
+        let label = crate::text::action(&Command::Talk { id: duelist.id }, &game, fr);
+        assert!(label.starts_with("⚔ Défier"), "{label}");
+        let events = game.apply(Command::Talk { id: duelist.id }).unwrap();
+        assert_eq!(said(&events), Some(Line::DuelAsk));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::RivalSends { duel: true, .. }))
+        );
+        let battle = game.battle.as_ref().expect("a duel");
+        assert_eq!(battle.duel, Some(duelist.id));
+        assert!(
+            crate::text::rival_team(battle, fr)
+                .unwrap()
+                .starts_with("Équipe adverse")
+        );
+        assert!(
+            !game
+                .actions()
+                .iter()
+                .any(|c| matches!(c, Command::Befriend { .. }))
+        );
+        let coins = game.coins;
+        let mut all = Vec::new();
+        for _ in 0..200 {
+            if game.battle.is_none() {
+                break;
+            }
+            for c in &mut game.team {
+                c.level = 60;
+                c.restore();
+            }
+            all.extend(game.apply(Command::Fight { slot: 0 }).unwrap());
+        }
+        assert!(game.battle.is_none(), "the duel ends");
+        assert!(all.iter().any(|e| matches!(
+            e,
+            Event::Tired {
+                side: Side::Duel,
+                ..
+            }
+        )));
+        assert!(all.iter().any(|e| matches!(
+            e,
+            Event::Said {
+                line: Line::DuelWon,
+                role: Role::Villager { .. },
+                ..
+            }
+        )));
+        assert!(game.duels_won.contains(&duelist.id));
+        assert!(game.coins >= coins + DUEL_COINS);
+        let label = crate::text::action(&Command::Talk { id: duelist.id }, &game, fr);
+        assert!(label.starts_with("⚔ Revanche"), "{label}");
+        // Saved.
+        let back = Game::load(&game.save()).unwrap();
+        assert!(back.helped.contains(&asker.id) && back.duels_won.contains(&duelist.id));
+    }
+
+    #[test]
     fn coins_are_earned_and_spent_at_the_merchants() {
         let mut game = Game::new(4);
         assert_eq!(game.coins, 0);
@@ -2891,7 +3093,7 @@ mod tests {
         // Villagers have something to say, every time a little different.
         let port = crate::story::settlement(crate::story::PORT_KORU).unwrap();
         game.position = port.at;
-        let villager = crate::story::residents(&port)[3];
+        let villager = crate::story::residents(&port)[5];
         game.position = villager.at;
         let a = said(&game.apply(Command::Talk { id: villager.id }).unwrap());
         let b = said(&game.apply(Command::Talk { id: villager.id }).unwrap());
@@ -3273,6 +3475,7 @@ mod tests {
             together: true,
             rival: None,
             rival_total: 0,
+            duel: None,
         });
         game.add_item(ItemId::SpicyBerry, 1);
         let events = game
@@ -3306,6 +3509,7 @@ mod tests {
             together: true,
             rival: None,
             rival_total: 0,
+            duel: None,
         });
         let items = game.inventory.clone();
         let mut tired = false;
@@ -3336,6 +3540,7 @@ mod tests {
             together: true,
             rival: None,
             rival_total: 0,
+            duel: None,
         });
         assert_eq!(game.apply(Command::Leave).unwrap(), vec![Event::Left]);
         assert!(game.battle.is_none());
@@ -3358,6 +3563,7 @@ mod tests {
                 together: true,
                 rival: None,
                 rival_total: 0,
+                duel: None,
             });
             let before = game.team[0].hp;
             game.apply(Command::Befriend { item: None }).unwrap();
@@ -3530,6 +3736,7 @@ mod tests {
             together: true,
             rival: None,
             rival_total: 0,
+            duel: None,
         });
         let events = game.apply(Command::Reorder { from: 5, to: 2 }).unwrap();
         assert_eq!(events.len(), 1, "{events:?}");

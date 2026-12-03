@@ -656,7 +656,14 @@ pub fn rival_team(battle: &crate::game::Battle, lang: Lang) -> Option<String> {
         .collect();
     Some(format!(
         "{} {}",
-        pick(lang, ["Équipe de Kaï :", "Kaï's team:", "Equipo de Kaï:"]),
+        if battle.duel.is_some() {
+            pick(
+                lang,
+                ["Équipe adverse :", "Opponent's team:", "Equipo rival:"],
+            )
+        } else {
+            pick(lang, ["Équipe de Kaï :", "Kaï's team:", "Equipo de Kaï:"])
+        },
         dots.join(" ")
     ))
 }
@@ -1109,6 +1116,39 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                     "⚔ {} {who}",
                     pick(lang, ["Défier", "Challenge", "Desafiar a"])
                 )
+            } else if let Some(n) = npc.filter(crate::story::is_duelist) {
+                if game.duels_won.contains(&n.id) {
+                    format!(
+                        "⚔ {} {who}",
+                        pick(lang, ["Revanche contre", "Rematch with", "Revancha contra"])
+                    )
+                } else {
+                    format!(
+                        "⚔ {} {who}",
+                        pick(lang, ["Défier", "Challenge", "Desafiar a"])
+                    )
+                }
+            } else if let Some(n) = npc
+                .filter(crate::story::gives_favor)
+                .filter(|n| !game.helped.contains(&n.id))
+            {
+                let (it, count) = crate::story::favor(&n);
+                if game.count(it) >= count {
+                    match lang {
+                        Lang::Fr => format!(
+                            "🎁 Donner {count} × {} à {who}",
+                            lower_first(item(it, lang))
+                        ),
+                        Lang::En => {
+                            format!("🎁 Give {count} × {} to {who}", lower_first(item(it, lang)))
+                        }
+                        Lang::Es => {
+                            format!("🎁 Dar {count} × {} a {who}", lower_first(item(it, lang)))
+                        }
+                    }
+                } else {
+                    format!("❓ {} {who}", pick(lang, ["Aider", "Help", "Ayudar a"]))
+                }
             } else if npc.is_some_and(|n| crate::story::is_merchant(&n)) {
                 format!(
                     "🪙 {} {who}",
@@ -1201,6 +1241,11 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("Kaï's {}", name(s, stage)),
             _ => format!("{} de Kaï", name(s, stage)),
         },
+        Side::Duel => match lang {
+            Lang::Fr => format!("{} adverse", name(s, stage)),
+            Lang::En => format!("The opponent's {}", name(s, stage)),
+            Lang::Es => format!("{} rival", name(s, stage)),
+        },
     };
     match event {
         Event::Arrived { place: p, first_time } => {
@@ -1216,7 +1261,12 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("You find {count} × {}.", lower_first(item(*i, lang))),
             Lang::Es => format!("Encuentras {count} × {}.", lower_first(item(*i, lang))),
         },
-        Event::RivalSends { species: s, stage, level } => match lang {
+        Event::RivalSends { species: s, stage, level, duel: true } => match lang {
+            Lang::Fr => format!("Ton adversaire envoie {} (niv. {level}) !", name(*s, *stage)),
+            Lang::En => format!("Your opponent sends out {} (lv. {level})!", name(*s, *stage)),
+            Lang::Es => format!("¡Tu rival saca a {} (nv. {level})!", name(*s, *stage)),
+        },
+        Event::RivalSends { species: s, stage, level, .. } => match lang {
             Lang::Fr => format!("Kaï envoie {} (niv. {level}) !", name(*s, *stage)),
             Lang::En => format!("Kaï sends out {} (lv. {level})!", name(*s, *stage)),
             Lang::Es => format!("¡Kaï saca a {} (nv. {level})!", name(*s, *stage)),
@@ -1287,6 +1337,9 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             (Side::Rival, Lang::Fr) => format!("{} est fatigué et retourne auprès de Kaï.", who(*side, *s, *stage)),
             (Side::Rival, Lang::En) => format!("{} is tired and goes back to Kaï.", who(*side, *s, *stage)),
             (Side::Rival, Lang::Es) => format!("{} está cansado y vuelve con Kaï.", who(*side, *s, *stage)),
+            (Side::Duel, Lang::Fr) => format!("{} est fatigué et retourne auprès de son ami.", who(*side, *s, *stage)),
+            (Side::Duel, Lang::En) => format!("{} is tired and goes back to its friend.", who(*side, *s, *stage)),
+            (Side::Duel, Lang::Es) => format!("{} está cansado y vuelve con su amigo.", who(*side, *s, *stage)),
             (Side::Ally, Lang::Fr) => format!("{} a besoin de repos.", name(*s, *stage)),
             (Side::Ally, Lang::En) => format!("{} needs a rest.", name(*s, *stage)),
             (Side::Ally, Lang::Es) => format!("{} necesita descansar.", name(*s, *stage)),

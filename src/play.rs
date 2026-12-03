@@ -948,7 +948,7 @@ fn haptic(events: &[Event]) -> u32 {
         matches!(
             e,
             Event::Moved {
-                side: koru_core::Side::Wild | koru_core::Side::Rival,
+                side: koru_core::Side::Wild | koru_core::Side::Rival | koru_core::Side::Duel,
                 ..
             } | Event::Encounter { .. }
                 | Event::RivalSends { .. }

@@ -332,6 +332,13 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   Kaï ont 3 niveaux de plus et frappent plus fort, mais chaque gain de pièces est
   multiplié par 1,5 (`settings::Mode`, `Settings::hard`). Le mode est sauvegardé ; site,
   Unity et iOS l'affichent.
+- **Des services et des duels** : dans chaque village et ville, une personne demande un
+  service (« ❓ Aider… ») : deux ou trois baies ou tisanes ; quand on les a, le bouton
+  devient « 🎁 Donner… » et elle paie 40 pièces (une fois). Une autre défie le joueur
+  (« ⚔ Défier… ») : deux ou trois créatures communes de son niveau, racontées comme
+  les siennes (`Side::Duel`), « Équipe adverse : ● ● » en haut. La première victoire
+  rapporte 60 pièces et une grande tisane ; on peut la revoir pour une revanche
+  (`story::gives_favor`, `story::is_duelist`, `Game::helped`, `Game::duels_won`).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les
