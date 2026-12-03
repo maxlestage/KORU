@@ -92,7 +92,7 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
     // it back (Unity's JsonUtility).
     let actions = button_list(g, game.actions());
     let quest = game.quests.active().map(|q| {
-        serde_json::json!({ "id": q, "title": text::quest_title(q, g.lang), "goal": text::quest_goal(q, g.lang) })
+        serde_json::json!({ "id": q, "title": text::quest_title(q, g.lang), "goal": text::quest_goal_now(game, q, g.lang) })
     });
     serde_json::json!({
         "place": game.place,

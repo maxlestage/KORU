@@ -693,6 +693,33 @@ pub fn quest_title(q: QuestId, lang: Lang) -> &'static str {
                 "The full journal",
                 "El diario completo",
             ],
+            QuestId::Journal12 => [
+                "Le carnet s'épaissit",
+                "A thicker journal",
+                "El diario engorda",
+            ],
+            QuestId::Journal25 => [
+                "Vingt-cinq amis",
+                "Twenty-five friends",
+                "Veinticinco amigos",
+            ],
+            QuestId::Journal50 => ["Cinquante amis", "Fifty friends", "Cincuenta amigos"],
+            QuestId::Journal100 => ["Cent amis", "A hundred friends", "Cien amigos"],
+            QuestId::Journal200 => [
+                "Deux cents amis",
+                "Two hundred friends",
+                "Doscientos amigos",
+            ],
+            QuestId::Journal300 => [
+                "Trois cents amis",
+                "Three hundred friends",
+                "Trescientos amigos",
+            ],
+            QuestId::EveryFriend => [
+                "Ami de toutes les créatures",
+                "Friend of every creature",
+                "Amigo de todas las criaturas",
+            ],
         },
     )
 }
@@ -741,8 +768,62 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Befriend six different species.",
                 "Hazte amigo de seis especies diferentes.",
             ],
+            QuestId::Journal12 => [
+                "Lie-toi d'amitié avec 12 espèces différentes.",
+                "Befriend 12 different species.",
+                "Hazte amigo de 12 especies diferentes.",
+            ],
+            QuestId::Journal25 => [
+                "Lie-toi d'amitié avec 25 espèces : cherche plus loin, dans les Terres sauvages.",
+                "Befriend 25 species: look further, in the Wild Lands.",
+                "Hazte amigo de 25 especies: busca más lejos, en las Tierras salvajes.",
+            ],
+            QuestId::Journal50 => [
+                "Lie-toi d'amitié avec 50 espèces : plonge aussi, des créatures vivent sous l'eau.",
+                "Befriend 50 species: dive too, some creatures live under water.",
+                "Hazte amigo de 50 especies: bucea también, hay criaturas bajo el agua.",
+            ],
+            QuestId::Journal100 => [
+                "Lie-toi d'amitié avec 100 espèces.",
+                "Befriend 100 species.",
+                "Hazte amigo de 100 especies.",
+            ],
+            QuestId::Journal200 => [
+                "Lie-toi d'amitié avec 200 espèces : les plus rares se cachent loin du camp.",
+                "Befriend 200 species: the rarest hide far from camp.",
+                "Hazte amigo de 200 especies: las más raras se esconden lejos del campamento.",
+            ],
+            QuestId::Journal300 => [
+                "Lie-toi d'amitié avec 300 espèces.",
+                "Befriend 300 species.",
+                "Hazte amigo de 300 especies.",
+            ],
+            QuestId::EveryFriend => [
+                "Lie-toi d'amitié avec les 493 espèces de KORU.",
+                "Befriend all 493 species of KORU.",
+                "Hazte amigo de las 493 especies de KORU.",
+            ],
         },
     )
+}
+
+/// How far the player is in a quest that counts, as "8 / 12" (none for the others).
+pub fn quest_progress(game: &Game, q: QuestId) -> Option<String> {
+    use crate::quest::Goal;
+    let (now, goal) = match q.def().goal {
+        Goal::Journal(n) => (game.journal.befriended.len(), n),
+        Goal::Calm(n) => (game.journal.calmed as usize, n as usize),
+        _ => return None,
+    };
+    Some(format!("{} / {goal}", now.min(goal)))
+}
+
+/// The goal of a quest with how far the player is: "Befriend 12 different species. (8 / 12)".
+pub fn quest_goal_now(game: &Game, q: QuestId, lang: Lang) -> String {
+    match quest_progress(game, q) {
+        Some(p) => format!("{} ({p})", quest_goal(q, lang)),
+        None => quest_goal(q, lang).to_owned(),
+    }
 }
 
 /// The label of a button.
