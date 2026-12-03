@@ -12,8 +12,9 @@ use crate::anim::Anim;
 use crate::mesh::{Mesh, V3, add, cross, dot, mix, normalize, sub};
 use crate::model::{Environment, Model, Part};
 use crate::open::{
-    OpenStage, decimetres, environment, field_of_view, follow_camera, follow_camera_around,
-    grass_around, ground_height, item_model, open_stage,
+    CAMERA_DISTANCE, CAMERA_DISTANCES, CAMERA_PITCH, CAMERA_PITCHES, OpenStage, decimetres,
+    environment, field_of_view, grass_around, ground_height, item_model, open_stage, orbit_camera,
+    water_surface,
 };
 use crate::stage::{Effect, Target};
 
@@ -239,8 +240,16 @@ pub struct Director {
     /// The player's character, and how it looks.
     avatar: Actor,
     character: u8,
-    /// How far the player turned the camera around the character (degrees).
+    /// How far the player turned the camera around the character (degrees), how far
+    /// down it looks (degrees) and how far it is (metres): where the camera goes…
     orbit: f32,
+    tilt: f32,
+    zoom: f32,
+    /// … and where it is now, on its way there (yaw, pitch, distance).
+    view: [f32; 3],
+    /// When the player last moved the camera: it does not turn back behind the character
+    /// for a while after.
+    touched: f64,
     /// The people around, and who the story leads to.
     people: Vec<koru_core::story::Npc>,
     story_speaker: Option<koru_core::story::Speaker>,
@@ -250,7 +259,7 @@ pub struct Director {
     friends: std::collections::BTreeSet<String>,
     /// Whether the character walked during the last step.
     walking: bool,
-    /// In deep water: the character swims.
+    /// In the water, however deep: the character swims.
     swimming: bool,
     /// Metres walked (the step of the walk cycle), and the pace in metres per second.
     stride: f32,
@@ -298,6 +307,10 @@ impl Director {
             character: 0,
             friends: std::collections::BTreeSet::new(),
             orbit: 0.0,
+            tilt: CAMERA_PITCH,
+            zoom: CAMERA_DISTANCE,
+            view: [0.0, CAMERA_PITCH, CAMERA_DISTANCE],
+            touched: f64::NEG_INFINITY,
             people: Vec::new(),
             story_speaker: None,
             story_chapter: 0,
@@ -329,6 +342,19 @@ impl Director {
     /// The camera: eye, the point looked at, and the vertical field of view (degrees).
     pub fn camera(&self) -> (V3, V3, f32) {
         (self.camera.0, self.camera.1, self.fov)
+    }
+
+    /// The character the camera follows (its chest), outside battles: the props between
+    /// the camera and it open around the line of sight, so that it is never hidden.
+    pub fn focus(&self) -> Option<V3> {
+        let stage = self.stage.as_ref()?;
+        if stage.battle.is_some() || self.avatar.key.is_empty() {
+            return None;
+        }
+        Some(add(
+            self.avatar.at,
+            [0.0, if self.swimming { 0.3 } else { 0.9 }, 0.0],
+        ))
     }
 
     /// How far the camera sees, in metres: nothing further is drawn (the fog is closed by
@@ -374,7 +400,8 @@ impl Director {
             for (i, a) in self.team.iter_mut().enumerate() {
                 a.at = add(stage.player, [0.0, 0.0, -1.2 * (i as f32 + 1.0)]);
             }
-            self.camera = follow_camera(stage.player);
+            self.view = [self.orbit, self.tilt, self.zoom];
+            self.camera = orbit_camera(stage.player, self.orbit, self.tilt, self.zoom);
         }
         if self.team.len() != keys.len() || self.team.iter().zip(&keys).any(|(a, k)| a.key != *k) {
             let start = self.avatar.at;
@@ -545,11 +572,20 @@ impl Director {
         let moved = sub(self.avatar.at, before);
         let step = dot([moved[0], 0.0, moved[2]], [moved[0], 0.0, moved[2]]).sqrt();
         self.walking = step > 0.4 * dt.max(1e-3);
-        // Deep water: swimming, the back just above the surface (lower when treading).
+        // In the water, however deep: swimming, the back just above the surface (lower
+        // when treading), never in the bed. A little more water to start than to stop, so
+        // that the shore does not make it flicker.
         let a = self.avatar.at;
-        self.swimming = swimming_at(a);
-        if self.swimming {
-            self.avatar.at[1] = crate::open::WATER - if self.walking { 0.12 } else { 0.22 };
+        let surface = water_surface(a[0], a[2]);
+        let depth = surface.map_or(0.0, |w| w - a[1]);
+        self.swimming = if self.swimming {
+            depth > 0.0
+        } else {
+            depth > 0.04
+        };
+        if let (true, Some(w)) = (self.swimming, surface) {
+            let body = w - if self.walking { 0.12 } else { 0.22 };
+            self.avatar.at[1] = body.max(a[1] + 0.05);
         }
         if step < 2.0 {
             self.stride += step;
@@ -620,15 +656,36 @@ impl Director {
                 a.walk(to, 0.9, dt);
             }
         }
+        // Walking on, the camera turns back behind the character, softly, unless the
+        // player moved it a moment ago, the character comes towards it, or the player
+        // asked for calm.
+        if stage.battle.is_none()
+            && self.walking
+            && !self.calm
+            && t - self.touched > CAMERA_REST
+            && step > 0.0
+        {
+            let heading = moved[0].atan2(moved[2]).to_degrees();
+            let off = turn(heading - self.orbit);
+            if off.abs() < 70.0 {
+                self.orbit = (self.orbit + off * (dt * 0.8).min(1.0)).rem_euclid(360.0);
+            }
+        }
+        // On its way: turning round the character (never through it), tilting, zooming.
+        let k = 1.0 - (-dt * 7.0).exp();
+        self.view[0] = (self.view[0] + turn(self.orbit - self.view[0]) * k).rem_euclid(360.0);
+        self.view[1] += (self.tilt - self.view[1]) * k;
+        self.view[2] += (self.zoom - self.view[2]) * k;
         // The camera: behind the player, or framing the battle.
-        let (eye, look) = match &stage.battle {
-            Some(b) => (b.camera, b.target),
+        let (eye, look, speed) = match &stage.battle {
+            Some(b) => (b.camera, b.target, 2.5),
             None => {
                 let p = self.avatar.at;
-                follow_camera_around(p, self.orbit)
+                let (eye, look) = orbit_camera(p, self.view[0], self.view[1], self.view[2]);
+                (eye, look, 6.0)
             }
         };
-        let kc = (dt * 2.5).min(1.0);
+        let kc = 1.0 - (-dt * speed).exp();
         let towards = |a: V3, b: V3| {
             [
                 a[0] + (b[0] - a[0]) * kc,
@@ -642,6 +699,28 @@ impl Director {
     /// Turns the camera around the character by `degrees` (a drag across the screen).
     pub fn orbit(&mut self, degrees: f32) {
         self.orbit = (self.orbit + degrees).rem_euclid(360.0);
+        self.touched = self.now;
+    }
+
+    /// Tilts the camera by `degrees` (a drag up or down the screen): more to look down on
+    /// the character from above, less to see the land ahead.
+    pub fn tilt(&mut self, degrees: f32) {
+        let (low, high) = CAMERA_PITCHES;
+        self.tilt = (self.tilt + degrees).clamp(low, high);
+        self.touched = self.now;
+    }
+
+    /// Brings the camera closer (`factor` below 1, a pinch) or further (above 1). Closer,
+    /// it comes down a little, over the shoulder; further, it rises to show the land.
+    pub fn zoom(&mut self, factor: f32) {
+        if factor.is_finite() && factor > 0.0 {
+            let (near, far) = CAMERA_DISTANCES;
+            let before = self.zoom;
+            self.zoom = (self.zoom * factor).clamp(near, far);
+            let (low, high) = CAMERA_PITCHES;
+            self.tilt = (self.tilt + (self.zoom - before) * 2.0).clamp(low, high);
+            self.touched = self.now;
+        }
     }
 
     /// The chunks of land to load and to drop: those within sight around the place the
@@ -758,11 +837,10 @@ impl Director {
         );
         // The creatures.
         let actor = |a: &Actor, roll: f32| {
-            // In deep water, creatures float at the surface.
-            let at = if swimming_at(a.at) {
-                [a.at[0], crate::open::WATER - 0.25, a.at[2]]
-            } else {
-                a.at
+            // In the water, creatures float at the surface (and wade where it is shallow).
+            let at = match water_surface(a.at[0], a.at[2]) {
+                Some(w) => [a.at[0], (w - 0.25).max(a.at[1]), a.at[2]],
+                None => a.at,
             };
             let mut d = draw(a.key.clone(), at, [0.0, a.yaw, roll], 1.0, tf);
             d.creature = true;
@@ -1106,10 +1184,17 @@ impl Director {
     }
 }
 
-/// Whether the water is deep enough to swim at `p` (the lakes of the wild lands).
+/// Whether there is water to swim in at `p`, however little: a lake, the stream.
 pub fn swimming_at(p: V3) -> bool {
-    ground_height(p[0], p[2]) < crate::open::WATER - 0.6
-        && !koru_core::world::in_valley(decimetres(p[0], p[2]))
+    water_surface(p[0], p[2]).is_some_and(|w| w - ground_height(p[0], p[2]) > 0.04)
+}
+
+/// After the player moves the camera, how long it stays where they put it (seconds).
+const CAMERA_REST: f64 = 4.0;
+
+/// An angle (degrees) between −180 and 180: the shortest way round.
+fn turn(degrees: f32) -> f32 {
+    (degrees + 540.0).rem_euclid(360.0) - 180.0
 }
 
 #[cfg(test)]
@@ -1150,6 +1235,68 @@ mod tests {
             (600 / 60 + u64::from(DAY_START)) % u64::from(DAY_STEPS)
         );
         assert!(keys.contains(&now), "{keys:?}");
+    }
+
+    #[test]
+    fn one_swims_in_any_water_however_shallow() {
+        use crate::open::{STREAM_HALF, WATER, stream_at};
+        // The stream of the valley: half a metre of water in its middle.
+        let [x, z] = [37.0, 60.0];
+        assert!(stream_at(x, z).0 < STREAM_HALF);
+        assert!(swimming_at([x, 0.0, z]));
+        // Its bank, and the dry land of the camp: no water.
+        assert!(!swimming_at([x + STREAM_HALF + 4.0, 0.0, z]));
+        assert!(water_surface(0.0, 0.0).is_none());
+        // The shallow shore of a lake of the wild lands: a hand of water is enough.
+        let shallow = (0..400)
+            .flat_map(|i| (0..400).map(move |j| [300.0 + i as f32 * 3.0, 300.0 + j as f32 * 3.0]))
+            .find(|p| {
+                let h = ground_height(p[0], p[1]);
+                h < WATER - 0.08 && h > WATER - 0.4 && water_surface(p[0], p[1]).is_some()
+            })
+            .expect("a lake shore");
+        assert!(swimming_at([shallow[0], 0.0, shallow[1]]));
+    }
+
+    #[test]
+    fn the_camera_turns_tilts_and_zooms_and_never_loses_the_character() {
+        let mut d = Director::new();
+        d.zoom(0.1);
+        assert_eq!(d.zoom, CAMERA_DISTANCES.0);
+        // Closer, it comes down a little, over the shoulder.
+        assert!(d.tilt < CAMERA_PITCH);
+        d.zoom(100.0);
+        assert_eq!(d.zoom, CAMERA_DISTANCES.1);
+        d.zoom(f32::NAN);
+        assert_eq!(d.zoom, CAMERA_DISTANCES.1);
+        d.tilt(500.0);
+        assert_eq!(d.tilt, CAMERA_PITCHES.1);
+        d.orbit(-90.0);
+        assert_eq!(d.orbit, 270.0);
+        assert_eq!(turn(350.0), -10.0);
+        // Over hills and lakes, the camera stays above the land, and the land never
+        // stands between it and the character.
+        for i in 0..300 {
+            let (x, z) = (200.0 + i as f32 * 7.3, -150.0 - i as f32 * 4.1);
+            let player = [x, ground_height(x, z), z];
+            for yaw in [0.0, 90.0, 200.0] {
+                let (eye, _) = orbit_camera(player, yaw, CAMERA_PITCH, CAMERA_DISTANCE);
+                assert!(eye[1] > ground_height(eye[0], eye[2]) + 0.8, "{player:?}");
+                let head = add(player, [0.0, 1.2, 0.0]);
+                for k in 1..10 {
+                    let f = k as f32 / 10.0;
+                    let p = add(
+                        head,
+                        [
+                            (eye[0] - head[0]) * f,
+                            (eye[1] - head[1]) * f,
+                            (eye[2] - head[2]) * f,
+                        ],
+                    );
+                    assert!(p[1] > ground_height(p[0], p[2]) - 0.3, "{player:?} {yaw}");
+                }
+            }
+        }
     }
 
     #[test]

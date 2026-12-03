@@ -88,6 +88,9 @@ namespace Koru
         [DllImport(Lib)] public static extern IntPtr koru_director_grass(IntPtr director);
         [DllImport(Lib)] public static extern IntPtr koru_director_tap(IntPtr director, float x, float y, float width, float height);
         [DllImport(Lib)] public static extern void koru_director_orbit(IntPtr director, float degrees);
+        [DllImport(Lib)] public static extern void koru_director_tilt(IntPtr director, float degrees);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_focus(IntPtr director, [Out] float[] focus);
+        [DllImport(Lib)] public static extern void koru_director_zoom(IntPtr director, float factor);
         [DllImport(Lib)] public static extern IntPtr koru_director_steer(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
         [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
@@ -172,7 +175,7 @@ namespace Koru
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
@@ -344,7 +347,7 @@ namespace Koru
 
         /// A tap on the world itself, not on a button (the buttons take their taps first):
         /// Rust's director says what it means; the first command the game accepts is played.
-        float lastX;
+        Vector2 lastDrag;
 
         void WorldTap()
         {
@@ -352,14 +355,25 @@ namespace Koru
             if (e.type == EventType.MouseDown && e.button == 0)
             {
                 downAt = e.mousePosition;
-                lastX = e.mousePosition.x;
+                lastDrag = e.mousePosition;
                 down = true;
             }
             else if (e.type == EventType.MouseDrag && e.button == 0 && down)
             {
-                // A drag across the world turns the camera around the character.
-                if ((e.mousePosition - downAt).magnitude > unit * 0.5f) scene.Orbit((e.mousePosition.x - lastX) * 0.35f);
-                lastX = e.mousePosition.x;
+                // A drag across the world turns the camera around the character; up or
+                // down, it tilts it.
+                if ((e.mousePosition - downAt).magnitude > unit * 0.5f)
+                {
+                    scene.Orbit((e.mousePosition.x - lastDrag.x) * 0.35f);
+                    scene.Tilt((e.mousePosition.y - lastDrag.y) * 0.2f);
+                }
+                lastDrag = e.mousePosition;
+            }
+            else if (e.type == EventType.ScrollWheel)
+            {
+                // The wheel brings the camera closer or further.
+                scene.Zoom(Mathf.Pow(1.08f, e.delta.y));
+                e.Use();
             }
             else if (e.type == EventType.MouseUp && e.button == 0 && down)
             {
@@ -599,6 +613,20 @@ namespace Koru
                 var area = new Rect(left ? safe.x + pad : safe.xMax - pad - size, safe.yMax - pad - size, size, size);
                 Stick(area);
                 by = area.y - pad - bh;
+                // The view, beside the joystick, for one hand: turn it, bring it closer or
+                // further.
+                float cs = (size - pad * 1.5f) / 4f;
+                float cx = left ? area.xMax + pad : area.x - pad - cs;
+                var views = new[] { "<", ">", "+", "-" };
+                var tips = new[] { labels.camera_left, labels.camera_right, labels.camera_closer, labels.camera_further };
+                for (int v = 0; v < 4; v++)
+                {
+                    var vr = new Rect(cx, area.y + v * (cs + pad * 0.5f), cs, cs);
+                    if (!GUI.Button(vr, new GUIContent(views[v], tips[v]), button)) continue;
+                    if (v == 0) scene.Orbit(-45f);
+                    else if (v == 1) scene.Orbit(45f);
+                    else scene.Zoom(v == 2 ? 0.8f : 1.25f);
+                }
             }
             if (lit >= 0)
             {
@@ -1097,6 +1125,7 @@ namespace Koru
         readonly Dictionary<string, int> used = new Dictionary<string, int>();
         readonly float[] draw = new float[13];
         readonly float[] lens = new float[8];
+        readonly float[] focus = new float[3];
         readonly float[] light = new float[27];
 
         /// Vibrations (the player's "haptics" setting).
@@ -1172,6 +1201,18 @@ namespace Koru
             if (director != IntPtr.Zero) KoruNative.koru_director_orbit(director, degrees);
         }
 
+        /// Tilts the camera (a drag up or down the world): more looks down from higher.
+        public void Tilt(float degrees)
+        {
+            if (director != IntPtr.Zero) KoruNative.koru_director_tilt(director, degrees);
+        }
+
+        /// Brings the camera closer (below 1) or further (above 1).
+        public void Zoom(float factor)
+        {
+            if (director != IntPtr.Zero) KoruNative.koru_director_zoom(director, factor);
+        }
+
         static Color C(float[] e, int i)
         {
             return new Color(e[i], e[i + 1], e[i + 2], 1f);
@@ -1242,6 +1283,9 @@ namespace Koru
             view.fieldOfView = lens[6];
             // Nothing beyond the fog: lighter scenery draws less.
             view.farClipPlane = lens[7];
+            // The props between the camera and the character open around the line of sight.
+            Shader.SetGlobalVector("_KoruFocus", KoruNative.koru_director_focus(director, focus)
+                ? new Vector4(focus[0], focus[1], focus[2], 1f) : new Vector4(0f, 0f, 0f, 0f));
 
             // The endless land comes and goes by chunks, as the director says.
             while (KoruNative.koru_director_chunk_drop(director, cell))
@@ -1426,6 +1470,7 @@ Shader "Koru/Toon"
         float _Outline;
         float _Fog;
         float _Near;
+        float4 _KoruFocus;
         float _Detail;
         float _KoruWind;
         sampler2D _MainTex;
@@ -1494,6 +1539,25 @@ Shader "Koru/Toon"
             #endif
             return rgb;
         }
+
+        // Props right in front of the camera fade away, and those between the camera and
+        // the character open around the line of sight: a tree never hides it.
+        void SeeThrough(float3 world, float4 pos)
+        {
+            float2 pixel = floor(pos.xy);
+            float pattern = frac(sin(dot(pixel, float2(12.9898, 78.233))) * 43758.5453);
+            float dist = distance(_WorldSpaceCameraPos, world);
+            if (dist < _Near) clip((dist - _Near * 0.4) / (_Near * 0.6) - pattern);
+            if (_Near > 0 && _KoruFocus.w > 0)
+            {
+                float3 seg = _KoruFocus.xyz - _WorldSpaceCameraPos;
+                float len = max(length(seg), 1e-3);
+                float along = dot(world - _WorldSpaceCameraPos, seg) / len;
+                float off = distance(world, _WorldSpaceCameraPos + seg * saturate(along / len));
+                // Open in front of the character, never at it or behind it.
+                clip(max(smoothstep(0.45, 1.0, off / 1.7), 1 - smoothstep(0.25, 0.6, len - along)) - pattern);
+            }
+        }
         ENDCG
 
         // The outline: the back of a hull a little bigger than the shape.
@@ -1520,6 +1584,7 @@ Shader "Koru/Toon"
             fixed4 frag(v2f i) : SV_Target
             {
                 clip(_Outline - 0.0001);
+                SeeThrough(i.world, i.pos);
                 float3 base = GammaToLinearSpace(i.color.rgb);
                 return fixed4(Finish(base * 0.12 + float3(0.008, 0.012, 0.02), i.world), 1);
             }
@@ -1554,14 +1619,8 @@ Shader "Koru/Toon"
 
             fixed4 frag(v2f i) : SV_Target
             {
-                // Props right in front of the camera fade away instead of hiding the player.
+                SeeThrough(i.world, i.pos);
                 float dist = distance(_WorldSpaceCameraPos, i.world);
-                if (dist < _Near)
-                {
-                    float2 pixel = floor(i.pos.xy);
-                    float pattern = frac(sin(dot(pixel, float2(12.9898, 78.233))) * 43758.5453);
-                    clip((dist - _Near * 0.4) / (_Near * 0.6) - pattern);
-                }
                 float3 n = normalize(i.normal);
                 float3 v = normalize(_WorldSpaceCameraPos - i.world);
                 if (dot(n, v) < 0) n = -n;
@@ -1951,7 +2010,7 @@ namespace UnityEngine
     public enum CameraClearFlags { Skybox, SolidColor, Depth, Nothing }
     public enum LightType { Spot, Directional, Point }
     public enum LightShadows { None, Hard, Soft }
-    public enum EventType { MouseDown, MouseUp, MouseDrag, Repaint, Layout, Used }
+    public enum EventType { MouseDown, MouseUp, MouseDrag, ScrollWheel, Repaint, Layout, Used }
     public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad }
 
     [AttributeUsage(AttributeTargets.Method)]
@@ -2002,6 +2061,8 @@ namespace UnityEngine
     public class GUIContent
     {
         public static GUIContent none = new GUIContent();
+        public GUIContent() { }
+        public GUIContent(string text, string tooltip) { }
     }
 
     public static class GUI
@@ -2009,6 +2070,7 @@ namespace UnityEngine
         public static GUISkin skin { get; set; }
         public static void Label(Rect position, string text, GUIStyle style) { }
         public static bool Button(Rect position, string text, GUIStyle style) { return false; }
+        public static bool Button(Rect position, GUIContent content, GUIStyle style) { return false; }
         public static void Box(Rect position, GUIContent content, GUIStyle style) { }
         public static void DrawTexture(Rect position, Texture image, ScaleMode scaleMode) { }
         public static Vector2 BeginScrollView(Rect position, Vector2 scrollPosition, Rect viewRect) { return scrollPosition; }
@@ -2021,6 +2083,7 @@ namespace UnityEngine
         public EventType type { get; set; }
         public int button { get; set; }
         public Vector2 mousePosition { get; set; }
+        public Vector2 delta { get; set; }
         public void Use() { }
     }
 
@@ -2057,6 +2120,7 @@ namespace UnityEngine
         public static float Sin(float f) { return f; }
         public static float Cos(float f) { return f; }
         public static float Repeat(float t, float length) { return t; }
+        public static float Pow(float f, float p) { return f; }
     }
 
     public sealed class Camera : Behaviour

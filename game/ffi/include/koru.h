@@ -94,6 +94,8 @@ void koru_director_show(KoruDirector *director, KoruGame *game, double now);
 void koru_director_step(KoruDirector *director, double now, float dt, float aspect);
 /* 8 floats: eye (xyz), target (xyz), vertical field of view, far clipping distance. */
 void koru_director_camera(const KoruDirector *director, float *out);
+/* Writes 3 floats: the character the camera follows (its chest); false in battles. */
+bool koru_director_focus(const KoruDirector *director, float *out);
 /* 27 floats, as koru_view_environment: the light now. */
 void koru_director_environment(const KoruDirector *director, float *out);
 bool koru_director_calm(const KoruDirector *director);
@@ -112,6 +114,10 @@ char *koru_director_tap(const KoruDirector *director, float x, float y, float wi
 
 /* Turns the camera around the character by `degrees` (a drag across the world). */
 void koru_director_orbit(KoruDirector *director, float degrees);
+/* Tilts the camera by `degrees` (a drag up or down): more looks down from higher. */
+void koru_director_tilt(KoruDirector *director, float degrees);
+/* Brings the camera closer (`factor` below 1) or further (above 1). */
+void koru_director_zoom(KoruDirector *director, float factor);
 char *koru_director_steer(const KoruDirector *director, float x, float y);
 /* A model by its key ("creature:fernu:1", "life:rabbit", "sky:Meadow:dome"…). */
 KoruModel *koru_view_model(const char *key);

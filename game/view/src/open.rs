@@ -269,6 +269,31 @@ pub fn valley_weight(x: f32, z: f32) -> f32 {
 /// The level of the water of the lakes of the wild lands.
 pub const WATER: f32 = -0.45;
 
+/// The surface of the water at `(x, z)` (metres), when the land there is under water,
+/// however little: the lakes of the wild lands, the stream of the valley and its pools.
+pub fn water_surface(x: f32, z: f32) -> Option<f32> {
+    let ground = ground_height(x, z);
+    let level = if koru_core::world::in_valley(decimetres(x, z)) {
+        let (d, level) = stream_at(x, z);
+        if d > STREAM_HALF + 3.5 {
+            return None;
+        }
+        level
+    } else {
+        // The lakes are drawn by chunks of land, those outside the valley.
+        let size = crate::chunk::CHUNK;
+        let centre = [
+            ((x / size).floor() + 0.5) * size,
+            ((z / size).floor() + 0.5) * size,
+        ];
+        if koru_core::world::in_valley(decimetres(centre[0], centre[1])) {
+            return None;
+        }
+        WATER
+    };
+    (ground < level).then_some(level)
+}
+
 /// The height of the wild lands at `(x, z)` (metres): plains and rolling hills, lakes
 /// where it is wet, mountains with their snow where the land rises.
 pub fn wild_height(x: f32, z: f32) -> f32 {
@@ -631,12 +656,53 @@ pub fn follow_camera(player: V3) -> (V3, V3) {
 
 /// The camera behind the player, turned `yaw` degrees around them (0: looking along +Z).
 pub fn follow_camera_around(player: V3, yaw: f32) -> (V3, V3) {
+    orbit_camera(player, yaw, CAMERA_PITCH, CAMERA_DISTANCE)
+}
+
+/// How far down the camera looks at the character at first (degrees), and the range the
+/// player can tilt it in.
+pub const CAMERA_PITCH: f32 = 20.0;
+pub const CAMERA_PITCHES: (f32, f32) = (6.0, 62.0);
+/// How far the camera is from the character at first (metres), and the range of the zoom.
+pub const CAMERA_DISTANCE: f32 = 5.8;
+pub const CAMERA_DISTANCES: (f32, f32) = (3.2, 13.0);
+
+/// The camera around the player: turned `yaw` degrees (0: looking along +Z), looking down
+/// `pitch` degrees, `distance` metres away. A hill between them brings it closer, so the
+/// character is never hidden; it never goes under the land.
+pub fn orbit_camera(player: V3, yaw: f32, pitch: f32, distance: f32) -> (V3, V3) {
     let (s, c) = yaw.to_radians().sin_cos();
-    let (x, z) = (player[0] - s * 6.4, player[2] - c * 6.4);
-    let y = (player[1] + 3.4).max(ground_height(x, z) + 1.4);
+    let (ps, pc) = pitch.to_radians().sin_cos();
+    let pivot = [player[0], player[1] + 1.2, player[2]];
+    let at = |d: f32| {
+        [
+            pivot[0] - s * pc * d,
+            pivot[1] + ps * d,
+            pivot[2] - c * pc * d,
+        ]
+    };
+    let mut d = distance;
+    const SAMPLES: u8 = 16;
+    for k in 1..=SAMPLES {
+        let dk = distance * f32::from(k) / f32::from(SAMPLES);
+        let p = at(dk);
+        if p[1] < ground_height(p[0], p[2]) + 0.45 {
+            d = (dk - distance / f32::from(SAMPLES)).max(2.4).min(distance);
+            break;
+        }
+    }
+    let mut eye = at(d);
+    eye[1] = eye[1].max(ground_height(eye[0], eye[2]) + 0.9);
+    // Just ahead of the character, a little low: it stands above the middle of the
+    // screen, clear of the joystick and the buttons at the bottom.
+    let ahead = 1.2 * pc * pc;
     (
-        [x, y, z],
-        [player[0] + s * 3.2, player[1] + 1.0, player[2] + c * 3.2],
+        eye,
+        [
+            player[0] + s * ahead,
+            player[1] + 0.5,
+            player[2] + c * ahead,
+        ],
     )
 }
 

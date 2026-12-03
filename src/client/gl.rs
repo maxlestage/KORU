@@ -64,6 +64,7 @@ uniform vec3 u_eye;
 uniform float u_gloss;
 uniform float u_outline;
 uniform float u_near;
+uniform vec4 u_focus;
 uniform float u_detail;
 uniform float u_time;
 out vec4 o;
@@ -89,6 +90,18 @@ void main() {
     if (dist < u_near) {
         float pattern = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
         if (pattern > (dist - u_near * 0.4) / (u_near * 0.6)) discard;
+    }
+    // Props between the camera and the character open around the line of sight, so
+    // that a tree never hides it.
+    if (u_near > 0.0 && u_focus.w > 0.0) {
+        vec3 seg = u_focus.xyz - u_eye;
+        float len = max(length(seg), 1e-3);
+        float along = dot(v_world - u_eye, seg) / len;
+        float off = distance(v_world, u_eye + seg * clamp(along / len, 0.0, 1.0));
+        // Open in front of the character, never at it or behind it.
+        float keep = max(smoothstep(0.45, 1.0, off / 1.7), 1.0 - smoothstep(0.25, 0.6, len - along));
+        float pattern = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+        if (pattern > keep) discard;
     }
     vec3 base = lin(v_color.rgb * texture(u_tex, v_uv).rgb);
     if (u_detail > 1.5) {
@@ -259,6 +272,7 @@ pub struct Renderer {
     u_detail: Option<WebGlUniformLocation>,
     u_time: Option<WebGlUniformLocation>,
     u_wind: Option<WebGlUniformLocation>,
+    u_focus: Option<WebGlUniformLocation>,
     u_model: Option<WebGlUniformLocation>,
     u_vp: Option<WebGlUniformLocation>,
     u_sun_dir: Option<WebGlUniformLocation>,
@@ -325,6 +339,7 @@ impl Renderer {
             u_detail: u("u_detail"),
             u_time: u("u_time"),
             u_wind: u("u_wind"),
+            u_focus: u("u_focus"),
             u_model: u("u_model"),
             u_vp: u("u_vp"),
             u_sun_dir: u("u_sun_dir"),
@@ -496,6 +511,13 @@ impl Renderer {
     pub fn wind(&self, time: f32, amount: f32) {
         self.gl.uniform1f(self.u_time.as_ref(), time);
         self.gl.uniform1f(self.u_wind.as_ref(), amount);
+    }
+
+    /// The character the camera follows: the props between them open around the line
+    /// of sight (none: nothing opens).
+    pub fn focus(&self, at: Option<[f32; 3]>) {
+        let v = at.map_or([0.0; 4], |p| [p[0], p[1], p[2], 1.0]);
+        self.gl.uniform4fv_with_f32_array(self.u_focus.as_ref(), &v);
     }
 
     /// Darkens the edges of the picture a little.

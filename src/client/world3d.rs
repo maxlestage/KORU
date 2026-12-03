@@ -93,7 +93,10 @@ struct Scene {
     on_tap: Rc<dyn Fn(Vec<Command>)>,
     down: Option<(f32, f32)>,
     /// Where the finger was at the last move of a drag, and whether it became a drag.
-    drag: Option<(f32, bool)>,
+    drag: Option<(f32, f32, bool)>,
+    /// The fingers on the world (id, x, y): two of them pinch the camera closer or
+    /// further.
+    fingers: Vec<(i32, f32, f32)>,
 }
 
 thread_local! {
@@ -190,6 +193,7 @@ impl Scene {
         let calm = self.director.calm();
         let tf = (t % 100_000.0) as f32;
         self.r.wind(tf, if calm { 0.0 } else { 1.0 });
+        self.r.focus(self.director.focus());
         let draws = self.director.draws();
         // The sky first, far behind everything.
         for d in draws.iter().filter(|d| d.far) {
@@ -266,42 +270,90 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
             on_tap: Rc::new(on_tap),
             down: None,
             drag: None,
+            fingers: Vec::new(),
         })
     });
     on::<PointerEvent>(&canvas, "pointerdown", true, |e| {
         SCENE.with(|s| {
             if let Some(scene) = s.borrow_mut().as_mut() {
-                scene.down = Some((e.offset_x() as f32, e.offset_y() as f32));
-                scene.drag = Some((e.offset_x() as f32, false));
+                let (x, y) = (e.offset_x() as f32, e.offset_y() as f32);
+                scene.fingers.retain(|f| f.0 != e.pointer_id());
+                scene.fingers.push((e.pointer_id(), x, y));
+                if scene.fingers.len() == 1 {
+                    scene.down = Some((x, y));
+                    scene.drag = Some((x, y, false));
+                } else {
+                    // A second finger: a pinch, never a tap.
+                    scene.down = None;
+                    scene.drag = None;
+                }
             }
         });
     });
-    // A drag across the world turns the camera around the character.
+    // A drag across the world turns the camera around the character; with a mouse, up
+    // or down tilts it (on a touch screen, that scrolls the page). Two fingers pinch it
+    // closer or further.
     on::<PointerEvent>(&canvas, "pointermove", true, |e| {
         SCENE.with(|s| {
-            if let Some(scene) = s.borrow_mut().as_mut()
-                && let (Some((last, _)), Some((x0, y0))) = (scene.drag, scene.down)
-            {
-                let x = e.offset_x() as f32;
-                let moved = (x - x0).abs() + (e.offset_y() as f32 - y0).abs() >= 14.0;
-                if moved {
-                    scene.director.orbit((x - last) * 0.45);
+            let mut scene = s.borrow_mut();
+            let Some(scene) = scene.as_mut() else {
+                return;
+            };
+            let (x, y) = (e.offset_x() as f32, e.offset_y() as f32);
+            if scene.fingers.len() >= 2 {
+                let apart = |f: &[(i32, f32, f32)]| (f[0].1 - f[1].1).hypot(f[0].2 - f[1].2);
+                let before = apart(&scene.fingers);
+                if let Some(f) = scene.fingers.iter_mut().find(|f| f.0 == e.pointer_id()) {
+                    (f.1, f.2) = (x, y);
                 }
-                scene.drag = Some((x, moved));
+                let after = apart(&scene.fingers);
+                if before > 10.0 && after > 10.0 {
+                    scene.director.zoom(before / after);
+                }
+                return;
+            }
+            if let (Some((lx, ly, _)), Some((x0, y0))) = (scene.drag, scene.down) {
+                let moved = (x - x0).abs() + (y - y0).abs() >= 14.0;
+                if moved {
+                    scene.director.orbit((x - lx) * 0.45);
+                    if e.pointer_type() == "mouse" {
+                        scene.director.tilt((y - ly) * 0.25);
+                    }
+                }
+                scene.drag = Some((x, y, moved));
             }
         });
     });
     for end in ["pointercancel", "pointerleave"] {
-        on::<PointerEvent>(&canvas, end, true, |_| {
+        on::<PointerEvent>(&canvas, end, true, |e| {
             SCENE.with(|s| {
                 if let Some(scene) = s.borrow_mut().as_mut() {
                     scene.drag = None;
+                    scene.fingers.retain(|f| f.0 != e.pointer_id());
                 }
             });
         });
     }
+    // A pinch on a trackpad (the wheel with Ctrl): closer or further. The plain wheel
+    // still scrolls the page.
+    on::<web_sys::WheelEvent>(&canvas, "wheel", false, |e| {
+        if e.ctrl_key() {
+            e.prevent_default();
+            zoom((e.delta_y() as f32 * 0.01).exp());
+        }
+    });
     on::<PointerEvent>(&canvas, "pointerup", true, |e| {
         let (x, y) = (e.offset_x() as f32, e.offset_y() as f32);
+        let pinching = SCENE.with(|s| {
+            let mut scene = s.borrow_mut();
+            let scene = scene.as_mut()?;
+            let n = scene.fingers.len();
+            scene.fingers.retain(|f| f.0 != e.pointer_id());
+            Some(n > 1)
+        });
+        if pinching != Some(false) {
+            return;
+        }
         // The scene is released before the game plays: the game shows itself on it.
         let tapped = SCENE.with(|s| {
             let scene = s.borrow();
@@ -348,6 +400,24 @@ pub fn show(game: &Game, effects: Vec<Effect>) {
 /// the screen): the command it means, if any.
 pub fn steer(x: f32, y: f32) -> Option<Command> {
     SCENE.with(|s| s.borrow().as_ref()?.director.steer(x, y))
+}
+
+/// Turns the camera around the character by `degrees` (the buttons of the view).
+pub fn turn(degrees: f32) {
+    SCENE.with(|s| {
+        if let Some(scene) = s.borrow_mut().as_mut() {
+            scene.director.orbit(degrees);
+        }
+    });
+}
+
+/// Brings the camera closer (`factor` below 1) or further (above 1).
+pub fn zoom(factor: f32) {
+    SCENE.with(|s| {
+        if let Some(scene) = s.borrow_mut().as_mut() {
+            scene.director.zoom(factor);
+        }
+    });
 }
 
 /// Whether the 3D world is running.

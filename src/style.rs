@@ -551,6 +551,14 @@ button{font:inherit;color:inherit}
 .gstage:has(.gworld.is-live):has(.gfoe) .gstick{display:none}
 .gstick__knob{position:absolute;left:30%;top:30%;width:40%;height:40%;border-radius:50%;background:linear-gradient(145deg,#c9f7c9,#5fd38d);box-shadow:0 .2rem .6rem rgba(0,0,0,.35);transition:transform .08s linear;pointer-events:none}
 .is-calm .gstick__knob{transition:none}
+.gview{display:none}
+.gstage:has(.gworld.is-live) .gview{display:grid;grid-template-columns:repeat(2,calc(3.5rem * var(--gscale,1)));gap:.5rem;position:absolute;bottom:.8rem;right:calc(1.4rem + 7.5rem * var(--gscale,1));z-index:3}
+.game[data-hand=left] .gstage:has(.gworld.is-live) .gview{right:auto;left:calc(1.4rem + 7.5rem * var(--gscale,1))}
+.gstage:has(.gworld.is-live):has(.gfoe) .gview{display:none}
+.gview__btn{display:grid;place-items:center;width:100%;aspect-ratio:1;padding:0;border-radius:1rem;border:2px solid rgba(201,247,201,.55);background:rgba(6,25,26,.62);color:#e9fff0;cursor:pointer;box-shadow:0 .3rem .9rem rgba(0,0,0,.3)}
+.gview__btn:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.gview__btn:active{background:rgba(95,211,141,.55)}
+.gview__btn .icon{width:1.6rem;height:1.6rem}
 @keyframes ghint-out{to{opacity:0;transform:translateY(.4rem)}}
 /* What follows each tap */
 .fx-meet .gfoe__art{animation:meet .7s var(--spring) both}

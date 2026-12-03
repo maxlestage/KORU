@@ -155,7 +155,7 @@ namespace Koru
 
         /// A tap on the world itself, not on a button (the buttons take their taps first):
         /// Rust's director says what it means; the first command the game accepts is played.
-        float lastX;
+        Vector2 lastDrag;
 
         void WorldTap()
         {
@@ -163,14 +163,25 @@ namespace Koru
             if (e.type == EventType.MouseDown && e.button == 0)
             {
                 downAt = e.mousePosition;
-                lastX = e.mousePosition.x;
+                lastDrag = e.mousePosition;
                 down = true;
             }
             else if (e.type == EventType.MouseDrag && e.button == 0 && down)
             {
-                // A drag across the world turns the camera around the character.
-                if ((e.mousePosition - downAt).magnitude > unit * 0.5f) scene.Orbit((e.mousePosition.x - lastX) * 0.35f);
-                lastX = e.mousePosition.x;
+                // A drag across the world turns the camera around the character; up or
+                // down, it tilts it.
+                if ((e.mousePosition - downAt).magnitude > unit * 0.5f)
+                {
+                    scene.Orbit((e.mousePosition.x - lastDrag.x) * 0.35f);
+                    scene.Tilt((e.mousePosition.y - lastDrag.y) * 0.2f);
+                }
+                lastDrag = e.mousePosition;
+            }
+            else if (e.type == EventType.ScrollWheel)
+            {
+                // The wheel brings the camera closer or further.
+                scene.Zoom(Mathf.Pow(1.08f, e.delta.y));
+                e.Use();
             }
             else if (e.type == EventType.MouseUp && e.button == 0 && down)
             {
@@ -410,6 +421,20 @@ namespace Koru
                 var area = new Rect(left ? safe.x + pad : safe.xMax - pad - size, safe.yMax - pad - size, size, size);
                 Stick(area);
                 by = area.y - pad - bh;
+                // The view, beside the joystick, for one hand: turn it, bring it closer or
+                // further.
+                float cs = (size - pad * 1.5f) / 4f;
+                float cx = left ? area.xMax + pad : area.x - pad - cs;
+                var views = new[] { "<", ">", "+", "-" };
+                var tips = new[] { labels.camera_left, labels.camera_right, labels.camera_closer, labels.camera_further };
+                for (int v = 0; v < 4; v++)
+                {
+                    var vr = new Rect(cx, area.y + v * (cs + pad * 0.5f), cs, cs);
+                    if (!GUI.Button(vr, new GUIContent(views[v], tips[v]), button)) continue;
+                    if (v == 0) scene.Orbit(-45f);
+                    else if (v == 1) scene.Orbit(45f);
+                    else scene.Zoom(v == 2 ? 0.8f : 1.25f);
+                }
             }
             if (lit >= 0)
             {

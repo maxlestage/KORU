@@ -436,7 +436,36 @@ pub fn play(props: &str) -> Node {
                             #[cfg(target_arch = "wasm32")]
                             stick(_el.clone(), play_first);
                         }),
-                ),
+                )
+                // The view, beside the joystick, for one hand: turn it, bring it closer or
+                // further (a drag and a pinch on the world do the same).
+                .child(div().class("gview").children(
+                    [
+                        ("camera_left", "turn-left", -45.0f32, 1.0f32),
+                        ("camera_right", "turn-right", 45.0, 1.0),
+                        ("camera_closer", "zoom-in", 0.0, 0.8),
+                        ("camera_further", "zoom-out", 0.0, 1.25),
+                    ]
+                    .into_iter()
+                    .map(|(key, ic, _turn, _zoom)| {
+                        let label = text::ui(key, gl);
+                        button()
+                            .class("gview__btn")
+                            .attr("type", "button")
+                            .attr("aria-label", label)
+                            .attr("title", label)
+                            .on_click(move |_e| {
+                                #[cfg(target_arch = "wasm32")]
+                                if _turn != 0.0 {
+                                    crate::client::world3d::turn(_turn);
+                                } else {
+                                    crate::client::world3d::zoom(_zoom);
+                                }
+                            })
+                            .child(span().attr("aria-hidden", "true").html(icon(ic)))
+                    })
+                    .collect::<Vec<_>>(),
+                )),
         )
         .child(ol().class("glog").attr("aria-live", "polite").attr("aria-label", t.play_story).children_dyn(move || {
             log.with(|l| {
