@@ -438,6 +438,8 @@ button{font:inherit;color:inherit}
 .gbtn{display:flex;align-items:center;gap:.5rem;min-height:3.5rem;padding:.6rem .85rem;border-radius:1.1rem;border:1px solid var(--line);background:var(--surface-2);font-weight:800;font-size:.95rem;text-align:left;line-height:1.2;cursor:pointer;transition:transform .25s var(--spring),background .2s;-webkit-tap-highlight-color:transparent}
 .gbtn span:last-child{min-width:0;overflow-wrap:anywhere}
 .gbtn .icon{width:1.3rem;height:1.3rem;color:var(--fern)}
+.gbtn>span:first-child{flex:none;display:flex}
+.gbtn__hint{display:block;margin-top:.1rem;font-size:.8em;font-weight:700;opacity:.8}
 .gbtn:active{transform:scale(.95)}
 .gbtn:hover{background:rgba(255,255,255,.16)}
 .gbtn--main{min-height:4.25rem;font-size:1.05rem;background:linear-gradient(135deg,#8af0ad,var(--fern) 50%,#3cbf77);color:#06231a;border-color:transparent}

@@ -777,13 +777,21 @@ pub fn play(props: &str) -> Node {
                         class.push_str(" is-lit");
                     }
                     let ic = command_icon(&command);
+                    // A move says how well it works on a small line of its own, under its
+                    // name: the button stays short and easy to read.
+                    let text = match (&command, label.rsplit_once(" · ")) {
+                        (Command::Fight { .. }, Some((name, hint))) => span()
+                            .text(name.to_owned())
+                            .child(span().class("gbtn__hint").text(hint.to_owned())),
+                        _ => span().text(label),
+                    };
                     button()
                         .class(class)
                         .attr("type", "button")
                         .attr("aria-current", if lit == Some(i) { "true" } else { "false" })
                         .on_click(move |_e| play(command.clone()))
                         .child(span().attr("aria-hidden", "true").html(icon(ic)))
-                        .child(span().text(label))
+                        .child(text)
                         .into()
                 })
                 .collect()

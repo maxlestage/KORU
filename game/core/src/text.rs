@@ -1008,9 +1008,32 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         Command::UseItem { item: i, slot } => format!("{} → {}", item(*i, lang), creature(*slot)),
         Command::Fight { slot } => {
             let lead = game.lead().and_then(|l| game.team.get(l));
-            lead.and_then(|c| c.moves.get(*slot))
-                .map(|m| move_name(*m, lang).to_owned())
-                .unwrap_or_default()
+            let Some(m) = lead.and_then(|c| c.moves.get(*slot)) else {
+                return String::new();
+            };
+            // How well it works against the creature in front, said on the button: one
+            // less thing to remember, no turn wasted.
+            let effect = match (crate::data::move_def(*m).kind, &game.battle) {
+                (crate::data::MoveKind::Damage { .. }, Some(b)) => crate::data::effectiveness_both(
+                    crate::data::move_def(*m).element,
+                    b.wild.element(),
+                    b.wild.second(),
+                ),
+                _ => Effect::Normal,
+            };
+            match effect {
+                Effect::Strong => format!(
+                    "{} · {}",
+                    move_name(*m, lang),
+                    pick(lang, ["très efficace", "very effective", "muy eficaz"])
+                ),
+                Effect::Weak => format!(
+                    "{} · {}",
+                    move_name(*m, lang),
+                    pick(lang, ["peu efficace", "not very effective", "poco eficaz"])
+                ),
+                Effect::Normal => move_name(*m, lang).to_owned(),
+            }
         }
         Command::Befriend { item: None } => {
             pick(lang, ["Tendre la main", "Reach out", "Tender la mano"]).into()
@@ -1951,6 +1974,45 @@ mod tests {
                 assert!(!ui(key, lang).is_empty(), "{key}");
             }
         }
+    }
+
+    #[test]
+    fn move_buttons_say_how_well_they_work_against_the_foe() {
+        use crate::data::{MoveKind, SpeciesId, effectiveness_both, move_def};
+        let mut game = Game::new(3);
+        let (mut strong, mut weak) = (0, 0);
+        for species in SpeciesId::ALL.into_iter().take(60) {
+            let foe = crate::Creature::new(species, 5);
+            game.battle = Some(crate::game::Battle {
+                wild: foe.clone(),
+                trust: 0,
+                resting: false,
+                turn: 0,
+                healed: false,
+                at: [0, 0],
+                wild_id: 0,
+                together: true,
+                rival: None,
+                rival_total: 0,
+                duel: None,
+            });
+            let lead = &game.team[game.lead().unwrap()];
+            for (slot, m) in lead.moves.iter().enumerate() {
+                let label = action(&Command::Fight { slot }, &game, Lang::Fr);
+                let effect = match move_def(*m).kind {
+                    MoveKind::Damage { .. } => {
+                        effectiveness_both(move_def(*m).element, foe.element(), foe.second())
+                    }
+                    _ => Effect::Normal,
+                };
+                assert!(label.starts_with(move_name(*m, Lang::Fr)), "{label}");
+                assert_eq!(label.ends_with("très efficace"), effect == Effect::Strong);
+                assert_eq!(label.ends_with("peu efficace"), effect == Effect::Weak);
+                strong += usize::from(effect == Effect::Strong);
+                weak += usize::from(effect == Effect::Weak);
+            }
+        }
+        assert!(strong > 0 && weak > 0);
     }
 
     #[test]
