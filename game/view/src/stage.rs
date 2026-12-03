@@ -136,6 +136,9 @@ pub struct Effect {
     /// `star`): `count` of them fly from `source` to `target` in `duration` seconds.
     pub projectile: Option<&'static str>,
     pub source: Option<Target>,
+    /// Which creature of the team, when the effect is on (or comes from) the ally: the
+    /// whole team fights, the wild creature aims at one of them.
+    pub slot: u8,
 }
 
 fn motion(target: Target, anim: Anim, delay: f32, duration: f32) -> Effect {
@@ -149,6 +152,7 @@ fn motion(target: Target, anim: Anim, delay: f32, duration: f32) -> Effect {
         haptic: false,
         projectile: None,
         source: None,
+        slot: 0,
     }
 }
 
@@ -163,6 +167,7 @@ fn particles(target: Target, name: &'static str, count: u32, delay: f32) -> Effe
         haptic: false,
         projectile: None,
         source: None,
+        slot: 0,
     }
 }
 
@@ -194,12 +199,15 @@ pub fn effects(events: &[Event]) -> Vec<Effect> {
                 damage,
                 mv,
                 effect,
+                slot,
                 ..
             } => {
                 // The attacker springs forward, its element flies to the target, and bursts.
                 let kind = crate::model::projectile_of(koru_core::data::move_def(*mv).element);
                 let strong = *effect == koru_core::data::Effect::Strong;
-                out.push(motion(side(s), Anim::Lunge, delay, 0.5));
+                let mut lunge = motion(side(s), Anim::Lunge, delay, 0.5);
+                lunge.slot = *slot;
+                out.push(lunge);
                 out.push(Effect {
                     target: other(s),
                     anim: None,
@@ -210,10 +218,12 @@ pub fn effects(events: &[Event]) -> Vec<Effect> {
                     haptic: false,
                     projectile: Some(kind),
                     source: Some(side(s)),
+                    slot: *slot,
                 });
                 if *damage > 0 {
                     let mut hit = motion(other(s), Anim::Shake, delay + 0.6, 0.45);
                     hit.haptic = *s != Side::Ally;
+                    hit.slot = *slot;
                     out.push(hit);
                     let burst: &'static str = match kind {
                         "leaf" => "leaf:burst",
@@ -224,14 +234,17 @@ pub fn effects(events: &[Event]) -> Vec<Effect> {
                         "gust" => "gust:burst",
                         _ => "star:burst",
                     };
-                    out.push(particles(
-                        other(s),
-                        burst,
-                        if strong { 8 } else { 5 },
-                        delay + 0.6,
-                    ));
+                    let mut burst =
+                        particles(other(s), burst, if strong { 8 } else { 5 }, delay + 0.6);
+                    burst.slot = *slot;
+                    out.push(burst);
                 }
-                delay += 1.0;
+                // The helpers of the team follow each other quickly.
+                delay += if *s == Side::Ally && *slot > 0 {
+                    0.55
+                } else {
+                    1.0
+                };
             }
             Event::Healed { side: s, .. } => {
                 out.push(particles(side(s), "sparkle", 4, delay));

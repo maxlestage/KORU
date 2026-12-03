@@ -82,6 +82,7 @@ namespace Koru
         [DllImport(Lib)] public static extern void koru_director_camera(IntPtr director, [Out] float[] camera);
         [DllImport(Lib)] public static extern void koru_director_environment(IntPtr director, [Out] float[] environment);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_calm(IntPtr director);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_busy(IntPtr director);
         [DllImport(Lib)] public static extern uint koru_director_draw_count(IntPtr director);
         /// The key returned belongs to the director until its next step: read it, do not free it.
         [DllImport(Lib)] public static extern IntPtr koru_director_draw(IntPtr director, uint index, [Out] float[] draw);
@@ -254,7 +255,10 @@ namespace Koru
 
         void Awake()
         {
-            Application.targetFrameRate = 60;
+            // 30 pictures a second at most, 15 when nothing moves (see Update): the battery
+            // lasts.
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 30;
             var camera = Camera.main;
             if (camera == null)
             {
@@ -1331,6 +1335,7 @@ namespace Koru
             float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 1f;
             KoruNative.koru_director_step(director, now, dt, aspect);
             bool calm = KoruNative.koru_director_calm(director);
+            Application.targetFrameRate = KoruNative.koru_director_busy(director) ? 30 : 15;
             // The grass sways in the wind, unless motions are reduced.
             Shader.SetGlobalFloat("_KoruWind", calm ? 0f : 1f);
             KoruNative.koru_director_environment(director, light);
@@ -2256,6 +2261,11 @@ namespace UnityEngine
     {
         public void SetLODs(LOD[] lods) { }
         public void RecalculateBounds() { }
+    }
+
+    public static class QualitySettings
+    {
+        public static int vSyncCount { get; set; }
     }
 
     public static class Application

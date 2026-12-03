@@ -639,6 +639,11 @@ impl Mount {
         Mount::ALL[(self as usize + 1) % Mount::ALL.len()]
     }
 
+    /// The horse is the player's from the start; the others wait somewhere to be found.
+    pub fn found_at_start(self) -> bool {
+        self == Mount::Horse
+    }
+
     /// How many times faster than walking.
     pub fn speed(self) -> f32 {
         match self {

@@ -245,8 +245,12 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   rencontrer ce qui vit sous l'eau (`Command::Dive`) ; **les combats dans un lac se
   passent sur l'eau** : les deux créatures nagent face à face et la caméra reste
   au-dessus de la surface.
-- **Cheval, vélo, moto ou quad** : « 🐴 Monter à cheval » (puis « Changer : prendre le
-  vélo / la moto / le quad ») fait aller bien plus vite (×2 à ×3,2 selon la monture, des
+- **Cheval, vélo, moto ou quad** : le cheval est là dès le début (« 🐴 Monter à
+  cheval ») ; **le vélo, la moto et le quad sont à trouver** : le vélo au bord du chemin
+  de la prairie, la moto à l'entrée de Brumeval, le quad sur la route de Pierrefeu, chacun
+  signalé de loin par des étincelles. Tout près, « 🏍️ Prendre la moto qui attend ici ! »
+  la donne pour de bon ; ensuite « Changer : prendre … » passe de l'une à l'autre. Monter
+  fait aller bien plus vite (×2 à ×3,2 selon la monture, des
   pas deux fois plus longs) ; **à ce moment précis, l'équipe disparaît** dans une gerbe
   d'étincelles et revient à côté du personnage dès qu'il descend (« Descendre »). Le
   cheval trotte (jambes en diagonale, queue qui bat), le personnage est assis en selle
@@ -269,10 +273,41 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   boutons de l'écran. Même directeur Rust pour le navigateur et Unity
   (`koru_director_orbit`, `koru_director_tilt`, `koru_director_zoom`,
   `koru_director_focus`) ; le joystick suit la direction de la caméra.
-- **Tous ensemble** : en combat, jusqu'à trois créatures de l'équipe jouent en même
-  temps (la première avec l'attaque choisie, les autres avec leur meilleure), la
-  créature sauvage joue avec l'une d'elles, et toutes gagnent de l'expérience.
-  « Envoyer » change celle qui est devant.
+- **Toute l'équipe attaque** : dès le début de chaque combat, toutes les créatures de
+  l'équipe qui ne sont pas fatiguées attaquent, chacune à son tour (la première avec
+  l'attaque choisie, les autres avec leur meilleure), rangées en arc autour de la
+  créature sauvage, hors du champ de la caméra. **La créature sauvage en vise une** :
+  « Foneo sauvage vise Braiso : Petit coup (−4) », et c'est celle-là qui est secouée.
+  Les autres donnent **un coup de pouce** à celle de devant pour faire baisser
+  l'énergie de l'adversaire : « Braiso donne un coup de pouce : Flammèche (−3) ».
+  Toutes gagnent de l'expérience ; « Un seul à la fois » ne fait jouer que celle de
+  devant, « Envoyer » change celle qui est devant.
+- **Percuter un monstre, c'est le combattre** : marcher ou rouler dans une créature
+  sauvage (à moins de 1,8 m sur le trajet, ou en la touchant à l'écran) lance le combat
+  (« 💥 Tu percutes Foneo ! Il veut se battre. ») ; à cheval ou en quad, on descend
+  d'abord. Celle qu'on vient de quitter ne se relance pas aussitôt.
+- **Une entrée en combat** : un « ! » jaillit au-dessus de la créature, la caméra
+  tourne et plonge d'en haut jusque derrière l'équipe, des étoiles s'entrechoquent
+  entre les deux camps ; sur le site, des bandes dorées balaient l'écran avec un grand
+  « ! », puis un bandeau « Fernu ⚔ Foneo » où les deux noms arrivent chacun de son côté.
+  Rien de tout cela en mode calme.
+- **L'adversaire toujours en vue** : pendant un combat, la caméra vise la créature
+  sauvage, et rien ne passe devant elle : les autres créatures, gens, objets et montures
+  sur la ligne de vue ne sont pas dessinés, l'herbe s'écarte, les arbres et maisons
+  s'ouvrent.
+- **Une carte en haut de l'écran** : un petit rond en haut à droite (à gauche pour les
+  gauchers) montre ce qu'il y a à 60 m : l'eau profonde, les maisons, les gens, les
+  créatures (corail, ou rose si déjà amie), les objets au sol, les montures à trouver et
+  une étoile vers la prochaine étape de l'histoire (au bord quand elle est plus loin). Elle
+  tourne avec la caméra (ce qu'on regarde est en haut) et se cache pendant un combat
+  ([`map.rs`](game/view/src/map.rs)).
+- **Moins de batterie** : le monde 3D ne se redessine qu'à 30 images par seconde quand
+  quelque chose bouge (marche, combat, caméra), 15 quand tout est calme, et plus du tout
+  quand il est hors de l'écran ; la netteté baisse si un appareil peine. Unity suit le
+  même rythme (`koru_director_busy`, `Application.targetFrameRate` à 30 ou 15).
+- **Des gens partout** : en plus des villages, des voyageurs parcourent tout le monde,
+  environ un tous les 45 m (jamais dans l'eau ni collés au campement) ; on peut leur
+  parler comme aux villageois.
 - **Rien ne se perd** : la partie et la fin du journal sont enregistrées dans le
   navigateur (`localStorage`) à chaque geste ; le navigateur est prié de les garder
   (`navigator.storage.persist`), et une sauvegarde illisible est mise de côté au lieu

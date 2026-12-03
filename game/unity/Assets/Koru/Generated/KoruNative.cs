@@ -51,6 +51,7 @@ namespace Koru
         [DllImport(Lib)] public static extern void koru_director_camera(IntPtr director, [Out] float[] camera);
         [DllImport(Lib)] public static extern void koru_director_environment(IntPtr director, [Out] float[] environment);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_calm(IntPtr director);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_busy(IntPtr director);
         [DllImport(Lib)] public static extern uint koru_director_draw_count(IntPtr director);
         /// The key returned belongs to the director until its next step: read it, do not free it.
         [DllImport(Lib)] public static extern IntPtr koru_director_draw(IntPtr director, uint index, [Out] float[] draw);

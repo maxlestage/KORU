@@ -751,6 +751,9 @@ pub struct OpenStage {
     /// What the player rides, if anything (`horse`, `bike`, `motorbike`, `quad`): the
     /// team is then out of sight.
     pub riding: Option<&'static str>,
+    /// The mounts that wait to be found (`bike`, `motorbike`, `quad`) and where, the
+    /// nearer ones only.
+    pub parked: Vec<(&'static str, V3)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -847,6 +850,13 @@ pub fn open_stage(game: &Game) -> OpenStage {
         loot,
         battle,
         riding: game.riding.map(|m| m.key()),
+        parked: koru_core::data::Mount::ALL
+            .into_iter()
+            .filter(|m| !game.mounts.contains(m))
+            .filter_map(|m| Some((m.key(), koru_core::story::parked(m)?)))
+            .filter(|(_, at)| koru_core::world::distance(*at, game.position) < 2500)
+            .map(|(k, at)| (k, on_ground(at)))
+            .collect(),
     }
 }
 

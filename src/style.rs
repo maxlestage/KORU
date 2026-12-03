@@ -551,6 +551,23 @@ button{font:inherit;color:inherit}
 .gstage:has(.gworld.is-live):has(.gfoe) .gstick{display:none}
 .gstick__knob{position:absolute;left:30%;top:30%;width:40%;height:40%;border-radius:50%;background:linear-gradient(145deg,#c9f7c9,#5fd38d);box-shadow:0 .2rem .6rem rgba(0,0,0,.35);transition:transform .08s linear;pointer-events:none}
 .is-calm .gstick__knob{transition:none}
+.gmap{display:none}
+.gstage:has(.gworld.is-live) .gmap{display:block;position:absolute;top:.6rem;right:.6rem;width:calc(5.6rem * var(--gscale,1));aspect-ratio:1;z-index:3;pointer-events:none;filter:drop-shadow(0 .3rem .6rem rgba(0,0,0,.35))}
+.game[data-hand=left] .gstage:has(.gworld.is-live) .gmap{right:auto;left:.6rem}
+.game[data-hand=left] .gstage:has(.gworld.is-live) .gplace{text-align:right}
+.gstage:has(.gworld.is-live):has(.gfoe) .gmap{display:none}
+.gmap svg{width:100%;height:100%;display:block}
+.gmap__land{fill:rgba(28,74,52,.82)}
+.gmap__rim{fill:none;stroke:rgba(201,247,201,.75);stroke-width:2.5}
+.gmap__water{fill:#4aa3d8}
+.gmap__home{fill:#e8b57a;stroke:#6b4423;stroke-width:.8}
+.gmap__item{fill:#ffe08a}
+.gmap__person{fill:#ffffff;stroke:#1b3a2c;stroke-width:.8}
+.gmap__wild{fill:#ff7a5c;stroke:#3a1408;stroke-width:.8}
+.gmap__friend{fill:#ff9fc0;stroke:#4a1830;stroke-width:.8}
+.gmap__mount{fill:#5fc8ff;stroke:#0b2c44;stroke-width:.9}
+.gmap__story{fill:#ffd23f;stroke:#5a3a00;stroke-width:.7}
+.gmap__me{fill:#c9f7c9;stroke:#0b2c1c;stroke-width:1.2;stroke-linejoin:round}
 .gcruise{display:none}
 .gstage:has(.gworld.is-live) .gcruise{display:grid;place-items:center;position:absolute;right:calc(.8rem + 2rem * var(--gscale,1));bottom:calc(1.4rem + 7.5rem * var(--gscale,1));width:calc(3.5rem * var(--gscale,1));height:calc(3.5rem * var(--gscale,1));padding:0;border-radius:1rem;border:2px solid rgba(201,247,201,.55);background:rgba(6,25,26,.62);color:#e9fff0;cursor:pointer;z-index:3;box-shadow:0 .3rem .9rem rgba(0,0,0,.3)}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gcruise{right:auto;left:calc(.8rem + 2rem * var(--gscale,1))}
@@ -569,6 +586,20 @@ button{font:inherit;color:inherit}
 @keyframes ghint-out{to{opacity:0;transform:translateY(.4rem)}}
 /* What follows each tap */
 .fx-meet .gfoe__art{animation:meet .7s var(--spring) both}
+.gscene.fx-meet{overflow:hidden}
+.gscene.fx-meet::before{content:"";position:absolute;inset:-10%;pointer-events:none;z-index:4;background:repeating-linear-gradient(115deg,transparent 0 9%,rgba(255,210,63,.6) 9% 12%,transparent 12% 24%);animation:intro-sweep 1s ease-out both}
+.gscene.fx-meet::after{content:"!";position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:4;font-size:5rem;font-weight:900;color:#ffd23f;text-shadow:0 0 1.5rem rgba(255,122,61,.9),0 .3rem .6rem rgba(0,0,0,.5);background:radial-gradient(circle,rgba(255,255,255,.55),transparent 55%);animation:intro-flash 1s ease-out both}
+.fx-meet .gfoe{animation:meet .6s var(--spring) .35s both}
+.gversus{position:absolute;left:0;right:0;top:42%;z-index:5;display:flex;align-items:center;justify-content:center;gap:.5rem;padding:.5rem;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(20,30,60,.82) 18%,rgba(20,30,60,.82) 82%,transparent);font-weight:900;font-size:1.15rem;color:#fff;text-shadow:0 .15rem .3rem rgba(0,0,0,.6);animation:versus 1.8s ease-out both}
+.gversus b{font-size:1.6rem;color:#ffd23f;animation:versus-clash 1.8s var(--spring) both}
+.gversus__ally{animation:versus-left 1.8s var(--spring) both;color:#c9f7c9}
+.gversus__foe{animation:versus-right 1.8s var(--spring) both;color:#ffb3a0}
+@keyframes versus{0%,70%{opacity:1}100%{opacity:0;visibility:hidden}}
+@keyframes versus-left{0%{transform:translateX(-120%);opacity:0}25%{transform:none;opacity:1}}
+@keyframes versus-right{0%{transform:translateX(120%);opacity:0}25%{transform:none;opacity:1}}
+@keyframes versus-clash{0%,20%{transform:scale(0) rotate(-90deg)}35%{transform:scale(1.5) rotate(10deg)}50%{transform:scale(1)}}
+@keyframes intro-sweep{0%{opacity:0;transform:translateX(-55%)}30%{opacity:1}100%{opacity:0;transform:translateX(55%)}}
+@keyframes intro-flash{0%{opacity:0;transform:scale(.4)}20%{opacity:1;transform:scale(1.15)}45%{transform:scale(1)}100%{opacity:0;transform:scale(1.05)}}
 .fx-hit .gfoe__art{animation:hit .5s ease both}
 .fx-love .gfoe__art,.fx-love .gmate:first-child .gmate__art{animation:love .8s var(--spring) both}
 .fx-love::after,.fx-friend::after{content:"💚";position:absolute;left:50%;top:40%;font-size:2.5rem;animation:float-up 1.1s var(--ease) both;pointer-events:none}
@@ -698,11 +729,11 @@ button{font:inherit;color:inherit}
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;transition-delay:0s!important}
   .js [data-reveal]{opacity:1;transform:none}
-  .cloud,.firefly{display:none}
+  .cloud,.firefly,.gscene.fx-meet::before,.gscene.fx-meet::after,.gversus{display:none}
 }
 html.calm{scroll-behavior:auto}
 html.calm *,html.calm *::before,html.calm *::after{animation:none!important;transition:none!important}
 html.calm [data-reveal]{opacity:1!important;transform:none!important}
-html.calm .cloud,html.calm .firefly,html.calm .heart{display:none}
+html.calm .cloud,html.calm .firefly,html.calm .heart,html.calm .gscene.fx-meet::before,html.calm .gscene.fx-meet::after,.game.is-calm .gscene.fx-meet::before,.game.is-calm .gscene.fx-meet::after,html.calm .gversus,.game.is-calm .gversus{display:none}
 html.calm .road::before{--grow:1!important}
 "#;

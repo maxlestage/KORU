@@ -134,6 +134,9 @@ const OUTLINE_FAR: f32 = 38.0;
 /// fog has them.
 const CREATURES_FAR: f32 = 85.0;
 const ANIMALS_FAR: f32 = 50.0;
+/// The sharpest the picture gets (pixels per point): sharper costs battery for little the
+/// eye sees on a phone.
+const MAX_SHARPNESS: f64 = 1.5;
 
 struct Scene {
     r: Renderer,
@@ -158,11 +161,48 @@ struct Scene {
     /// when the sharpness last changed.
     sharpness: f64,
     frame_time: f32,
+    /// When the next picture is due: 30 a second while something moves, 15 when the
+    /// world only breathes, none when the world is out of sight. The battery lasts.
+    next: f64,
+    /// Until when a finger on the world keeps the pictures coming at full pace.
+    awake: f64,
+    /// Whether the world is on the screen (checked a few times a second).
+    seen: bool,
+    ticks: u32,
     tuned: f64,
 }
 
 thread_local! {
     static SCENE: RefCell<Option<Scene>> = const { RefCell::new(None) };
+    /// How much the little map is turned (degrees), so that the way the camera looks is
+    /// up.
+    static HEADING: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+/// How much the little map is turned (degrees): the way the camera looks is up.
+pub fn heading() -> f32 {
+    HEADING.with(std::cell::Cell::get)
+}
+
+/// Turns the little map with the camera, when it has turned by more than a degree.
+fn turn_map(eye: V3, target: V3) {
+    let (fx, fz) = (target[0] - eye[0], target[2] - eye[2]);
+    if fx.hypot(fz) < 1e-3 {
+        return;
+    }
+    let angle = -90.0 - (-fz).atan2(fx).to_degrees();
+    let before = heading();
+    let turned = (angle - before + 540.0).rem_euclid(360.0) - 180.0;
+    if turned.abs() < 1.0 {
+        return;
+    }
+    HEADING.with(|h| h.set(angle));
+    if let Ok(Some(g)) = window()
+        .document()
+        .map_or(Ok(None), |d| d.query_selector(".gmap__turn"))
+    {
+        let _ = g.set_attribute("transform", &format!("rotate({angle:.1})"));
+    }
 }
 
 fn now() -> f64 {
@@ -246,18 +286,43 @@ impl Scene {
         }
     }
 
+    /// Whether a picture is due now (see `next`).
+    fn due(&mut self) -> bool {
+        let t = now();
+        self.ticks = self.ticks.wrapping_add(1);
+        if self.ticks.is_multiple_of(15) {
+            let r = self.canvas.get_bounding_client_rect();
+            let height = window()
+                .inner_height()
+                .ok()
+                .and_then(|h| h.as_f64())
+                .unwrap_or(800.0);
+            self.seen = r.bottom() > 0.0 && r.top() < height && r.width() > 0.0;
+        }
+        if !self.seen || t + 0.004 < self.next {
+            return false;
+        }
+        let pace = if self.director.busy() || t < self.awake {
+            1.0 / 30.0
+        } else {
+            1.0 / 15.0
+        };
+        self.next = (self.next + pace).max(t);
+        true
+    }
+
     fn frame(&mut self) {
         let t = now();
         let dt = ((t - self.last) as f32).clamp(0.0, 0.1);
         self.last = t;
-        // The canvas at the size it is shown, sharp on phones; less sharp when the phone
-        // cannot draw it 45 times a second, sharper again when it easily can.
-        self.frame_time += (dt - self.frame_time) * 0.05;
-        let best = window().device_pixel_ratio().clamp(1.0, 2.0);
-        if t - self.tuned > 1.5 && self.frame_time > 1.0 / 45.0 && self.sharpness > 1.0 {
+        // The canvas at the size it is shown, sharp on phones but never more than the eye
+        // needs; less sharp when a picture takes the phone long to draw, sharper again
+        // when it is quick.
+        let best = window().device_pixel_ratio().clamp(1.0, MAX_SHARPNESS);
+        if t - self.tuned > 1.5 && self.frame_time > 0.016 && self.sharpness > 1.0 {
             self.sharpness = (self.sharpness - 0.25).max(1.0);
             self.tuned = t;
-        } else if t - self.tuned > 12.0 && self.frame_time < 1.0 / 56.0 && self.sharpness < best {
+        } else if t - self.tuned > 12.0 && self.frame_time < 0.007 && self.sharpness < best {
             self.sharpness = (self.sharpness + 0.25).min(best);
             self.tuned = t;
         }
@@ -277,6 +342,7 @@ impl Scene {
         let aspect = w as f32 / h as f32;
         self.director.step(t, dt, aspect);
         let (eye, target, fov) = self.director.camera();
+        turn_map(eye, target);
         let vp = view_projection(eye, target, fov, aspect);
         let env = *self.director.environment();
         self.r.begin(w as i32, h as i32, &env, &vp, eye);
@@ -380,8 +446,12 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
             drag: None,
             fingers: Vec::new(),
             frames: 0,
-            sharpness: window().device_pixel_ratio().clamp(1.0, 2.0),
-            frame_time: 1.0 / 60.0,
+            sharpness: window().device_pixel_ratio().clamp(1.0, MAX_SHARPNESS),
+            frame_time: 0.008,
+            next: 0.0,
+            awake: 0.0,
+            seen: true,
+            ticks: 0,
             tuned: now(),
         })
     });
@@ -391,6 +461,7 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
                 let (x, y) = (e.offset_x() as f32, e.offset_y() as f32);
                 scene.fingers.retain(|f| f.0 != e.pointer_id());
                 scene.fingers.push((e.pointer_id(), x, y));
+                scene.awake = now() + 1.5;
                 if scene.fingers.len() == 1 {
                     scene.down = Some((x, y));
                     scene.drag = Some((x, y, false));
@@ -486,9 +557,15 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
     });
     request_frame(|_| {
         SCENE.with(|s| {
-            if let Some(scene) = s.borrow_mut().as_mut() {
+            if let Some(scene) = s.borrow_mut().as_mut()
+                && scene.due()
+            {
+                let start = now();
                 scene.frame();
                 scene.r.vignette();
+                // How long the phone took to draw it.
+                let work = (now() - start) as f32;
+                scene.frame_time += (work - scene.frame_time) * 0.1;
             }
         });
         true

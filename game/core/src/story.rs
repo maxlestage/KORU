@@ -397,12 +397,77 @@ pub fn aroha() -> Npc {
     }
 }
 
+/// Where the bike, the motorbike and the quad wait to be found: by the path to the
+/// meadow, at the entrance of Brumeval, and on the way into Pierrefeu.
+pub fn parked(mount: crate::data::Mount) -> Option<Point> {
+    use crate::data::Mount;
+    let before = |index: u32, towards: Point| {
+        let s = settlement(index)?;
+        let (dx, dz) = (
+            f64::from(towards[0] - s.at[0]),
+            f64::from(towards[1] - s.at[1]),
+        );
+        let len = dx.hypot(dz).max(1.0);
+        let r = f64::from(s.radius + 60);
+        Some([
+            s.at[0] + (dx / len * r).round() as i32,
+            s.at[1] + (dz / len * r).round() as i32,
+        ])
+    };
+    match mount {
+        Mount::Horse => None,
+        Mount::Bike => Some([45, 290]),
+        Mount::Motorbike => before(BRUMEVAL, [0, 0]),
+        Mount::Quad => before(PIERREFEU, [0, 1300]),
+    }
+}
+
+/// Travellers walk the whole world, about one every [`TRAVEL_CELL`] decimetres.
+pub const TRAVEL_CELL: i32 = 450;
+
+/// The numbers of travellers start here (those of the settlements are far smaller).
+pub const TRAVELLERS: u32 = 1 << 30;
+
+/// The traveller of a cell of the world, if any: one cell in two has one, never in deep
+/// water, in a settlement or right by the camp.
+fn traveller(cx: i32, cz: i32) -> Option<Npc> {
+    let h = hash(i64::from(cx), i64::from(cz), 131);
+    if !h.is_multiple_of(2) {
+        return None;
+    }
+    let off = |s: u32| ((h >> s) % (TRAVEL_CELL as u64 - 100)) as i32 + 50;
+    let at = [cx * TRAVEL_CELL + off(8), cz * TRAVEL_CELL + off(24)];
+    let camp = world::region(PlaceId::Camp).center;
+    if world::deep_water(at)
+        || world::distance(at, camp) < 600
+        || !world::inside(at)
+        || settlement_at(at).is_some()
+    {
+        return None;
+    }
+    let id =
+        TRAVELLERS + ((cx + 16_384) as u32 & 0x7fff) * 0x8000 + ((cz + 16_384) as u32 & 0x7fff);
+    Some(Npc {
+        id,
+        at,
+        person: ((h >> 40) % 250) as u16,
+        role: Role::Villager {
+            name: ((h >> 48) % 16) as u8,
+            seed: ((h >> 52) % 251) as u8,
+        },
+        home: None,
+    })
+}
+
 /// Everyone within `range` decimetres of `p`, nearest first.
 pub fn npcs_near(p: Point, range: i32) -> Vec<Npc> {
+    let cells = |a: i32| (a - range).div_euclid(TRAVEL_CELL)..=(a + range).div_euclid(TRAVEL_CELL);
+    let travellers = cells(p[0]).flat_map(|cx| cells(p[1]).filter_map(move |cz| traveller(cx, cz)));
     let mut out: Vec<Npc> = settlements_near(p, range)
         .iter()
         .flat_map(residents)
         .chain(std::iter::once(aroha()))
+        .chain(travellers)
         .filter(|n| world::distance(n.at, p) <= range)
         .collect();
     out.sort_by_key(|n| world::distance(n.at, p));
@@ -781,6 +846,31 @@ mod tests {
         };
         let back: Story = serde_json::from_str(&serde_json::to_string(&later).unwrap()).unwrap();
         assert_eq!(back.upgraded().chapter, 4);
+    }
+
+    #[test]
+    fn travellers_walk_the_whole_world() {
+        // Wherever one goes, someone is never far.
+        for p in [
+            [0, 2000],
+            [-9000, -4000],
+            [15_000, 30_000],
+            [-40_000, 12_000],
+        ] {
+            let near: Vec<Npc> = npcs_near(p, 1500)
+                .into_iter()
+                .filter(|n| n.id >= TRAVELLERS)
+                .collect();
+            assert!(near.len() >= 3, "{p:?}: {}", near.len());
+            for n in &near {
+                assert!(!world::deep_water(n.at) && n.home.is_none());
+                // The same traveller, from wherever one looks.
+                assert!(npcs_near(n.at, 10).iter().any(|o| o == n));
+            }
+        }
+        // Not right by the camp: Mamie Aroha welcomes the player alone.
+        let camp = world::region(PlaceId::Camp).center;
+        assert!(npcs_near(camp, 500).iter().all(|n| n.id < TRAVELLERS));
     }
 
     #[test]

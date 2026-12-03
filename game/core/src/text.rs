@@ -298,6 +298,11 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "listen_again" => ["Réécouter", "Listen again", "Escuchar otra vez"],
             "more_actions" => ["Autres actions", "More actions", "Más acciones"],
             "auto_walk" => ["Avancer tout seul", "Walk on its own", "Avanzar solo"],
+            "map" => [
+                "Carte des environs",
+                "Map of the surroundings",
+                "Mapa de los alrededores",
+            ],
             "camera_left" => [
                 "Tourner la vue à gauche",
                 "Turn the view left",
@@ -537,11 +542,12 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 23] = [
+pub const UI_KEYS: [&str; 24] = [
     "story_recap",
     "listen_again",
     "more_actions",
     "auto_walk",
+    "map",
     "camera_left",
     "camera_right",
     "camera_closer",
@@ -859,11 +865,17 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             .unwrap_or("?")
     };
     match command {
-        Command::Go { to } => format!(
-            "{} {}",
-            pick(lang, ["Aller à", "Go to", "Ir a"]),
-            lower_first(place(*to, lang))
-        ),
+        Command::Go { to } => {
+            let text = format!(
+                "{} {}",
+                pick(lang, ["Aller à", "Go to", "Ir a"]),
+                lower_first(place(*to, lang))
+            );
+            // « à le campement » is « au campement »; « a el » is « al ».
+            text.replacen("à le ", "au ", 1)
+                .replacen("à les ", "aux ", 1)
+                .replacen("Ir a el ", "Ir al ", 1)
+        }
         Command::Explore => pick(lang, ["Explorer", "Explore", "Explorar"]).into(),
         Command::Walk { .. } => pick(lang, ["Marcher", "Walk", "Caminar"]).into(),
         Command::Approach { id } => {
@@ -937,6 +949,19 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 crate::data::Mount::Motorbike => ["la moto", "the motorbike", "la moto"],
                 crate::data::Mount::Quad => ["le quad", "the quad", "el quad"],
             };
+            if !game.mounts.contains(mount) {
+                let found: T3 = ["qui attend ici !", "waiting here!", "que espera aquí!"];
+                let verb = pick(lang, ["Prendre", "Take", "Coger"]);
+                let what = pick(lang, what);
+                return match lang {
+                    Lang::Es => format!(
+                        "{} ¡{verb} {what} {}",
+                        mount_icon(*mount),
+                        pick(lang, found)
+                    ),
+                    _ => format!("{} {verb} {what} {}", mount_icon(*mount), pick(lang, found)),
+                };
+            }
             let verb: T3 = match (mount, game.riding.is_some()) {
                 (crate::data::Mount::Horse, false) => ["Monter", "Ride", "Montar"],
                 (_, false) => ["Prendre", "Take", "Coger"],
@@ -1095,16 +1120,44 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("Kaï sends out {} (lv. {level})!", name(*s, *stage)),
             Lang::Es => format!("¡Kaï saca a {} (nv. {level})!", name(*s, *stage)),
         },
+        Event::FoundMount { mount } => {
+            let what: T3 = match mount {
+                crate::data::Mount::Horse => ["un cheval", "a horse", "un caballo"],
+                crate::data::Mount::Bike => ["un vélo", "a bike", "una bici"],
+                crate::data::Mount::Motorbike => ["une moto", "a motorbike", "una moto"],
+                crate::data::Mount::Quad => ["un quad", "a quad", "un quad"],
+            };
+            let what = pick(lang, what);
+            match lang {
+                Lang::Fr => format!("{} Tu as trouvé {what} ! Il est à toi maintenant.", mount_icon(*mount)),
+                Lang::En => format!("{} You found {what}! It's yours now.", mount_icon(*mount)),
+                Lang::Es => format!("{} ¡Has encontrado {what}! Ahora es tuyo.", mount_icon(*mount)),
+            }
+        }
+        Event::Bumped { species: s } => match lang {
+            Lang::Fr => format!("💥 Tu percutes {} ! Il veut se battre.", name(*s, 0)),
+            Lang::En => format!("💥 You bump into {}! It wants to fight.", name(*s, 0)),
+            Lang::Es => format!("💥 ¡Chocas con {}! Quiere pelear.", name(*s, 0)),
+        },
         Event::Encounter { species: s, level } => match lang {
             Lang::Fr => format!("{} (niv. {level}) s'approche, curieux !", name(*s, 0)),
             Lang::En => format!("{} (lv. {level}) comes closer, curious!", name(*s, 0)),
             Lang::Es => format!("¡{} (nv. {level}) se acerca, curioso!", name(*s, 0)),
         },
-        Event::Moved { side, species: s, stage, mv, damage, effect, guarded } => {
-            let mut text = match lang {
-                Lang::Fr => format!("{} utilise {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
-                Lang::En => format!("{} uses {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
-                Lang::Es => format!("{} usa {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+        Event::Moved { side, species: s, stage, mv, damage, effect, guarded, target, target_stage, helper, .. } => {
+            // The wild creature (or the rival's) says which friend it aims at.
+            let on = (*side != Side::Ally).then(|| name(*target, *target_stage));
+            let mut text = match (lang, on) {
+                // The others of the team lend a hand to the one in front.
+                (Lang::Fr, None) if *helper => format!("{} donne un coup de pouce : {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::En, None) if *helper => format!("{} lends a hand: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::Es, None) if *helper => format!("{} echa una mano: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::Fr, None) => format!("{} utilise {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::En, None) => format!("{} uses {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::Es, None) => format!("{} usa {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::Fr, Some(t)) => format!("{} vise {t} : {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::En, Some(t)) => format!("{} aims at {t}: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::Es, Some(t)) => format!("{} apunta a {t}: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
             };
             match effect {
                 Effect::Strong => text.push_str(pick(lang, [" C'est très efficace !", " It's very effective!", " ¡Es muy eficaz!"])),
