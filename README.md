@@ -180,6 +180,7 @@ données : Unity se contente d'afficher.
 | Partie | Fichier |
 |---|---|
 | Les dix créatures en 3D low-poly, trois stades chacune, avec leurs parties animées (yeux, queue en koru, ailes, flammes, oreilles-feuilles), et le personnage du joueur (jambes et bras qui balancent en marchant) | [`model.rs`](game/view/src/model.rs) |
+| Les 483 espèces construites, une par plan du corps (bête, poisson, serpent, crabe, méduse, golem, dragon…) avec ce qu'elles portent (oreilles, crête, ailes, dos, queue, motifs) | [`kin_model.rs`](game/view/src/kin_model.rs) |
 | Les huit lieux : relief, fougères koru, arbres, rivière, lac, cristaux, lucioles, nuages, ciel, lumière, brouillard | [`world.rs`](game/view/src/world.rs) |
 | Les animations (respiration, clignement, battements d'ailes, flammes, saut, secousse, évolution) | [`anim.rs`](game/view/src/anim.rs) |
 | La mise en scène (qui est où, la caméra) et les effets de chaque événement (cœurs, étincelles, vibrations) | [`stage.rs`](game/view/src/stage.rs) |
@@ -236,8 +237,14 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Nager et plonger** : dans toute eau, quelle qu'en soit la profondeur (les lacs des
   Terres sauvages, le ruisseau de la vallée et ses bassins), le personnage nage (crawl en
   avançant, sur place à l'arrêt, animations de la bibliothèque libre de Quaternius) et les
-  créatures flottent. Là où l'eau est profonde, « Plonger » fait rencontrer ce qui vit
-  sous l'eau (`Command::Dive`).
+  **créatures nagent** aussi : le dos à fleur d'eau, elles se balancent avec la houle,
+  entourées de rides (comme le personnage) ; les poissons nagent à moitié sous l'eau, la
+  nageoire dehors ; méduses, esprits et papillons flottent au-dessus. Les créatures de
+  l'eau (élément eau, poissons, méduses, crabes, tortues, grenouilles) vivent dans les
+  lacs, les autres restent sur la rive. Là où l'eau est profonde, « Plonger » fait
+  rencontrer ce qui vit sous l'eau (`Command::Dive`) ; **les combats dans un lac se
+  passent sur l'eau** : les deux créatures nagent face à face et la caméra reste
+  au-dessus de la surface.
 - **Une meilleure caméra** : elle tourne autour du personnage sans jamais passer à
   travers, s'incline et se rapproche ou s'éloigne (en se rapprochant, elle descend un peu
   par-dessus l'épaule). Une colline entre elle et le personnage la rapproche, et les
@@ -433,8 +440,12 @@ Les habitants sont des personnages parmi les 250, dessinés comme le joueur.
   moussu) et Ventou (boule de duvet de pissenlit). Les **483 autres** sont construites
   par [`kin.rs`](game/core/src/kin.rs) à partir de leur numéro, toujours de la même
   façon : élément (autant d'espèces pour chacun), silhouette (ronde, ovale, rocher,
-  flottante, duvet, trapue, oiseau, allongée), oreilles, crête, ailes, dos (piquants,
-  carapace, mousse), queue, motifs et couleurs ; trois noms d'évolution, une description
+  flottante, duvet, trapue, oiseau, allongée), **plan du corps** (seize, pour qu'elles ne
+  se ressemblent pas : boule, bête à quatre pattes, bipède, oiseau, poisson, serpent
+  enroulé, insecte à six pattes, crabe à pinces, méduse, golem de pierre, bulbe sur
+  racines, grenouille, esprit flottant, petit dragon ailé, tortue, papillon ; choisi selon
+  la silhouette et l'élément), proportions (tête, pattes, longueur, museau), oreilles,
+  crête, ailes, dos (piquants, carapace, mousse), queue, motifs et couleurs ; trois noms d'évolution, une description
   en français, anglais et espagnol, des statistiques, des attaques de son élément, ses
   deux lieux de vie et ses sexes. Le même « look » donne leur modèle 3D (`model.rs`) et
   leur portrait 2D (`koru-art`). Dans chaque lieu, les espèces dessinées à la main
@@ -443,7 +454,7 @@ Les habitants sont des personnages parmi les 250, dessinés comme le joueur.
 - **Mâle ♂, femelle ♀ ou les deux ⚥** : chaque créature a le sien, tiré selon son
   espèce (les créatures de pierre sont plus souvent les deux). Il s'affiche partout
   (combat, équipe, refuge) ; les anciennes sauvegardes en reçoivent un au chargement.
-![Quarante-huit des 140 espèces construites](game/view/previews/kin-sheet.png)
+![Trois espèces de chacun des seize plans du corps](game/view/previews/kin-sheet.png)
 
 **Le soin des créatures** : de grands yeux dessinés (iris de la couleur de la créature,
 pupille, deux reflets), un reflet brillant et doux sur le corps, une petite mèche et des

@@ -376,6 +376,17 @@ pub struct Game {
     pub story: crate::story::Story,
 }
 
+/// The deep water of a lake within about 25 m of `p`, if there is one.
+fn lake_near(p: world::Point) -> Option<world::Point> {
+    [60.0, 130.0, 250.0].into_iter().find_map(|d: f64| {
+        (0..12).find_map(|k| {
+            let a = f64::from(k) / 12.0 * std::f64::consts::TAU;
+            let q = [p[0] + (a.cos() * d) as i32, p[1] + (a.sin() * d) as i32];
+            world::deep_water(q).then_some(q)
+        })
+    })
+}
+
 impl Game {
     /// A new game: Fernu, a few berries and teas, at the camp.
     pub fn new(seed: u64) -> Game {
@@ -515,6 +526,22 @@ impl Game {
             let element = elements[usize::from(self.rng.chance(0.5))];
             let Some(species) = self.pick_species(element, false) else {
                 continue;
+            };
+            // Those of the water swim in a lake nearby, if there is one; the others keep
+            // to the land.
+            let at = if crate::kin::aquatic(species) {
+                if world::deep_water(at) {
+                    at
+                } else {
+                    match lake_near(at) {
+                        Some(lake) => lake,
+                        None => at,
+                    }
+                }
+            } else if world::deep_water(at) {
+                continue;
+            } else {
+                at
             };
             let level = self.rng.range(level.saturating_sub(2).max(1), level + 2) as u8;
             let sex = crate::creature::Sex::of(species, self.rng.unit());
@@ -2339,6 +2366,32 @@ mod tests {
         let mut game = Game::new(12);
         assert!(!game.actions().contains(&Command::Dive));
         assert_eq!(game.apply(Command::Dive), Err(GameError::NotNow));
+    }
+
+    #[test]
+    fn creatures_of_the_water_swim_in_the_lakes_and_the_others_stay_ashore() {
+        let lake = (0..400)
+            .flat_map(|i| (0..400).map(move |j| [-20_000 + i * 100, -20_000 + j * 100]))
+            .find(|p| world::deep_water(*p))
+            .expect("a lake");
+        let mut wet = 0;
+        for seed in 0..12 {
+            let mut game = Game::new(seed);
+            game.position = lake;
+            game.wander();
+            for w in &game.wilds {
+                if world::in_valley(w.at) {
+                    continue;
+                }
+                let deep = world::deep_water(w.at);
+                if crate::kin::aquatic(w.species) {
+                    wet += usize::from(deep);
+                } else {
+                    assert!(!deep, "{:?} in the water", w.species);
+                }
+            }
+        }
+        assert!(wet > 5, "{wet}");
     }
 
     #[test]

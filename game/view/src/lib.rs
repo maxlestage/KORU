@@ -84,6 +84,8 @@ fn shape_of(i: u16) -> koru_art::Shape<'static> {
         wings: l.wings,
         back: l.back,
         pattern: l.pattern,
+        plan: l.plan as u8,
+        form: l.form,
         colors: (l.colors[0], l.colors[1], l.colors[2]),
         key: k.species.key,
     }

@@ -7,6 +7,9 @@ use serde::Serialize;
 use crate::anim::Anim;
 use crate::mesh::{Mesh, Place, Rgba, V3, glow, hex, koru_path, mix, rotate};
 
+#[path = "kin_model.rs"]
+mod kin_model;
+
 /// A part of a model: its mesh is placed around `pivot`, which the animation moves.
 #[derive(Clone, Debug)]
 pub struct Part {
@@ -197,6 +200,23 @@ fn leaf(length: f32, width: f32, color: Rgba) -> Mesh {
     )
 }
 
+/// Whether a species floats above the ground (a fish, a jellyfish, a spirit, a
+/// butterfly, the floating round ones): it hovers over the land and the water.
+pub fn floats(species: SpeciesId) -> bool {
+    match species {
+        SpeciesId::Kin(i) => {
+            let look = koru_core::kin::kin(i).look;
+            look.plan.floats() || (look.plan == koru_core::kin::Plan::Blob && look.body == 3)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a species is a fish: in the water it swims half under the surface.
+pub fn fish(species: SpeciesId) -> bool {
+    matches!(species, SpeciesId::Kin(i) if koru_core::kin::kin(i).look.plan == koru_core::kin::Plan::Fish)
+}
+
 /// The model of a creature at a stage of evolution (0, 1 or 2), about one unit tall,
 /// standing on the origin and facing the camera (−Z).
 pub fn creature(species: SpeciesId, stage: u8) -> Model {
@@ -206,9 +226,8 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
     let mut body = Mesh::default();
     match species {
         SpeciesId::Kin(i) => {
-            if kin(&koru_core::kin::kin(i).look, stage, &mut body, &mut parts) {
-                return finish(parts, stage, species);
-            }
+            kin_model::kin(&koru_core::kin::kin(i).look, stage, &mut parts);
+            return finish(parts, stage, species);
         }
         SpeciesId::Fernu => {
             body.add(
@@ -836,349 +855,6 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
     finish(parts, stage, species)
 }
 
-/// A built species (`koru_core::kin`), from its look: a body of its shape, then its
-/// ears, crest, wings, back, tail and pattern. Returns true when it floats (its body is a
-/// moving part and its shadow is added).
-fn kin(look: &koru_core::kin::Look, stage: u8, body: &mut Mesh, parts: &mut Vec<Part>) -> bool {
-    let (body_c, belly_c, accent) = (
-        hex(look.colors[0]),
-        hex(look.colors[1]),
-        hex(look.colors[2]),
-    );
-    let tau = std::f32::consts::TAU;
-    let floating = look.body == 3;
-    let lift = if floating { 0.32 } else { 0.0 };
-    // The shape: its centre and radii, then where the eyes and the top of the head are.
-    let (centre, radii, eye_y, eye_z, top) = match look.body {
-        1 => (0.48, [0.36, 0.48, 0.34], 0.62, -0.3, 0.94),
-        2 => (0.34, [0.48, 0.34, 0.42], 0.42, -0.38, 0.66),
-        3 => (0.3, [0.3, 0.3, 0.3], 0.38, -0.27, 0.6),
-        4 => (0.46, [0.34, 0.34, 0.34], 0.53, -0.32, 0.8),
-        5 => (0.28, [0.46, 0.28, 0.42], 0.4, -0.37, 0.56),
-        6 => (0.42, [0.32, 0.32, 0.3], 0.5, -0.28, 0.74),
-        7 => (0.44, [0.32, 0.44, 0.28], 0.66, -0.26, 0.88),
-        _ => (0.42, [0.4, 0.38, 0.37], 0.47, -0.34, 0.8),
-    };
-    let mut shape = Mesh::default();
-    let core = if look.body == 2 {
-        Mesh::ellipsoid(radii, body_c, 9).faceted()
-    } else {
-        Mesh::ellipsoid(radii, body_c, SEG)
-    };
-    shape.add(&core, Place::at([0.0, lift + centre, 0.0]));
-    shape.add(
-        &Mesh::ellipsoid([radii[0] * 0.62, radii[1] * 0.55, 0.12], belly_c, SEG),
-        Place::at([0.0, lift + centre - radii[1] * 0.18, -radii[2] * 0.72]),
-    );
-    match look.body {
-        4 => {
-            for i in 0..16 {
-                let a = i as f32 / 16.0 * tau;
-                let up = ((i * 7) % 5) as f32 / 5.0 - 0.3;
-                shape.add(
-                    &Mesh::sphere(0.11, mix(body_c, belly_c, 0.5), 9),
-                    Place::at([a.cos() * 0.27, centre + up * 0.3, a.sin() * 0.27]),
-                );
-            }
-        }
-        5 | 7 => {
-            shape.add(
-                &Mesh::ellipsoid([0.14, 0.09, 0.09], belly_c, 14),
-                Place::at([0.0, eye_y - 0.1, eye_z - 0.03]),
-            );
-            shape.add(
-                &Mesh::ellipsoid([0.045, 0.03, 0.03], hex(DARK), 8),
-                Place::at([0.0, eye_y - 0.07, eye_z - 0.11]),
-            );
-        }
-        6 => {
-            shape.add(
-                &Mesh::cone(0.05, 0.13, hex("#ffb347"), hex("#ffd27a"), 8),
-                Place::at([0.0, eye_y - 0.08, eye_z - 0.02]).rot([-90.0, 0.0, 0.0]),
-            );
-        }
-        _ => {}
-    }
-    // Feet with soft pads, but for the floating ones.
-    if !floating {
-        for side in [-1.0, 1.0] {
-            shape.add(
-                &Mesh::ellipsoid([0.1, 0.055, 0.12], mix(body_c, accent, 0.35), 10),
-                Place::at([side * radii[0] * 0.45, 0.05, -0.08]),
-            );
-            shape.add(
-                &Mesh::ellipsoid([0.05, 0.03, 0.02], mix(belly_c, hex("#ffb3c8"), 0.5), 8),
-                Place::at([side * radii[0] * 0.45, 0.05, -0.19]),
-            );
-        }
-    }
-    // A little tuft on the head of the ones with nothing there.
-    if look.crest == 0 && look.ears != 2 {
-        for (k, tilt) in [(-1.0f32, -28.0f32), (0.0, 0.0), (1.0, 28.0)] {
-            shape.add(
-                &Mesh::ellipsoid(
-                    [0.035, 0.09 - k.abs() * 0.02, 0.03],
-                    mix(body_c, belly_c, 0.15),
-                    8,
-                ),
-                Place::at([k * 0.045, lift + top + 0.04, -0.04]).rot([-15.0, 0.0, tilt]),
-            );
-        }
-    }
-    // Spots or stripes, on the back and the sides.
-    match look.pattern {
-        1 => {
-            for (a, b) in [
-                (0.4f32, 0.4f32),
-                (1.2, 0.1),
-                (2.0, 0.5),
-                (2.6, -0.1),
-                (1.6, 0.8),
-            ] {
-                let (ca, sa, cb, sb) = (a.cos(), a.sin(), b.cos(), b.sin());
-                shape.add(
-                    &Mesh::sphere(0.055, mix(accent, belly_c, 0.2), 8),
-                    Place::at([
-                        radii[0] * ca * cb * 0.98,
-                        lift + centre + radii[1] * sb * 0.98,
-                        radii[2] * sa * cb * 0.98,
-                    ])
-                    .scale([1.0, 1.0, 0.5]),
-                );
-            }
-        }
-        2 => {
-            for k in 0..3 {
-                let y = centre + radii[1] * (0.45 - 0.3 * k as f32);
-                let w = (1.0 - ((y - centre) / radii[1]).powi(2)).max(0.1).sqrt();
-                shape.add(
-                    &Mesh::ellipsoid([radii[0] * w * 1.02, 0.03, radii[2] * w * 1.02], accent, 18),
-                    Place::at([0.0, lift + y, 0.03]),
-                );
-            }
-        }
-        _ => {}
-    }
-    // On the back: spikes, a shell or a coat of moss.
-    match look.back {
-        1 => {
-            for i in 0..9 {
-                let a = std::f32::consts::PI * (0.15 + 0.7 * i as f32 / 8.0);
-                shape.add(
-                    &Mesh::cone(0.06, 0.18, mix(accent, body_c, 0.3), accent, 6),
-                    Place::at([
-                        a.cos() * radii[0] * 0.8,
-                        lift + centre + a.sin() * radii[1] * 0.9,
-                        radii[2] * 0.4,
-                    ])
-                    .rot([25.0, 0.0, -a.cos() * 50.0]),
-                );
-            }
-        }
-        2 => {
-            shape.add(
-                &Mesh::ellipsoid([radii[0] * 0.9, radii[1] * 0.8, radii[2] * 0.6], accent, 14)
-                    .faceted(),
-                Place::at([0.0, lift + centre + 0.03, radii[2] * 0.45]),
-            );
-        }
-        3 => {
-            shape.add(
-                &crate::nature::leafy(
-                    Mesh::ellipsoid(
-                        [radii[0] * 1.02, radii[1] * 0.6, radii[2] * 1.0],
-                        hex("#5fae5a"),
-                        16,
-                    ),
-                    3.0,
-                    0.03,
-                ),
-                Place::at([0.0, lift + centre + radii[1] * 0.35, 0.06]),
-            );
-        }
-        _ => {}
-    }
-    face(
-        &mut shape,
-        lift + eye_y - 0.1,
-        radii[0] * 0.55,
-        eye_z - 0.01,
-        look.body != 5,
-    );
-    // Ears: leaves, round or pointed, on top of the head.
-    for (side, name) in [(-1.0f32, "ear_l"), (1.0, "ear_r")] {
-        let base = [side * radii[0] * 0.55, lift + top - 0.06, 0.0];
-        let ear = match look.ears {
-            1 => Some(Mesh::default().with(
-                &leaf(0.3, 0.08, accent),
-                Place::at(base).rot([0.0, 0.0, side * -35.0]),
-            )),
-            2 => Some(Mesh::default().with(
-                &Mesh::sphere(0.08, body_c, 10),
-                Place::at([base[0], base[1] + 0.04, base[2]]),
-            )),
-            3 => Some(Mesh::default().with(
-                &Mesh::cone(0.07, 0.2, body_c, accent, 8),
-                Place::at(base).rot([0.0, 0.0, side * -20.0]),
-            )),
-            _ => None,
-        };
-        if let Some(ear) = ear {
-            let phase = if side < 0.0 { 0.0 } else { 0.5 };
-            parts.push(Part::moving(name, base, ear, Anim::Sway, phase, side));
-        }
-    }
-    // The crest on the head.
-    let crown = [0.0, lift + top, -0.02];
-    let grow = f32::from(stage);
-    let crest = match look.crest {
-        1 => Some(Mesh::cone(
-            0.06,
-            0.18 + 0.05 * grow,
-            hex("#fff4e0"),
-            accent,
-            8,
-        )),
-        2 => Some(leaf(0.26 + 0.04 * grow, 0.07, accent)),
-        3 => Some(Mesh::cone(
-            0.1,
-            0.26,
-            glow(hex("#ff7a3a")),
-            glow(hex("#ffd27a")),
-            8,
-        )),
-        4 => Some(Mesh::cone(0.07, 0.24, glow(hex("#bfe8ff")), glow(hex("#ffffff")), 6).faceted()),
-        5 => {
-            let mut m = Mesh::default();
-            for side in [-1.0f32, 1.0] {
-                let path: Vec<V3> = (0..=8)
-                    .map(|i| {
-                        let t = i as f32 / 8.0;
-                        [side * (0.04 + 0.12 * t), 0.2 * t, -0.04 * t]
-                    })
-                    .collect();
-                m.add(
-                    &Mesh::tube(&path, |_| 0.012, |_| accent, 5),
-                    Place::at([0.0; 3]),
-                );
-                m.add(
-                    &Mesh::sphere(0.04, glow(accent), 8),
-                    Place::at([side * 0.16, 0.2, -0.04]),
-                );
-            }
-            Some(m)
-        }
-        _ => None,
-    };
-    if let Some(crest) = crest {
-        let anim = if look.crest == 3 {
-            Anim::Flicker
-        } else {
-            Anim::Sway
-        };
-        let mesh = Mesh::default().with(&crest, Place::at(crown));
-        parts.push(Part::moving("crest", crown, mesh, anim, 0.3, 1.0));
-    }
-    if stage >= 2 {
-        shape.add(
-            &Mesh::sphere(0.05, glow(hex("#ffd27a")), 8),
-            Place::at([0.0, lift + top + 0.3, 0.05]),
-        );
-    }
-    // Wings at the sides.
-    if look.wings > 0 {
-        let span = if look.wings == 2 { 0.3 } else { 0.2 } + 0.04 * grow;
-        let color = if look.wings == 2 { belly_c } else { accent };
-        for (side, name) in [(-1.0f32, "wing_l"), (1.0, "wing_r")] {
-            let base = [side * radii[0] * 0.8, lift + centre + 0.08, 0.06];
-            let wing = Mesh::default().with(
-                &Mesh::ellipsoid([span, 0.13, 0.025], color, 12),
-                Place::at([
-                    side * (radii[0] * 0.8 + span * 0.8),
-                    lift + centre + 0.14,
-                    0.06,
-                ])
-                .rot([0.0, 0.0, side * 18.0]),
-            );
-            parts.push(Part::moving(name, base, wing, Anim::Flap, 0.0, side * 0.8));
-        }
-    }
-    // The tail.
-    let back = [0.0, lift + centre - radii[1] * 0.3, radii[2] * 0.9];
-    let tail = match look.tail {
-        1 => {
-            let size = 0.16 + 0.03 * grow;
-            let path: Vec<V3> = koru_path(size, 1.6, 36)
-                .into_iter()
-                .map(|p| rotate([p[0], p[1], p[2]], [0.0, 90.0, 0.0]))
-                .collect();
-            Some(Mesh::default().with(
-                &Mesh::tube(&path, |t| 0.04 * (1.0 - t * 0.6), |_| accent, 6),
-                Place::at([0.0, back[1] + size * 1.6, back[2] + size * 0.2]),
-            ))
-        }
-        2 => Some(Mesh::default().with(
-            &Mesh::sphere(0.13, belly_c, 12),
-            Place::at([back[0], back[1] + 0.05, back[2] + 0.06]),
-        )),
-        3 => Some(Mesh::default().with(
-            &Mesh::cone(0.09, 0.28, glow(hex("#ff7a3a")), glow(hex("#ffd27a")), 8),
-            Place::at([back[0], back[1], back[2] + 0.05]).rot([60.0, 0.0, 0.0]),
-        )),
-        4 => Some(Mesh::default().with(
-            &Mesh::ellipsoid([0.2, 0.12, 0.03], accent, 12),
-            Place::at([back[0], back[1] + 0.05, back[2] + 0.12]).rot([0.0, 90.0, 30.0]),
-        )),
-        _ => None,
-    };
-    if let Some(tail) = tail {
-        let anim = if look.tail == 3 {
-            Anim::Flicker
-        } else {
-            Anim::Wag
-        };
-        parts.push(Part::moving("tail", back, tail, anim, 0.2, 1.0));
-    }
-    if floating {
-        parts.push(Part::moving(
-            "body",
-            [0.0, lift, 0.0],
-            shape,
-            Anim::Float,
-            0.0,
-            1.0,
-        ));
-        eyes(
-            parts,
-            lift + eye_y,
-            radii[0] * 0.3,
-            eye_z,
-            0.05,
-            false,
-            iris_of(body_c),
-        );
-        parts.push(Part::fixed(
-            "shadow",
-            Mesh::default().with(
-                &Mesh::disc(0.24, glow(hex("#0d2a22")), 16),
-                Place::at([0.0, 0.01, 0.0]),
-            ),
-        ));
-        return true;
-    }
-    body.add(&shape, Place::at([0.0; 3]));
-    eyes(
-        parts,
-        eye_y,
-        radii[0] * 0.3,
-        eye_z,
-        0.055,
-        false,
-        iris_of(body_c),
-    );
-    false
-}
-
 /// The player's character, standing or in the middle of a walk: see [`crate::people`].
 /// `None` while its data is not there (in the browser).
 pub fn avatar(character: u8, walking: bool) -> Option<Model> {
@@ -1236,6 +912,9 @@ pub fn particle(name: &str) -> Option<Model> {
         Some(base) => (base, true),
         None => (name, matches!(name, "talk" | "duel")),
     };
+    if name == "ripple" {
+        return Some(ripple());
+    }
     let mesh = match name {
         "heart" => {
             let red = glow(hex("#ff6b8b"));
@@ -1336,6 +1015,27 @@ pub fn particle(name: &str) -> Option<Model> {
         parts: vec![Part::moving(part, [0.0; 3], mesh, Anim::Rise, 0.0, 1.0)],
         environment: None,
     })
+}
+
+/// Rings of ripples on the water around a swimmer, swelling out of step.
+fn ripple() -> Model {
+    let foam = glow(hex("#e8f6ff"));
+    let ring = |r: f32| {
+        let path: Vec<V3> = (0..=28)
+            .map(|i| {
+                let a = i as f32 / 28.0 * std::f32::consts::TAU;
+                [a.cos() * r, 0.0, a.sin() * r]
+            })
+            .collect();
+        Mesh::tube(&path, |_| 0.016, |_| foam, 4)
+    };
+    Model {
+        parts: vec![
+            Part::moving("ripple", [0.0; 3], ring(0.42), Anim::Ripple, 0.0, 0.3),
+            Part::moving("ripple_2", [0.0; 3], ring(0.62), Anim::Ripple, 0.5, 0.3),
+        ],
+        environment: None,
+    }
 }
 
 /// The projectile of an element's attacks.

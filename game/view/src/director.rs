@@ -923,11 +923,38 @@ impl Director {
             [0.0, tf * 0.4, 0.0],
             size / 190.0,
         );
-        // The creatures.
-        let actor = |a: &Actor, roll: f32| {
-            // In the water, creatures float at the surface (and wade where it is shallow).
-            let at = match water_surface(a.at[0], a.at[2]) {
-                Some(w) => [a.at[0], (w - 0.25).max(a.at[1]), a.at[2]],
+        // The creatures. In the water they swim: their back at the surface, bobbing and
+        // rocking, rings of ripples around them (they wade where it is shallow); those that
+        // float hover over the land and the water alike.
+        let mut ripples: Vec<V3> = Vec::new();
+        let mut actor = |a: &Actor, roll: f32| {
+            let phase = a.at[0] * 1.7 + a.at[2] * 0.9;
+            let bob = (tf * 1.8 + phase).sin();
+            let species = a
+                .key
+                .strip_prefix("creature:")
+                .and_then(|k| crate::species(k.split(':').next()?));
+            let floats = species.is_some_and(crate::model::floats);
+            let fish = species.is_some_and(crate::model::fish);
+            let mut roll = roll;
+            let surface = water_surface(a.at[0], a.at[2]);
+            let at = match surface {
+                // A fish swims half in the water, its fin above.
+                Some(w) if fish && w - a.at[1] > SWIM_DEPTH => {
+                    ripples.push([a.at[0], w + 0.012, a.at[2]]);
+                    roll += bob * 6.0;
+                    [a.at[0], (w - 0.5 + bob * 0.04).max(a.at[1]), a.at[2]]
+                }
+                _ if floats => {
+                    let base = surface.map_or(a.at[1], |w| w.max(a.at[1]));
+                    [a.at[0], base + 0.06 + bob * 0.06, a.at[2]]
+                }
+                Some(w) if w - a.at[1] > SWIM_DEPTH => {
+                    ripples.push([a.at[0], w + 0.012, a.at[2]]);
+                    roll += bob * 5.0;
+                    [a.at[0], w - CREATURE_SINK + bob * 0.035, a.at[2]]
+                }
+                Some(w) => [a.at[0], (w - CREATURE_SINK).max(a.at[1]), a.at[2]],
                 None => a.at,
             };
             let mut d = draw(a.key.clone(), at, [0.0, a.yaw, roll], 1.0, tf);
@@ -1028,6 +1055,21 @@ impl Director {
         }
         if let Some(f) = &self.foe {
             out.push(actor(f, if f.resting { 14.0 } else { 0.0 }));
+        }
+        // Ripples around the swimmers, the character too.
+        if self.swimming
+            && let Some(w) = water_surface(self.avatar.at[0], self.avatar.at[2])
+        {
+            ripples.push([self.avatar.at[0], w + 0.012, self.avatar.at[2]]);
+        }
+        for (k, at) in ripples.into_iter().enumerate() {
+            out.push(draw(
+                "ripple".into(),
+                at,
+                [0.0, k as f32 * 37.0, 0.0],
+                1.0,
+                tf,
+            ));
         }
         // The animals near the camera; in calm mode they stay still.
         let time = if self.calm { 0.0 } else { tf };
@@ -1279,6 +1321,11 @@ impl Director {
     }
 }
 
+/// How deep the water must be for a creature to swim rather than wade (metres).
+const SWIM_DEPTH: f32 = 0.3;
+/// How far below the surface a swimming creature's feet are (metres).
+const CREATURE_SINK: f32 = 0.25;
+
 /// Whether there is water to swim in at `p`, however little: a lake, the stream.
 pub fn swimming_at(p: V3) -> bool {
     water_surface(p[0], p[2]).is_some_and(|w| w - ground_height(p[0], p[2]) > 0.04)
@@ -1479,6 +1526,53 @@ mod tests {
         d.step(0.3, 0.1, 0.6);
         let keys: Vec<String> = d.draws().into_iter().map(|x| x.key).collect();
         assert!(keys.iter().any(|k| k == "talk") && !keys.iter().any(|k| k == "duel"));
+    }
+
+    #[test]
+    fn creatures_swim_in_a_lake_and_its_battles_are_on_the_water() {
+        let lake = (0..400)
+            .flat_map(|i| (0..400).map(move |j| [-20_000 + i * 100, -20_000 + j * 100]))
+            .find(|p| koru_core::world::deep_water(*p))
+            .expect("a lake");
+        let mut game = Game::new(3);
+        game.position = lake;
+        game.apply(koru_core::Command::Dive).unwrap();
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        let mut now = 0.0;
+        for _ in 0..300 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+        }
+        let draws = d.draws();
+        let surface = crate::open::WATER;
+        let spot = crate::open::open_stage(&game)
+            .battle
+            .expect("a battle")
+            .wild
+            .at;
+        // The creatures of the battle at the surface, ripples around them, and the
+        // character swimming.
+        let creatures: Vec<&Draw> = draws
+            .iter()
+            .filter(|x| {
+                let (dx, dz) = (x.at[0] - spot[0], x.at[2] - spot[2]);
+                x.key.starts_with("creature:") && dx * dx + dz * dz < 100.0
+            })
+            .collect();
+        assert!(creatures.len() >= 2, "{:?}", creatures);
+        for c in &creatures {
+            assert!(
+                c.at[1] > surface - 0.6 && c.at[1] < surface + 0.4,
+                "{} {:?}",
+                c.key,
+                c.at
+            );
+        }
+        assert!(draws.iter().any(|x| x.key == "ripple"));
+        assert!(model("ripple").is_some());
+        // The camera above the water.
+        assert!(d.camera.0[1] > surface + 0.8, "{:?}", d.camera.0);
     }
 
     #[test]
