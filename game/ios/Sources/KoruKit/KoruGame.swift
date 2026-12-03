@@ -95,6 +95,22 @@ public struct KoruItem: Decodable, Equatable, Sendable {
     public let count: Int
 }
 
+/// A thing of the bag: its pocket (Berries, Teas, Seeds, in words), what it is for, how
+/// many, and a button for each thing it can do now.
+public struct KoruBagEntry: Decodable, Equatable, Sendable {
+    public let name: String
+    public let help: String
+    public let pocket: String
+    public let count: Int
+    public let actions: [KoruAction]
+}
+
+/// The little map around the player: `size × size` pixels, RGBA, rows from the top.
+public struct KoruMapImage: Equatable, Sendable {
+    public let size: Int
+    public let rgba: [UInt8]
+}
+
 public struct KoruSettings: Codable, Equatable, Sendable {
     public var hand: String
     public var textSpeed: String
@@ -121,6 +137,8 @@ public struct KoruState: Decodable, Equatable, Sendable {
     public let bestiary: [KoruBeast]?
     public let battle: KoruWild?
     public let inventory: [KoruItem]
+    /// The bag, pocket by pocket.
+    public let bag: [KoruBagEntry]?
     public let quest: KoruQuest?
     public let settings: KoruSettings
     public let actions: [KoruAction]
@@ -214,6 +232,24 @@ public final class KoruGame {
     /// The whole game, to keep on the device (for example in a file of the app).
     public func save() -> String {
         Self.take(koru_game_save(handle))
+    }
+
+    /// The little map around the player, turned by `turn` degrees so that the way the
+    /// camera looks is up (the same drawing as the website's and Unity's).
+    public func mapImage(size: Int = 192, turn: Float = 0) -> KoruMapImage? {
+        guard let image = koru_game_map_image(handle, UInt32(clamping: size), turn) else { return nil }
+        defer { koru_view_image_free(image) }
+        let side = Int(koru_view_image_size(image))
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard pixels.withUnsafeMutableBufferPointer({ koru_view_image_copy(image, $0.baseAddress) }) else { return nil }
+        // The library gives the rows from the bottom (as engines upload them): from the
+        // top again, as images are drawn on iOS.
+        let row = side * 4
+        var top = [UInt8](repeating: 0, count: pixels.count)
+        for y in 0..<side {
+            top[(y * row)..<((y + 1) * row)] = pixels[((side - 1 - y) * row)..<((side - y) * row)]
+        }
+        return KoruMapImage(size: side, rgba: top)
     }
 
     @discardableResult
