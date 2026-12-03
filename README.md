@@ -283,6 +283,13 @@ brume, le sol peint, l'eau animée et le fondu des décors devant la caméra.
 |---|---|
 | ![Le monde ouvert, la prairie](game/view/previews/open-meadow.png) | ![Le monde ouvert, le campement](game/view/previews/open-camp.png) |
 
+**Le cycle du jour** ([`open.rs`](game/view/src/open.rs), `environment_at`) : une journée
+dure 24 minutes de jeu, de la fin de matinée à un soir doré (horizon pêche, ciel lavande,
+soleil chaud et plus bas) puis de nouveau le matin. Jamais de nuit : tout reste aussi
+lisible. Le ciel est dessiné en 24 étapes (`sky:Meadow:dome:18`) et la lumière passe de
+l'une à l'autre en douceur ; la grotte reste la même à toute heure. Le directeur Rust le
+décide : le navigateur et Unity l'affichent sans rien changer.
+
 **Le rendu** ([`nature.rs`](game/view/src/nature.rs)) : relief lisse, herbe en touffes,
 fleurs, buissons à baies, arbres et pins, champignons, rochers moussus, papillons, ciel en
 dégradé avec soleil et nuages, montagnes à l'horizon. L'éclairage est le même partout
