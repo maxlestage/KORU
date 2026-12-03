@@ -290,7 +290,9 @@ namespace Koru
                     bigMapTexture.LoadRawTextureData(rgba);
                     bigMapTexture.Apply();
                 }
-                bigMapPlaces = client.MapPlaces(160f);
+                string placesJson = client.MapPlaces(160f);
+                var places = string.IsNullOrEmpty(placesJson) ? null : JsonUtility.FromJson<KoruPlacesDto>("{\"list\":" + placesJson + "}");
+                bigMapPlaces = places != null && places.list != null ? places.list : new KoruPlaceDto[0];
                 bigMapStale = false;
             }
             if (bigMapTexture != null) GUI.DrawTexture(r, bigMapTexture, ScaleMode.ScaleToFit);
