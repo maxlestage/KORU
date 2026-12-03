@@ -215,6 +215,12 @@ pub fn play(props: &str) -> Node {
     // Scanning: the time now, and when the buttons started lighting up in turn.
     let now = use_state(0.0f64);
     let scan_start = use_state(0.0f64);
+    // "Read aloud": the last thing said (to hear it again), and the lit button already
+    // announced while scanning (its place, and the start of that round of scanning).
+    #[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))]
+    let said = use_state(String::new());
+    #[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))]
+    let announced = use_state(None::<(usize, u64)>);
     // The button lit now, when scanning: from the time, the speed and how many there are.
     let lit = move |count: usize| -> Option<usize> {
         let (scan, ms) = game.with(|g| (g.settings.scan, g.settings.scan_ms));
@@ -252,9 +258,10 @@ pub fn play(props: &str) -> Node {
             log.with(|l| crate::client::store(LOG_KEY, serde_json::to_string(l).ok().as_deref()));
             // "Read aloud": the device's voice says what happened (nothing while walking).
             let (read, rate) = game.with(|g| (g.settings.read_aloud, g.settings.speech_rate()));
-            let said = text::spoken(&events, gl);
-            if read && !said.is_empty() {
-                crate::client::speak(&said, text::speech_lang(gl), rate);
+            let spoken = text::spoken(&events, gl);
+            if read && !spoken.is_empty() {
+                crate::client::speak(&spoken, text::speech_lang(gl), rate);
+                said.set(spoken);
             }
             if game.with(|g| g.settings.haptics) {
                 let pattern = haptic(&events);
@@ -321,6 +328,19 @@ pub fn play(props: &str) -> Node {
                 crate::client::every(200, move || {
                     if game.with(|g| g.settings.scan) {
                         now.set(crate::client::now_ms());
+                        // Scanning with "read aloud": the voice names each button as it
+                        // lights up, so nothing needs to be read on screen.
+                        let (read, rate, labels) = game.with(|g| {
+                            let labels: Vec<String> = g.actions().iter().map(|a| text::action(a, g, gl)).collect();
+                            (g.settings.read_aloud, g.settings.speech_rate(), labels)
+                        });
+                        let round = scan_start.get() as u64;
+                        if let (true, Some(i)) = (read, lit(labels.len()))
+                            && announced.get() != Some((i, round))
+                            && crate::client::announce(&text::speakable(&labels[i]), text::speech_lang(gl), rate)
+                        {
+                            announced.set(Some((i, round)));
+                        }
                     }
                 });
             }
@@ -405,6 +425,31 @@ pub fn play(props: &str) -> Node {
                     .map(|(i, line)| li().class(if i == last { "is-new" } else { "" }).text(line.clone()).into())
                     .collect()
             })
+        }))
+        // "Read aloud": hear the last sentences again.
+        .child(div().class("glisten").children_dyn(move || {
+            if !game.with(|g| g.settings.read_aloud) {
+                return Vec::new();
+            }
+            vec![button()
+                .class("gtoggle")
+                .attr("type", "button")
+                .on_click(move |_e| {
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        let rate = game.with(|g| g.settings.speech_rate());
+                        let again = said.get();
+                        let again = if again.is_empty() {
+                            log.with(|l| l.last().map(|s| text::speakable(s)).unwrap_or_default())
+                        } else {
+                            again
+                        };
+                        crate::client::speak(&again, text::speech_lang(gl), rate);
+                    }
+                })
+                .child(span().attr("aria-hidden", "true").html(icon("sound")))
+                .child(span().text(text::ui("listen_again", gl)))
+                .into()]
         }))
         .child(div().class("gpad").children_dyn(move || {
             let (actions, labels) = game.with(|g| {

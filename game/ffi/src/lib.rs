@@ -49,7 +49,10 @@ fn button_list(g: &KoruGame, commands: Vec<Command>) -> Vec<serde_json::Value> {
         .into_iter()
         .map(|a| {
             let command_json = serde_json::to_string(&a).expect("commands serialize");
-            serde_json::json!({ "label": text::action(&a, &g.game, g.lang), "command": a, "command_json": command_json })
+            let label = text::action(&a, &g.game, g.lang);
+            // The label as the voice reads it (scanning with "read aloud").
+            let spoken = text::speakable(&label);
+            serde_json::json!({ "label": label, "spoken": spoken, "command": a, "command_json": command_json })
         })
         .collect()
 }
@@ -100,6 +103,9 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
         "refuge": game.refuge.iter().enumerate().map(|(i, c)| creature(g, c, button_list(g, game.refuge_actions(i)))).collect::<Vec<_>>(),
         "team_size": koru_core::game::TEAM_SIZE,
         "text_delay_ms": game.settings.text_delay_ms(),
+        // The voice of "read aloud": its language and pace (1: the voice's usual pace).
+        "speech_lang": text::speech_lang(g.lang),
+        "speech_rate": game.settings.speech_rate(),
         "settings_screen": koru_core::SettingKey::ALL.iter().map(|key| {
             let choices: Vec<serde_json::Value> = game.settings.choices(*key).into_iter().map(|c| {
                 let label = text::setting_value(*key, &c.settings, g.lang);
@@ -373,6 +379,17 @@ mod tests {
             assert_eq!(result["speak"]["text"], "Réglages enregistrés.");
             assert_eq!(result["speak"]["lang"], "fr-FR");
             assert_eq!(result["speak"]["rate"], 1.0);
+            // Every button, as the voice announces it while scanning: no pictures.
+            let state = &result["state"];
+            assert_eq!(state["speech_lang"], "fr-FR");
+            assert_eq!(state["labels"]["listen_again"], "Réécouter");
+            for a in state["actions"].as_array().unwrap() {
+                let spoken = a["spoken"].as_str().unwrap();
+                assert!(
+                    !spoken.is_empty() && spoken.chars().all(|c| !matches!(c, '⚔' | '➜' | '🌿')),
+                    "{spoken}"
+                );
+            }
 
             let bad = CString::new("{\"type\":\"fight\",\"slot\":0}").unwrap();
             assert_eq!(take(koru_game_apply(game, bad.as_ptr()))["ok"], false);

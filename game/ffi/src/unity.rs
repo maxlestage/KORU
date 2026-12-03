@@ -172,13 +172,13 @@ namespace Koru
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
-    [Serializable] public class KoruActionDto { public string label; public string command_json; }
+    [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
-    [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool scan; public int scan_ms; }
-    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
+    [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool scan; public int scan_ms; public bool read_aloud; }
+    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
     [Serializable] public class KoruSpeakDto { public string text; public string lang; public float rate; }
@@ -221,6 +221,11 @@ namespace Koru
         bool contrast;
         float lineStart;
         float scanStart;
+        // "Read aloud": the last thing said (to hear it again), and the lit button already
+        // named while scanning (its place, in which round of scanning).
+        KoruSpeakDto lastSpeech;
+        int announcedLit = -1;
+        float announcedRound = -1f;
         Vector2 downAt;
         bool down;
         Vector2 stick;
@@ -286,6 +291,7 @@ namespace Koru
             Refresh(result.state);
             scene.Feel(result.effects);
             KoruVoice.Say(result.speak);
+            if (result.speak != null && !string.IsNullOrEmpty(result.speak.text)) lastSpeech = result.speak;
             foreach (var e in result.events) log.Add(Plain(e.text));
             lineStart = Time.time;
             scanStart = Time.time;
@@ -545,6 +551,15 @@ namespace Koru
                     }
                     GUI.Label(new Rect(r.x + pad * 1.5f, r.y + pad * 0.7f + i * u * 0.75f, r.width - pad * 3, u * 0.8f), line, i == log.Count - 1 ? text : small);
                 }
+                y = r.yMax + pad * 0.5f;
+                // "Read aloud": hear the last sentences again.
+                if (state.settings != null && state.settings.read_aloud && lastSpeech != null)
+                {
+                    // On the side of the hand that plays.
+                    var again = new Rect(left ? r.x : r.xMax - u * 5f, y, u * 5f, u * 1.2f);
+                    if (GUI.Button(again, labels.listen_again, button)) KoruVoice.Say(lastSpeech);
+                    y = again.yMax + pad;
+                }
             }
 
             // Bottom: the buttons on the side of the hand that plays, the team on the other.
@@ -554,6 +569,13 @@ namespace Koru
             float bx = left ? safe.x + pad : safe.xMax - pad - bw;
             float by = safe.yMax - pad - bh;
             int lit = Lit(Mathf.Min(actions.Length, 6));
+            // Scanning with "read aloud": the voice names each button as it lights up.
+            if (lit >= 0 && state.settings.read_aloud && (lit != announcedLit || scanStart != announcedRound)
+                && KoruVoice.Announce(actions[lit].spoken, state.speech_lang, state.speech_rate))
+            {
+                announcedLit = lit;
+                announcedRound = scanStart;
+            }
             // Free movement: a joystick under the buttons, on the side of the hand that plays.
             if (!state.in_battle && lit < 0)
             {
@@ -1249,14 +1271,19 @@ namespace Koru
     /// the game logic. Android: TextToSpeech; iOS: AVSpeechSynthesizer (KoruSpeech.mm).
     public static class KoruVoice
     {
+        /// Whether the voice is naming a button (scanning), not telling what happened.
+        static bool announcing;
 #if UNITY_IOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")]
         static extern void KoruSpeak(string text, string lang, float rate);
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.I1)]
+        static extern bool KoruSpeaking();
 #endif
 #if UNITY_ANDROID && !UNITY_EDITOR
         static AndroidJavaObject tts;
         static volatile bool ready;
-        static KoruSpeakDto waiting;
+        static string waiting;
 
         /// Told by Android when the voice is ready.
         sealed class Ready : AndroidJavaProxy
@@ -1264,31 +1291,62 @@ namespace Koru
             public Ready() : base("android.speech.tts.TextToSpeech$OnInitListener") { }
             public void onInit(int status) { ready = status == 0; }
         }
-#endif
 
-        public static void Say(KoruSpeakDto s)
+        static bool Start()
         {
-            if (s == null || string.IsNullOrEmpty(s.text)) return;
-#if UNITY_IOS && !UNITY_EDITOR
-            KoruSpeak(s.text, s.lang, s.rate);
-#elif UNITY_ANDROID && !UNITY_EDITOR
             if (tts == null)
             {
                 var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
                 var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
                 tts = new AndroidJavaObject("android.speech.tts.TextToSpeech", activity, new Ready());
             }
-            if (!ready)
+            return ready;
+        }
+#endif
+
+        /// Says what happened, cutting off what was still being said.
+        public static void Say(KoruSpeakDto s)
+        {
+            if (s == null || string.IsNullOrEmpty(s.text)) return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!Start())
             {
                 // The voice is still starting: this sentence is said with the next one.
-                waiting = s;
+                waiting = waiting == null ? s.text : waiting + " " + s.text;
                 return;
             }
-            string text = waiting != null ? waiting.text + " " + s.text : s.text;
+            string text = waiting == null ? s.text : waiting + " " + s.text;
             waiting = null;
-            var locale = new AndroidJavaClass("java.util.Locale").CallStatic<AndroidJavaObject>("forLanguageTag", s.lang);
+            Speak(text, s.lang, s.rate);
+#else
+            Speak(s.text, s.lang, s.rate);
+#endif
+            announcing = false;
+        }
+
+        /// Names the button lit while scanning, unless the voice is still telling what
+        /// happened (that matters more). False when it stayed quiet, to try again later.
+        public static bool Announce(string text, string lang, float rate)
+        {
+            if (string.IsNullOrEmpty(text)) return true;
+#if UNITY_IOS && !UNITY_EDITOR
+            if (KoruSpeaking() && !announcing) return false;
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            if (!Start() || (tts.Call<bool>("isSpeaking") && !announcing)) return false;
+#endif
+            Speak(text, lang, rate);
+            announcing = true;
+            return true;
+        }
+
+        static void Speak(string text, string lang, float rate)
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            KoruSpeak(text, lang, rate);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            var locale = new AndroidJavaClass("java.util.Locale").CallStatic<AndroidJavaObject>("forLanguageTag", lang);
             tts.Call<int>("setLanguage", locale);
-            tts.Call<int>("setSpeechRate", s.rate);
+            tts.Call<int>("setSpeechRate", rate);
             // QUEUE_FLUSH (0): what was still being said stops.
             tts.Call<int>("speak", text, 0, new AndroidJavaObject("android.os.Bundle"), "koru");
 #endif
@@ -2106,6 +2164,11 @@ extern "C" void KoruSpeak(const char *text, const char *lang, float rate)
     utterance.rate = MIN(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * rate);
     [koruVoice stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
     [koruVoice speakUtterance:utterance];
+}
+
+extern "C" bool KoruSpeaking(void)
+{
+    return koruVoice != nil && koruVoice.speaking;
 }
 "##;
 
