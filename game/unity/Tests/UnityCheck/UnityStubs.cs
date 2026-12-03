@@ -328,6 +328,11 @@ namespace UnityEngine
         public void RecalculateBounds() { }
     }
 
+    public static class QualitySettings
+    {
+        public static int vSyncCount { get; set; }
+    }
+
     public static class Application
     {
         public static int targetFrameRate { get; set; }

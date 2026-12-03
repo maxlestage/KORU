@@ -59,7 +59,10 @@ namespace Koru
 
         void Awake()
         {
-            Application.targetFrameRate = 60;
+            // 30 pictures a second at most, 15 when nothing moves (see Update): the battery
+            // lasts.
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 30;
             var camera = Camera.main;
             if (camera == null)
             {

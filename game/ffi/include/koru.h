@@ -99,6 +99,9 @@ bool koru_director_focus(const KoruDirector *director, float *out);
 /* 27 floats, as koru_view_environment: the light now. */
 void koru_director_environment(const KoruDirector *director, float *out);
 bool koru_director_calm(const KoruDirector *director);
+/* Whether something moves (the character, an effect, the camera): draw 30 pictures a
+   second then, 15 otherwise, to save the battery. */
+bool koru_director_busy(const KoruDirector *director);
 uint32_t koru_director_draw_count(const KoruDirector *director);
 /* 13 floats: position, rotation (degrees), scale, parts' time, burst phase or -1,
    effect animation or 0, time since the effect, creature (1/0), sky (1/0). Returns the

@@ -11,6 +11,7 @@ pub mod chunk;
 pub mod director;
 pub mod great;
 pub mod life;
+pub mod map;
 pub mod mesh;
 pub mod model;
 pub mod mount;

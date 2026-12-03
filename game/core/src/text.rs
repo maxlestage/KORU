@@ -298,6 +298,11 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "listen_again" => ["Réécouter", "Listen again", "Escuchar otra vez"],
             "more_actions" => ["Autres actions", "More actions", "Más acciones"],
             "auto_walk" => ["Avancer tout seul", "Walk on its own", "Avanzar solo"],
+            "map" => [
+                "Carte des environs",
+                "Map of the surroundings",
+                "Mapa de los alrededores",
+            ],
             "camera_left" => [
                 "Tourner la vue à gauche",
                 "Turn the view left",
@@ -537,11 +542,12 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 23] = [
+pub const UI_KEYS: [&str; 24] = [
     "story_recap",
     "listen_again",
     "more_actions",
     "auto_walk",
+    "map",
     "camera_left",
     "camera_right",
     "camera_closer",
@@ -1138,10 +1144,14 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("{} (lv. {level}) comes closer, curious!", name(*s, 0)),
             Lang::Es => format!("¡{} (nv. {level}) se acerca, curioso!", name(*s, 0)),
         },
-        Event::Moved { side, species: s, stage, mv, damage, effect, guarded, target, target_stage, .. } => {
+        Event::Moved { side, species: s, stage, mv, damage, effect, guarded, target, target_stage, helper, .. } => {
             // The wild creature (or the rival's) says which friend it aims at.
             let on = (*side != Side::Ally).then(|| name(*target, *target_stage));
             let mut text = match (lang, on) {
+                // The others of the team lend a hand to the one in front.
+                (Lang::Fr, None) if *helper => format!("{} donne un coup de pouce : {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::En, None) if *helper => format!("{} lends a hand: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::Es, None) if *helper => format!("{} echa una mano: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
                 (Lang::Fr, None) => format!("{} utilise {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
                 (Lang::En, None) => format!("{} uses {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
                 (Lang::Es, None) => format!("{} usa {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),

@@ -278,6 +278,8 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   l'attaque choisie, les autres avec leur meilleure), rangées en arc autour de la
   créature sauvage, hors du champ de la caméra. **La créature sauvage en vise une** :
   « Foneo sauvage vise Braiso : Petit coup (−4) », et c'est celle-là qui est secouée.
+  Les autres donnent **un coup de pouce** à celle de devant pour faire baisser
+  l'énergie de l'adversaire : « Braiso donne un coup de pouce : Flammèche (−3) ».
   Toutes gagnent de l'expérience ; « Un seul à la fois » ne fait jouer que celle de
   devant, « Envoyer » change celle qui est devant.
 - **Percuter un monstre, c'est le combattre** : marcher ou rouler dans une créature
@@ -287,7 +289,22 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Une entrée en combat** : un « ! » jaillit au-dessus de la créature, la caméra
   tourne et plonge d'en haut jusque derrière l'équipe, des étoiles s'entrechoquent
   entre les deux camps ; sur le site, des bandes dorées balaient l'écran avec un grand
-  « ! ». Rien de tout cela en mode calme.
+  « ! », puis un bandeau « Fernu ⚔ Foneo » où les deux noms arrivent chacun de son côté.
+  Rien de tout cela en mode calme.
+- **L'adversaire toujours en vue** : pendant un combat, la caméra vise la créature
+  sauvage, et rien ne passe devant elle : les autres créatures, gens, objets et montures
+  sur la ligne de vue ne sont pas dessinés, l'herbe s'écarte, les arbres et maisons
+  s'ouvrent.
+- **Une carte en haut de l'écran** : un petit rond en haut à droite (à gauche pour les
+  gauchers) montre ce qu'il y a à 60 m : l'eau profonde, les maisons, les gens, les
+  créatures (corail, ou rose si déjà amie), les objets au sol, les montures à trouver et
+  une étoile vers la prochaine étape de l'histoire (au bord quand elle est plus loin). Elle
+  tourne avec la caméra (ce qu'on regarde est en haut) et se cache pendant un combat
+  ([`map.rs`](game/view/src/map.rs)).
+- **Moins de batterie** : le monde 3D ne se redessine qu'à 30 images par seconde quand
+  quelque chose bouge (marche, combat, caméra), 15 quand tout est calme, et plus du tout
+  quand il est hors de l'écran ; la netteté baisse si un appareil peine. Unity suit le
+  même rythme (`koru_director_busy`, `Application.targetFrameRate` à 30 ou 15).
 - **Des gens partout** : en plus des villages, des voyageurs parcourent tout le monde,
   environ un tous les 45 m (jamais dans l'eau ni collés au campement) ; on peut leur
   parler comme aux villageois.

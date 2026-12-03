@@ -287,6 +287,8 @@ pub struct Director {
     pending: Vec<(f64, Effect)>,
     flying: Vec<Flying>,
     bursts: Vec<Burst>,
+    /// Whether the camera moved at the last step (see [`Director::busy`]).
+    camera_moving: bool,
     /// When the battle on now began: its opening (a « ! », the camera sweeping round,
     /// a clash of stars) plays for [`INTRO`] seconds.
     intro: Option<f64>,
@@ -347,6 +349,7 @@ impl Director {
             flying: Vec::new(),
             bursts: Vec::new(),
             intro: None,
+            camera_moving: false,
             calm: false,
             now: 0.0,
             grass: None,
@@ -366,16 +369,36 @@ impl Director {
         crate::mount::parse(self.stage.as_ref()?.riding?)
     }
 
+    /// Whether something moves now beyond the gentle life of the world (breathing,
+    /// water, wind): the character walking, an effect, the opening of a battle, the
+    /// camera on its way. Engines can draw fewer pictures a second when not, to save the
+    /// battery.
+    pub fn busy(&self) -> bool {
+        let t = self.now;
+        self.walking
+            || self.drive != [0.0, 0.0]
+            || dot(self.velocity, self.velocity) > 1e-4
+            || !self.pending.is_empty()
+            || !self.flying.is_empty()
+            || !self.bursts.is_empty()
+            || self.intro.is_some_and(|s| t - s < INTRO + 0.5)
+            || self.camera_moving
+    }
+
     /// The camera: eye, the point looked at, and the vertical field of view (degrees).
     pub fn camera(&self) -> (V3, V3, f32) {
         (self.camera.0, self.camera.1, self.fov)
     }
 
-    /// The character the camera follows (its chest), outside battles: the props between
-    /// the camera and it open around the line of sight, so that it is never hidden.
+    /// What must never be hidden: the character the camera follows (its chest), or in a
+    /// battle the wild creature. The props between the camera and it open around the line
+    /// of sight.
     pub fn focus(&self) -> Option<V3> {
         let stage = self.stage.as_ref()?;
-        if stage.battle.is_some() || self.avatar.key.is_empty() {
+        if stage.battle.is_some() {
+            return self.foe.as_ref().map(|f| add(f.at, [0.0, 0.45, 0.0]));
+        }
+        if self.avatar.key.is_empty() {
             return None;
         }
         let lift = self.mount().map_or(0.0, |m| crate::mount::rider(m)[1]);
@@ -866,7 +889,10 @@ impl Director {
                 a[2] + (b[2] - a[2]) * kc,
             ]
         };
+        let before = self.camera;
         self.camera = (towards(self.camera.0, eye), towards(self.camera.1, look));
+        let moved = sub(self.camera.0, before.0);
+        self.camera_moving = dot(moved, moved) > (0.02 * dt).powi(2);
     }
 
     /// Moves the character by its speed for `dt` seconds, facing the way, never more than
@@ -983,8 +1009,21 @@ impl Director {
         if !moved {
             return None;
         }
+        // In a battle: short around the creatures, and all along the line of sight from
+        // the camera to the wild creature, so that nothing hides it.
         let clear: Vec<[f32; 2]> = battle
-            .map(|b| vec![[b.wild.at[0], b.wild.at[2]], [b.ally[0], b.ally[2]]])
+            .map(|b| {
+                let mut out = vec![[b.wild.at[0], b.wild.at[2]], [b.ally[0], b.ally[2]]];
+                let (from, to) = (b.camera, b.wild.at);
+                for k in 1..8 {
+                    let f = k as f32 / 8.0;
+                    out.push([
+                        from[0] + (to[0] - from[0]) * f,
+                        from[2] + (to[2] - from[2]) * f,
+                    ]);
+                }
+                out
+            })
             .unwrap_or_default();
         self.grass = Some((at, fight, detail));
         let radius = detail.grass();
@@ -1331,6 +1370,32 @@ impl Director {
                 age,
             ));
         }
+        // In a battle, nothing stands between the camera and the wild creature: the other
+        // creatures, animals, people and things on the way are not drawn.
+        if let (Some(_), Some(foe)) = (&stage.battle, &self.foe) {
+            let eye = self.camera.0;
+            let mut keep: Vec<V3> = self.team.iter().map(|a| a.at).collect();
+            keep.push(foe.at);
+            keep.push(self.avatar.at);
+            out.retain(|d| {
+                let movable = [
+                    "creature:",
+                    "life:",
+                    "person:",
+                    "item:",
+                    "mount:",
+                    "great_koru",
+                ]
+                .iter()
+                .any(|p| d.key.starts_with(p));
+                // The team, the creature and the character stay (bobbing on the water
+                // or not: only where they stand counts).
+                let ours = keep
+                    .iter()
+                    .any(|k| (k[0] - d.at[0]).abs() < 0.05 && (k[2] - d.at[2]).abs() < 0.05);
+                !movable || ours || !in_the_way(eye, foe.at, d.at)
+            });
+        }
         // The bursts of particles.
         for b in &self.bursts {
             if t < b.start {
@@ -1552,8 +1617,23 @@ const DRIVE_DEAD: f32 = 0.15;
 /// How far ahead of the game the character may walk (metres).
 const DRIFT: f32 = 3.0;
 
+/// Whether something at `p` stands in the way from the eye to the creature at `foe` (its
+/// body, half a metre up): within 1.3 m of the line of sight, before the creature.
+fn in_the_way(eye: V3, foe: V3, p: V3) -> bool {
+    let target = add(foe, [0.0, 0.5, 0.0]);
+    let seg = sub(target, eye);
+    let len2 = dot(seg, seg).max(1e-4);
+    let k = dot(sub(add(p, [0.0, 0.5, 0.0]), eye), seg) / len2;
+    if !(0.0..0.92).contains(&k) {
+        return false;
+    }
+    let near = add(eye, mul(seg, k));
+    let off = sub(add(p, [0.0, 0.5, 0.0]), near);
+    dot(off, off) < 1.3 * 1.3
+}
+
 /// How long the opening of a battle lasts, in seconds.
-const INTRO: f64 = 1.4;
+const INTRO: f64 = 1.8;
 
 /// After the player moves the camera, how long it stays where they put it (seconds).
 const CAMERA_REST: f64 = 4.0;
@@ -1810,7 +1890,7 @@ mod tests {
         d.show(&game, crate::stage::effects(&events), now);
         let mut heights = Vec::new();
         let (mut mark, mut clash) = (false, false);
-        for i in 0..40 {
+        for i in 0..50 {
             now += 0.05;
             d.step(now, 0.05, 0.6);
             let draws = d.draws();
@@ -1820,7 +1900,7 @@ mod tests {
                     .iter()
                     .any(|x| x.key == "alert" && x.at[1] > foe[1] + 1.2 && x.scale > 0.5);
                 clash |= draws.iter().any(|x| x.key == "star:burst");
-            } else if i >= 30 {
+            } else if i >= 38 {
                 assert!(!draws.iter().any(|x| x.key == "alert"), "the mark goes");
             }
             heights.push(d.camera.0[1]);
@@ -1829,7 +1909,63 @@ mod tests {
         assert!(model("alert").is_some());
         // The camera comes down from high to its place behind the team.
         let top = heights[..10].iter().cloned().fold(f32::MIN, f32::max);
-        assert!(top > heights[39] + 0.8, "{heights:?}");
+        assert!(top > heights[49] + 0.8, "{heights:?}");
+    }
+
+    #[test]
+    fn nothing_ever_hides_the_wild_creature_of_a_battle() {
+        let mut game = Game::new(5);
+        let id = game.wilds[0].id;
+        game.position = game.wilds[0].at;
+        game.apply(koru_core::Command::Approach { id }).unwrap();
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        let mut now = 0.0;
+        for _ in 0..60 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+        }
+        // Another creature wanders right between the camera and the wild one.
+        let (eye, foe) = (d.camera.0, d.foe.as_ref().unwrap().at);
+        let mid = [(eye[0] + foe[0]) / 2.0, (eye[2] + foe[2]) / 2.0];
+        let mut other = game.wilds[1].clone();
+        other.id = 999_999;
+        other.at = [
+            (mid[0] * 10.0).round() as i32,
+            (mid[1] * 10.0).round() as i32,
+        ];
+        game.wilds.push(other.clone());
+        d.show(&game, Vec::new(), now);
+        now += 0.1;
+        d.step(now, 0.1, 0.6);
+        let draws = d.draws();
+        let wanderer = d.wilds.get(&other.id).expect("drawn somewhere").at;
+        assert!(
+            in_the_way(d.camera.0, foe, wanderer),
+            "{:?} {:?} {:?}",
+            d.camera.0,
+            foe,
+            wanderer
+        );
+        assert!(
+            !draws.iter().any(|x| x.at == wanderer),
+            "it is not drawn in the way"
+        );
+        // The trees open around the line of sight to it, and the grass is short there.
+        let focus = d.focus().expect("a focus in battle");
+        assert!((focus[0] - foe[0]).abs() < 0.01 && focus[1] > foe[1]);
+        let grass = d.grass().expect("grass around the battle");
+        let between = [
+            eye[0] + (foe[0] - eye[0]) * 0.6,
+            eye[2] + (foe[2] - eye[2]) * 0.6,
+        ];
+        let tallest = grass
+            .positions
+            .iter()
+            .filter(|p| (p[0] - between[0]).hypot(p[2] - between[1]) < 0.5)
+            .map(|p| p[1] - crate::open::ground_height(p[0], p[2]))
+            .fold(0.0f32, f32::max);
+        assert!(tallest < 0.45, "{tallest}");
     }
 
     #[test]

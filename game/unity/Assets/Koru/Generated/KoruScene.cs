@@ -184,6 +184,7 @@ namespace Koru
             float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 1f;
             KoruNative.koru_director_step(director, now, dt, aspect);
             bool calm = KoruNative.koru_director_calm(director);
+            Application.targetFrameRate = KoruNative.koru_director_busy(director) ? 30 : 15;
             // The grass sways in the wind, unless motions are reduced.
             Shader.SetGlobalFloat("_KoruWind", calm ? 0f : 1f);
             KoruNative.koru_director_environment(director, light);

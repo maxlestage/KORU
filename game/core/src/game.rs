@@ -168,6 +168,9 @@ pub enum Event {
         target: SpeciesId,
         #[serde(default)]
         target_stage: u8,
+        /// One of the others of the team lending a hand to the creature in front.
+        #[serde(default)]
+        helper: bool,
     },
     Healed {
         side: Side,
@@ -1700,6 +1703,7 @@ impl Game {
                         slot: if side == Side::Ally { ally } else { aim } as u8,
                         target: target.species,
                         target_stage: target.stage,
+                        helper: false,
                     });
                     if target.is_tired() {
                         events.push(Event::Tired {
@@ -1747,6 +1751,7 @@ impl Game {
                     slot: helper as u8,
                     target: battle.wild.species,
                     target_stage: battle.wild.stage,
+                    helper: true,
                 });
                 if battle.wild.is_tired() {
                     events.push(Event::Tired {
@@ -2744,9 +2749,12 @@ mod tests {
                     side: Side::Ally,
                     slot,
                     target,
+                    helper,
                     ..
                 } => {
                     assert_eq!(*target, SpeciesId::Lumi);
+                    // The one in front attacks, the others lend a hand.
+                    assert_eq!(*helper, *slot != 0);
                     Some(*slot)
                 }
                 _ => None,
@@ -2787,10 +2795,31 @@ mod tests {
                     slot: 1,
                     target: SpeciesId::Ondo,
                     target_stage: 0,
+                    helper: false,
                 },
                 crate::text::Lang::Fr
             )
             .contains("vise Ondo")
+        );
+        // The others of the team lend a hand.
+        assert!(
+            crate::text::describe(
+                &Event::Moved {
+                    side: Side::Ally,
+                    species: SpeciesId::Ondo,
+                    stage: 0,
+                    mv: lumi.moves[0],
+                    damage: 3,
+                    effect: Effect::Normal,
+                    guarded: false,
+                    slot: 1,
+                    target: SpeciesId::Lumi,
+                    target_stage: 0,
+                    helper: true,
+                },
+                crate::text::Lang::Fr
+            )
+            .contains("donne un coup de pouce")
         );
         // Only the one in front, if the player wants.
         game.apply(Command::Together { on: false }).unwrap();

@@ -152,6 +152,16 @@ pub unsafe extern "C" fn koru_director_calm(director: *const KoruDirector) -> bo
     unsafe { director.as_ref() }.is_some_and(|d| d.director.calm())
 }
 
+/// Whether something moves beyond the gentle life of the world (the character, an
+/// effect, the camera): engines draw fewer pictures a second when not, to save battery.
+///
+/// # Safety
+/// `director` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_busy(director: *const KoruDirector) -> bool {
+    unsafe { director.as_ref() }.is_some_and(|d| d.director.busy())
+}
+
 /// How many things to draw after the last step.
 ///
 /// # Safety
