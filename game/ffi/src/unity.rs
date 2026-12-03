@@ -535,6 +535,12 @@ namespace Koru
                 y = r.yMax + pad;
             }
 
+            var actions = state.actions ?? new KoruActionDto[0];
+            int shown = Mathf.Min(actions.Length, 6);
+            bool reading = state.settings != null && state.settings.read_aloud;
+            // While scanning, "listen again" lights up after the buttons of the game.
+            int lit = Lit(shown + (reading ? 1 : 0));
+
             // The last lines of the story.
             if (log.Count > 0)
             {
@@ -553,25 +559,23 @@ namespace Koru
                 }
                 y = r.yMax + pad * 0.5f;
                 // "Read aloud": hear the last sentences again.
-                if (state.settings != null && state.settings.read_aloud && lastSpeech != null)
+                if (reading)
                 {
                     // On the side of the hand that plays.
                     var again = new Rect(left ? r.x : r.xMax - u * 5f, y, u * 5f, u * 1.2f);
-                    if (GUI.Button(again, labels.listen_again, button)) KoruVoice.Say(lastSpeech);
+                    if (GUI.Button(again, labels.listen_again, lit == shown ? main : button)) KoruVoice.Say(lastSpeech);
                     y = again.yMax + pad;
                 }
             }
 
             // Bottom: the buttons on the side of the hand that plays, the team on the other.
-            var actions = state.actions ?? new KoruActionDto[0];
             float bw = Mathf.Min(safe.width * 0.6f, u * 9.5f);
             float bh = u * 1.5f;
             float bx = left ? safe.x + pad : safe.xMax - pad - bw;
             float by = safe.yMax - pad - bh;
-            int lit = Lit(Mathf.Min(actions.Length, 6));
             // Scanning with "read aloud": the voice names each button as it lights up.
-            if (lit >= 0 && state.settings.read_aloud && (lit != announcedLit || scanStart != announcedRound)
-                && KoruVoice.Announce(actions[lit].spoken, state.speech_lang, state.speech_rate))
+            if (lit >= 0 && reading && (lit != announcedLit || scanStart != announcedRound)
+                && KoruVoice.Announce(lit < shown ? actions[lit].spoken : labels.listen_again, state.speech_lang, state.speech_rate))
             {
                 announcedLit = lit;
                 announcedRound = scanStart;
@@ -590,8 +594,12 @@ namespace Koru
                 var choose = new Rect(safe.x + pad, safe.yMax - pad - u * 2.4f, safe.width - pad * 2, u * 2.4f);
                 if (GUI.Button(choose, labels.scan_choose, main))
                 {
-                    Play(actions[lit].command_json);
-                    return;
+                    if (lit < shown)
+                    {
+                        Play(actions[lit].command_json);
+                        return;
+                    }
+                    KoruVoice.Say(lastSpeech);
                 }
                 by = choose.y - pad - bh;
             }
