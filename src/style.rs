@@ -569,6 +569,12 @@ button{font:inherit;color:inherit}
 @keyframes ghint-out{to{opacity:0;transform:translateY(.4rem)}}
 /* What follows each tap */
 .fx-meet .gfoe__art{animation:meet .7s var(--spring) both}
+.gscene.fx-meet{overflow:hidden}
+.gscene.fx-meet::before{content:"";position:absolute;inset:-10%;pointer-events:none;z-index:4;background:repeating-linear-gradient(115deg,transparent 0 9%,rgba(255,210,63,.6) 9% 12%,transparent 12% 24%);animation:intro-sweep 1s ease-out both}
+.gscene.fx-meet::after{content:"!";position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:4;font-size:5rem;font-weight:900;color:#ffd23f;text-shadow:0 0 1.5rem rgba(255,122,61,.9),0 .3rem .6rem rgba(0,0,0,.5);background:radial-gradient(circle,rgba(255,255,255,.55),transparent 55%);animation:intro-flash 1s ease-out both}
+.fx-meet .gfoe{animation:meet .6s var(--spring) .35s both}
+@keyframes intro-sweep{0%{opacity:0;transform:translateX(-55%)}30%{opacity:1}100%{opacity:0;transform:translateX(55%)}}
+@keyframes intro-flash{0%{opacity:0;transform:scale(.4)}20%{opacity:1;transform:scale(1.15)}45%{transform:scale(1)}100%{opacity:0;transform:scale(1.05)}}
 .fx-hit .gfoe__art{animation:hit .5s ease both}
 .fx-love .gfoe__art,.fx-love .gmate:first-child .gmate__art{animation:love .8s var(--spring) both}
 .fx-love::after,.fx-friend::after{content:"💚";position:absolute;left:50%;top:40%;font-size:2.5rem;animation:float-up 1.1s var(--ease) both;pointer-events:none}
@@ -698,11 +704,11 @@ button{font:inherit;color:inherit}
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;transition-delay:0s!important}
   .js [data-reveal]{opacity:1;transform:none}
-  .cloud,.firefly{display:none}
+  .cloud,.firefly,.gscene.fx-meet::before,.gscene.fx-meet::after{display:none}
 }
 html.calm{scroll-behavior:auto}
 html.calm *,html.calm *::before,html.calm *::after{animation:none!important;transition:none!important}
 html.calm [data-reveal]{opacity:1!important;transform:none!important}
-html.calm .cloud,html.calm .firefly,html.calm .heart{display:none}
+html.calm .cloud,html.calm .firefly,html.calm .heart,html.calm .gscene.fx-meet::before,html.calm .gscene.fx-meet::after,.game.is-calm .gscene.fx-meet::before,.game.is-calm .gscene.fx-meet::after{display:none}
 html.calm .road::before{--grow:1!important}
 "#;

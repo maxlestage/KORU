@@ -90,8 +90,8 @@ pub enum Command {
     Talk {
         id: u32,
     },
-    /// In a battle: the team plays together (up to three creatures, each one attacking)
-    /// or only the creature in front.
+    /// In a battle: the whole team plays together (every creature that is not tired
+    /// attacks; the wild one aims at one of them), or only the creature in front.
     Together {
         on: bool,
     },
@@ -144,6 +144,14 @@ pub enum Event {
         species: SpeciesId,
         level: u8,
     },
+    /// A bike, a motorbike or a quad found: it is the player's now.
+    FoundMount {
+        mount: crate::data::Mount,
+    },
+    /// The player walked (or rode) into a wild creature: it wants to play.
+    Bumped {
+        species: SpeciesId,
+    },
     Moved {
         side: Side,
         species: SpeciesId,
@@ -152,6 +160,14 @@ pub enum Event {
         damage: u16,
         effect: Effect,
         guarded: bool,
+        /// The creature of the team that attacks (`side` is the ally) or that is aimed at
+        /// (`side` is the wild creature or the rival's).
+        #[serde(default)]
+        slot: u8,
+        /// Who is hit.
+        target: SpeciesId,
+        #[serde(default)]
+        target_stage: u8,
     },
     Healed {
         side: Side,
@@ -309,6 +325,22 @@ impl std::fmt::Display for GameError {
 impl std::error::Error for GameError {}
 
 /// A battle with a wild creature, which can end with a new friend.
+/// The mounts of a new game: the horse.
+fn first_mounts() -> Vec<crate::data::Mount> {
+    crate::data::Mount::ALL
+        .into_iter()
+        .filter(|m| m.found_at_start())
+        .collect()
+}
+
+/// How close one must come to a parked mount to take it, in decimetres.
+pub const PARKED_REACH: i32 = 150;
+
+/// `true`, for what is on unless said otherwise.
+fn yes() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Battle {
     pub wild: Creature,
@@ -327,8 +359,9 @@ pub struct Battle {
     pub at: Point,
     #[serde(default)]
     pub wild_id: u32,
-    /// The team plays together: the first three creatures that are not tired.
-    #[serde(default)]
+    /// The team plays together: every creature that is not tired attacks (the start of
+    /// every battle).
+    #[serde(default = "yes")]
     pub together: bool,
     /// Against the rival: the creatures he has left to send. His creatures are his
     /// friends: they cannot be befriended.
@@ -393,6 +426,13 @@ pub struct Game {
     /// The mount chosen last, offered first.
     #[serde(default)]
     pub mount: crate::data::Mount,
+    /// The mounts found so far (the horse from the start).
+    #[serde(default = "first_mounts")]
+    pub mounts: Vec<crate::data::Mount>,
+    /// The wild creature the player just left: walking away, one does not bump into it
+    /// again at once.
+    #[serde(default)]
+    pub spared: Option<u32>,
 }
 
 /// The deep water of a lake within about 25 m of `p`, if there is one.
@@ -430,6 +470,8 @@ impl Game {
             next_id: 1,
             story: crate::story::Story::default(),
             riding: None,
+            mounts: first_mounts(),
+            spared: None,
             mount: crate::data::Mount::Horse,
         };
         let roll = game.rng.unit();
@@ -653,6 +695,66 @@ impl Game {
     }
 
     /// Meets a wild creature of the world: the battle starts where it stands.
+    /// The mount not found yet that waits right here, if any.
+    pub fn parked_near(&self) -> Option<crate::data::Mount> {
+        crate::data::Mount::ALL.into_iter().find(|m| {
+            !self.mounts.contains(m)
+                && crate::story::parked(*m)
+                    .is_some_and(|at| world::distance(at, self.position) <= PARKED_REACH)
+        })
+    }
+
+    /// The next mount found after `m`, to change without getting off.
+    fn next_mount(&self, m: crate::data::Mount) -> Option<crate::data::Mount> {
+        let mut next = m.next();
+        while next != m {
+            if self.mounts.contains(&next) {
+                return Some(next);
+            }
+            next = next.next();
+        }
+        None
+    }
+
+    /// Walking (or riding) into a wild creature: it wants to play, a battle starts. The
+    /// first one met on the way, from `from` to `to`.
+    fn bump(&mut self, from: Point, to: Point, events: &mut Vec<Event>) {
+        if self.battle.is_some() || self.lead().is_none() {
+            return;
+        }
+        let along = |p: Point| -> f32 {
+            let (ax, az) = (from[0] as f32, from[1] as f32);
+            let (dx, dz) = (to[0] as f32 - ax, to[1] as f32 - az);
+            let (px, pz) = (p[0] as f32 - ax, p[1] as f32 - az);
+            let len2 = dx * dx + dz * dz;
+            let k = if len2 > 0.0 {
+                ((px * dx + pz * dz) / len2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let (ex, ez) = (px - dx * k, pz - dz * k);
+            // Nearer the start first.
+            if (ex * ex + ez * ez).sqrt() <= BUMP as f32 {
+                k
+            } else {
+                f32::INFINITY
+            }
+        };
+        let hit = self
+            .wilds
+            .iter()
+            .filter(|w| Some(w.id) != self.spared)
+            .map(|w| (along(w.at), w.id, w.species))
+            .filter(|(k, _, _)| k.is_finite())
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, id, species)) = hit {
+            events.push(Event::Bumped { species });
+            if self.meet(id, events).is_err() {
+                events.pop();
+            }
+        }
+    }
+
     fn meet(&mut self, id: u32, events: &mut Vec<Event>) -> Result<(), GameError> {
         let index = self
             .wilds
@@ -684,7 +786,7 @@ impl Game {
             healed: false,
             at: w.at,
             wild_id: w.id,
-            together: false,
+            together: true,
             rival: None,
             rival_total: 0,
         });
@@ -748,7 +850,7 @@ impl Game {
             healed: false,
             at: self.position,
             wild_id: 0,
-            together: false,
+            together: true,
             rival: None,
             rival_total: 0,
         });
@@ -906,7 +1008,7 @@ impl Game {
             healed: false,
             at,
             wild_id: 0,
-            together: false,
+            together: true,
             rival_total: (rest.len() + 1) as u8,
             rival: Some(rest),
         });
@@ -1156,7 +1258,9 @@ impl Game {
                 if world::in_valley(to) && !self.is_open(world::region_at(to)) {
                     return Err(GameError::Locked);
                 }
+                let from = self.position;
                 self.walk_to(to, events);
+                self.bump(from, to, events);
             }
             Command::Approach { id } => self.meet(id, events)?,
             Command::Follow => {
@@ -1183,13 +1287,24 @@ impl Game {
                         z + (target[1] - z) * step / d,
                     ]
                 };
+                let from = self.position;
                 self.walk_to(to, events);
+                self.bump(from, to, events);
             }
             Command::Talk { id } => self.talk(id, events)?,
             Command::Dive => self.dive(events)?,
             Command::Ride { mount } => {
                 if world::deep_water(self.position) || self.riding == Some(mount) {
                     return Err(GameError::NotNow);
+                }
+                // One not found yet: only right by it, and then it is the player's.
+                if !self.mounts.contains(&mount) {
+                    if self.parked_near() != Some(mount) {
+                        return Err(GameError::NotNow);
+                    }
+                    self.mounts.push(mount);
+                    self.mounts.sort_by_key(|m| *m as u8);
+                    events.push(Event::FoundMount { mount });
                 }
                 self.riding = Some(mount);
                 self.mount = mount;
@@ -1435,6 +1550,7 @@ impl Game {
                     && b.wild_id != 0
                 {
                     // It stays in the world, where it was.
+                    self.spared = Some(b.wild_id);
                     self.wilds.push(Wild {
                         id: b.wild_id,
                         species: b.wild.species,
@@ -1478,25 +1594,17 @@ impl Game {
         let Some(ally) = self.lead() else { return };
         let battle = self.battle.as_mut().expect("in battle");
         battle.turn += 1;
-        let wild_move = if battle.resting {
-            None
-        } else {
-            Some(choose_move(
-                &battle.wild,
-                &self.team[ally],
-                battle.healed,
-                &mut self.rng,
-            ))
-        };
-        // Who plays: the creature in front, and when the team plays together, the next
-        // two that are not tired. The wild creature plays with one of them.
+        // Who plays: the creature in front, and when the team plays together, every other
+        // one that is not tired. The wild creature aims at one of them.
         let fighters: Vec<usize> = if battle.together {
-            self.team
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| !c.is_tired())
-                .map(|(i, _)| i)
-                .take(3)
+            std::iter::once(ally)
+                .chain(
+                    self.team
+                        .iter()
+                        .enumerate()
+                        .filter(|&(i, c)| i != ally && !c.is_tired())
+                        .map(|(i, _)| i),
+                )
                 .collect()
         } else {
             vec![ally]
@@ -1505,6 +1613,16 @@ impl Game {
             *self.rng.pick(&fighters).unwrap_or(&ally)
         } else {
             ally
+        };
+        let wild_move = if battle.resting {
+            None
+        } else {
+            Some(choose_move(
+                &battle.wild,
+                &self.team[aim],
+                battle.healed,
+                &mut self.rng,
+            ))
         };
         if wild_move.is_some_and(|m| matches!(move_def(m).kind, MoveKind::Heal { .. })) {
             battle.healed = true;
@@ -1579,6 +1697,9 @@ impl Game {
                         damage,
                         effect,
                         guarded,
+                        slot: if side == Side::Ally { ally } else { aim } as u8,
+                        target: target.species,
+                        target_stage: target.stage,
                     });
                     if target.is_tired() {
                         events.push(Event::Tired {
@@ -1594,8 +1715,12 @@ impl Game {
         if ally_move.is_some() {
             for &helper in fighters.iter().filter(|&&f| f != ally) {
                 let battle = self.battle.as_mut().expect("in battle");
-                if battle.wild.is_tired() || self.team[helper].is_tired() {
+                if battle.wild.is_tired() {
                     break;
+                }
+                // The one the wild creature tired out this turn sits it out.
+                if self.team[helper].is_tired() {
+                    continue;
                 }
                 let user = &self.team[helper];
                 let mv = choose_move(user, &battle.wild, true, &mut self.rng);
@@ -1619,6 +1744,9 @@ impl Game {
                     damage,
                     effect,
                     guarded: false,
+                    slot: helper as u8,
+                    target: battle.wild.species,
+                    target_stage: battle.wild.stage,
                 });
                 if battle.wild.is_tired() {
                     events.push(Event::Tired {
@@ -1916,16 +2044,24 @@ impl Game {
         if self.lead().is_some() && world::deep_water(self.position) {
             out.push(Command::Dive);
         }
-        // Riding: get off, or change to the next mount; on foot, get on the last one.
+        // Riding: get off, or change to the next mount found; on foot, get on the last
+        // one. A mount waiting right here: take it.
         match self.riding {
             Some(m) => {
                 out.push(Command::GetOff);
-                out.push(Command::Ride { mount: m.next() });
+                if let Some(next) = self.next_mount(m) {
+                    out.push(Command::Ride { mount: next });
+                }
             }
             None if !world::deep_water(self.position) => {
                 out.push(Command::Ride { mount: self.mount });
             }
             None => {}
+        }
+        if let Some(m) = self.parked_near()
+            && !world::deep_water(self.position)
+        {
+            out.push(Command::Ride { mount: m });
         }
         // The people around: talk with them.
         for n in self.nearby_people().into_iter().take(2) {
@@ -2019,6 +2155,10 @@ pub const STEP: i32 = 800;
 
 /// How far before the person of the story [`Command::Follow`] stops (decimetres).
 pub const FOLLOW_STOP: i32 = 60;
+
+/// Walking (or riding) this close to a wild creature, in decimetres, bumps into it: it
+/// wants to play.
+pub const BUMP: i32 = 18;
 
 #[derive(Serialize, Deserialize)]
 struct SaveFile {
@@ -2475,14 +2615,53 @@ mod tests {
             mount: Mount::Horse
         }));
         assert_eq!(game.riding, Some(Mount::Horse));
-        // Riding: get off, or change to the next one.
+        // Riding: get off; nothing else to change to yet.
         let actions = game.actions();
         assert!(actions.contains(&Command::GetOff));
-        assert!(actions.contains(&Command::Ride { mount: Mount::Bike }));
+        assert!(!actions.iter().any(|c| matches!(c, Command::Ride { .. })));
+        // The bike, the motorbike and the quad wait somewhere: only taken right by them.
+        assert_eq!(
+            game.apply(Command::Ride { mount: Mount::Bike }),
+            Err(GameError::NotNow)
+        );
         for m in [Mount::Bike, Mount::Motorbike, Mount::Quad] {
-            game.apply(Command::Ride { mount: m }).unwrap();
+            let at = crate::story::parked(m).expect("parked somewhere");
+            assert!(world::inside(at) && !world::deep_water(at));
+            assert!(
+                crate::story::settlement_at(at).is_none(),
+                "{m:?} in the houses"
+            );
+            game.position = [at[0] + 40, at[1] - 30];
+            let take = Command::Ride { mount: m };
+            assert!(game.actions().contains(&take), "{m:?}");
+            for lang in crate::text::Lang::ALL {
+                let label = crate::text::action(&take, &game, lang);
+                assert!(label.contains("ici") || label.contains("here") || label.contains("aquí"));
+                assert!(crate::text::describe(&Event::FoundMount { mount: m }, lang).len() > 10);
+            }
+            let events = game.apply(take).unwrap();
+            assert!(
+                events.contains(&Event::FoundMount { mount: m }),
+                "{events:?}"
+            );
             assert_eq!(game.riding, Some(m));
+            assert!(game.mounts.contains(&m));
+            assert!(game.parked_near().is_none());
         }
+        // All found: change from one to the next without getting off.
+        assert_eq!(game.mounts, Mount::ALL.to_vec());
+        assert!(game.actions().contains(&Command::Ride {
+            mount: Mount::Horse
+        }));
+        game.apply(Command::Ride {
+            mount: Mount::Horse,
+        })
+        .unwrap();
+        assert!(
+            game.actions()
+                .contains(&Command::Ride { mount: Mount::Bike })
+        );
+        game.apply(Command::Ride { mount: Mount::Quad }).unwrap();
         assert_eq!(game.mount, Mount::Quad);
         assert_eq!(Mount::Quad.next(), Mount::Horse);
         assert!(Mount::ALL.iter().all(|m| m.speed() > 1.5));
@@ -2508,14 +2687,18 @@ mod tests {
             mount: Mount::Horse,
         })
         .unwrap();
-        game.apply(Command::Walk {
-            x: meadow[0] + 20,
-            z: meadow[1],
-        })
-        .unwrap();
-        assert_eq!(game.riding, Some(Mount::Horse), "riding through the meadow");
-        let id = game.nearby_wilds()[0].id;
-        let events = game.apply(Command::Approach { id }).unwrap();
+        // Riding into the meadow (bumping into a creature on the way, maybe).
+        let mut events = game
+            .apply(Command::Walk {
+                x: meadow[0] + 20,
+                z: meadow[1],
+            })
+            .unwrap();
+        if game.battle.is_none() {
+            assert_eq!(game.riding, Some(Mount::Horse), "riding through the meadow");
+            let id = game.nearby_wilds()[0].id;
+            events = game.apply(Command::Approach { id }).unwrap();
+        }
         assert!(game.battle.is_some());
         assert!(game.riding.is_none() && events.contains(&Event::GotOff));
         // Not in deep water.
@@ -2540,40 +2723,90 @@ mod tests {
     #[test]
     fn the_whole_team_can_play_together() {
         let mut game = Game::new(5);
-        game.team.push(Creature::new(SpeciesId::Ondo, 6));
-        game.team.push(Creature::new(SpeciesId::Braiso, 6));
-        game.battle = Some(Battle {
-            wild: Creature::new(SpeciesId::Lumi, 8),
-            trust: 0,
-            resting: false,
-            turn: 0,
-            healed: false,
-            at: [0, 0],
-            wild_id: 0,
-            together: false,
-            rival: None,
-            rival_total: 0,
-        });
-        assert!(game.actions().contains(&Command::Together { on: true }));
-        let events = game.apply(Command::Together { on: true }).unwrap();
-        assert_eq!(events, vec![Event::Together { on: true }]);
+        for s in [SpeciesId::Ondo, SpeciesId::Braiso, SpeciesId::Plumo] {
+            game.team.push(Creature::new(s, 6));
+        }
+        game.add_item(ItemId::SpicyBerry, 1);
+        // A creature met in the wild: the whole team is there at once.
+        let wild = game.wilds[0].id;
+        game.position = game.wilds[0].at;
+        game.apply(Command::Approach { id: wild }).unwrap();
+        assert!(game.battle.as_ref().unwrap().together);
         assert!(game.actions().contains(&Command::Together { on: false }));
-        // One command, three creatures play.
+        let lumi = Creature::new(SpeciesId::Lumi, 9);
+        game.battle.as_mut().unwrap().wild = lumi.clone();
+        // One command, every creature of the team attacks, each one in turn.
         let events = game.apply(Command::Fight { slot: 0 }).unwrap();
-        let allies = events
+        let slots: Vec<u8> = events
             .iter()
-            .filter(|e| {
-                matches!(
-                    e,
-                    Event::Moved {
-                        side: Side::Ally,
-                        ..
-                    }
-                )
+            .filter_map(|e| match e {
+                Event::Moved {
+                    side: Side::Ally,
+                    slot,
+                    target,
+                    ..
+                } => {
+                    assert_eq!(*target, SpeciesId::Lumi);
+                    Some(*slot)
+                }
+                _ => None,
             })
-            .count();
-        assert!(allies >= 2, "{events:?}");
+            .collect();
+        assert_eq!(slots, vec![0, 1, 2, 3], "{events:?}");
+        // The wild creature aims at one of them, and not always the one in front.
+        let mut aimed = std::collections::BTreeSet::new();
+        for _ in 0..12 {
+            game.battle.as_mut().unwrap().wild = lumi.clone();
+            for c in &mut game.team {
+                c.restore();
+            }
+            for e in game.apply(Command::Fight { slot: 0 }).unwrap() {
+                if let Event::Moved {
+                    side: Side::Wild,
+                    slot,
+                    target,
+                    ..
+                } = e
+                {
+                    assert_eq!(game.team[slot as usize].species, target);
+                    aimed.insert(slot);
+                }
+            }
+        }
+        assert!(aimed.len() >= 2, "{aimed:?}");
+        assert!(
+            crate::text::describe(
+                &Event::Moved {
+                    side: Side::Wild,
+                    species: SpeciesId::Lumi,
+                    stage: 0,
+                    mv: lumi.moves[0],
+                    damage: 3,
+                    effect: Effect::Normal,
+                    guarded: false,
+                    slot: 1,
+                    target: SpeciesId::Ondo,
+                    target_stage: 0,
+                },
+                crate::text::Lang::Fr
+            )
+            .contains("vise Ondo")
+        );
+        // Only the one in front, if the player wants.
+        game.apply(Command::Together { on: false }).unwrap();
+        game.battle.as_mut().unwrap().wild = lumi.clone();
+        let events = game.apply(Command::Fight { slot: 0 }).unwrap();
+        assert!(events.iter().all(|e| !matches!(
+            e,
+            Event::Moved {
+                side: Side::Ally,
+                slot: 1..,
+                ..
+            }
+        )));
         // Until the wild creature rests: every creature that played learns from it.
+        game.apply(Command::Together { on: true }).unwrap();
+        game.battle.as_mut().unwrap().wild = Creature::new(SpeciesId::Lumi, 4);
         let xp_before: Vec<u32> = game.team.iter().map(|c| c.xp).collect();
         for _ in 0..40 {
             if game.battle.as_ref().is_none_or(|b| b.resting) {
@@ -2587,7 +2820,7 @@ mod tests {
             .zip(&xp_before)
             .filter(|(c, x)| c.xp != **x || c.level > 6)
             .count();
-        assert!(grew >= 2);
+        assert!(grew >= 3);
     }
 
     #[test]
@@ -2605,7 +2838,7 @@ mod tests {
             healed: false,
             at: [0, 0],
             wild_id: 0,
-            together: false,
+            together: true,
             rival: None,
             rival_total: 0,
         });
@@ -2638,7 +2871,7 @@ mod tests {
             healed: false,
             at: [0, 0],
             wild_id: 0,
-            together: false,
+            together: true,
             rival: None,
             rival_total: 0,
         });
@@ -2668,7 +2901,7 @@ mod tests {
             healed: false,
             at: [0, 0],
             wild_id: 0,
-            together: false,
+            together: true,
             rival: None,
             rival_total: 0,
         });
@@ -2689,7 +2922,7 @@ mod tests {
                 healed: false,
                 at: [0, 0],
                 wild_id: 0,
-                together: false,
+                together: true,
                 rival: None,
                 rival_total: 0,
             });
@@ -2748,7 +2981,7 @@ mod tests {
         game.place = PlaceId::Grove;
         for _ in 0..200 {
             let to = [game.position[0], game.position[1] + 15];
-            game.apply(Command::Walk { x: to[0], z: to[1] }).unwrap();
+            stroll(&mut game, to[0], to[1]);
         }
     }
 
@@ -2794,7 +3027,7 @@ mod tests {
             healed: false,
             at: [0, 0],
             wild_id: 0,
-            together: false,
+            together: true,
             rival: None,
             rival_total: 0,
         });
@@ -2899,12 +3132,7 @@ mod tests {
         assert!(game.wilds.iter().all(|w| game.is_open(w.place)));
         // A tap on the ground of the meadow.
         let meadow = world::region(PlaceId::Meadow).center;
-        let events = game
-            .apply(Command::Walk {
-                x: meadow[0] + 20,
-                z: meadow[1],
-            })
-            .unwrap();
+        let events = stroll(&mut game, meadow[0] + 20, meadow[1]);
         assert!(events.contains(&Event::Walked {
             x: meadow[0] + 20,
             z: meadow[1]
@@ -2978,13 +3206,90 @@ mod tests {
         }
     }
     #[test]
+    fn walking_or_riding_into_a_wild_creature_starts_a_battle() {
+        use crate::data::Mount;
+        let mut game = Game::new(21);
+        let w = game.wilds[0].clone();
+        game.wilds.retain(|o| o.id == w.id);
+        // A few steps before it, then right through it, on horseback.
+        game.position = [w.at[0] - 60, w.at[1]];
+        game.apply(Command::Ride {
+            mount: Mount::Horse,
+        })
+        .unwrap();
+        let events = game
+            .apply(Command::Walk {
+                x: w.at[0] + 60,
+                z: w.at[1],
+            })
+            .unwrap();
+        assert!(
+            events.contains(&Event::Bumped { species: w.species }),
+            "{events:?}"
+        );
+        assert!(events.contains(&Event::Encounter {
+            species: w.species,
+            level: w.level
+        }));
+        assert!(events.contains(&Event::GotOff));
+        assert_eq!(game.battle.as_ref().unwrap().wild_id, w.id);
+        for lang in crate::text::Lang::ALL {
+            assert!(crate::text::describe(&Event::Bumped { species: w.species }, lang).len() > 10);
+        }
+        // Left: walking away does not bump into it again at once.
+        game.apply(Command::Leave).unwrap();
+        let back = [w.at[0] - 60, w.at[1]];
+        let events = game
+            .apply(Command::Walk {
+                x: back[0],
+                z: back[1],
+            })
+            .unwrap();
+        assert!(!events.iter().any(|e| matches!(e, Event::Bumped { .. })));
+        // Passing by, a few metres away: nothing.
+        let mut game = Game::new(21);
+        let w = game.wilds[0].clone();
+        game.wilds.retain(|o| o.id == w.id);
+        game.position = [w.at[0] - 60, w.at[1] + 40];
+        let events = game
+            .apply(Command::Walk {
+                x: w.at[0] + 60,
+                z: w.at[1] + 40,
+            })
+            .unwrap();
+        assert!(game.battle.is_none(), "{events:?}");
+    }
+
+    #[test]
+    fn going_to_the_camp_reads_well() {
+        let mut game = Game::new(3);
+        game.place = PlaceId::Meadow;
+        let go = Command::Go { to: PlaceId::Camp };
+        assert_eq!(
+            crate::text::action(&go, &game, crate::text::Lang::Fr),
+            "Aller au campement"
+        );
+        let es = crate::text::action(&go, &game, crate::text::Lang::Es);
+        assert!(!es.contains("a el "), "{es}");
+    }
+
+    /// A walk that goes on past the creatures bumped into on the way.
+    fn stroll(game: &mut Game, x: i32, z: i32) -> Vec<Event> {
+        let mut events = game.apply(Command::Walk { x, z }).unwrap();
+        if game.battle.is_some() {
+            events.extend(game.apply(Command::Leave).unwrap());
+        }
+        events
+    }
+
+    #[test]
     fn the_wild_lands_have_no_end_and_are_full_of_life() {
         let mut game = Game::new(5);
         // Far beyond the valley, step by step.
         let mut z = game.position[1];
         for _ in 0..40 {
             z -= 400;
-            game.apply(Command::Walk { x: 0, z }).unwrap();
+            stroll(&mut game, 0, z);
         }
         assert!(!world::in_valley(game.position));
         assert!(game.biome().is_some());

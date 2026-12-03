@@ -287,6 +287,9 @@ pub struct Director {
     pending: Vec<(f64, Effect)>,
     flying: Vec<Flying>,
     bursts: Vec<Burst>,
+    /// When the battle on now began: its opening (a « ! », the camera sweeping round,
+    /// a clash of stars) plays for [`INTRO`] seconds.
+    intro: Option<f64>,
     calm: bool,
     /// How much scenery to show (the player's "scenery detail").
     detail: koru_core::Detail,
@@ -343,6 +346,7 @@ impl Director {
             pending: Vec::new(),
             flying: Vec::new(),
             bursts: Vec::new(),
+            intro: None,
             calm: false,
             now: 0.0,
             grass: None,
@@ -443,7 +447,29 @@ impl Director {
                 .entry(w.id)
                 .or_insert_with(|| Actor::new(format!("creature:{}:{}", w.species, w.stage), w.at));
         }
-        // The creature of the battle.
+        // The creature of the battle; a battle that begins opens with a « ! » over it and
+        // a clash of stars between it and the team.
+        let began =
+            stage.battle.is_some() && self.stage.as_ref().is_none_or(|s| s.battle.is_none());
+        if let (true, Some(b)) = (began, &stage.battle) {
+            self.intro = Some(now);
+            let middle = add(mul(add(b.wild.at, b.ally), 0.5), [0.0, 0.6, 0.0]);
+            for k in 0..8 {
+                let angle = k as f32 * std::f32::consts::TAU / 8.0;
+                self.bursts.push(Burst {
+                    key: "star:burst".to_owned(),
+                    at: add(
+                        middle,
+                        [angle.cos() * 0.5, angle.sin() * 0.35, angle.sin() * 0.5],
+                    ),
+                    start: now + INTRO * 0.45,
+                    phase: k as f32 * 0.12,
+                });
+            }
+        }
+        if stage.battle.is_none() {
+            self.intro = None;
+        }
         match &stage.battle {
             Some(b) => {
                 let key = format!("creature:{}:{}", b.wild.species, b.wild.stage);
@@ -494,10 +520,14 @@ impl Director {
     }
 
     /// Where a target of an effect stands, at the height of its body.
-    fn spot(&self, target: Target) -> Option<V3> {
+    fn spot(&self, target: Target, slot: u8) -> Option<V3> {
         let a = match target {
             Target::Wild => self.foe.as_ref()?,
-            Target::Ally | Target::Team => self.team.first()?,
+            Target::Ally => self
+                .team
+                .get(usize::from(slot))
+                .or_else(|| self.team.first())?,
+            Target::Team => self.team.first()?,
         };
         Some(add(a.at, [0.0, 0.55, 0.0]))
     }
@@ -511,7 +541,8 @@ impl Director {
                     }
                 }
                 Target::Ally => {
-                    if let Some(a) = self.team.first_mut() {
+                    let slot = usize::from(e.slot).min(self.team.len().saturating_sub(1));
+                    if let Some(a) = self.team.get_mut(slot) {
                         a.effect = Some((anim, t));
                     }
                 }
@@ -523,7 +554,7 @@ impl Director {
             }
         }
         if let (Some(kind), Some(source)) = (e.projectile, e.source)
-            && let (Some(from), Some(to)) = (self.spot(source), self.spot(e.target))
+            && let (Some(from), Some(to)) = (self.spot(source, e.slot), self.spot(e.target, e.slot))
         {
             for i in 0..e.count {
                 self.flying.push(Flying {
@@ -536,7 +567,7 @@ impl Director {
                 });
             }
         }
-        if let (Some(name), Some(at)) = (e.particles, self.spot(e.target)) {
+        if let (Some(name), Some(at)) = (e.particles, self.spot(e.target, e.slot)) {
             for i in 0..e.count {
                 let angle = i as f32 * 2.4;
                 self.bursts.push(Burst {
@@ -713,6 +744,35 @@ impl Director {
                         }
                     }
                 }
+            } else if let (Some(spot), Some(b)) = (lead_target, &stage.battle) {
+                // In a battle, the whole team stands in an arc around the wild creature,
+                // as far as the one in front, facing it: everyone plays. The character
+                // stands a little to one side (see above): the arc goes around it.
+                let w = b.wild.at;
+                let (dx, dz) = (spot[0] - w[0], spot[2] - w[2]);
+                let r = (dx * dx + dz * dz).sqrt().max(0.01);
+                let (ux, uz) = (dx / r, dz / r);
+                // A little nearer the wild creature than the one in front, and well to the
+                // sides: never between the camera (behind the one in front) and the battle.
+                let angle = if i % 2 == 1 {
+                    -0.62 - 0.38 * (i.div_ceil(2) - 1) as f32
+                } else {
+                    0.82 + 0.38 * (i / 2 - 1) as f32
+                };
+                let r = r * 0.78;
+                let (c, sn) = (angle.cos(), angle.sin());
+                let x = w[0] + (ux * c + uz * sn) * r;
+                let z = w[2] + (uz * c - ux * sn) * r;
+                let to = [x, ground_height(x, z), z];
+                let d = sub(to, self.team[i].at);
+                let far = dot([d[0], 0.0, d[2]], [d[0], 0.0, d[2]]).sqrt();
+                if far > 0.05 {
+                    self.team[i].walk(to, 4.5f32.max(far * 2.5), dt);
+                } else {
+                    let foe = b.wild.at;
+                    let a = &mut self.team[i];
+                    a.face(sub(foe, a.at));
+                }
             } else {
                 let ahead = self.team[i - 1].at;
                 let d = sub(ahead, self.team[i].at);
@@ -770,6 +830,23 @@ impl Director {
         self.view[2] += (self.zoom - self.view[2]) * k;
         // The camera: behind the player, or framing the battle.
         let (eye, look, speed) = match &stage.battle {
+            // The opening of a battle: the camera sweeps round from high on the side down
+            // to its place behind the team (not when the player asked for calm).
+            Some(b) if !self.calm && self.intro.is_some_and(|s| t - s < INTRO) => {
+                let s = ((t - self.intro.unwrap_or(t)) / INTRO).clamp(0.0, 1.0) as f32;
+                let e = s * s * (3.0 - 2.0 * s);
+                let w = b.wild.at;
+                let (dx, dz) = (b.camera[0] - w[0], b.camera[2] - w[2]);
+                let angle = (1.0 - e) * 1.1;
+                let (c, sn) = (angle.cos(), angle.sin());
+                let reach = 1.0 + (1.0 - e) * 0.35;
+                let eye = [
+                    w[0] + (dx * c - dz * sn) * reach,
+                    b.camera[1] + (1.0 - e) * 2.6,
+                    w[2] + (dx * sn + dz * c) * reach,
+                ];
+                (eye, b.target, 9.0)
+            }
             Some(b) => (b.camera, b.target, 2.5),
             None => {
                 // Riding: a little higher and further back, to see the mount whole.
@@ -1212,6 +1289,48 @@ impl Director {
             );
             out.push(draw(f.key.clone(), at, [0.0; 3], 1.4, (t - f.start) as f32));
         }
+        // The mounts that wait to be found, a glitter rising above them to be seen from
+        // afar.
+        if let Some(stage) = &self.stage {
+            for (key, at) in &stage.parked {
+                let mut m = draw(format!("mount:{key}"), *at, [0.0, 35.0, 0.0], 1.0, 0.0);
+                m.creature = true;
+                out.push(m);
+                if !self.calm {
+                    for k in 0..4 {
+                        let age = (t + f64::from(k) * 0.4).rem_euclid(1.6) as f32;
+                        let mut d = draw(
+                            "sparkle".to_owned(),
+                            add(*at, [0.0, 1.0 + age * 0.8, 0.0]),
+                            [0.0; 3],
+                            1.5,
+                            age,
+                        );
+                        d.burst = Some(k as f32 * 0.23);
+                        out.push(d);
+                    }
+                }
+            }
+        }
+        // The opening of a battle: a « ! » pops up over the wild creature.
+        if let (Some(start), Some(foe)) = (self.intro, &self.foe)
+            && t - start < INTRO
+        {
+            let age = (t - start) as f32;
+            let pop = (age * 7.0).min(1.0) * (1.0 + 0.25 * (age * 9.0).sin().max(0.0));
+            let fade = if age > INTRO as f32 - 0.3 {
+                (INTRO as f32 - age) / 0.3
+            } else {
+                1.0
+            };
+            out.push(draw(
+                "alert".to_owned(),
+                add(foe.at, [0.0, 1.55 + age * 0.15, 0.0]),
+                [0.0; 3],
+                1.8 * pop * fade.max(0.0),
+                age,
+            ));
+        }
         // The bursts of particles.
         for b in &self.bursts {
             if t < b.start {
@@ -1276,6 +1395,16 @@ impl Director {
             return None;
         }
         let push = push.min(1.0);
+        // Touching a wild creature as it is drawn (it wanders around its spot): it wants
+        // to play.
+        let me = self.avatar.at;
+        if let Some((&id, _)) = self.wilds.iter().find(|(_, w)| {
+            let d = sub(w.at, me);
+            d[0].hypot(d[2]) < 1.0
+        }) && stage.wilds.iter().any(|w| w.id == id)
+        {
+            return Some(Command::Approach { id });
+        }
         // Already on its way (`drive`): the game goes where the character will be by the
         // next step.
         if dot(self.velocity, self.velocity) > 0.04 {
@@ -1422,6 +1551,9 @@ pub fn swimming_at(p: V3) -> bool {
 const DRIVE_DEAD: f32 = 0.15;
 /// How far ahead of the game the character may walk (metres).
 const DRIFT: f32 = 3.0;
+
+/// How long the opening of a battle lasts, in seconds.
+const INTRO: f64 = 1.4;
 
 /// After the player moves the camera, how long it stays where they put it (seconds).
 const CAMERA_REST: f64 = 4.0;
@@ -1663,10 +1795,154 @@ mod tests {
     }
 
     #[test]
+    fn a_battle_opens_with_a_mark_a_sweep_of_the_camera_and_a_clash() {
+        let mut game = Game::new(5);
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        let mut now = 0.0;
+        for _ in 0..20 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+        }
+        let id = game.wilds[0].id;
+        game.position = game.wilds[0].at;
+        let events = game.apply(koru_core::Command::Approach { id }).unwrap();
+        d.show(&game, crate::stage::effects(&events), now);
+        let mut heights = Vec::new();
+        let (mut mark, mut clash) = (false, false);
+        for i in 0..40 {
+            now += 0.05;
+            d.step(now, 0.05, 0.6);
+            let draws = d.draws();
+            let foe = d.foe.as_ref().unwrap().at;
+            if i < 20 {
+                mark |= draws
+                    .iter()
+                    .any(|x| x.key == "alert" && x.at[1] > foe[1] + 1.2 && x.scale > 0.5);
+                clash |= draws.iter().any(|x| x.key == "star:burst");
+            } else if i >= 30 {
+                assert!(!draws.iter().any(|x| x.key == "alert"), "the mark goes");
+            }
+            heights.push(d.camera.0[1]);
+        }
+        assert!(mark && clash);
+        assert!(model("alert").is_some());
+        // The camera comes down from high to its place behind the team.
+        let top = heights[..10].iter().cloned().fold(f32::MIN, f32::max);
+        assert!(top > heights[39] + 0.8, "{heights:?}");
+    }
+
+    #[test]
+    fn the_whole_team_fights_in_an_arc_and_the_aimed_one_is_hit() {
+        let mut game = Game::new(5);
+        for sp in [
+            koru_core::SpeciesId::Ondo,
+            koru_core::SpeciesId::Braiso,
+            koru_core::SpeciesId::Plumo,
+        ] {
+            game.team.push(koru_core::Creature::new(sp, 6));
+        }
+        let id = game.wilds[0].id;
+        game.position = game.wilds[0].at;
+        game.apply(koru_core::Command::Approach { id }).unwrap();
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        let mut now = 0.0;
+        for _ in 0..60 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+        }
+        let wild = d.foe.as_ref().unwrap().at;
+        let r = |p: V3| ((p[0] - wild[0]).powi(2) + (p[2] - wild[2]).powi(2)).sqrt();
+        // Everyone around the wild creature, the helpers a little nearer than the one in
+        // front (out of the camera's way), apart.
+        let lead = r(d.team[0].at);
+        for (i, a) in d.team.iter().enumerate().skip(1) {
+            assert!(
+                (r(a.at) - lead * 0.78).abs() < 0.3,
+                "{i}: {} vs {lead}",
+                r(a.at)
+            );
+        }
+        for (i, a) in d.team.iter().enumerate() {
+            for b in &d.team[i + 1..] {
+                let g = sub(a.at, b.at);
+                assert!(g[0].hypot(g[2]) > 0.8, "{i} too close");
+            }
+        }
+        // A fight: every creature lunges in turn; the aimed one is shaken.
+        let events = game.apply(koru_core::Command::Fight { slot: 0 }).unwrap();
+        let effects = crate::stage::effects(&events);
+        let lunges: Vec<u8> = effects
+            .iter()
+            .filter(|e| e.target == Target::Ally && e.anim == Some(Anim::Lunge as u32))
+            .map(|e| e.slot)
+            .collect();
+        assert_eq!(lunges, vec![0, 1, 2, 3], "{effects:?}");
+        let aimed = events.iter().find_map(|e| match e {
+            koru_core::Event::Moved {
+                side: koru_core::Side::Wild,
+                slot,
+                ..
+            } => Some(*slot),
+            _ => None,
+        });
+        d.show(&game, effects, now);
+        for _ in 0..60 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+            if let Some(slot) = aimed
+                && d.team[usize::from(slot)]
+                    .effect
+                    .is_some_and(|(a, _)| a == Anim::Shake)
+            {
+                return;
+            }
+        }
+        assert!(aimed.is_none(), "the aimed creature was not shaken");
+    }
+
+    #[test]
+    fn the_mounts_to_find_wait_in_the_world_glittering() {
+        let mut game = Game::new(9);
+        let bike = koru_core::story::parked(koru_core::data::Mount::Bike).unwrap();
+        game.position = [bike[0] - 200, bike[1]];
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        d.step(0.5, 0.1, 0.6);
+        let draws = d.draws();
+        let parked = draws
+            .iter()
+            .find(|x| x.key == "mount:bike")
+            .expect("the bike");
+        assert!((parked.at[0] - bike[0] as f32 / 10.0).abs() < 0.01);
+        assert!(
+            draws
+                .iter()
+                .any(|x| x.key == "sparkle" && x.at[1] > parked.at[1] + 0.9)
+        );
+        // Found: it is the player's, no longer waiting there.
+        game.position = bike;
+        game.apply(koru_core::Command::Ride {
+            mount: koru_core::data::Mount::Bike,
+        })
+        .unwrap();
+        d.show(&game, Vec::new(), 1.0);
+        d.step(1.1, 0.1, 0.6);
+        let draws = d.draws();
+        assert_eq!(
+            draws.iter().filter(|x| x.key == "mount:bike").count(),
+            1,
+            "ridden only"
+        );
+    }
+
+    #[test]
     fn riding_hides_the_team_in_sparkles_and_goes_faster() {
         use koru_core::data::Mount;
         let walked = |mount: Option<Mount>| {
             let mut game = Game::new(9);
+            game.mounts = Mount::ALL.to_vec();
             let mut d = Director::new();
             d.show(&game, Vec::new(), 0.0);
             let mut now = 0.0;

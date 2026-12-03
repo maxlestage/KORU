@@ -910,7 +910,7 @@ pub fn particle(name: &str) -> Option<Model> {
     // drawn instead of rising and fading away like a burst.
     let (name, still) = match name.strip_suffix(":still") {
         Some(base) => (base, true),
-        None => (name, matches!(name, "talk" | "duel")),
+        None => (name, matches!(name, "talk" | "duel" | "alert")),
     };
     if name == "ripple" {
         return Some(ripple());
@@ -957,6 +957,17 @@ pub fn particle(name: &str) -> Option<Model> {
             Mesh::default()
                 .with(&sword, Place::at([0.0, 0.0, 0.0]).rot([0.0, 0.0, 38.0]))
                 .with(&sword, Place::at([0.0, 0.0, 0.0]).rot([0.0, 0.0, -38.0]))
+        }
+        // The « ! » over a wild creature, when a battle starts.
+        "alert" => {
+            let sun = glow(hex("#ffd23f"));
+            let ember = glow(hex("#ff7a3d"));
+            Mesh::default()
+                .with(
+                    &Mesh::frustum(0.035, 0.085, 0.4, ember, sun, 8),
+                    Place::at([0.0, 0.17, 0.0]),
+                )
+                .with(&Mesh::sphere(0.065, sun, 8), Place::at([0.0, 0.0, 0.0]))
         }
         "sparkle" => {
             let gold = glow(hex("#ffe08a"));
