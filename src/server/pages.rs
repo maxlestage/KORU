@@ -671,6 +671,51 @@ fn game(ctx: &Ctx<'_>) -> Element {
     )
 }
 
+/// The people of the story, in the order of [`Texts::story_people`].
+const STORY_PEOPLE: [koru_core::story::Speaker; 7] = {
+    use koru_core::story::Speaker::*;
+    [Aroha, Kai, Tama, Lila, Rongo, Hine, Keeper]
+};
+
+/// The story: what it is about, and the people the player meets, with their portraits.
+fn story(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    let gl = match ctx.lang() {
+        Lang::Fr => koru_core::text::Lang::Fr,
+        Lang::En => koru_core::text::Lang::En,
+        Lang::Es => koru_core::text::Lang::Es,
+    };
+    section().class("section section--alt").id("story").child(
+        div()
+            .class("wrap")
+            .child(
+                div()
+                    .class("head")
+                    .attr("data-reveal", "")
+                    .child(p().class("eyebrow").child(span().text(t.story_eyebrow)))
+                    .child(h2().class("h2 grad").text(t.story_title))
+                    .child(p().class("lead").text(t.story_lead)),
+            )
+            .child(ul().class("cast").children(STORY_PEOPLE.iter().zip(t.story_people).enumerate().map(
+                |(i, (sp, role))| {
+                    // A window on the sheet of the 250 portraits (10 columns, 25 rows).
+                    let n = u32::from(sp.person());
+                    let (col, row) = (n % 10, n / 10);
+                    li().class("cast__one")
+                        .attr("data-reveal", "")
+                        .style(delay(i))
+                        .html(format!(
+                            r#"<span class="cast__face" role="img" aria-label="{name}" style="background-position:{:.4}% {:.4}%"></span><div><h3>{name}</h3><p>{}</p></div>"#,
+                            col as f32 * 100.0 / 9.0,
+                            row as f32 * 100.0 / 24.0,
+                            escape(role),
+                            name = escape(koru_core::tales::speaker(*sp, gl)),
+                        ))
+                },
+            ))),
+    )
+}
+
 fn creatures(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
     section()
@@ -1096,6 +1141,7 @@ pub fn home(ctx: &Ctx<'_>) -> Page {
         .child(game(ctx))
         .child(creatures(ctx))
         .child(gallery(ctx))
+        .child(story(ctx))
         .child(access(ctx))
         .child(systems(ctx))
         .child(tech(ctx))

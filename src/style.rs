@@ -376,6 +376,11 @@ button{font:inherit;color:inherit}
 .gquest strong{color:var(--sun)}
 .gquest__icon{font-size:1.5rem;line-height:1}
 .grival{font-weight:700;letter-spacing:.04em;color:var(--sun)}
+.cast{list-style:none;margin:2rem 0 0;padding:0;display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))}
+.cast__one{display:flex;gap:1rem;align-items:center;padding:1rem;border-radius:var(--radius-sm);background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.cast__one h3{margin:0 0 .25rem;font-size:1.1rem}
+.cast__one p{margin:0;line-height:1.45;opacity:.9}
+.cast__face{flex:0 0 4.5rem;aspect-ratio:3/4;border-radius:.6rem;background-color:var(--bg);background-image:url(../people/everyone.jpg?v=5);background-size:1000% 2500%}
 .gquest__chapter{opacity:.8;font-weight:600;white-space:nowrap}
 .grecap{border-radius:var(--radius-sm);border:1px solid rgba(255,212,92,.3);padding:.2rem .9rem;overflow-wrap:anywhere}
 .grecap:has(.grecap__list:empty){display:none}
