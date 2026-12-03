@@ -23,7 +23,8 @@ namespace Koru
         public string Stage() { return KoruNative.Take(KoruNative.koru_game_stage(game)); }
         /// The little map around the player, turned so that the camera looks up (an image
         /// to free with `koru_view_image_free`).
-        public IntPtr MapImage(uint size, float turn) { return KoruNative.koru_game_map_image(game, size, turn); }
+        /// The map around the player (radius in metres: 60 little, 160 big), as an image.
+        public IntPtr MapImage(uint size, float turn, float radius) { return KoruNative.koru_game_map_image(game, size, turn, radius); }
         public bool SetLanguage(string code) { return KoruNative.koru_game_set_lang(game, KoruNative.Utf8(code)); }
         /// The game itself, for the director of the 3D world (koru_director_show).
         public IntPtr Handle { get { return game; } }

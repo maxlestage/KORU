@@ -71,7 +71,7 @@ namespace Koru
         [DllImport(Lib)] public static extern void koru_view_free(IntPtr model);
         [DllImport(Lib)] public static extern void koru_view_pose(uint anim, float phase, float amount, float time, [MarshalAs(UnmanagedType.I1)] bool calm, [Out] float[] pose);
         [DllImport(Lib)] public static extern IntPtr koru_view_image(byte[] name, uint size);
-        [DllImport(Lib)] public static extern IntPtr koru_game_map_image(IntPtr game, uint size, float turn);
+        [DllImport(Lib)] public static extern IntPtr koru_game_map_image(IntPtr game, uint size, float turn, float radius);
         [DllImport(Lib)] public static extern uint koru_view_image_size(IntPtr image);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_view_image_copy(IntPtr image, [Out] byte[] rgba);
         [DllImport(Lib)] public static extern void koru_view_image_free(IntPtr image);
@@ -97,7 +97,7 @@ namespace Koru
         [DllImport(Lib)] public static extern IntPtr koru_director_steer(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern void koru_director_drive(IntPtr director, float x, float y);
         [DllImport(Lib)] public static extern IntPtr koru_director_settle(IntPtr director);
-        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_head_for_map(IntPtr director, float u, float v, float turn);
+        [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_head_for_map(IntPtr director, float u, float v, float turn, float radius);
         [DllImport(Lib)] public static extern void koru_director_stop_heading(IntPtr director);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_guide(IntPtr director, [Out] float[] stick);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
@@ -154,7 +154,8 @@ namespace Koru
         public string Stage() { return KoruNative.Take(KoruNative.koru_game_stage(game)); }
         /// The little map around the player, turned so that the camera looks up (an image
         /// to free with `koru_view_image_free`).
-        public IntPtr MapImage(uint size, float turn) { return KoruNative.koru_game_map_image(game, size, turn); }
+        /// The map around the player (radius in metres: 60 little, 160 big), as an image.
+        public IntPtr MapImage(uint size, float turn, float radius) { return KoruNative.koru_game_map_image(game, size, turn, radius); }
         public bool SetLanguage(string code) { return KoruNative.koru_game_set_lang(game, KoruNative.Utf8(code)); }
         /// The game itself, for the director of the 3D world (koru_director_show).
         public IntPtr Handle { get { return game; } }
@@ -186,7 +187,7 @@ namespace Koru
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string bag; public string bag_empty; public string bag_nothing_now; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string bag; public string bag_empty; public string bag_nothing_now; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
@@ -230,6 +231,8 @@ namespace Koru
         Vector2 rosterScroll;
         Vector2 settingsScroll;
         bool storyOpen;
+        /// The big map over the world: a bigger touch to choose where to go.
+        bool bigMapOpen;
         bool bagOpen;
         Vector2 bagScroll;
         // A button that draws nothing: the story banner can be touched.
@@ -305,6 +308,7 @@ namespace Koru
         {
             state = now;
             mapStale = true;
+            bigMapStale = true;
             scene.Haptics = state.settings == null || state.settings.haptics;
             scene.Show(client);
         }
@@ -443,6 +447,67 @@ namespace Koru
             return b.ToString().Trim();
         }
 
+        /// How the camera looks, as the maps turn: the way it looks is up.
+        float CameraTurn(float otherwise)
+        {
+            var cam = Camera.main;
+            if (cam == null) return otherwise;
+            var f = cam.transform.forward;
+            if (f.x * f.x + f.z * f.z <= 1e-6f) return otherwise;
+            return -90f - Mathf.Atan2(-f.z, f.x) * Mathf.Rad2Deg;
+        }
+
+        Texture2D bigMapTexture;
+        float bigMapTurn;
+        bool bigMapStale = true;
+
+        /// The big map (160 m around), over the world: a touch on it and the character
+        /// walks there on its own.
+        void BigMapScreen(Rect safe, float u, float pad, bool left, KoruLabelsDto labels)
+        {
+            var area = new Rect(safe.x + pad, safe.y + pad, safe.width - pad * 2, safe.height - pad * 2);
+            GUI.Box(area, GUIContent.none, panel);
+            float bw = Mathf.Min(area.width * 0.4f, u * 5f);
+            var close = new Rect(left ? area.x + pad : area.xMax - pad - bw, area.y + pad, bw, u * 1.4f);
+            if (GUI.Button(close, labels.close ?? "×", main)) { bigMapOpen = false; return; }
+            GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.big_map, title);
+            GUI.Label(new Rect(area.x + pad * 2, close.yMax + pad, area.width - pad * 4, u * 1.2f), labels.big_map_help, small);
+            float top = close.yMax + pad * 2 + u * 1.2f;
+            float side = Mathf.Min(area.width - pad * 4, area.yMax - top - pad * 2);
+            var r = new Rect(area.center.x - side * 0.5f, top, side, side);
+            var e = Event.current;
+            if (e != null && e.type == EventType.Repaint && (bigMapStale || bigMapTexture == null))
+            {
+                bigMapTurn = CameraTurn(bigMapTurn);
+                var handle = client.MapImage(512, bigMapTurn, 160f);
+                if (handle != IntPtr.Zero)
+                {
+                    int s = (int)KoruNative.koru_view_image_size(handle);
+                    var rgba = new byte[s * s * 4];
+                    KoruNative.koru_view_image_copy(handle, rgba);
+                    KoruNative.koru_view_image_free(handle);
+                    if (bigMapTexture == null) bigMapTexture = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                    bigMapTexture.LoadRawTextureData(rgba);
+                    bigMapTexture.Apply();
+                }
+                bigMapStale = false;
+            }
+            if (bigMapTexture != null) GUI.DrawTexture(r, bigMapTexture, ScaleMode.ScaleToFit);
+            if (e != null && e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
+            {
+                float half = Mathf.Max(1f, r.width * 0.5f);
+                float tu = (e.mousePosition.x - r.center.x) / half;
+                float tv = (e.mousePosition.y - r.center.y) / half;
+                if (scene.HeadForMap(tu, tv, bigMapTurn, 160f))
+                {
+                    cruising = false;
+                    bigMapOpen = false;
+                    mapStale = true;
+                    e.Use();
+                }
+            }
+        }
+
         Texture2D mapTexture;
         float mapTurn, mapTime = -1f;
         bool mapStale = true;
@@ -454,17 +519,11 @@ namespace Koru
             if (client == null) return;
             if (Event.current != null && Event.current.type == EventType.Repaint)
             {
-                float turn = mapTurn;
-                var cam = Camera.main;
-                if (cam != null)
-                {
-                    var f = cam.transform.forward;
-                    if (f.x * f.x + f.z * f.z > 1e-6f) turn = -90f - Mathf.Atan2(-f.z, f.x) * Mathf.Rad2Deg;
-                }
+                float turn = CameraTurn(mapTurn);
                 bool turned = Mathf.Abs(Mathf.DeltaAngle(turn, mapTurn)) > 2f && Time.time - mapTime > 0.2f;
                 if (mapStale || turned || mapTexture == null)
                 {
-                    var handle = client.MapImage(192, turn);
+                    var handle = client.MapImage(192, turn, 60f);
                     if (handle != IntPtr.Zero)
                     {
                         int s = (int)KoruNative.koru_view_image_size(handle);
@@ -488,7 +547,7 @@ namespace Koru
                 float half = Mathf.Max(1f, r.width * 0.5f);
                 float tu = (e.mousePosition.x - r.center.x) / half;
                 float tv = (e.mousePosition.y - r.center.y) / half;
-                if (scene.HeadForMap(tu, tv, mapTurn))
+                if (scene.HeadForMap(tu, tv, mapTurn, 60f))
                 {
                     cruising = false;
                     mapStale = true;
@@ -608,6 +667,11 @@ namespace Koru
                 BagScreen(safe, u, pad, left, labels);
                 return;
             }
+            if (bigMapOpen && !state.in_battle)
+            {
+                BigMapScreen(safe, u, pad, left, labels);
+                return;
+            }
             if (storyOpen)
             {
                 StoryScreen(safe, u, pad, left, labels);
@@ -637,6 +701,9 @@ namespace Koru
             if (GUI.Button(settingsRect, "Aa", button)) settingsOpen = true;
             var bagRect = new Rect(handRect.x, settingsRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
             if (GUI.Button(bagRect, labels.bag ?? "Sac", button)) { bagOpen = true; bagScroll = Vector2.zero; }
+            // The big map, out of battles: a bigger touch to choose where to go.
+            var bigMapRect = new Rect(handRect.x, bagRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
+            if (!state.in_battle && GUI.Button(bigMapRect, labels.big_map ?? "Carte", button)) { bigMapOpen = true; bigMapStale = true; }
 
             float y = top.yMax + pad;
             GUI.Label(new Rect(safe.x + pad * 2, y, safe.width - pad * 4, u * 0.8f), state.zone_name + " · " + state.place_name, small);
@@ -706,7 +773,7 @@ namespace Koru
             if (!state.in_battle && lit < 0)
             {
                 float ms = u * 4f;
-                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, bagRect.yMax + pad), ms, ms);
+                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, bigMapRect.yMax + pad), ms, ms);
                 if (mr.yMax < safe.yMax - u * 10f) Minimap(mr);
             }
 
@@ -1420,10 +1487,10 @@ namespace Koru
 
         /// A touch on the little map (u, v from -1 to 1, right and down; the map turned by
         /// `turn` degrees): the character walks there on its own. False off the round map.
-        public bool HeadForMap(float u, float v, float turn)
+        public bool HeadForMap(float u, float v, float turn, float radius)
         {
             Wake();
-            return director != IntPtr.Zero && KoruNative.koru_director_head_for_map(director, u, v, turn);
+            return director != IntPtr.Zero && KoruNative.koru_director_head_for_map(director, u, v, turn, radius);
         }
 
         /// Forgets the place of the little map (the joystick takes over).
@@ -2090,7 +2157,7 @@ static class Program
             string step = KoruNative.Take(KoruNative.koru_director_steer(director, 0f, 1f));
             if (step == null || !step.Contains("walk")) return Fail("steer: " + step);
             var guide = new float[2];
-            if (!KoruNative.koru_director_head_for_map(director, 0f, -0.5f, 0f)) return Fail("map touch");
+            if (!KoruNative.koru_director_head_for_map(director, 0f, -0.5f, 0f, 160f)) return Fail("map touch");
             if (!KoruNative.koru_director_guide(director, guide) || guide[0] * guide[0] + guide[1] * guide[1] < 0.5f) return Fail("guide");
             KoruNative.koru_director_stop_heading(director);
             if (KoruNative.koru_director_guide(director, guide)) return Fail("stop heading");

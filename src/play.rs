@@ -241,6 +241,7 @@ pub fn play(props: &str) -> Node {
     // The bag, open over the world, and what is in it (it changes with the game, not at
     // every step).
     let bag_open = use_state(false);
+    let big_map = use_state(false);
     let bag = memo(move || game.with(|g| g.bag()));
     // Scanning: the time now, and when the buttons started lighting up in turn.
     let now = use_state(0.0f64);
@@ -613,7 +614,56 @@ pub fn play(props: &str) -> Node {
                         .class("gmap")
                         .attr("role", "img")
                         .attr("aria-label", text::ui("map", gl))
-                        .html_dyn(move || game.with(|g| map_svg(g, gl))),
+                        .html_dyn(move || game.with(|g| map_svg(g, gl, koru_view::map::RADIUS))),
+                )
+                // The big map: a button under the bag; open, 160 m around over the world,
+                // big enough to touch where to go with a hand that is not precise.
+                .child(
+                    button()
+                        .class("gbigmapbtn")
+                        .attr("type", "button")
+                        .attr("aria-label", text::ui("big_map", gl))
+                        .attr("title", text::ui("big_map", gl))
+                        .attr_dyn("aria-expanded", move || big_map.get().to_string())
+                        .on_click(move |_e| big_map.update(|o| *o = !*o))
+                        .child(span().attr("aria-hidden", "true").text("🗺️")),
+                )
+                .child(
+                    div()
+                        .class("gbagpanel gbigmap")
+                        .class_if("is-open", move || big_map.get())
+                        .attr("role", "dialog")
+                        .attr("aria-label", text::ui("big_map", gl))
+                        .child(
+                            div()
+                                .class("gbagpanel__head")
+                                .child(h3().text(format!("🗺️ {}", text::ui("big_map", gl))))
+                                .child(
+                                    button()
+                                        .class("gmini")
+                                        .attr("type", "button")
+                                        .on_click(move |_e| big_map.set(false))
+                                        .text(text::ui("close", gl)),
+                                ),
+                        )
+                        .child(p().class("gsmall").text(text::ui("big_map_help", gl)))
+                        .child(
+                            div()
+                                .class("gbigmap__map")
+                                .attr("role", "img")
+                                .attr("aria-label", text::ui("big_map_help", gl))
+                                .html_dyn(move || {
+                                    if big_map.get() {
+                                        game.with(|g| map_svg(g, gl, koru_view::map::BIG_RADIUS))
+                                    } else {
+                                        String::new()
+                                    }
+                                })
+                                .on_mount(move |_el| {
+                                    #[cfg(target_arch = "wasm32")]
+                                    map_touch(_el, koru_view::map::BIG_RADIUS, play_first, move || big_map.set(false));
+                                }),
+                        ),
                 )
                 // The view, beside the joystick, for one hand: turn it, bring it closer or
                 // further (a drag and a pinch on the world do the same).
@@ -1120,15 +1170,15 @@ fn item_emoji(item: ItemId) -> &'static str {
 
 /// The little map around the player, as SVG (drawn by `koru_view::map`), the way the
 /// camera looks up.
-fn map_svg(game: &Game, lang: GameLang) -> String {
+fn map_svg(game: &Game, lang: GameLang, radius: f32) -> String {
     #[cfg(target_arch = "wasm32")]
     let (map, turn) = {
-        let mut map = koru_view::map::minimap(game);
+        let mut map = koru_view::map::map_around(game, radius);
         map.goal = crate::client::world3d::goal();
         (map, crate::client::world3d::heading())
     };
     #[cfg(not(target_arch = "wasm32"))]
-    let (map, turn) = (koru_view::map::minimap(game), 0.0f32);
+    let (map, turn) = (koru_view::map::map_around(game, radius), 0.0f32);
     koru_view::map::svg(&map, turn, lang)
 }
 
@@ -1173,6 +1223,35 @@ fn cruise(on: bool, play: impl Fn(Vec<Command>)) {
 /// The joystick and the arrow keys: while one is held, the character keeps walking that
 /// way, a step every quarter of a second. Let go while walking on its own, it goes on
 /// straight ahead of the view.
+/// A touch on a map of `radius` metres (the little one, the big one): the character walks
+/// there on its own; then `done`.
+#[cfg(target_arch = "wasm32")]
+fn map_touch(
+    map: &web_sys::Element,
+    radius: f32,
+    play: impl Fn(Vec<Command>) + Copy + 'static,
+    done: impl Fn() + 'static,
+) {
+    let target = map.clone();
+    crate::client::on::<web_sys::PointerEvent>(map, "pointerdown", false, move |e| {
+        e.prevent_default();
+        let r = target.get_bounding_client_rect();
+        let half = (r.width().min(r.height()) / 2.0).max(1.0);
+        let u = ((f64::from(e.client_x()) - r.left() - r.width() / 2.0) / half) as f32;
+        let v = ((f64::from(e.client_y()) - r.top() - r.height() / 2.0) / half) as f32;
+        if u.hypot(v) > 1.0 {
+            return;
+        }
+        if CRUISE.with(std::cell::Cell::get) {
+            cruise(false, play);
+        }
+        let turn = crate::client::world3d::heading();
+        let [east, north] = koru_view::map::from_map(u, v, turn, radius);
+        crate::client::world3d::head_for(east, north);
+        done();
+    });
+}
+
 #[cfg(target_arch = "wasm32")]
 fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
     use std::cell::Cell;
@@ -1308,22 +1387,7 @@ fn stick(el: web_sys::Element, play: impl Fn(Vec<Command>) + Copy + 'static) {
     }
     // A touch on the little map: the character walks there on its own.
     if let Ok(Some(map)) = crate::client::document().query_selector(".gmap") {
-        let target = map.clone();
-        crate::client::on::<web_sys::PointerEvent>(&map, "pointerdown", false, move |e| {
-            e.prevent_default();
-            let r = target.get_bounding_client_rect();
-            let half = (r.width() / 2.0).max(1.0);
-            let u = ((f64::from(e.client_x()) - r.left() - half) / half) as f32;
-            let v = ((f64::from(e.client_y()) - r.top() - half) / half) as f32;
-            if u.hypot(v) > 1.0 {
-                return;
-            }
-            if CRUISE.with(Cell::get) {
-                cruise(false, play);
-            }
-            let [east, north] = koru_view::map::from_map(u, v, crate::client::world3d::heading());
-            crate::client::world3d::head_for(east, north);
-        });
+        map_touch(&map, koru_view::map::RADIUS, play, || {});
     }
     crate::client::every(250, move || {
         let (mut x, mut y) = if held.get() { push.get() } else { keys.get() };

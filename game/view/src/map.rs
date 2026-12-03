@@ -8,10 +8,15 @@ use koru_core::text::Lang;
 use koru_core::world::{self, Point};
 use serde::Serialize;
 
-/// How far the map shows, in metres.
+/// How far the little map shows, in metres.
 pub const RADIUS: f32 = 60.0;
 
-/// The size of a cell of water on the map, in metres.
+/// How far the big map shows, in metres (opened over the world, to choose where to go
+/// with a bigger touch).
+pub const BIG_RADIUS: f32 = 160.0;
+
+/// The size of a cell of water on the little map, in metres (larger on a bigger map, in
+/// the same proportion).
 pub const WATER_CELL: f32 = 6.0;
 
 /// What a mark is.
@@ -43,7 +48,9 @@ pub struct Spot {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct MiniMap {
     pub radius: f32,
-    /// The deep water around: the centres of cells of [`WATER_CELL`] metres.
+    /// The size of a cell of water, in metres ([`WATER_CELL`] on the little map).
+    pub cell: f32,
+    /// The deep water around: the centres of cells of `cell` metres.
     pub water: Vec<[f32; 2]>,
     pub spots: Vec<Spot>,
     /// Where the player asked to go by touching the map (metres east and north), if
@@ -52,22 +59,28 @@ pub struct MiniMap {
 }
 
 /// Where a touch on the map takes the player: `u`, `v` from −1 to 1 across the map
-/// (from its middle, right and down), on a map turned by `turn` degrees. Metres east and
-/// north of the player.
-pub fn from_map(u: f32, v: f32, turn: f32) -> [f32; 2] {
-    let k = 46.0 / RADIUS;
+/// (from its middle, right and down), on a map of `radius` metres turned by `turn`
+/// degrees. Metres east and north of the player.
+pub fn from_map(u: f32, v: f32, turn: f32, radius: f32) -> [f32; 2] {
+    let k = 46.0 / radius.max(1.0);
     let (x, y) = (u * 50.0, v * 50.0);
     let (s, c) = (-turn).to_radians().sin_cos();
     let (cx, cy) = (x * c - y * s, x * s + y * c);
     [cx / k, -cy / k]
 }
 
-/// The map around the player now.
+/// The little map around the player now.
 pub fn minimap(game: &Game) -> MiniMap {
+    map_around(game, RADIUS)
+}
+
+/// The map of `radius` metres around the player now.
+pub fn map_around(game: &Game, radius: f32) -> MiniMap {
+    let radius = radius.clamp(10.0, 400.0);
     let me = game.position;
     let rel = |p: Point| [(p[0] - me[0]) as f32 / 10.0, (p[1] - me[1]) as f32 / 10.0];
-    let inside = |a: [f32; 2]| a[0].hypot(a[1]) <= RADIUS;
-    let reach = (RADIUS * 10.0) as i32 + 60;
+    let inside = |a: [f32; 2]| a[0].hypot(a[1]) <= radius;
+    let reach = (radius * 10.0) as i32 + 60;
     let mut spots = Vec::new();
     for s in koru_core::story::settlements_near(me, reach) {
         let at = rel(s.at);
@@ -125,8 +138,8 @@ pub fn minimap(game: &Game) -> MiniMap {
     if let Some((p, _)) = game.story_target() {
         let mut at = rel(p);
         let d = at[0].hypot(at[1]);
-        if d > RADIUS * 0.92 {
-            at = [at[0] / d * RADIUS * 0.92, at[1] / d * RADIUS * 0.92];
+        if d > radius * 0.92 {
+            at = [at[0] / d * radius * 0.92, at[1] / d * radius * 0.92];
         }
         spots.push(Spot {
             mark: Mark::Story,
@@ -135,20 +148,22 @@ pub fn minimap(game: &Game) -> MiniMap {
     }
     // The deep water around, cell by cell.
     let mut water = Vec::new();
-    let n = (RADIUS / WATER_CELL).ceil() as i32;
-    let cell = (WATER_CELL * 10.0) as i32;
+    let size = WATER_CELL * radius / RADIUS;
+    let n = (radius / size).ceil() as i32;
+    let cell = (size * 10.0) as i32;
     let (ox, oz) = (me[0].div_euclid(cell), me[1].div_euclid(cell));
     for i in -n..=n {
         for j in -n..=n {
             let p = [(ox + i) * cell + cell / 2, (oz + j) * cell + cell / 2];
             let at = rel(p);
-            if at[0].hypot(at[1]) <= RADIUS + WATER_CELL && world::deep_water(p) {
+            if at[0].hypot(at[1]) <= radius + size && world::deep_water(p) {
                 water.push(at);
             }
         }
     }
     MiniMap {
-        radius: RADIUS,
+        radius,
+        cell: size,
         water,
         spots,
         goal: None,
@@ -198,7 +213,7 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
     let mut out = format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100" aria-hidden="true"><defs><clipPath id="gmap-clip"><circle r="47"/></clipPath></defs><circle r="47" fill="#1c4a34" fill-opacity="0.82"/><g clip-path="url(#gmap-clip)"><g class="gmap__turn" transform="rotate({turn:.1})">"##
     );
-    let c = WATER_CELL * k;
+    let c = map.cell * k;
     for w in &map.water {
         out.push_str(&format!(
             r##"<rect x="{:.1}" y="{:.1}" width="{c:.1}" height="{c:.1}" rx="{:.1}" fill="#4aa3d8"/>"##,
@@ -316,16 +331,36 @@ mod tests {
             let (x, y) = (20.0 * k, -10.0 * k);
             let (s, c) = turn.to_radians().sin_cos();
             let (sx, sy) = (x * c - y * s, x * s + y * c);
-            let at = from_map(sx / 50.0, sy / 50.0, turn);
+            let at = from_map(sx / 50.0, sy / 50.0, turn, RADIUS);
             assert!(
                 (at[0] - 20.0).abs() < 0.01 && (at[1] - 10.0).abs() < 0.01,
                 "{turn} {at:?}"
             );
         }
+        // On the big map, the same touch is further away.
+        let far = from_map(0.0, -0.5, 0.0, BIG_RADIUS);
+        let near = from_map(0.0, -0.5, 0.0, RADIUS);
+        assert!(far[1] > near[1] * 2.0 && near[1] > 0.0);
         // The goal shows as a ring.
         let mut map = minimap(&Game::new(21));
         map.goal = Some([10.0, 0.0]);
         assert!(svg(&map, 0.0, Lang::Fr).contains(r#"r="4.2""#));
+    }
+
+    #[test]
+    fn the_big_map_shows_further() {
+        let game = Game::new(21);
+        let (small, big) = (minimap(&game), map_around(&game, BIG_RADIUS));
+        assert_eq!(big.radius, BIG_RADIUS);
+        assert!(big.cell > small.cell);
+        assert!(big.spots.len() >= small.spots.len());
+        // Everything on the little map is on the big one too.
+        for s in &small.spots {
+            if s.mark != Mark::Story {
+                assert!(big.spots.contains(s), "{s:?}");
+            }
+        }
+        assert!(svg(&big, 0.0, Lang::Fr).len() < 60_000);
     }
 
     #[test]

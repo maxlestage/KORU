@@ -351,6 +351,12 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
                 "Nothing to do with it right now.",
                 "Nada que hacer con esto por ahora.",
             ],
+            "big_map" => ["Grande carte", "Big map", "Mapa grande"],
+            "big_map_help" => [
+                "Touche un endroit : tu y vas tout seul.",
+                "Touch a place: you walk there on your own.",
+                "Toca un lugar: vas allí solo.",
+            ],
             "map" => [
                 "Carte des environs : touche un endroit pour y aller",
                 "Map of the surroundings: touch a place to go there",
@@ -595,12 +601,14 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 27] = [
+pub const UI_KEYS: [&str; 29] = [
     "story_recap",
     "listen_again",
     "more_actions",
     "auto_walk",
     "map",
+    "big_map",
+    "big_map_help",
     "bag",
     "bag_empty",
     "bag_nothing_now",

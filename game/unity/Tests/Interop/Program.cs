@@ -106,7 +106,7 @@ static class Program
             string step = KoruNative.Take(KoruNative.koru_director_steer(director, 0f, 1f));
             if (step == null || !step.Contains("walk")) return Fail("steer: " + step);
             var guide = new float[2];
-            if (!KoruNative.koru_director_head_for_map(director, 0f, -0.5f, 0f)) return Fail("map touch");
+            if (!KoruNative.koru_director_head_for_map(director, 0f, -0.5f, 0f, 160f)) return Fail("map touch");
             if (!KoruNative.koru_director_guide(director, guide) || guide[0] * guide[0] + guide[1] * guide[1] < 0.5f) return Fail("guide");
             KoruNative.koru_director_stop_heading(director);
             if (KoruNative.koru_director_guide(director, guide)) return Fail("stop heading");

@@ -316,6 +316,12 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   direction est calculée en Rust (`Director::head_for`, `Director::guide`,
   `map::from_map`) ; Unity l'appelle par `koru_director_head_for_map` et
   `koru_director_guide`.
+- **Une grande carte** : le bouton 🗺️ sous le sac ouvre, par-dessus le monde, une carte
+  de 160 m autour (au lieu de 60), grande comme l'écran : un toucher moins précis suffit
+  pour choisir où aller, et elle se referme quand le personnage part. Même dessin en Rust
+  (`map::map_around`, `map::BIG_RADIUS`) ; Unity l'ouvre avec son bouton « Carte »
+  (`koru_game_map_image` et `koru_director_head_for_map` prennent le rayon), iOS avec
+  `mapImage(size:turn:radius:)`.
 - **Moins de batterie, moins de chaleur** : le monde 3D ne se redessine qu'à 30 images
   par seconde quand quelque chose bouge (marche, combat, caméra, un doigt sur l'écran),
   15 juste après, 10 quand tout est immobile depuis quelques secondes, et plus du tout

@@ -38,6 +38,10 @@ final class KoruKitTests: XCTestCase {
         // Round: clear in the corner, drawn in the middle.
         XCTAssertEqual(map.rgba[3], 0)
         XCTAssertGreaterThan(map.rgba[(48 * 96 + 48) * 4 + 3], 200)
+        // The big map: further around, another drawing.
+        let big = try XCTUnwrap(game.mapImage(size: 96, turn: 30, radius: KoruGame.bigMapRadius))
+        XCTAssertEqual(big.size, 96)
+        XCTAssertNotEqual(big.rgba, map.rgba)
     }
 
     func testRefusesACommandThatDoesNotFit() throws {
