@@ -570,6 +570,7 @@ html.calm .gstage:has(.gworld.is-live) .ghint,.game.is-calm .gstage:has(.gworld.
 .gbagpanel.is-open{display:grid;gap:.5rem;position:absolute;z-index:8;left:.6rem;right:.6rem;top:.6rem;max-height:calc(100% - 1.2rem);overflow:auto;padding:.8rem;border-radius:1.2rem;background:rgba(8,30,28,.95);border:1px solid var(--line);overscroll-behavior:contain}
 .gbagpanel__head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
 .gbagpanel__head h3{margin:0;font-size:1.2rem}
+.gcoins{margin-left:auto;padding:.2rem .6rem;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-weight:700;white-space:nowrap}
 .gbagpanel__list{display:grid;gap:.5rem}
 .gbagpanel__pocket{margin:.4rem 0 0;font-size:.95rem;color:var(--sun)}
 .gbagitem{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.6rem;align-items:start;padding:.55rem;border-radius:1rem;background:var(--surface);border:1px solid var(--line)}

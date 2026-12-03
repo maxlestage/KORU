@@ -115,6 +115,16 @@ pub enum Command {
         from: usize,
         to: usize,
     },
+    /// Near a merchant: buy one of what they sell.
+    Buy {
+        id: u32,
+        item: ItemId,
+    },
+    /// Near a merchant: sell one of something of the bag.
+    Sell {
+        id: u32,
+        item: ItemId,
+    },
     /// Outside battles: a creature of the team is put away (it stays in the team and
     /// comes out to fight, but no longer follows through the world), or comes out again.
     Stow {
@@ -311,6 +321,18 @@ pub enum Event {
         species: SpeciesId,
         stage: u8,
     },
+    /// Coins earned (a battle won, a quest done).
+    Earned {
+        coins: u32,
+    },
+    Bought {
+        item: ItemId,
+        coins: u32,
+    },
+    Sold {
+        item: ItemId,
+        coins: u32,
+    },
     /// A creature of the team was put away, or came out to follow again.
     Stowed {
         species: SpeciesId,
@@ -342,6 +364,7 @@ pub enum GameError {
     TeamFull,
     LastCreature,
     Locked,
+    NotEnoughCoins,
 }
 
 impl std::fmt::Display for GameError {
@@ -351,6 +374,14 @@ impl std::fmt::Display for GameError {
 }
 
 impl std::error::Error for GameError {}
+
+/// Coins for a quest done.
+pub const QUEST_COINS: u32 = 30;
+
+/// Coins for calming a wild creature of this level (twice that for a rival).
+pub fn battle_coins(level: u16) -> u32 {
+    5 + u32::from(level)
+}
 
 /// A battle with a wild creature, which can end with a new friend.
 /// The mounts of a new game: the horse.
@@ -461,6 +492,9 @@ pub struct Game {
     /// again at once.
     #[serde(default)]
     pub spared: Option<u32>,
+    /// Coins, earned in battles and quests and by selling, spent at the merchants'.
+    #[serde(default)]
+    pub coins: u32,
 }
 
 /// The deep water of a lake within about 25 m of `p`, if there is one.
@@ -501,6 +535,7 @@ impl Game {
             mounts: first_mounts(),
             spared: None,
             mount: crate::data::Mount::Horse,
+            coins: 0,
         };
         let roll = game.rng.unit();
         game.team[0].sex = Some(crate::creature::Sex::of(SpeciesId::Fernu, roll));
@@ -938,6 +973,14 @@ impl Game {
             .ok_or(GameError::NotNeighbor)?;
         let chats = self.story.chats;
         self.story.chats += 1;
+        if crate::story::is_merchant(&npc) {
+            events.push(Event::Said {
+                id,
+                role: npc.role,
+                line: Line::Shop,
+            });
+            return Ok(());
+        }
         let line = match npc.role {
             Role::Villager { seed, .. } => Line::Villager(seed.wrapping_add(chats as u8)),
             Role::Story(sp) => match self.story.current() {
@@ -1127,6 +1170,7 @@ impl Game {
     /// now (offer a berry in a battle, give a tea or a seed to one of the team).
     pub fn bag(&self) -> Vec<BagEntry> {
         let mut uses: Vec<Command> = self.actions();
+        uses.extend(self.sell_actions());
         for slot in 0..self.team.len() {
             uses.extend(self.team_actions(slot));
         }
@@ -1140,9 +1184,9 @@ impl Game {
                 let mut actions: Vec<Command> = Vec::new();
                 for c in &uses {
                     let fits = match c {
-                        Command::Befriend { item: Some(i) } | Command::UseItem { item: i, .. } => {
-                            *i == item
-                        }
+                        Command::Befriend { item: Some(i) }
+                        | Command::UseItem { item: i, .. }
+                        | Command::Sell { item: i, .. } => *i == item,
                         _ => false,
                     };
                     if fits && !actions.contains(c) {
@@ -1233,6 +1277,31 @@ impl Game {
                         self.check_quests(&mut events);
                     }
                 }
+                return Ok(events);
+            }
+            Command::Buy { id, item } => {
+                self.merchant(id)?;
+                if !ItemId::FOR_SALE.contains(&item) {
+                    return Err(GameError::NotNow);
+                }
+                let coins = item.price();
+                if self.coins < coins {
+                    return Err(GameError::NotEnoughCoins);
+                }
+                self.coins -= coins;
+                self.add_item(item, 1);
+                events.push(Event::Bought { item, coins });
+                return Ok(events);
+            }
+            Command::Sell { id, item } => {
+                self.merchant(id)?;
+                if self.count(item) == 0 {
+                    return Err(GameError::NoItem);
+                }
+                self.take_item(item)?;
+                let coins = item.resale();
+                self.coins += coins;
+                events.push(Event::Sold { item, coins });
                 return Ok(events);
             }
             Command::Stow { slot, stowed } => {
@@ -1865,6 +1934,7 @@ impl Game {
                     self.battle = None;
                 }
             }
+            self.earn(battle_coins(level) * 2, events);
             for &f in &fighters {
                 self.reward(f, level, events);
             }
@@ -1878,6 +1948,7 @@ impl Game {
             battle.resting = true;
             let level = battle.wild.level;
             self.journal.calmed += 1;
+            self.earn(battle_coins(level), events);
             for &f in &fighters {
                 self.reward(f, level, events);
             }
@@ -1896,6 +1967,52 @@ impl Game {
                 first_time: false,
             });
         }
+    }
+
+    /// Coins for the player.
+    fn earn(&mut self, coins: u32, events: &mut Vec<Event>) {
+        if coins > 0 {
+            self.coins = self.coins.saturating_add(coins);
+            events.push(Event::Earned { coins });
+        }
+    }
+
+    /// The merchant `id`, if they are near.
+    fn merchant(&self, id: u32) -> Result<crate::story::Npc, GameError> {
+        if self.battle.is_some() {
+            return Err(GameError::NotNow);
+        }
+        let npc = self
+            .nearby_people()
+            .into_iter()
+            .find(|n| n.id == id)
+            .ok_or(GameError::NotNeighbor)?;
+        if !crate::story::is_merchant(&npc) {
+            return Err(GameError::NotNow);
+        }
+        Ok(npc)
+    }
+
+    /// The merchant near, if there is one.
+    pub fn merchant_near(&self) -> Option<crate::story::Npc> {
+        if self.battle.is_some() {
+            return None;
+        }
+        self.nearby_people()
+            .into_iter()
+            .find(crate::story::is_merchant)
+    }
+
+    /// What can be sold to the merchant near: one of each thing of the bag.
+    pub fn sell_actions(&self) -> Vec<Command> {
+        let Some(m) = self.merchant_near() else {
+            return Vec::new();
+        };
+        ItemId::ALL
+            .into_iter()
+            .filter(|i| self.count(*i) > 0)
+            .map(|item| Command::Sell { id: m.id, item })
+            .collect()
     }
 
     /// Experience and bond for the creature that played.
@@ -1948,6 +2065,7 @@ impl Game {
             }
             self.quests.done += 1;
             events.push(Event::QuestCompleted { quest });
+            self.earn(QUEST_COINS, events);
             for (item, count) in quest.def().reward {
                 self.add_item(*item, *count);
                 events.push(Event::Gained {
@@ -2160,6 +2278,14 @@ impl Game {
         for n in self.nearby_people().into_iter().take(2) {
             out.push(Command::Talk { id: n.id });
         }
+        // A merchant: what the coins can buy (selling is in the bag).
+        if let Some(m) = self.merchant_near() {
+            for item in ItemId::FOR_SALE {
+                if self.coins >= item.price() {
+                    out.push(Command::Buy { id: m.id, item });
+                }
+            }
+        }
         if self.lead().is_some() {
             for w in self.nearby_wilds().into_iter().take(3) {
                 out.push(Command::Approach { id: w.id });
@@ -2336,6 +2462,118 @@ fn choose_move(wild: &Creature, target: &Creature, healed: bool, rng: &mut Rng) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coins_are_earned_and_spent_at_the_merchants() {
+        let mut game = Game::new(4);
+        assert_eq!(game.coins, 0);
+        // Calming a wild creature pays.
+        let mut events = Vec::new();
+        game.earn(battle_coins(7), &mut events);
+        assert_eq!(game.coins, 12);
+        assert_eq!(events, [Event::Earned { coins: 12 }]);
+        // Away from the merchants: nothing to buy, nothing to sell.
+        game.add_item(ItemId::SourBerry, 2);
+        assert!(game.merchant_near().is_none());
+        assert!(game.sell_actions().is_empty());
+        // In Port-Koru, the second person in front of the houses keeps a shop.
+        let port = crate::story::settlement(crate::story::PORT_KORU).unwrap();
+        let people = crate::story::residents(&port);
+        let merchant = people[1];
+        assert!(crate::story::is_merchant(&merchant));
+        assert!(
+            !people
+                .iter()
+                .any(|n| n.id != merchant.id && crate::story::is_merchant(n))
+        );
+        game.position = merchant.at;
+        let m = game.merchant_near().expect("a merchant within reach");
+        let label = crate::text::action(&Command::Talk { id: m.id }, &game, crate::text::Lang::Fr);
+        assert!(label.starts_with("🪙"), "{label}");
+        let said = game.apply(Command::Talk { id: m.id }).unwrap();
+        assert!(said.iter().any(|e| matches!(
+            e,
+            Event::Said {
+                line: crate::story::Line::Shop,
+                ..
+            }
+        )));
+        // Twelve coins: a sweet berry, not a tea.
+        let buys: Vec<Command> = game
+            .actions()
+            .into_iter()
+            .filter(|c| matches!(c, Command::Buy { .. }))
+            .collect();
+        assert_eq!(
+            buys,
+            [Command::Buy {
+                id: m.id,
+                item: ItemId::SweetBerry
+            }]
+        );
+        let before = game.count(ItemId::SweetBerry);
+        let events = game.apply(buys[0].clone()).unwrap();
+        assert_eq!(
+            events,
+            [Event::Bought {
+                item: ItemId::SweetBerry,
+                coins: 10
+            }]
+        );
+        assert_eq!(game.coins, 2);
+        assert_eq!(game.count(ItemId::SweetBerry), before + 1);
+        assert_eq!(
+            game.apply(Command::Buy {
+                id: m.id,
+                item: ItemId::Tea
+            }),
+            Err(GameError::NotEnoughCoins)
+        );
+        assert_eq!(
+            game.apply(Command::Buy {
+                id: m.id,
+                item: ItemId::AwakeningSeed
+            }),
+            Err(GameError::NotNow),
+            "not for sale"
+        );
+        // Selling is offered in the bag, for half the price.
+        let sour = Command::Sell {
+            id: m.id,
+            item: ItemId::SourBerry,
+        };
+        assert!(game.sell_actions().contains(&sour));
+        let pocket = game.bag();
+        assert!(
+            pocket
+                .iter()
+                .any(|p| p.item == ItemId::SourBerry && p.actions.contains(&sour)),
+            "{pocket:?}"
+        );
+        assert_eq!(
+            game.apply(sour.clone()).unwrap(),
+            [Event::Sold {
+                item: ItemId::SourBerry,
+                coins: 7
+            }]
+        );
+        assert_eq!(game.coins, 9);
+        assert_eq!(game.count(ItemId::SourBerry), 1);
+        game.apply(sour.clone()).unwrap();
+        assert_eq!(game.apply(sour), Err(GameError::NoItem));
+        // Saved, and older saves start with none.
+        assert_eq!(Game::load(&game.save()).unwrap().coins, 16);
+        // Someone who is not a merchant buys nothing.
+        let other = people[2];
+        game.position = other.at;
+        assert_eq!(
+            game.apply(Command::Buy {
+                id: other.id,
+                item: ItemId::SweetBerry
+            }),
+            Err(GameError::NotNow)
+        );
+    }
 
     #[test]
     fn one_fitting_tea_per_hurt_creature_and_every_tea_on_its_card() {

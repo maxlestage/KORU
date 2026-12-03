@@ -103,6 +103,14 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
         Line::Ask(c) => ask(c, lang),
         Line::Chat(sp) => chat(sp, lang),
         Line::Villager(seed) => villager(seed, lang),
+        Line::Shop => pick(
+            lang,
+            [
+                "Bienvenue ! J'ai des baies et des tisanes. Et je rachète ce que tu trouves : ouvre ton sac pour vendre.",
+                "Welcome! I have berries and teas. And I buy back what you find: open your bag to sell.",
+                "¡Bienvenido! Tengo bayas y tisanas. Y compro lo que encuentres: abre tu bolsa para vender.",
+            ],
+        ),
         Line::RematchAsk => pick(
             lang,
             [

@@ -385,6 +385,12 @@ pub fn residents(s: &Settlement) -> Vec<Npc> {
         .collect()
 }
 
+/// Whether someone sells and buys things: in every village and town, the second person
+/// in front of the houses.
+pub fn is_merchant(npc: &Npc) -> bool {
+    npc.home.is_some() && npc.id % 16 == 2 && matches!(npc.role, Role::Villager { .. })
+}
+
 /// Mamie Aroha, at the camp.
 pub fn aroha() -> Npc {
     let c = world::region(PlaceId::Camp).center;
@@ -745,6 +751,8 @@ pub enum Line {
     RematchAsk,
     /// Kaï, beaten again.
     RematchWon,
+    /// A merchant: what they sell and buy.
+    Shop,
 }
 
 /// Where someone of the story waits for the player.

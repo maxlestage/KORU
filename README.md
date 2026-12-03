@@ -320,6 +320,13 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   sortir » (`Command::Stow`). Rangée, elle reste dans l'équipe et vient se battre, mais ne
   suit plus le personnage dans le monde ; on peut toutes les ranger. Sa carte affiche
   « 📦 Rangé » (site et Unity).
+- **De l'argent et des marchands** : on gagne des pièces 🪙 en calmant une créature
+  sauvage (5 + son niveau, le double contre Kaï) et à chaque quête finie (30). Dans
+  chaque village et chaque ville, une personne tient boutique (« 🪙 Boutique de… ») :
+  près d'elle, des boutons « Acheter » (baies et tisanes, selon les pièces qu'on a) ;
+  le sac propose « Vendre » pour chaque objet, à moitié prix, et reste ouvert pour
+  vendre plusieurs choses. Les pièces s'affichent en haut du sac (site et Unity) et
+  sont sauvegardées (`Game::coins`, `Command::Buy`, `Command::Sell`).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les

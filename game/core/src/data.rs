@@ -286,6 +286,30 @@ impl ItemId {
         ItemId::AwakeningSeed,
     ];
 
+    /// What a merchant asks for it, in coins; they buy it back for half.
+    pub fn price(self) -> u32 {
+        match self {
+            ItemId::SweetBerry => 10,
+            ItemId::SourBerry | ItemId::SpicyBerry => 15,
+            ItemId::Tea => 20,
+            ItemId::GreatTea => 50,
+            ItemId::AwakeningSeed => 300,
+        }
+    }
+
+    /// What a merchant gives for it.
+    pub fn resale(self) -> u32 {
+        self.price() / 2
+    }
+
+    /// What merchants sell.
+    pub const FOR_SALE: [ItemId; 4] = [
+        ItemId::SweetBerry,
+        ItemId::SourBerry,
+        ItemId::Tea,
+        ItemId::GreatTea,
+    ];
+
     /// The pocket of the bag it goes in.
     pub fn pocket(self) -> Pocket {
         match self {

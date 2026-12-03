@@ -353,6 +353,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             ],
             "big_map" => ["Grande carte", "Big map", "Mapa grande"],
             "stowed" => ["📦 Rangé", "📦 Put away", "📦 Guardado"],
+            "coins" => ["Pièces", "Coins", "Monedas"],
             "big_map_help" => [
                 "Touche un endroit : tu y vas tout seul.",
                 "Touch a place: you walk there on your own.",
@@ -602,8 +603,9 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 30] = [
+pub const UI_KEYS: [&str; 31] = [
     "story_recap",
+    "coins",
     "listen_again",
     "more_actions",
     "auto_walk",
@@ -1099,6 +1101,11 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                     "⚔ {} {who}",
                     pick(lang, ["Défier", "Challenge", "Desafiar a"])
                 )
+            } else if npc.is_some_and(|n| crate::story::is_merchant(&n)) {
+                format!(
+                    "🪙 {} {who}",
+                    pick(lang, ["Boutique de", "Shop of", "Tienda de"])
+                )
             } else {
                 format!(
                     "{} {who}",
@@ -1128,6 +1135,17 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             };
             format!("{verb} · {}", creature(*from))
         }
+        Command::Buy { item: i, .. } => format!(
+            "{} : {} · {} 🪙",
+            pick(lang, ["Acheter", "Buy", "Comprar"]),
+            lower_first(item(*i, lang)),
+            i.price()
+        ),
+        Command::Sell { item: i, .. } => format!(
+            "{} · +{} 🪙",
+            pick(lang, ["Vendre", "Sell", "Vender"]),
+            i.resale()
+        ),
         Command::Stow { slot, stowed } => format!(
             "{} · {}",
             if *stowed {
@@ -1446,6 +1464,21 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Fr => format!("{} sort et te suit.", name(*s, *stage)),
             Lang::En => format!("{} comes out and follows you.", name(*s, *stage)),
             Lang::Es => format!("{} sale y te sigue.", name(*s, *stage)),
+        },
+        Event::Earned { coins } => match lang {
+            Lang::Fr => format!("🪙 +{coins} pièces."),
+            Lang::En => format!("🪙 +{coins} coins."),
+            Lang::Es => format!("🪙 +{coins} monedas."),
+        },
+        Event::Bought { item: i, coins } => match lang {
+            Lang::Fr => format!("Tu achètes {} pour {coins} pièces.", lower_first(item(*i, lang))),
+            Lang::En => format!("You buy {} for {coins} coins.", lower_first(item(*i, lang))),
+            Lang::Es => format!("Compras {} por {coins} monedas.", lower_first(item(*i, lang))),
+        },
+        Event::Sold { item: i, coins } => match lang {
+            Lang::Fr => format!("Tu vends {} : +{coins} pièces.", lower_first(item(*i, lang))),
+            Lang::En => format!("You sell {}: +{coins} coins.", lower_first(item(*i, lang))),
+            Lang::Es => format!("Vendes {}: +{coins} monedas.", lower_first(item(*i, lang))),
         },
         Event::JoinedTeam { species: s, stage } => match lang {
             Lang::Fr => format!("{} rejoint l'équipe !", name(*s, *stage)),
