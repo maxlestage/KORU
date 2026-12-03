@@ -127,6 +127,9 @@ pub fn model(key: &str) -> Option<Model> {
             environment: None,
         });
     }
+    if let Some(stage) = key.strip_prefix("great_koru:") {
+        return Some(crate::great::great_koru(stage.parse().ok()?));
+    }
     crate::model::particle(key)
 }
 
@@ -228,6 +231,8 @@ pub struct Director {
     /// The people around, and who the story leads to.
     people: Vec<koru_core::story::Npc>,
     story_speaker: Option<koru_core::story::Speaker>,
+    /// How far the story is (the Great Koru unfurls with it).
+    story_chapter: u8,
     /// The species the player has already befriended: a heart floats over them.
     friends: std::collections::BTreeSet<String>,
     /// Whether the character walked during the last step.
@@ -281,6 +286,7 @@ impl Director {
             orbit: 0.0,
             people: Vec::new(),
             story_speaker: None,
+            story_chapter: 0,
             walking: false,
             swimming: false,
             stride: 0.0,
@@ -336,6 +342,7 @@ impl Director {
         self.character = game.settings.character;
         self.people = koru_core::story::people_near(game.position, 900, game.story.chapter);
         self.story_speaker = game.story.current().map(|c| c.speaker);
+        self.story_chapter = game.story.chapter;
         self.friends = game
             .journal
             .befriended
@@ -795,6 +802,23 @@ impl Director {
                 ));
             }
         }
+        // The Great Koru, by the camp: as unfurled as the story is far along.
+        {
+            let [gx, gz] = koru_core::story::GREAT_KORU;
+            let (x, z) = (gx as f32 / 10.0, gz as f32 / 10.0);
+            let at = [x, ground_height(x, z) - 0.15, z];
+            let d = sub(at, eye);
+            if dot(d, d) < 160.0 * 160.0 {
+                let stage = self.story_chapter.min(crate::great::STAGES);
+                out.push(draw(
+                    format!("great_koru:{stage}"),
+                    at,
+                    [0.0, 0.0, 0.0],
+                    1.0,
+                    tf,
+                ));
+            }
+        }
         // Over a creature already befriended, a small heart: no need to meet it again.
         for a in self.wilds.values() {
             let species = a.key.split(':').nth(1).unwrap_or("");
@@ -1084,6 +1108,12 @@ mod tests {
         assert!(draws.iter().any(|x| x.key == "creature:fernu:0"));
         assert!(draws.iter().any(|x| x.key.starts_with("person:")));
         assert!(draws.iter().any(|x| x.key.starts_with("life:")));
+        // The Great Koru by the camp, curled up at the start.
+        assert!(
+            draws.iter().any(|x| x.key == "great_koru:0"),
+            "{:?}",
+            draws.iter().map(|x| &x.key).collect::<Vec<_>>()
+        );
         for x in &draws {
             assert!(model(&x.key).is_some(), "{}", x.key);
         }

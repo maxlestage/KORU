@@ -421,6 +421,9 @@ fn valley_land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
 /// Whether nothing grows at `(x, z)`: the water of the lake and the river, the tent and
 /// the fire of the camp.
 pub(crate) fn bare(x: f32, z: f32) -> bool {
+    if near_great_koru(x, z, 2.2) {
+        return true;
+    }
     if !koru_core::world::in_valley(decimetres(x, z)) {
         return ground_height(x, z) < WATER + 0.05;
     }
@@ -429,6 +432,12 @@ pub(crate) fn bare(x: f32, z: f32) -> bool {
     // In the open world, the river's water is the stream.
     stream_at(x, z).0 < STREAM_HALF + 0.3
         || (place != PlaceId::River && crate::world::bare(place, x - c[0], z - c[1] + 1.0))
+}
+
+/// Whether `(x, z)` is within `r` metres of the Great Koru, by the camp.
+pub(crate) fn near_great_koru(x: f32, z: f32, r: f32) -> bool {
+    let [gx, gz] = koru_core::story::GREAT_KORU;
+    (x - gx as f32 / 10.0).powi(2) + (z - gz as f32 / 10.0).powi(2) < r * r
 }
 
 /// Thick grass around `(x, z)`, within `radius` metres: drawn only near the player, where

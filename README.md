@@ -351,6 +351,12 @@ fois. Onze chapitres, chacun demandant quelque chose qu'on fait de toute façon 
 | 10 | **Kaï** | sous la cabane du Gardien | le battre (3 créatures, niv. 21–23) |
 | 11 | Mamie Aroha | le campement, avec Kaï | le dénouement |
 
+**Le Grand Koru se voit** ([`great.rs`](game/view/src/great.rs)) : la fougère géante
+pousse au bord du campement, sur la droite du chemin de la prairie. Enroulée et terne au
+début, elle se déroule un peu à chaque chapitre, et s'ouvre, verte et lumineuse, avec des
+lucioles, quand l'histoire est finie (clé de dessin `great_koru:N`, la même pour le site et
+Unity).
+
 **Les combats contre Kaï** : « ⚔ Défier Kaï » lance le combat ; il envoie ses créatures
 l'une après l'autre (`Event::RivalSends`), chacune rapporte de l'expérience, et ses
 créatures sont ses amies : on ne peut pas les adopter. Pendant le combat, « Équipe de Kaï : ● ● ○ » remplace la jauge

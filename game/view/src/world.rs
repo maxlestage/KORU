@@ -484,10 +484,11 @@ pub(crate) fn decorate(
             parts.push(Part::moving("fire", fire_at, fire, Anim::Flicker, 0.0, 1.0));
             for _ in count(5) {
                 let at = spot(noise, ground, 4.0, 9.0);
-                statics.add(
-                    &tree(noise.range(1.4, 2.4), hex("#3f8a5a"), noise),
-                    Place::at(at),
-                );
+                let t = tree(noise.range(1.4, 2.4), hex("#3f8a5a"), noise);
+                // Room for the Great Koru (the clearing is a metre south of the centre).
+                if !crate::open::near_great_koru(at[0], at[2] - 1.0, 6.5) {
+                    statics.add(&t, Place::at(at));
+                }
             }
         }
         PlaceId::Meadow | PlaceId::Grove => {

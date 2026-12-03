@@ -594,15 +594,17 @@ pub fn chunk(ix: i32, iz: i32) -> Model {
             let px = gx as f32 + 0.5 + luck.range(-0.45, 0.45);
             let pz = gz as f32 + 0.5 + luck.range(-0.45, 0.45);
             let h = height(px, pz);
-            // Nothing grows on the streets and in the gardens of the villages.
-            if koru_core::story::settlements_near(decimetres(px, pz), 30)
-                .iter()
-                .any(|s| {
-                    let d = ((px - s.at[0] as f32 / 10.0).powi(2)
-                        + (pz - s.at[1] as f32 / 10.0).powi(2))
-                    .sqrt();
-                    d < s.radius as f32 / 10.0 + 2.0
-                })
+            // Nothing grows on the streets and in the gardens of the villages, nor around
+            // the Great Koru.
+            if crate::open::near_great_koru(px, pz, 6.5)
+                || koru_core::story::settlements_near(decimetres(px, pz), 30)
+                    .iter()
+                    .any(|s| {
+                        let d = ((px - s.at[0] as f32 / 10.0).powi(2)
+                            + (pz - s.at[1] as f32 / 10.0).powi(2))
+                        .sqrt();
+                        d < s.radius as f32 / 10.0 + 2.0
+                    })
             {
                 continue;
             }
