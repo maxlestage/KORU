@@ -1230,6 +1230,12 @@ fn finish(parts: Vec<Part>, stage: u8, _species: SpeciesId) -> Model {
 
 /// The small models of effects: a heart and a sparkle.
 pub fn particle(name: &str) -> Option<Model> {
+    // A marker over someone (`heart:still`): the same mesh, but it stays where it is
+    // drawn instead of rising and fading away like a burst.
+    let (name, still) = match name.strip_suffix(":still") {
+        Some(base) => (base, true),
+        None => (name, matches!(name, "talk" | "duel")),
+    };
     let mesh = match name {
         "heart" => {
             let red = glow(hex("#ff6b8b"));
@@ -1251,6 +1257,28 @@ pub fn particle(name: &str) -> Option<Model> {
                 )
                 .with(&Mesh::sphere(0.08, gold, 8), Place::at([0.0, 0.0, 0.0]))
         }
+        // Over Kaï when talking to him starts a battle: two crossed swords.
+        "duel" => {
+            let steel = glow(hex("#fff3c4"));
+            let gold = glow(hex("#ffd45c"));
+            let sword = Mesh::default()
+                .with(
+                    &crate::village::cuboid(0.035, 0.12, 0.035, gold),
+                    Place::at([0.0, -0.2, 0.0]),
+                )
+                .with(
+                    &crate::village::cuboid(0.16, 0.035, 0.04, gold),
+                    Place::at([0.0, -0.085, 0.0]),
+                )
+                .with(
+                    &Mesh::frustum(0.035, 0.008, 0.42, steel, steel, 4),
+                    Place::at([0.0, -0.05, 0.0]),
+                )
+                .with(&Mesh::sphere(0.03, gold, 6), Place::at([0.0, -0.21, 0.0]));
+            Mesh::default()
+                .with(&sword, Place::at([0.0, 0.0, 0.0]).rot([0.0, 0.0, 38.0]))
+                .with(&sword, Place::at([0.0, 0.0, 0.0]).rot([0.0, 0.0, -38.0]))
+        }
         "sparkle" => {
             let gold = glow(hex("#ffe08a"));
             let mut m = Mesh::default();
@@ -1270,6 +1298,9 @@ pub fn particle(name: &str) -> Option<Model> {
         _ => {
             // The projectiles of attacks: `leaf`, `drop`, `spark`, `pebble`, `orb`, `gust`,
             // `star`, which spin while they fly; with `:burst`, the same rising and fading.
+            if still {
+                return None;
+            }
             let (kind, burst) = match name.split_once(':') {
                 Some((k, "burst")) => (k, true),
                 Some(_) => return None,
@@ -1294,15 +1325,15 @@ pub fn particle(name: &str) -> Option<Model> {
             });
         }
     };
+    let part = if name == "heart" { "heart" } else { "sparkle" };
+    if still {
+        return Some(Model {
+            parts: vec![Part::fixed(part, mesh)],
+            environment: None,
+        });
+    }
     Some(Model {
-        parts: vec![Part::moving(
-            if name == "heart" { "heart" } else { "sparkle" },
-            [0.0; 3],
-            mesh,
-            Anim::Rise,
-            0.0,
-            1.0,
-        )],
+        parts: vec![Part::moving(part, [0.0; 3], mesh, Anim::Rise, 0.0, 1.0)],
         environment: None,
     })
 }
@@ -1485,5 +1516,12 @@ mod tests {
             assert!(particle(&format!("{kind}:burst")).is_some(), "{kind}");
         }
         assert!(particle("leaf:nope").is_none());
+        // The markers over people and friends stay put: a burst's rise ends faded out.
+        for marker in ["talk", "duel", "heart:still"] {
+            let m = particle(marker).unwrap();
+            assert!(m.parts.iter().all(|p| p.anim == Anim::None), "{marker}");
+        }
+        assert!(particle("heart").unwrap().parts[0].anim == Anim::Rise);
+        assert!(particle("leaf:still").is_none() && particle("sparkle:still").is_some());
     }
 }
