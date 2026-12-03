@@ -811,7 +811,24 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                         && n.role == crate::story::Role::Story(c.speaker)
                 })
             });
-            if challenge {
+            let rematch = game.story.done()
+                && npc.is_some_and(|n| {
+                    n.role == crate::story::Role::Story(crate::story::Speaker::Kai)
+                })
+                && game.lead().is_some();
+            if rematch {
+                format!(
+                    "⚔ {}",
+                    pick(
+                        lang,
+                        [
+                            "Revanche contre Kaï",
+                            "Rematch with Kaï",
+                            "Revancha contra Kaï"
+                        ]
+                    )
+                )
+            } else if challenge {
                 format!(
                     "⚔ {} {who}",
                     pick(lang, ["Défier", "Challenge", "Desafiar a"])

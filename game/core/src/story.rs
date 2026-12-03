@@ -568,6 +568,24 @@ pub fn rival_team(n: u8, lead: crate::data::Element) -> Vec<crate::Creature> {
         .collect()
 }
 
+/// Kaï's team for a rematch once the story is over: his last team, at the level of the
+/// player's creature in front (one below, the same, one above).
+pub fn rematch_team(level: u8, lead: crate::data::Element) -> Vec<crate::Creature> {
+    rival_team(3, lead)
+        .into_iter()
+        .zip([0u8, 1, 2])
+        .map(|(c, i)| {
+            let level = (level + i)
+                .saturating_sub(1)
+                .clamp(2, crate::data::MAX_LEVEL);
+            let mut r = crate::Creature::new(c.species, level);
+            r.stage = c.stage;
+            r.sex = c.sex;
+            r
+        })
+        .collect()
+}
+
 /// Where Kaï waits for the player in a chapter of his: on the way to what comes next.
 pub fn rival_at(chapter: u8) -> Point {
     let near = |p: Point, dx: i32, dz: i32| [p[0] + dx, p[1] + dz];
@@ -658,6 +676,10 @@ pub enum Line {
     Chat(Speaker),
     /// Someone who lives there: one of their sayings.
     Villager(u8),
+    /// Kaï, once the story is over, asking for a friendly rematch.
+    RematchAsk,
+    /// Kaï, beaten again.
+    RematchWon,
 }
 
 /// Where someone of the story waits for the player.
