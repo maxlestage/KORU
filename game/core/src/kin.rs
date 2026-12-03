@@ -29,6 +29,88 @@ pub struct Look {
     pub pattern: u8,
     /// Body, belly and accent, as `#rrggbb`.
     pub colors: [&'static str; 3],
+    /// The plan of its body, what tells it apart at a glance (see [`Plan`]).
+    pub plan: Plan,
+    /// Its proportions, read two bits at a time: the size of the head, the length of the
+    /// legs, how long the body is, how long the snout is.
+    pub form: u8,
+}
+
+/// The plan of a body: a blob, a beast on four legs, a fish…
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Plan {
+    Blob,
+    Beast,
+    Biped,
+    Bird,
+    Fish,
+    Serpent,
+    Bug,
+    Crab,
+    Jelly,
+    Golem,
+    Sprout,
+    Frog,
+    Wisp,
+    Dragon,
+    Turtle,
+    Moth,
+}
+
+impl Plan {
+    pub const ALL: [Plan; 16] = [
+        Plan::Blob,
+        Plan::Beast,
+        Plan::Biped,
+        Plan::Bird,
+        Plan::Fish,
+        Plan::Serpent,
+        Plan::Bug,
+        Plan::Crab,
+        Plan::Jelly,
+        Plan::Golem,
+        Plan::Sprout,
+        Plan::Frog,
+        Plan::Wisp,
+        Plan::Dragon,
+        Plan::Turtle,
+        Plan::Moth,
+    ];
+
+    /// Whether it floats above the ground (and the water) rather than standing.
+    pub fn floats(self) -> bool {
+        matches!(self, Plan::Fish | Plan::Jelly | Plan::Wisp | Plan::Moth)
+    }
+
+    /// The plans that suit a shape of body (`Look::body`).
+    fn of_body(body: u8) -> &'static [Plan] {
+        use Plan::*;
+        match body {
+            1 => &[Biped, Sprout, Bird, Blob, Golem, Frog],
+            2 => &[Golem, Crab, Turtle, Bug],
+            3 => &[Jelly, Wisp, Moth, Fish],
+            4 => &[Blob, Beast, Sprout, Moth, Bird],
+            5 => &[Beast, Frog, Turtle, Bug, Crab, Serpent],
+            6 => &[Bird, Moth, Dragon],
+            7 => &[Serpent, Biped, Fish, Dragon, Beast],
+            _ => &[Blob, Beast, Biped, Frog, Bug, Sprout, Bird],
+        }
+    }
+
+    /// The plans that suit an element.
+    fn of_element(element: Element) -> &'static [Plan] {
+        use Plan::*;
+        match element {
+            Element::Plant => &[Sprout, Bug, Frog, Beast, Turtle, Blob, Moth],
+            Element::Stone => &[Golem, Crab, Turtle, Beast, Bug, Serpent],
+            Element::Light => &[Wisp, Jelly, Bird, Moth, Golem, Biped],
+            Element::Water => &[Fish, Frog, Crab, Turtle, Jelly, Serpent],
+            Element::Fire => &[Beast, Dragon, Biped, Serpent, Bird, Wisp],
+            Element::Air => &[Bird, Moth, Wisp, Dragon, Beast],
+            Element::Fairy => &[Wisp, Moth, Biped, Jelly, Blob, Beast, Sprout],
+            Element::Ice => &[Beast, Golem, Bird, Serpent, Crab, Fish, Blob],
+        }
+    }
 }
 
 /// Everything about one built species.
@@ -212,6 +294,18 @@ pub fn all() -> &'static [Kin] {
     ALL.get_or_init(build)
 }
 
+/// Whether a species lives in the water: of the water, or a fish, a jellyfish, a crab, a
+/// turtle or a frog. In the wild lands they are met in the lakes.
+pub fn aquatic(species: SpeciesId) -> bool {
+    let def = species.def();
+    def.element == Element::Water
+        || def.second == Some(Element::Water)
+        || matches!(species, SpeciesId::Kin(i) if matches!(
+            kin(i).look.plan,
+            Plan::Fish | Plan::Jelly | Plan::Crab | Plan::Turtle | Plan::Frog
+        ))
+}
+
 /// One built species.
 pub fn kin(i: u16) -> &'static Kin {
     &all()[usize::from(i.min(COUNT - 1))]
@@ -261,6 +355,17 @@ fn build() -> Vec<Kin> {
                 _ => [0, 0, 1, 2, 0, 0][r(5, 6)],
             };
             let (bodies, accents) = colors(element);
+            // The plan of its body: one that suits both its shape and its element.
+            let plans: Vec<Plan> = Plan::of_body(body)
+                .iter()
+                .copied()
+                .filter(|p| Plan::of_element(element).contains(p))
+                .collect();
+            let plans = if plans.is_empty() {
+                Plan::of_body(body).to_vec()
+            } else {
+                plans
+            };
             let look = Look {
                 body,
                 ears: r(6, 4) as u8,
@@ -274,6 +379,8 @@ fn build() -> Vec<Kin> {
                     ["#ffffff", "#fff4e0", "#f0fff0", "#eef6ff"][r(9, 4)],
                     accents[r(10, accents.len())],
                 ],
+                plan: plans[r(90, plans.len())],
+                form: r(91, 256) as u8,
             };
             // Names: a first sound of its element, a middle one, and an ending per stage.
             let starts: [&str; 8] = match element {
@@ -414,6 +521,21 @@ mod tests {
         for e in Element::ALL {
             let n = all.iter().filter(|k| k.species.element == e).count();
             assert!(n >= 55, "{e:?}: {n}");
+        }
+        // Each element has bodies of many plans, and every plan is met many times.
+        for e in Element::ALL {
+            let mut plans: Vec<Plan> = all
+                .iter()
+                .filter(|k| k.species.element == e)
+                .map(|k| k.look.plan)
+                .collect();
+            plans.sort_by_key(|p| *p as u8);
+            plans.dedup();
+            assert!(plans.len() >= 5, "{e:?}: {plans:?}");
+        }
+        for p in Plan::ALL {
+            let n = all.iter().filter(|k| k.look.plan == p).count();
+            assert!(n >= 10, "{p:?}: {n}");
         }
         // Many have two elements (plant and fairy…), a few are rare or legendary.
         let duals = all.iter().filter(|k| k.species.second.is_some()).count();

@@ -279,6 +279,12 @@ pub struct Shape<'a> {
     pub back: u8,
     /// 0 plain, 1 spots, 2 stripes.
     pub pattern: u8,
+    /// The plan of its body: 0 blob, 1 beast, 2 biped, 3 bird, 4 fish, 5 serpent, 6 bug,
+    /// 7 crab, 8 jelly, 9 golem, 10 sprout, 11 frog, 12 wisp, 13 dragon, 14 turtle,
+    /// 15 moth.
+    pub plan: u8,
+    /// Its proportions, two bits each: head, legs, length, snout.
+    pub form: u8,
     /// Body, belly, accent.
     pub colors: (&'a str, &'a str, &'a str),
     /// Its name, for the class of the drawing.
@@ -294,28 +300,10 @@ pub fn shape(s: &Shape<'_>, stage: usize, class: &str) -> String {
     )
 }
 
-/// The drawing of a built species at a stage (0, 1 or 2), in a 120 × 120 box.
-pub fn shape_body(s: &Shape<'_>, stage: usize) -> String {
-    let (body, belly, accent) = s.colors;
-    let iris = darker(body, 0.45);
-    let outline = darker(body, 0.35);
-    let shadow = r##"<ellipse class="cr__shadow" cx="60" cy="108" rx="30" ry="5" fill="#000" opacity=".22"/>"##;
-    // Centre, radii, the top of the head and the height of the eyes.
-    let (cx, cy, rx, ry) = match s.body {
-        1 => (60.0, 66.0, 30.0, 38.0),
-        2 => (60.0, 76.0, 38.0, 26.0),
-        3 => (60.0, 56.0, 28.0, 28.0),
-        4 => (60.0, 64.0, 32.0, 32.0),
-        5 => (60.0, 80.0, 40.0, 22.0),
-        6 => (60.0, 66.0, 30.0, 30.0),
-        7 => (60.0, 64.0, 27.0, 38.0),
-        _ => (60.0, 70.0, 34.0, 32.0),
-    };
-    let top = cy - ry;
-    let eye_y = cy - ry * 0.2;
+/// Wings at the sides of a body centred on `(cx, cy)`, `rx` wide.
+fn side_wings(s: &Shape<'_>, cx: f64, cy: f64, rx: f64, stage: usize) -> String {
+    let (_, belly, accent) = s.colors;
     let mut back = String::new();
-    let mut front = String::new();
-    // Wings and tails stand behind the body.
     if s.wings > 0 {
         let w = if s.wings == 2 { 30.0 } else { 20.0 } + stage as f64 * 3.0;
         let c = if s.wings == 2 { belly } else { accent };
@@ -329,6 +317,14 @@ pub fn shape_body(s: &Shape<'_>, stage: usize) -> String {
             w * 0.55
         ));
     }
+    back
+}
+
+/// The tail, at the side `x` of a body centred at height `cy`, `ry` tall.
+fn tail_wear(s: &Shape<'_>, x: f64, cy: f64, ry: f64, stage: usize) -> String {
+    let (_, belly, accent) = s.colors;
+    let (cx, rx) = (x, 0.0);
+    let mut back = String::new();
     match s.tail {
         1 => back.push_str(&format!(
             r##"<path class="cr__tail" d="{}" fill="none" stroke="{accent}" stroke-width="5" stroke-linecap="round"/>"##,
@@ -351,14 +347,13 @@ pub fn shape_body(s: &Shape<'_>, stage: usize) -> String {
         )),
         _ => {}
     }
-    if s.back == 2 {
-        back.push_str(&format!(
-            r##"<ellipse cx="{cx}" cy="{}" rx="{}" ry="{}" fill="{accent}"/>"##,
-            cy - 4.0,
-            rx + 4.0,
-            ry * 0.8
-        ));
-    }
+    back
+}
+
+/// Ears and crest on a head centred on `cx`, its top at `top`, `rx` wide.
+fn head_wear(s: &Shape<'_>, cx: f64, top: f64, rx: f64, stage: usize) -> String {
+    let (body, belly, accent) = s.colors;
+    let mut back = String::new();
     // Ears on top.
     for (side, class) in [(-1.0, "cr__ear"), (1.0, "cr__ear cr__ear--r")] {
         let x = cx + side * rx * 0.55;
@@ -429,6 +424,45 @@ pub fn shape_body(s: &Shape<'_>, stage: usize) -> String {
         )),
         _ => {}
     }
+    back
+}
+
+/// The drawing of a built species at a stage (0, 1 or 2), in a 120 × 120 box.
+pub fn shape_body(s: &Shape<'_>, stage: usize) -> String {
+    if s.plan != 0 {
+        return plan_body(s, stage);
+    }
+    let (body, belly, accent) = s.colors;
+    let iris = darker(body, 0.45);
+    let outline = darker(body, 0.35);
+    let shadow = r##"<ellipse class="cr__shadow" cx="60" cy="108" rx="30" ry="5" fill="#000" opacity=".22"/>"##;
+    // Centre, radii, the top of the head and the height of the eyes.
+    let (cx, cy, rx, ry) = match s.body {
+        1 => (60.0, 66.0, 30.0, 38.0),
+        2 => (60.0, 76.0, 38.0, 26.0),
+        3 => (60.0, 56.0, 28.0, 28.0),
+        4 => (60.0, 64.0, 32.0, 32.0),
+        5 => (60.0, 80.0, 40.0, 22.0),
+        6 => (60.0, 66.0, 30.0, 30.0),
+        7 => (60.0, 64.0, 27.0, 38.0),
+        _ => (60.0, 70.0, 34.0, 32.0),
+    };
+    let top = cy - ry;
+    let eye_y = cy - ry * 0.2;
+    let mut back = String::new();
+    let mut front = String::new();
+    // Wings and tails stand behind the body.
+    back.push_str(&side_wings(s, cx, cy, rx, stage));
+    back.push_str(&tail_wear(s, cx + rx, cy, ry, stage));
+    if s.back == 2 {
+        back.push_str(&format!(
+            r##"<ellipse cx="{cx}" cy="{}" rx="{}" ry="{}" fill="{accent}"/>"##,
+            cy - 4.0,
+            rx + 4.0,
+            ry * 0.8
+        ));
+    }
+    back.push_str(&head_wear(s, cx, top, rx, stage));
     // The body itself.
     let core = match s.body {
         2 => format!(
@@ -559,5 +593,885 @@ pub fn shape_body(s: &Shape<'_>, stage: usize) -> String {
     let scale = 1.0 + stage as f64 * 0.06;
     format!(
         r#"{shadow}<g class="cr__all" transform="translate(60 108) scale({scale}) translate(-60 -108)">{back}{front}</g>"#
+    )
+}
+
+/// Two eyes, cheeks and a smile (or none) on a face centred on `x`, eyes at `y`.
+fn face_at(x: f64, y: f64, spread: f64, r: f64, iris: &str, mouth: bool) -> String {
+    let mut f = eyes(x - spread, x + spread, y, r, iris);
+    f.push_str(&cheeks(x - spread - 6.0, x + spread + 6.0, y + 8.0));
+    if mouth {
+        f.push_str(&smile(x, y + 9.0));
+    }
+    f
+}
+
+/// Spots on an ellipse.
+fn spots(cx: f64, cy: f64, rx: f64, ry: f64, color: &str) -> String {
+    [
+        (-0.55, -0.45),
+        (0.5, -0.4),
+        (-0.7, 0.1),
+        (0.65, 0.15),
+        (0.0, -0.65),
+    ]
+    .iter()
+    .map(|(dx, dy)| {
+        format!(
+            r##"<circle cx="{:.1}" cy="{:.1}" r="3.4" fill="{color}" opacity=".7"/>"##,
+            cx + rx * dx,
+            cy + ry * dy
+        )
+    })
+    .collect()
+}
+
+/// Light high on a shape and shade low, through the gradient `id`.
+fn sheen(id: &str, shape: &str) -> String {
+    format!(
+        r##"<defs><radialGradient id="{id}" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".16"/></radialGradient></defs>{}"##,
+        shape
+            .replacen(" fill=\"", &format!(" fill=\"url(#{id})\" data-f=\""), 1)
+            .replace(r#" stroke-width="2.2""#, "")
+    )
+}
+
+/// The drawing of a body of another plan than the first round shapes.
+fn plan_body(s: &Shape<'_>, stage: usize) -> String {
+    let (body, belly, accent) = s.colors;
+    let iris = darker(body, 0.45);
+    let ol = darker(body, 0.35);
+    let line = format!(r#"stroke="{ol}" stroke-width="2.2""#);
+    let dark = "#1b2430";
+    let bits = |k: u8| f64::from((s.form >> (k * 2)) & 3) / 3.0;
+    let (fh, fl, flong) = (bits(0), bits(1), bits(2));
+    let g = stage as f64;
+    let id = format!("sh-{}-{stage}", s.key);
+    let mut b = String::new();
+    let mut floating = false;
+    let ell = |cx: f64, cy: f64, rx: f64, ry: f64, fill: &str, extra: &str| {
+        format!(
+            r##"<ellipse cx="{cx:.1}" cy="{cy:.1}" rx="{rx:.1}" ry="{ry:.1}" fill="{fill}" {extra}/>"##
+        )
+    };
+    let stroke = |d: &str, color: &str, w: f64| {
+        format!(
+            r##"<path d="{d}" fill="none" stroke="{color}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>"##
+        )
+    };
+    let top_star = |b: &mut String, x: f64, y: f64| {
+        if stage >= 2 {
+            b.push_str(&format!(
+                r##"<circle class="cr__glow" cx="{x}" cy="{}" r="3.5" fill="#ffd27a"/>"##,
+                y - 10.0
+            ));
+        }
+    };
+    match s.plan {
+        // On four legs, seen three-quarters, facing left.
+        1 | 13 => {
+            let dragon = s.plan == 13;
+            let leg = 14.0 + 8.0 * fl;
+            let (cx, cy, rx, ry) = (68.0, 98.0 - leg - 14.0, 28.0 + 4.0 * flong, 17.0);
+            let r = 17.0 + 4.0 * fh;
+            let (hx, hy) = if dragon {
+                (34.0, cy - 30.0)
+            } else {
+                (38.0, cy - 18.0)
+            };
+            if dragon {
+                // Bat wings behind, a long tail with a spade.
+                for (x, class) in [(58.0, "cr__wing"), (78.0, "cr__wing cr__wing--r")] {
+                    b.push_str(&format!(
+                        r##"<path class="{class}" d="M{x} {y} L{} {} L{} {} q-6 -2 -8 6 q-6 -2 -9 6 q-6 -2 -9 6z" fill="{accent}" {line}/>"##,
+                        x + 14.0 + 3.0 * g,
+                        cy - 46.0 - 3.0 * g,
+                        x + 28.0 + 3.0 * g,
+                        cy - 30.0,
+                        y = cy - 10.0
+                    ));
+                }
+                b.push_str(&stroke(
+                    &format!("M{} {cy} q22 4 18 24 q-2 10 10 12", cx + rx - 4.0),
+                    body,
+                    7.0,
+                ));
+                b.push_str(&format!(
+                    r##"<path d="M{} {} l8 -6 l2 10z" fill="{accent}"/>"##,
+                    cx + rx + 22.0,
+                    cy + 36.0
+                ));
+            } else {
+                b.push_str(&tail_wear(s, cx + rx - 2.0, cy, ry, stage));
+                b.push_str(&side_wings(s, cx, cy, rx * 0.6, stage));
+            }
+            // The far legs, a little darker, then the near ones.
+            let far = darker(body, 0.15);
+            for (x, c) in [(cx - rx * 0.45, &far), (cx + rx * 0.6, &far)] {
+                b.push_str(&stroke(&format!("M{x} {cy} L{x} {}", 100.0), c, 9.0));
+            }
+            b.push_str(&ell(cx, cy, rx, ry, body, &line));
+            b.push_str(&sheen(&id, &ell(cx, cy, rx, ry, body, "")));
+            b.push_str(&ell(cx, cy + ry * 0.45, rx * 0.65, ry * 0.4, belly, ""));
+            if s.pattern == 1 {
+                b.push_str(&spots(cx + 4.0, cy - 2.0, rx * 0.8, ry * 0.7, accent));
+            }
+            if s.pattern == 2 {
+                for k in 0..3 {
+                    let x = cx - 4.0 + k as f64 * 9.0;
+                    b.push_str(&stroke(
+                        &format!("M{x} {} q-3 8 0 14", cy - ry + 1.0),
+                        accent,
+                        3.0,
+                    ));
+                }
+            }
+            if dragon {
+                for k in 0..4 {
+                    let x = cx - 12.0 + k as f64 * 10.0;
+                    b.push_str(&format!(
+                        r##"<path d="M{} {} l5 -10 l5 10z" fill="{accent}"/>"##,
+                        x - 5.0,
+                        cy - ry + 3.0
+                    ));
+                }
+                b.push_str(&stroke(
+                    &format!(
+                        "M{} {} Q{} {} {hx} {hy}",
+                        cx - rx * 0.6,
+                        cy - 4.0,
+                        cx - rx,
+                        cy - 20.0
+                    ),
+                    body,
+                    13.0,
+                ));
+            }
+            for x in [cx - rx * 0.6, cx + rx * 0.45] {
+                b.push_str(&stroke(&format!("M{x} {cy} L{x} 102"), body, 10.0));
+                b.push_str(&ell(x - 2.0, 103.0, 7.0, 4.0, accent, ""));
+            }
+            if !dragon {
+                b.push_str(&head_wear(s, hx, hy - r, r, stage));
+            } else {
+                for dx in [-6.0, 6.0] {
+                    b.push_str(&format!(
+                        r##"<path d="M{} {} l{} -16 l4 12z" fill="#fff4e0" stroke="{accent}" stroke-width="1.5"/>"##,
+                        hx + dx - 2.0,
+                        hy - r + 6.0,
+                        dx * 0.6 + 4.0
+                    ));
+                }
+            }
+            b.push_str(&format!(
+                r##"<circle class="cr__body" cx="{hx}" cy="{hy}" r="{r}" fill="{body}" {line}/>"##
+            ));
+            b.push_str(&ell(
+                hx - r * 0.7,
+                hy + r * 0.35,
+                r * 0.55,
+                r * 0.4,
+                belly,
+                &line,
+            ));
+            b.push_str(&format!(
+                r##"<circle cx="{}" cy="{}" r="2.6" fill="{dark}"/>"##,
+                hx - r * 1.15,
+                hy + r * 0.25
+            ));
+            b.push_str(&face_at(
+                hx - 2.0,
+                hy - r * 0.15,
+                r * 0.36,
+                4.2,
+                &iris,
+                false,
+            ));
+            top_star(&mut b, hx, hy - r - 6.0);
+        }
+        // Standing on two legs.
+        2 => {
+            let leg = 10.0 + 6.0 * fl;
+            let r = 21.0 + 4.0 * fh;
+            let (cy, ry) = (100.0 - leg - 18.0, 20.0 + 3.0 * flong);
+            if s.tail == 0 && bits(3) > 0.5 {
+                b.push_str(&format!(
+                    r##"<path class="cr__tail" d="M72 {} q20 4 28 18 q-16 -2 -30 -6z" fill="{body}" {line}/>"##,
+                    cy + 4.0
+                ));
+            }
+            b.push_str(&tail_wear(s, 80.0, cy, ry, stage));
+            b.push_str(&side_wings(s, 60.0, cy, 20.0, stage));
+            for x in [50.0, 70.0] {
+                b.push_str(&ell(
+                    x,
+                    100.0 - leg * 0.5,
+                    8.0,
+                    leg * 0.6 + 2.0,
+                    body,
+                    &line,
+                ));
+                b.push_str(&ell(x, 104.0, 9.0, 4.0, accent, ""));
+            }
+            for (x, rot) in [(38.0, 25.0), (82.0, -25.0)] {
+                b.push_str(&format!(
+                    r##"<ellipse cx="{x}" cy="{}" rx="6" ry="11" fill="{body}" {line} transform="rotate({rot} {x} {})"/>"##,
+                    cy,
+                    cy
+                ));
+            }
+            b.push_str(&ell(60.0, cy, 21.0, ry, body, &line));
+            b.push_str(&ell(60.0, cy + 3.0, 13.0, ry * 0.7, belly, ""));
+            if s.pattern == 1 {
+                b.push_str(&spots(60.0, cy, 18.0, ry * 0.8, accent));
+            }
+            let hy = cy - ry - r * 0.7;
+            b.push_str(&head_wear(s, 60.0, hy - r, r, stage));
+            b.push_str(&format!(
+                r##"<circle class="cr__body" cx="60" cy="{hy}" r="{r}" fill="{body}" {line}/>"##
+            ));
+            b.push_str(&sheen(
+                &id,
+                &format!(r##"<circle cx="60" cy="{hy}" r="{r}" fill="{body}"/>"##),
+            ));
+            if s.pattern == 2 {
+                for k in 0..2 {
+                    b.push_str(&stroke(
+                        &format!(
+                            "M{} {} q{} -5 {} 0",
+                            50.0,
+                            hy - r * 0.6 + k as f64 * 5.0,
+                            10.0,
+                            20.0
+                        ),
+                        accent,
+                        3.0,
+                    ));
+                }
+            }
+            b.push_str(&face_at(60.0, hy + 1.0, 9.0, 4.8, &iris, true));
+            top_star(&mut b, 60.0, hy - r - 6.0);
+        }
+        // A bird.
+        3 => {
+            let leg = 10.0 + 6.0 * fl;
+            let cy = 100.0 - leg - 18.0;
+            for x in [53.0, 67.0] {
+                b.push_str(&stroke(
+                    &format!("M{x} {cy} L{x} 104 M{} 104 l6 0 M{x} 104 l4 -2", x - 4.0),
+                    "#ffb347",
+                    3.0,
+                ));
+            }
+            // A fan of feathers behind, then the wings, at the sides or wide open.
+            for (k, a) in [(0.0, -30.0), (1.0, 0.0), (2.0, 30.0)] {
+                let c = if k == 1.0 { accent } else { body };
+                b.push_str(&format!(
+                    r##"<ellipse cx="60" cy="{}" rx="6" ry="16" fill="{c}" {line} transform="rotate({a} 60 {})"/>"##,
+                    cy - 12.0,
+                    cy + 4.0
+                ));
+            }
+            if s.wings == 2 {
+                for (x, class, a) in [
+                    (28.0, "cr__wing", -15.0),
+                    (92.0, "cr__wing cr__wing--r", 15.0),
+                ] {
+                    b.push_str(&format!(
+                        r##"<ellipse class="{class}" cx="{x}" cy="{}" rx="{}" ry="9" fill="{accent}" {line} transform="rotate({a} {x} {})"/>"##,
+                        cy - 6.0,
+                        22.0 + 2.0 * g,
+                        cy - 6.0
+                    ));
+                }
+            }
+            b.push_str(&ell(60.0, cy, 23.0, 20.0, body, &line));
+            b.push_str(&ell(60.0, cy + 4.0, 15.0, 14.0, belly, ""));
+            if s.pattern == 1 {
+                b.push_str(&spots(60.0, cy, 18.0, 16.0, accent));
+            }
+            if s.wings != 2 {
+                for (x, class, a) in [
+                    (38.0, "cr__wing", 20.0),
+                    (82.0, "cr__wing cr__wing--r", -20.0),
+                ] {
+                    b.push_str(&format!(
+                        r##"<ellipse class="{class}" cx="{x}" cy="{cy}" rx="7" ry="15" fill="{accent}" {line} transform="rotate({a} {x} {cy})"/>"##
+                    ));
+                }
+            }
+            let r = 15.0 + 3.0 * fh;
+            let hy = cy - 20.0 - r * 0.6;
+            b.push_str(&head_wear(s, 60.0, hy - r, r, stage));
+            b.push_str(&format!(
+                r##"<circle class="cr__body" cx="60" cy="{hy}" r="{r}" fill="{body}" {line}/>"##
+            ));
+            b.push_str(&sheen(
+                &id,
+                &format!(r##"<circle cx="60" cy="{hy}" r="{r}" fill="{body}"/>"##),
+            ));
+            b.push_str(&face_at(60.0, hy - 1.0, 7.0, 4.2, &iris, false));
+            b.push_str(&format!(
+                r##"<path d="M55 {} L65 {} L60 {}z" fill="#ffb347" stroke="#e08a2a" stroke-width="1.2"/>"##,
+                hy + 5.0,
+                hy + 5.0,
+                hy + 12.0 + 4.0 * bits(3)
+            ));
+            top_star(&mut b, 60.0, hy - r - 6.0);
+        }
+        // A fish, side on, facing left.
+        4 => {
+            floating = true;
+            let (cx, cy, rx, ry) = (56.0, 58.0, 28.0 + 3.0 * flong, 21.0);
+            b.push_str(&format!(
+                r##"<path class="cr__fin cr__fin--r" d="M{} {cy} L{} {} Q{} {cy} {} {}z" fill="{accent}" {line}/>"##,
+                cx + rx - 4.0,
+                cx + rx + 20.0 + 2.0 * g,
+                cy - 18.0 - g,
+                cx + rx + 12.0,
+                cx + rx + 20.0 + 2.0 * g,
+                cy + 18.0 + g
+            ));
+            b.push_str(&format!(
+                r##"<path class="cr__fin" d="M{} {} Q{} {} {} {}z" fill="{accent}" {line}/>"##,
+                cx - 10.0,
+                cy - ry + 3.0,
+                cx + 2.0,
+                cy - ry - 18.0 - 2.0 * g,
+                cx + 14.0,
+                cy - ry + 4.0
+            ));
+            b.push_str(&ell(cx, cy, rx, ry, body, &line));
+            b.push_str(&sheen(&id, &ell(cx, cy, rx, ry, body, "")));
+            b.push_str(&ell(cx - 2.0, cy + ry * 0.5, rx * 0.7, ry * 0.4, belly, ""));
+            if s.pattern == 2 {
+                for k in [-0.2, 0.25, 0.65] {
+                    let x = cx + rx * k;
+                    let h = ry * (1.0 - k * k).sqrt();
+                    b.push_str(&stroke(
+                        &format!("M{x:.1} {:.1} q-4 {h:.1} 0 {:.1}", cy - h, h * 2.0),
+                        accent,
+                        3.5,
+                    ));
+                }
+            }
+            if s.pattern == 1 {
+                b.push_str(&spots(cx + 6.0, cy - 2.0, rx * 0.7, ry * 0.7, accent));
+            }
+            b.push_str(&format!(
+                r##"<ellipse class="cr__fin" cx="{}" cy="{}" rx="9" ry="5" fill="{accent}" {line} transform="rotate(30 {} {})"/>"##,
+                cx + 2.0,
+                cy + 6.0,
+                cx + 2.0,
+                cy + 6.0
+            ));
+            b.push_str(&format!(
+                r##"<circle cx="{}" cy="{}" r="3.5" fill="{}"/>"##,
+                cx - rx + 2.0,
+                cy + 8.0,
+                darker(accent, 0.3)
+            ));
+            b.push_str(&face_at(cx - rx * 0.5, cy - 3.0, 6.0, 4.6, &iris, false));
+            for (k, (x, y)) in [(cx - rx - 8.0, cy - 20.0), (cx - rx - 2.0, cy - 32.0)]
+                .iter()
+                .enumerate()
+            {
+                b.push_str(&format!(
+                    r##"<circle class="cr__bubble cr__bubble--{}" cx="{x}" cy="{y}" r="{}" fill="none" stroke="#bfe8ff" stroke-width="1.5"/>"##,
+                    k + 1,
+                    3.0 - k as f64
+                ));
+            }
+            top_star(&mut b, cx, cy - ry - 18.0);
+        }
+        // A snake, coiled, its head raised.
+        5 => {
+            let r = 13.0 + 3.0 * fh;
+            let (hx, hy) = (50.0, 40.0 - 4.0 * flong);
+            for (k, (y, rx)) in [(97.0, 34.0), (89.0, 27.0), (82.0, 19.0)]
+                .iter()
+                .enumerate()
+            {
+                b.push_str(&ell(60.0, *y, *rx, 9.0 - k as f64, body, &line));
+                if s.pattern == 2 {
+                    for dx in [-0.5, 0.0, 0.5] {
+                        b.push_str(&stroke(
+                            &format!("M{:.1} {:.1} l0 8", 60.0 + rx * dx, y - 4.0),
+                            accent,
+                            3.0,
+                        ));
+                    }
+                }
+                if s.pattern == 1 {
+                    b.push_str(&format!(
+                        r##"<circle cx="{:.1}" cy="{y}" r="2.6" fill="{belly}"/>"##,
+                        60.0 + rx * 0.5
+                    ));
+                }
+            }
+            b.push_str(&stroke(&format!("M70 82 Q78 60 {hx} {hy}"), &ol, 16.0));
+            b.push_str(&stroke(&format!("M70 82 Q78 60 {hx} {hy}"), body, 12.0));
+            b.push_str(&head_wear(s, hx, hy - r * 0.8, r, stage));
+            b.push_str(&stroke(
+                &format!("M{} {} l-6 4 m6 -4 l-6 -2", hx - r, hy + 5.0),
+                "#ff5a7a",
+                1.8,
+            ));
+            b.push_str(&format!(
+                r##"<ellipse class="cr__body" cx="{hx}" cy="{hy}" rx="{}" ry="{}" fill="{body}" {line}/>"##,
+                r * 1.15,
+                r * 0.85
+            ));
+            b.push_str(&ell(hx, hy + r * 0.45, r * 0.8, r * 0.35, belly, ""));
+            b.push_str(&face_at(hx, hy - 2.0, 7.0, 4.0, &iris, false));
+            top_star(&mut b, hx, hy - r - 6.0);
+        }
+        // A bug, three-quarters, facing left.
+        6 => {
+            let (cx, cy) = (72.0, 72.0 - 4.0 * fl);
+            let legs = darker(body, 0.5);
+            for k in 0..3 {
+                let x = 40.0 + k as f64 * 16.0;
+                b.push_str(&stroke(
+                    &format!("M{x} {cy} l-8 -10 l-6 {}", 104.0 - cy + 10.0),
+                    &legs,
+                    3.0,
+                ));
+                b.push_str(&stroke(
+                    &format!("M{} {cy} l6 -8 l8 {}", x + 4.0, 104.0 - cy + 8.0),
+                    &legs,
+                    3.0,
+                ));
+            }
+            b.push_str(&side_wings(s, cx, cy - 10.0, 20.0, stage));
+            b.push_str(&ell(cx, cy, 26.0 + 3.0 * flong, 18.0, body, &line));
+            b.push_str(&format!(
+                r##"<path d="M{} {cy} q0 -22 26 -20 q26 2 26 20z" fill="{accent}" {line}/>"##,
+                cx - 26.0
+            ));
+            b.push_str(&sheen(
+                &id,
+                &format!(
+                    r##"<path d="M{} {cy} q0 -22 26 -20 q26 2 26 20z" fill="{accent}"/>"##,
+                    cx - 26.0
+                ),
+            ));
+            b.push_str(&stroke(
+                &format!("M{cx} {} L{cx} {cy}", cy - 20.0),
+                &ol,
+                1.8,
+            ));
+            b.push_str(&ell(46.0, cy + 2.0, 10.0, 9.0, &darker(body, 0.2), ""));
+            let r = 13.0 + 3.0 * fh;
+            let (hx, hy) = (34.0, cy - 4.0);
+            b.push_str(&format!(
+                r##"<path class="cr__leaf" d="M{} {} q-4 -14 -14 -16 M{} {} q2 -14 8 -18" fill="none" stroke="{legs}" stroke-width="2"/><circle class="cr__glow" cx="{}" cy="{}" r="3" fill="{accent}"/><circle class="cr__glow" cx="{}" cy="{}" r="3" fill="{accent}"/>"##,
+                hx - 4.0, hy - r + 2.0, hx + 4.0, hy - r + 2.0,
+                hx - 18.0, hy - r - 14.0, hx + 12.0, hy - r - 16.0
+            ));
+            if s.crest != 5 {
+                b.push_str(&head_wear(&Shape { ears: 0, ..*s }, hx, hy - r, r, stage));
+            }
+            b.push_str(&format!(
+                r##"<circle class="cr__body" cx="{hx}" cy="{hy}" r="{r}" fill="{body}" {line}/>"##
+            ));
+            b.push_str(&face_at(hx, hy - 1.0, 6.0, 3.8, &iris, true));
+            top_star(&mut b, hx, hy - r - 18.0);
+        }
+        // A crab, from the front.
+        7 => {
+            let cy = 80.0 - 4.0 * fl;
+            let legs = darker(accent, 0.1);
+            for side in [-1.0, 1.0] {
+                for k in 0..3 {
+                    let y = cy + 2.0 + k as f64 * 4.0;
+                    b.push_str(&stroke(
+                        &format!(
+                            "M{} {y} l{} -8 l{} {}",
+                            60.0 + side * 26.0,
+                            side * 12.0,
+                            side * 6.0,
+                            104.0 - y + 8.0 - k as f64 * 2.0
+                        ),
+                        &legs,
+                        3.5,
+                    ));
+                }
+                b.push_str(&stroke(
+                    &format!(
+                        "M{} {} L{} {}",
+                        60.0 + side * 8.0,
+                        cy - 8.0,
+                        60.0 + side * 10.0,
+                        cy - 26.0
+                    ),
+                    body,
+                    3.5,
+                ));
+            }
+            let big = 1.0 + 0.12 * g + 0.15 * fh;
+            for (side, class) in [(-1.0, "cr__fin"), (1.0, "cr__fin cr__fin--r")] {
+                let (x, y) = (60.0 + side * 40.0, cy - 18.0);
+                b.push_str(&stroke(
+                    &format!("M{} {} L{x} {}", 60.0 + side * 24.0, cy - 2.0, y + 6.0),
+                    &legs,
+                    5.0,
+                ));
+                b.push_str(&format!(
+                    r##"<g class="{class}"><ellipse cx="{x}" cy="{y}" rx="{:.1}" ry="{:.1}" fill="{accent}" {line}/><path d="M{x} {y} l{:.1} -{:.1} l{:.1} {:.1}z" fill="#fff" opacity=".8"/></g>"##,
+                    11.0 * big,
+                    9.0 * big,
+                    side * -4.0,
+                    9.0 * big,
+                    side * -6.0,
+                    3.0 * big
+                ));
+            }
+            b.push_str(&ell(60.0, cy, 31.0 + 3.0 * flong, 16.0, body, &line));
+            b.push_str(&sheen(&id, &ell(60.0, cy, 31.0, 16.0, body, "")));
+            b.push_str(&ell(60.0, cy + 8.0, 22.0, 6.0, belly, ""));
+            if s.pattern == 1 {
+                b.push_str(&spots(60.0, cy - 2.0, 24.0, 10.0, accent));
+            }
+            if s.back == 1 {
+                for k in 0..5 {
+                    b.push_str(&format!(
+                        r##"<path d="M{} {} l3 -7 l3 7z" fill="{accent}"/>"##,
+                        44.0 + k as f64 * 6.0,
+                        cy - 14.0
+                    ));
+                }
+            }
+            b.push_str(&eyes(50.0, 70.0, cy - 28.0, 5.0, &iris));
+            b.push_str(&cheeks(46.0, 74.0, cy + 1.0));
+            b.push_str(&smile(60.0, cy + 1.0));
+            top_star(&mut b, 60.0, cy - 40.0);
+        }
+        // A jellyfish.
+        8 => {
+            floating = true;
+            let cy = 52.0;
+            let w = 30.0 + 3.0 * fh;
+            for k in 0..5 {
+                let x = 60.0 - 20.0 + k as f64 * 10.0;
+                b.push_str(&format!(
+                    r##"<path class="cr__leaf cr__leaf--{}" d="M{x} {} q-6 8 0 16 q6 8 0 {}" fill="none" stroke="{accent}" stroke-width="3" stroke-linecap="round" opacity=".9"/>"##,
+                    k % 3 + 1,
+                    cy + 14.0,
+                    16.0 + 4.0 * g
+                ));
+            }
+            let dome = format!(
+                r##"M{} {} Q{} {} 60 {} Q{} {} {} {} Q75 {} 60 {} Q45 {} {} {}z"##,
+                60.0 - w,
+                cy + 10.0,
+                60.0 - w,
+                cy - 26.0 - 4.0 * flong,
+                cy - 26.0 - 4.0 * flong,
+                60.0 + w,
+                cy - 26.0 - 4.0 * flong,
+                60.0 + w,
+                cy + 10.0,
+                cy + 16.0,
+                cy + 12.0,
+                cy + 16.0,
+                60.0 - w,
+                cy + 10.0
+            );
+            b.push_str(&format!(
+                r##"<path class="cr__body" d="{dome}" fill="{body}" {line}/>"##
+            ));
+            b.push_str(&sheen(
+                &id,
+                &format!(r##"<path d="{dome}" fill="{body}"/>"##),
+            ));
+            b.push_str(&format!(r##"<circle class="cr__glow" cx="60" cy="{}" r="6" fill="{accent}" opacity=".5"/>"##, cy - 12.0));
+            for k in 0..7 {
+                b.push_str(&format!(
+                    r##"<circle cx="{}" cy="{}" r="4" fill="{belly}"/>"##,
+                    60.0 - w + 4.0 + k as f64 * (w * 2.0 - 8.0) / 6.0,
+                    cy + 11.0
+                ));
+            }
+            if s.pattern == 1 {
+                b.push_str(&spots(60.0, cy - 6.0, w * 0.7, 12.0, accent));
+            }
+            b.push_str(&head_wear(
+                &Shape { ears: 0, ..*s },
+                60.0,
+                cy - 26.0,
+                w,
+                stage,
+            ));
+            b.push_str(&face_at(60.0, cy - 4.0, 8.0, 4.6, &iris, true));
+            top_star(&mut b, 60.0, cy - 36.0);
+        }
+        // A stone golem.
+        9 => {
+            let fist = darker(accent, 0.1);
+            for (x, y) in [(34.0, 50.0), (86.0, 50.0)] {
+                b.push_str(&format!(r##"<path class="cr__glow" d="M{} {} l4 -14 l4 14z" fill="{accent}" stroke="#fff" stroke-width="1.2"/>"##, x - 4.0, y));
+            }
+            for x in [48.0, 72.0] {
+                b.push_str(&format!(
+                    r##"<path d="M{} 92 h14 v12 h-14z" fill="{body}" {line}/>"##,
+                    x - 7.0
+                ));
+            }
+            let h = 4.0 * flong;
+            let torso = format!(
+                "M34 {} L60 {} L86 {} L90 86 L60 94 L30 86z",
+                56.0 - h,
+                48.0 - h,
+                56.0 - h
+            );
+            b.push_str(&format!(
+                r##"<path class="cr__body" d="{torso}" fill="{body}" {line}/>"##
+            ));
+            b.push_str(&sheen(
+                &id,
+                &format!(r##"<path d="{torso}" fill="{body}"/>"##),
+            ));
+            b.push_str(&format!(
+                r##"<path d="M48 64 L60 60 L72 64 L70 82 L50 82z" fill="{belly}"/>"##
+            ));
+            for side in [-1.0, 1.0] {
+                let x = 60.0 + side * 32.0;
+                b.push_str(&format!(
+                    r##"<path d="M{} {} l{} 4 l{} 28 l{} 0z" fill="{body}" {line}/>"##,
+                    x,
+                    56.0 - h,
+                    side * 10.0,
+                    side * -2.0,
+                    side * -12.0
+                ));
+                b.push_str(&format!(
+                    r##"<path d="M{} 84 l{} -2 l{} 8 l{} 8 l{} 0 z" fill="{fist}" {line}/>"##,
+                    x - side * 2.0,
+                    side * 12.0,
+                    side * 2.0,
+                    side * -6.0,
+                    side * -10.0
+                ));
+            }
+            let r = 11.0 + 3.0 * fh;
+            let hy = 40.0 - h;
+            b.push_str(&head_wear(&Shape { ears: 0, ..*s }, 60.0, hy - r, r, stage));
+            b.push_str(&format!(
+                r##"<path d="M{} {hy} L{} {} L{} {} L{} {hy} L{} {} L{} {}z" fill="{body}" {line}/>"##,
+                60.0 - r, 60.0 - r * 0.6, hy - r, 60.0 + r * 0.6, hy - r, 60.0 + r, 60.0 + r * 0.7, hy + r * 0.8, 60.0 - r * 0.7, hy + r * 0.8
+            ));
+            if s.back == 3 {
+                b.push_str(&format!(
+                    r##"<path d="M36 {} q24 -12 48 0 q-24 6 -48 0z" fill="#5fae5a"/>"##,
+                    56.0 - h
+                ));
+            }
+            b.push_str(&face_at(60.0, hy - 1.0, 5.5, 3.4, &iris, false));
+            top_star(&mut b, 60.0, hy - r - 6.0);
+        }
+        // A bulb on its roots, leaves on top.
+        10 => {
+            let root = darker("#8a6a3a", 0.1);
+            for (d, x) in [
+                ("q-6 10 -14 12", 50.0),
+                ("q0 10 2 14", 60.0),
+                ("q6 10 14 12", 70.0),
+            ] {
+                b.push_str(&stroke(&format!("M{x} 94 {d}"), &root, 4.0));
+            }
+            let n = 3 + stage;
+            for k in 0..n {
+                let a = -50.0 + 100.0 * k as f64 / (n - 1) as f64;
+                b.push_str(&format!(
+                    r##"<ellipse class="cr__leaf cr__leaf--{}" cx="60" cy="40" rx="6" ry="16" fill="{accent}" {line} transform="rotate({a} 60 56)"/>"##,
+                    k % 3 + 1
+                ));
+            }
+            if stage >= 1 {
+                if stage >= 2 {
+                    for k in 0..5 {
+                        let a = k as f64 * 72.0;
+                        b.push_str(&format!(r##"<ellipse cx="60" cy="26" rx="4" ry="7" fill="{belly}" transform="rotate({a} 60 32)"/>"##));
+                    }
+                }
+                b.push_str(r##"<circle class="cr__glow" cx="60" cy="32" r="5" fill="#ffd27a"/>"##);
+            }
+            b.push_str(&ell(60.0, 76.0, 26.0, 23.0, body, &line));
+            b.push_str(&sheen(&id, &ell(60.0, 76.0, 26.0, 23.0, body, "")));
+            b.push_str(&ell(60.0, 84.0, 15.0, 11.0, belly, ""));
+            if s.pattern == 1 {
+                b.push_str(&spots(60.0, 74.0, 20.0, 16.0, accent));
+            }
+            if s.pattern == 2 {
+                for x in [48.0, 60.0, 72.0] {
+                    b.push_str(&stroke(
+                        &format!("M{x} 56 q-3 20 0 40"),
+                        &darker(body, 0.15),
+                        2.5,
+                    ));
+                }
+            }
+            b.push_str(&side_wings(s, 60.0, 76.0, 24.0, stage));
+            b.push_str(&face_at(60.0, 74.0, 9.0, 4.6, &iris, true));
+        }
+        // A frog.
+        11 => {
+            let leg = darker(body, 0.1);
+            for x in [28.0, 92.0] {
+                b.push_str(&ell(x, 94.0, 12.0 + 2.0 * fl, 9.0, &leg, &line));
+            }
+            b.push_str(&head_wear(
+                &Shape { ears: 0, ..*s },
+                60.0,
+                66.0,
+                20.0,
+                stage,
+            ));
+            b.push_str(&ell(60.0, 86.0, 36.0, 19.0 + 2.0 * fh, body, &line));
+            b.push_str(&sheen(&id, &ell(60.0, 86.0, 36.0, 19.0, body, "")));
+            b.push_str(&ell(60.0, 93.0, 24.0, 9.0, belly, ""));
+            if s.pattern != 0 {
+                b.push_str(&spots(60.0, 84.0, 28.0, 14.0, accent));
+            }
+            for x in [44.0, 76.0] {
+                b.push_str(&format!(
+                    r##"<circle cx="{x}" cy="64" r="11" fill="{body}" {line}/>"##
+                ));
+                b.push_str(&ell(x, 104.0, 8.0, 3.5, &leg, ""));
+            }
+            b.push_str(&eyes(44.0, 76.0, 63.0, 5.2, &iris));
+            b.push_str(&cheeks(36.0, 84.0, 82.0));
+            b.push_str(&stroke("M40 84 Q60 96 80 84", dark, 2.4));
+            top_star(&mut b, 60.0, 46.0);
+        }
+        // A spirit floating, trailing off in a wisp.
+        12 => {
+            floating = true;
+            let r = 22.0 + 3.0 * fh;
+            let cy = 48.0;
+            b.push_str(&format!(
+                r##"<path class="cr__tail" d="M{} {} Q{} {} {} {} Q{} {} {} {}z" fill="{body}" {line}/><circle class="cr__glow" cx="{}" cy="{}" r="5" fill="{accent}"/>"##,
+                60.0 - r * 0.8, cy + 8.0,
+                56.0, cy + 46.0 + 4.0 * flong,
+                90.0, cy + 50.0 + 4.0 * flong,
+                72.0, cy + 36.0,
+                60.0 + r * 0.8, cy + 8.0,
+                90.0, cy + 50.0 + 4.0 * flong
+            ));
+            b.push_str(&side_wings(s, 60.0, cy, r, stage));
+            b.push_str(&head_wear(s, 60.0, cy - r, r, stage));
+            for (x, a) in [(60.0 - r - 2.0, 40.0), (60.0 + r + 2.0, -40.0)] {
+                b.push_str(&format!(r##"<ellipse cx="{x}" cy="{}" rx="5" ry="8" fill="{body}" {line} transform="rotate({a} {x} {})"/>"##, cy + 8.0, cy + 8.0));
+            }
+            b.push_str(&format!(
+                r##"<circle class="cr__body" cx="60" cy="{cy}" r="{r}" fill="{body}" {line}/>"##
+            ));
+            b.push_str(&sheen(
+                &id,
+                &format!(r##"<circle cx="60" cy="{cy}" r="{r}" fill="{body}"/>"##),
+            ));
+            b.push_str(&ell(60.0, cy + r * 0.35, r * 0.55, r * 0.4, belly, ""));
+            for (k, (x, y)) in [(24.0, 30.0), (98.0, 42.0), (30.0, 78.0)]
+                .iter()
+                .enumerate()
+            {
+                b.push_str(&format!(r##"<circle class="cr__glow" cx="{x}" cy="{y}" r="{}" fill="{accent}" opacity=".8"/>"##, 3.0 - k as f64 * 0.5));
+            }
+            b.push_str(&face_at(60.0, cy, 9.0, 4.8, &iris, true));
+            top_star(&mut b, 60.0, cy - r - 8.0);
+        }
+        // A turtle, facing left.
+        14 => {
+            let skin = darker(belly, 0.12);
+            for (x, y) in [(34.0, 98.0), (88.0, 98.0), (46.0, 100.0), (76.0, 100.0)] {
+                b.push_str(&ell(x, y, 7.0, 7.0 + 2.0 * fl, &skin, &line));
+            }
+            b.push_str(&format!(
+                r##"<path d="M100 84 l10 4 l-10 2z" fill="{skin}"/>"##
+            ));
+            let h = 40.0 + 4.0 * flong;
+            let shell = format!(
+                "M24 86 Q26 {} 64 {} Q102 {} 102 86z",
+                86.0 - h,
+                86.0 - h,
+                86.0 - h
+            );
+            b.push_str(&format!(
+                r##"<path class="cr__body" d="{shell}" fill="{body}" {line}/>"##
+            ));
+            b.push_str(&sheen(
+                &id,
+                &format!(r##"<path d="{shell}" fill="{body}"/>"##),
+            ));
+            let plate = darker(accent, 0.05);
+            for (x, y) in [(63.0, 64.0), (46.0, 74.0), (80.0, 74.0)] {
+                b.push_str(&format!(r##"<path d="M{} {y} l6 -7 h10 l6 7 l-6 7 h-10z" fill="{plate}" opacity=".85"/>"##, x - 11.0));
+            }
+            if s.back == 3 {
+                b.push_str(&format!(
+                    r##"<path d="M34 {} q30 -22 60 0 q-30 6 -60 0z" fill="#5fae5a"/>"##,
+                    84.0 - h * 0.6
+                ));
+            }
+            if s.back == 1 {
+                for k in 0..5 {
+                    b.push_str(&format!(
+                        r##"<path d="M{} {} l4 -9 l4 9z" fill="{accent}"/>"##,
+                        44.0 + k as f64 * 8.0,
+                        88.0 - h + 2.0
+                    ));
+                }
+            }
+            b.push_str(&ell(63.0, 87.0, 40.0, 5.0, belly, &line));
+            let r = 12.0 + 3.0 * fh;
+            b.push_str(&format!(
+                r##"<circle class="cr__body" cx="22" cy="76" r="{r}" fill="{skin}" {line}/>"##
+            ));
+            b.push_str(&face_at(19.0, 74.0, 5.0, 3.6, &iris, true));
+            top_star(&mut b, 22.0, 76.0 - r - 6.0);
+        }
+        // A butterfly.
+        _ => {
+            floating = true;
+            let spot = if s.pattern == 0 { belly } else { accent };
+            let big = 1.0 + 0.08 * g;
+            for (side, class) in [(-1.0, "cr__wing"), (1.0, "cr__wing cr__wing--r")] {
+                let (x, lx) = (60.0 + side * 26.0 * big, 60.0 + side * 18.0 * big);
+                b.push_str(&format!(
+                    r##"<g class="{class}"><ellipse cx="{x}" cy="50" rx="{:.1}" ry="{:.1}" fill="{accent}" {line} transform="rotate({} {x} 50)"/><ellipse cx="{lx}" cy="76" rx="{:.1}" ry="{:.1}" fill="{}" {line}/><circle cx="{x}" cy="48" r="7" fill="{spot}"/><circle cx="{x}" cy="48" r="3" fill="{dark}"/></g>"##,
+                    22.0 * big,
+                    16.0 * big,
+                    side * 25.0,
+                    13.0 * big,
+                    10.0 * big,
+                    darker(accent, 0.15)
+                ));
+            }
+            b.push_str(&ell(60.0, 70.0, 9.0, 18.0, body, &line));
+            for k in 0..5 {
+                b.push_str(&format!(
+                    r##"<circle cx="{}" cy="56" r="4" fill="{belly}"/>"##,
+                    52.0 + k as f64 * 4.0
+                ));
+            }
+            b.push_str(&format!(
+                r##"<path class="cr__leaf" d="M56 34 q-6 -12 -16 -14 M64 34 q6 -12 16 -14" fill="none" stroke="{body}" stroke-width="2"/><ellipse cx="42" cy="22" rx="4" ry="2.5" fill="{belly}"/><ellipse cx="78" cy="22" rx="4" ry="2.5" fill="{belly}"/>"##
+            ));
+            b.push_str(&format!(
+                r##"<circle class="cr__body" cx="60" cy="44" r="12" fill="{body}" {line}/>"##
+            ));
+            b.push_str(&face_at(60.0, 43.0, 5.0, 3.5, &iris, false));
+            top_star(&mut b, 60.0, 26.0);
+        }
+    }
+    let shadow = if floating {
+        r##"<ellipse class="cr__shadow" cx="60" cy="110" rx="18" ry="3.5" fill="#000" opacity=".18"/>"##
+    } else {
+        r##"<ellipse class="cr__shadow" cx="60" cy="107" rx="34" ry="5" fill="#000" opacity=".22"/>"##
+    };
+    let scale = 1.0 + g * 0.06;
+    format!(
+        r#"{shadow}<g class="cr__all" transform="translate(60 108) scale({scale}) translate(-60 -108)">{b}</g>"#
     )
 }

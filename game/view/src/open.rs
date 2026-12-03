@@ -810,9 +810,19 @@ pub fn open_stage(game: &Game) -> OpenStage {
         let ally = [at[0] + ux * 2.9, 0.0, at[2] + uz * 2.9];
         let ally = [ally[0], ground_height(ally[0], ally[2]), ally[2]];
         // The camera low behind the ally, over its shoulder: the wild creature in the
-        // middle, the sky behind it.
+        // middle, the sky behind it. On a lake, the battle is on the water: the camera and
+        // what it looks at stay above the surface, where the creatures swim.
         let (cx, cz) = (at[0] + ux * 5.6 - uz * 1.5, at[2] + uz * 5.6 + ux * 1.5);
-        let camera = [cx, at[1].max(ally[1]).max(ground_height(cx, cz)) + 1.65, cz];
+        let level = |p: V3| water_surface(p[0], p[2]).map_or(p[1], |w| w.max(p[1]));
+        let middle = level(at);
+        let camera = [
+            cx,
+            middle
+                .max(level(ally))
+                .max(level([cx, ground_height(cx, cz), cz]))
+                + 1.65,
+            cz,
+        ];
         OpenBattle {
             wild: Walker {
                 id: b.wild_id,
@@ -823,7 +833,7 @@ pub fn open_stage(game: &Game) -> OpenStage {
             ally,
             resting: b.resting,
             camera,
-            target: [at[0] + ux * 1.1, at[1] + 0.62, at[2] + uz * 1.1],
+            target: [at[0] + ux * 1.1, middle + 0.62, at[2] + uz * 1.1],
         }
     });
     OpenStage {
@@ -904,6 +914,26 @@ pub fn item_model(item: koru_core::ItemId) -> Model {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_battle_in_a_lake_is_fought_on_the_water() {
+        let lake = (0..400)
+            .flat_map(|i| (0..400).map(move |j| [-20_000 + i * 100, -20_000 + j * 100]))
+            .find(|p| koru_core::world::deep_water(*p))
+            .expect("a lake");
+        let mut game = Game::new(3);
+        game.position = lake;
+        game.apply(koru_core::Command::Dive).unwrap();
+        let b = open_stage(&game).battle.expect("a battle");
+        let w = water_surface(b.wild.at[0], b.wild.at[2]).expect("water");
+        assert!(b.wild.at[1] < w - 0.5, "the bed is deep");
+        assert!(
+            b.target[1] > w && b.camera[1] > w + 1.2,
+            "{:?} {:?}",
+            b.target,
+            b.camera
+        );
+    }
 
     #[test]
     fn the_land_is_flat_where_creatures_stand_and_builds() {

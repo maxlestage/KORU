@@ -1271,46 +1271,83 @@ fn kin_story(i: u16, lang: Lang) -> &'static str {
         crate::kin::all()
             .iter()
             .map(|k| {
-                let body: T3 = match k.look.body {
-                    0 => [
+                use crate::kin::Plan;
+                let body: T3 = match k.look.plan {
+                    Plan::Blob => [
                         "Une petite boule pleine d'énergie",
                         "A small ball full of energy",
                         "Una bolita llena de energía",
                     ],
-                    1 => [
-                        "Un être tout en rondeur",
-                        "A round little being",
-                        "Un ser todo redondo",
+                    Plan::Beast => [
+                        "Une bête vive sur ses quatre pattes",
+                        "A lively beast on its four legs",
+                        "Una bestia viva sobre sus cuatro patas",
                     ],
-                    2 => [
-                        "Une petite pierre vivante",
-                        "A little living stone",
-                        "Una piedrecita viva",
+                    Plan::Biped => [
+                        "Un petit être debout sur ses deux pattes",
+                        "A little being standing on two legs",
+                        "Un pequeño ser de pie sobre dos patas",
                     ],
-                    3 => [
+                    Plan::Bird => ["Un oiseau curieux", "A curious bird", "Un pájaro curioso"],
+                    Plan::Fish => [
+                        "Un poisson qui nage aussi bien dans l'air que dans l'eau",
+                        "A fish that swims through the air as well as the water",
+                        "Un pez que nada tanto en el aire como en el agua",
+                    ],
+                    Plan::Serpent => [
+                        "Un serpent enroulé sur lui-même",
+                        "A snake coiled up on itself",
+                        "Una serpiente enroscada sobre sí misma",
+                    ],
+                    Plan::Bug => [
+                        "Un insecte aux six pattes agiles",
+                        "A bug with six nimble legs",
+                        "Un insecto de seis patas ágiles",
+                    ],
+                    Plan::Crab => [
+                        "Un crabe aux grandes pinces",
+                        "A crab with big claws",
+                        "Un cangrejo de grandes pinzas",
+                    ],
+                    Plan::Jelly => [
+                        "Une méduse qui flotte doucement",
+                        "A jellyfish drifting gently",
+                        "Una medusa que flota suavemente",
+                    ],
+                    Plan::Golem => [
+                        "Un golem de pierre aux gros bras",
+                        "A stone golem with big arms",
+                        "Un gólem de piedra de brazos grandes",
+                    ],
+                    Plan::Sprout => [
+                        "Un bulbe qui marche sur ses racines",
+                        "A bulb walking on its roots",
+                        "Un bulbo que camina sobre sus raíces",
+                    ],
+                    Plan::Frog => [
+                        "Une grenouille aux yeux ronds",
+                        "A round-eyed frog",
+                        "Una rana de ojos redondos",
+                    ],
+                    Plan::Wisp => [
                         "Un esprit léger qui flotte au-dessus du sol",
                         "A light spirit floating above the ground",
                         "Un espíritu ligero que flota sobre el suelo",
                     ],
-                    4 => [
-                        "Une boule de duvet",
-                        "A ball of fluff",
-                        "Una bola de pelusa",
+                    Plan::Dragon => [
+                        "Un petit dragon ailé",
+                        "A little winged dragon",
+                        "Un pequeño dragón alado",
                     ],
-                    5 => [
-                        "Une créature trapue et paisible",
-                        "A stocky, peaceful creature",
-                        "Una criatura rechoncha y tranquila",
+                    Plan::Turtle => [
+                        "Une tortue à la carapace solide",
+                        "A turtle with a sturdy shell",
+                        "Una tortuga de caparazón sólido",
                     ],
-                    6 => [
-                        "Un oiselet curieux",
-                        "A curious little bird",
-                        "Un pajarito curioso",
-                    ],
-                    _ => [
-                        "Une créature agile au long corps",
-                        "A nimble creature with a long body",
-                        "Una criatura ágil de cuerpo largo",
+                    Plan::Moth => [
+                        "Un papillon aux grandes ailes",
+                        "A butterfly with big wings",
+                        "Una mariposa de grandes alas",
                     ],
                 };
                 let place: T3 = match k.homes[0] {
