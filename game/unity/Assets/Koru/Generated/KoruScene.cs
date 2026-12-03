@@ -93,6 +93,21 @@ namespace Koru
             return KoruNative.Take(KoruNative.koru_director_steer(director, x, y));
         }
 
+        /// The joystick as it is held now (0, 0 when let go): the character walks every
+        /// frame.
+        public void Drive(float x, float y)
+        {
+            if (director != IntPtr.Zero) KoruNative.koru_director_drive(director, x, y);
+        }
+
+        /// When the joystick is let go: the command telling the game where the character
+        /// stops, or null.
+        public string Settle()
+        {
+            if (director == IntPtr.Zero) return null;
+            return KoruNative.Take(KoruNative.koru_director_settle(director));
+        }
+
         /// Turns the camera around the character (a drag across the world).
         public void Orbit(float degrees)
         {

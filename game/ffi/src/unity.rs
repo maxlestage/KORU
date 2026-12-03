@@ -89,9 +89,12 @@ namespace Koru
         [DllImport(Lib)] public static extern IntPtr koru_director_tap(IntPtr director, float x, float y, float width, float height);
         [DllImport(Lib)] public static extern void koru_director_orbit(IntPtr director, float degrees);
         [DllImport(Lib)] public static extern void koru_director_tilt(IntPtr director, float degrees);
+        [DllImport(Lib)] public static extern byte koru_view_part_lod(IntPtr model, uint part);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_focus(IntPtr director, [Out] float[] focus);
         [DllImport(Lib)] public static extern void koru_director_zoom(IntPtr director, float factor);
         [DllImport(Lib)] public static extern IntPtr koru_director_steer(IntPtr director, float x, float y);
+        [DllImport(Lib)] public static extern void koru_director_drive(IntPtr director, float x, float y);
+        [DllImport(Lib)] public static extern IntPtr koru_director_settle(IntPtr director);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
         [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
         [DllImport(Lib)] public static extern IntPtr koru_view_valley();
@@ -235,6 +238,7 @@ namespace Koru
         bool down;
         Vector2 stick;
         bool steering;
+        bool wasSteering;
         float nextStep;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -338,7 +342,17 @@ namespace Koru
 
         void Update()
         {
+            if (scene == null) return;
             if (state == null || state.in_battle) steering = false;
+            // The character walks every frame while the joystick is held; let go, the game
+            // learns where it stops.
+            scene.Drive(steering ? stick.x : 0f, steering ? stick.y : 0f);
+            if (!steering && wasSteering)
+            {
+                string stop = scene.Settle();
+                if (stop != null) Play(stop);
+            }
+            wasSteering = steering;
             if (!steering || Time.time < nextStep) return;
             nextStep = Time.time + 0.25f;
             string command = scene.Steer(stick.x, stick.y);
@@ -916,6 +930,10 @@ namespace Koru
             Body = new GameObject("Body").transform;
             Body.SetParent(Root.transform, false);
             var info = new float[6];
+            // The props in full up close, their lighter copy far away.
+            var always = new List<Renderer>();
+            var nearOnly = new List<Renderer>();
+            var farOnly = new List<Renderer>();
             uint count = KoruNative.koru_view_part_count(model);
             for (uint i = 0; i < count; i++)
             {
@@ -965,9 +983,19 @@ namespace Koru
                 renderer.sharedMaterial = KoruMaterials.Get(model, i, creature, far, texture);
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
+                byte lod = KoruNative.koru_view_part_lod(model, i);
+                (lod == 1 ? nearOnly : lod == 2 ? farOnly : always).Add(renderer);
                 parts.Add(part.transform);
                 pivots.Add(pivot);
                 anims.Add(new Vector3(info[3], info[4], info[5]));
+            }
+            if (nearOnly.Count > 0 || farOnly.Count > 0)
+            {
+                nearOnly.AddRange(always);
+                farOnly.AddRange(always);
+                var group = Root.AddComponent<LODGroup>();
+                group.SetLODs(new[] { new LOD(0.55f, nearOnly.ToArray()), new LOD(0f, farOnly.ToArray()) });
+                group.RecalculateBounds();
             }
             var environment = new float[27];
             if (KoruNative.koru_view_environment(model, environment)) Environment = environment;
@@ -1193,6 +1221,21 @@ namespace Koru
         {
             if (director == IntPtr.Zero) return null;
             return KoruNative.Take(KoruNative.koru_director_steer(director, x, y));
+        }
+
+        /// The joystick as it is held now (0, 0 when let go): the character walks every
+        /// frame.
+        public void Drive(float x, float y)
+        {
+            if (director != IntPtr.Zero) KoruNative.koru_director_drive(director, x, y);
+        }
+
+        /// When the joystick is let go: the command telling the game where the character
+        /// stops, or null.
+        public string Settle()
+        {
+            if (director == IntPtr.Zero) return null;
+            return KoruNative.Take(KoruNative.koru_director_settle(director));
         }
 
         /// Turns the camera around the character (a drag across the world).
@@ -2186,6 +2229,17 @@ namespace UnityEngine
     }
 
     public sealed class MeshRenderer : Renderer { }
+
+    public struct LOD
+    {
+        public LOD(float screenRelativeTransitionHeight, Renderer[] renderers) { }
+    }
+
+    public sealed class LODGroup : Component
+    {
+        public void SetLODs(LOD[] lods) { }
+        public void RecalculateBounds() { }
+    }
 
     public static class Application
     {

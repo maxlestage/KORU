@@ -306,6 +306,35 @@ pub unsafe extern "C" fn koru_director_steer(
         .map_or(ptr::null_mut(), to_c)
 }
 
+/// The joystick as it is held now: `(x, y)` from −1 to 1, right and up; `(0, 0)` when
+/// let go. Sent whenever it changes: the character then walks every frame, and
+/// `koru_director_steer` (a few times a second) tells the game where it is.
+///
+/// # Safety
+/// `director` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_drive(director: *mut KoruDirector, x: f32, y: f32) {
+    if let Some(d) = unsafe { director.as_mut() } {
+        d.director.drive(x, y);
+    }
+}
+
+/// When the joystick is let go: the command (JSON) that tells the game where the
+/// character stops, or null. Free with `koru_string_free`.
+///
+/// # Safety
+/// `director` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_director_settle(director: *const KoruDirector) -> *mut c_char {
+    let Some(d) = (unsafe { director.as_ref() }) else {
+        return ptr::null_mut();
+    };
+    d.director
+        .settle()
+        .and_then(|c| serde_json::to_string(&c).ok())
+        .map_or(ptr::null_mut(), to_c)
+}
+
 /// A model by its key (from `koru_director_draw`). Null if unknown. Free with
 /// `koru_view_free`.
 ///
@@ -401,6 +430,18 @@ pub unsafe extern "C" fn koru_view_part_style(
     let v = director::style(p.name, creature).floats();
     unsafe { ptr::copy_nonoverlapping(v.as_ptr(), out, v.len()) };
     true
+}
+
+/// When a part is drawn: 0 always, 1 only up close (the props in full), 2 only far away
+/// (their lighter copy, without an outline).
+///
+/// # Safety
+/// `model` comes from this library.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn koru_view_part_lod(model: *const KoruModel, part: u32) -> u8 {
+    (unsafe { model.as_ref() })
+        .and_then(|m| m.0.parts.get(part as usize))
+        .map_or(0, |p| director::lod(p.name))
 }
 
 #[cfg(test)]

@@ -119,6 +119,12 @@ void koru_director_tilt(KoruDirector *director, float degrees);
 /* Brings the camera closer (`factor` below 1) or further (above 1). */
 void koru_director_zoom(KoruDirector *director, float factor);
 char *koru_director_steer(const KoruDirector *director, float x, float y);
+/* The joystick as it is held now (x, y from -1 to 1; 0, 0 when let go): the character
+   walks every frame. */
+void koru_director_drive(KoruDirector *director, float x, float y);
+/* When the joystick is let go: the command (JSON) telling the game where the character
+   stops, or NULL. Free with koru_string_free. */
+char *koru_director_settle(const KoruDirector *director);
 /* A model by its key ("creature:fernu:1", "life:rabbit", "sky:Meadow:dome"…). */
 KoruModel *koru_view_model(const char *key);
 /* The whole valley with its land, in one model (for pictures; engines stream chunks). */
@@ -132,6 +138,8 @@ bool koru_director_chunk_load(KoruDirector *director, int32_t *out);
 bool koru_director_chunk_drop(KoruDirector *director, int32_t *out);
 /* 5 floats: gloss, fog, outline (m), near fade (m), pattern (1 land, 2 water). */
 bool koru_view_part_style(const KoruModel *model, uint32_t part, bool creature, float *out);
+/* When a part is drawn: 0 always, 1 only up close, 2 only far away (a lighter copy). */
+uint8_t koru_view_part_lod(const KoruModel *model, uint32_t part);
 
 #ifdef __cplusplus
 }

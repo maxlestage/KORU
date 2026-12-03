@@ -261,6 +261,9 @@ pub struct GpuMesh {
 
 pub struct Renderer {
     pub gl: Gl2,
+    /// The style of the last part drawn: the next one with the same style skips setting
+    /// it again.
+    last_style: std::cell::Cell<Option<Style>>,
     program: WebGlProgram,
     vignette: Option<WebGlProgram>,
     u_sky: Option<WebGlUniformLocation>,
@@ -327,6 +330,7 @@ impl Renderer {
         gl.use_program(Some(&program));
         gl.uniform1i(gl.get_uniform_location(&program, "u_tex").as_ref(), 0);
         Some(Renderer {
+            last_style: std::cell::Cell::new(None),
             white,
             textures: RefCell::new(HashMap::new()),
             vignette,
@@ -439,6 +443,7 @@ impl Renderer {
         gl.enable(Gl2::DEPTH_TEST);
         gl.disable(Gl2::CULL_FACE);
         gl.use_program(Some(&self.program));
+        self.last_style.set(None);
         gl.uniform_matrix4fv_with_f32_array(self.u_vp.as_ref(), false, vp);
         gl.uniform3fv_with_f32_array(self.u_sun_dir.as_ref(), &env.sun_direction);
         gl.uniform3fv_with_f32_array(self.u_sun.as_ref(), &env.sun[..3]);
@@ -466,10 +471,13 @@ impl Renderer {
     pub fn draw_styled(&self, mesh: &GpuMesh, model: &Mat4, style: Style) {
         let gl = &self.gl;
         gl.uniform_matrix4fv_with_f32_array(self.u_model.as_ref(), false, model);
-        gl.uniform1f(self.u_fog_amount.as_ref(), style.fog);
-        gl.uniform1f(self.u_gloss.as_ref(), style.gloss);
-        gl.uniform1f(self.u_near.as_ref(), style.near);
-        gl.uniform1f(self.u_detail.as_ref(), style.detail);
+        if self.last_style.get() != Some(style) {
+            gl.uniform1f(self.u_fog_amount.as_ref(), style.fog);
+            gl.uniform1f(self.u_gloss.as_ref(), style.gloss);
+            gl.uniform1f(self.u_near.as_ref(), style.near);
+            gl.uniform1f(self.u_detail.as_ref(), style.detail);
+            self.last_style.set(Some(style));
+        }
         gl.bind_vertex_array(Some(&mesh.vao));
         let texture = match mesh.texture {
             Some(name) => self.texture(name),

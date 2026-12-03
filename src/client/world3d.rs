@@ -56,29 +56,84 @@ fn bounds(points: &[V3]) -> (V3, f32) {
 
 struct GpuModel {
     parts: Vec<GpuPart>,
+    /// How far its parts reach from its origin (metres, before scaling), to skip it when
+    /// it is out of sight.
+    reach: f32,
 }
 
 fn upload(r: &Renderer, model: &Model) -> GpuModel {
-    GpuModel {
-        parts: model
-            .parts
-            .iter()
-            .filter_map(|p| {
-                let (centre, radius) = bounds(&p.mesh.positions);
-                Some(GpuPart {
-                    name: p.name,
-                    centre,
-                    radius,
-                    mesh: r.upload_textured(&p.mesh, p.texture)?,
-                    pivot: p.pivot,
-                    anim: p.anim,
-                    phase: p.phase,
-                    amount: p.amount,
-                })
+    let parts: Vec<GpuPart> = model
+        .parts
+        .iter()
+        .filter_map(|p| {
+            let (centre, radius) = bounds(&p.mesh.positions);
+            Some(GpuPart {
+                name: p.name,
+                centre,
+                radius,
+                mesh: r.upload_textured(&p.mesh, p.texture)?,
+                pivot: p.pivot,
+                anim: p.anim,
+                phase: p.phase,
+                amount: p.amount,
             })
-            .collect(),
+        })
+        .collect();
+    let reach = parts
+        .iter()
+        .map(|p| dot(add(p.centre, p.pivot), add(p.centre, p.pivot)).sqrt() + p.radius)
+        .fold(0.0f32, f32::max);
+    GpuModel { parts, reach }
+}
+
+/// What the camera sees: a sphere is in sight when it is not wholly beyond one of the
+/// sides of the picture.
+struct Sight {
+    eye: V3,
+    f: V3,
+    r: V3,
+    u: V3,
+    /// The slopes of the sides, and how much a radius widens them.
+    tx: f32,
+    ty: f32,
+    kx: f32,
+    ky: f32,
+}
+
+impl Sight {
+    fn new(eye: V3, target: V3, fov: f32, aspect: f32) -> Sight {
+        let f = normalize(sub(target, eye));
+        let r = normalize(koru_view::mesh::cross(f, [0.0, 1.0, 0.0]));
+        let u = koru_view::mesh::cross(r, f);
+        let ty = (fov.to_radians() / 2.0).tan();
+        let tx = ty * aspect;
+        Sight {
+            eye,
+            f,
+            r,
+            u,
+            tx,
+            ty,
+            kx: (1.0 + tx * tx).sqrt(),
+            ky: (1.0 + ty * ty).sqrt(),
+        }
+    }
+
+    fn sees(&self, centre: V3, radius: f32) -> bool {
+        let v = sub(centre, self.eye);
+        let z = dot(v, self.f);
+        z > -radius
+            && dot(v, self.r).abs() - z * self.tx <= radius * self.kx
+            && dot(v, self.u).abs() - z * self.ty <= radius * self.ky
     }
 }
+
+/// Further than this (metres), the outlines of shapes are thinner than a pixel: not drawn.
+const OUTLINE_FAR: f32 = 38.0;
+/// Further than this, creatures (and, nearer, the little animals) are not drawn: the
+/// fog has them.
+const CREATURES_FAR: f32 = 85.0;
+const ANIMALS_FAR: f32 = 50.0;
 
 struct Scene {
     r: Renderer,
@@ -97,6 +152,13 @@ struct Scene {
     /// The fingers on the world (id, x, y): two of them pinch the camera closer or
     /// further.
     fingers: Vec<(i32, f32, f32)>,
+    frames: u32,
+    /// The sharpness of the picture (pixels per point), lowered when the phone cannot
+    /// keep up and raised again when it can; the average time of a frame (seconds), and
+    /// when the sharpness last changed.
+    sharpness: f64,
+    frame_time: f32,
+    tuned: f64,
 }
 
 thread_local! {
@@ -133,10 +195,25 @@ impl Scene {
         Some(m)
     }
 
-    fn draw(&mut self, d: &Draw) {
+    fn draw(&mut self, d: &Draw, sight: &Sight) {
         let Some(m) = self.model(&d.key) else {
             return;
         };
+        // Out of sight, or lost in the fog: not drawn; far away, no outline.
+        let mut thin = false;
+        if !d.far {
+            let to = sub(d.at, sight.eye);
+            let dist = dot(to, to).sqrt();
+            let limit = if d.key.starts_with("life:") {
+                ANIMALS_FAR
+            } else {
+                CREATURES_FAR
+            };
+            if dist > limit || !sight.sees(d.at, m.reach * d.scale + 0.5) {
+                return;
+            }
+            thin = dist > OUTLINE_FAR;
+        }
         let mut base = trs(d.at, d.euler, [d.scale; 3]);
         if let Some((anim, elapsed)) = d.effect {
             let q = pose(anim, 0.0, 1.0, elapsed);
@@ -150,11 +227,14 @@ impl Scene {
             self.r.gl.depth_mask(false);
         }
         for p in &m.parts {
-            let s = if d.far {
+            let mut s = if d.far {
                 Style::FAR
             } else {
                 style(p.name, d.creature)
             };
+            if thin {
+                s.outline = 0.0;
+            }
             self.r.draw_styled(
                 &p.mesh,
                 &mul(&base, &part_matrix(p, d.time, calm, d.burst)),
@@ -170,8 +250,18 @@ impl Scene {
         let t = now();
         let dt = ((t - self.last) as f32).clamp(0.0, 0.1);
         self.last = t;
-        // The canvas at the size it is shown, sharp on phones.
-        let ratio = window().device_pixel_ratio().min(2.0);
+        // The canvas at the size it is shown, sharp on phones; less sharp when the phone
+        // cannot draw it 45 times a second, sharper again when it easily can.
+        self.frame_time += (dt - self.frame_time) * 0.05;
+        let best = window().device_pixel_ratio().clamp(1.0, 2.0);
+        if t - self.tuned > 1.5 && self.frame_time > 1.0 / 45.0 && self.sharpness > 1.0 {
+            self.sharpness = (self.sharpness - 0.25).max(1.0);
+            self.tuned = t;
+        } else if t - self.tuned > 12.0 && self.frame_time < 1.0 / 56.0 && self.sharpness < best {
+            self.sharpness = (self.sharpness + 0.25).min(best);
+            self.tuned = t;
+        }
+        let ratio = self.sharpness;
         let (cw, ch) = (self.canvas.client_width(), self.canvas.client_height());
         if cw == 0 || ch == 0 {
             return;
@@ -195,13 +285,19 @@ impl Scene {
         self.r.wind(tf, if calm { 0.0 } else { 1.0 });
         self.r.focus(self.director.focus());
         let draws = self.director.draws();
+        let sight = Sight::new(eye, target, fov, aspect);
         // The sky first, far behind everything.
         for d in draws.iter().filter(|d| d.far) {
-            self.draw(d);
+            self.draw(d, &sight);
         }
-        // The land comes and goes by chunks, one more each frame.
-        // A few at once while the land around is still missing (at the start).
-        let budget = if self.chunks.len() < 16 { 3 } else { 1 };
+        // The land comes and goes by chunks: a few at once while the land around is still
+        // missing (at the start), then one every few frames, so that walking stays smooth.
+        self.frames = self.frames.wrapping_add(1);
+        let budget = if self.chunks.len() < 16 {
+            3
+        } else {
+            usize::from(self.frames.is_multiple_of(4))
+        };
         let work = self.director.chunk_work(budget);
         for c in &work.drop {
             self.chunks.remove(c);
@@ -229,8 +325,20 @@ impl Scene {
             if p.name == "grass" && far > 55.0 {
                 continue;
             }
+            // The props in full up close, their lighter copy further.
+            let near = far <= koru_view::chunk::PROPS_NEAR;
+            if (p.name == "props" && !near) || (p.name == "props_far" && near) {
+                continue;
+            }
+            if !sight.sees(add(p.centre, p.pivot), p.radius) {
+                continue;
+            }
+            let mut s = style(p.name, false);
+            if far > OUTLINE_FAR {
+                s.outline = 0.0;
+            }
             let m = mul(&identity, &part_matrix(p, tf, calm, None));
-            self.r.draw_styled(&p.mesh, &m, style(p.name, false));
+            self.r.draw_styled(&p.mesh, &m, s);
         }
         if let Some(mesh) = self.director.grass() {
             // An empty patch (light scenery) removes the thick grass.
@@ -244,7 +352,7 @@ impl Scene {
             self.r.draw_styled(g, &identity, Style::MATT);
         }
         for d in draws.iter().filter(|d| !d.far) {
-            self.draw(d);
+            self.draw(d, &sight);
         }
     }
 }
@@ -271,6 +379,10 @@ pub fn start(canvas: HtmlCanvasElement, on_tap: impl Fn(Vec<Command>) + 'static)
             down: None,
             drag: None,
             fingers: Vec::new(),
+            frames: 0,
+            sharpness: window().device_pixel_ratio().clamp(1.0, 2.0),
+            frame_time: 1.0 / 60.0,
+            tuned: now(),
         })
     });
     on::<PointerEvent>(&canvas, "pointerdown", true, |e| {
@@ -400,6 +512,21 @@ pub fn show(game: &Game, effects: Vec<Effect>) {
 /// the screen): the command it means, if any.
 pub fn steer(x: f32, y: f32) -> Option<Command> {
     SCENE.with(|s| s.borrow().as_ref()?.director.steer(x, y))
+}
+
+/// The joystick or the arrow keys as held now (`(0, 0)` when let go): the character walks
+/// every frame.
+pub fn drive(x: f32, y: f32) {
+    SCENE.with(|s| {
+        if let Some(scene) = s.borrow_mut().as_mut() {
+            scene.director.drive(x, y);
+        }
+    });
+}
+
+/// When the joystick is let go: the step telling the game where the character stops.
+pub fn settle() -> Option<Command> {
+    SCENE.with(|s| s.borrow().as_ref()?.director.settle())
 }
 
 /// Turns the camera around the character by `degrees` (the buttons of the view).

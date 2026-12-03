@@ -317,6 +317,17 @@ namespace UnityEngine
 
     public sealed class MeshRenderer : Renderer { }
 
+    public struct LOD
+    {
+        public LOD(float screenRelativeTransitionHeight, Renderer[] renderers) { }
+    }
+
+    public sealed class LODGroup : Component
+    {
+        public void SetLODs(LOD[] lods) { }
+        public void RecalculateBounds() { }
+    }
+
     public static class Application
     {
         public static int targetFrameRate { get; set; }

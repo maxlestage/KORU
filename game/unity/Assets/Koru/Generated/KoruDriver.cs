@@ -43,6 +43,7 @@ namespace Koru
         bool down;
         Vector2 stick;
         bool steering;
+        bool wasSteering;
         float nextStep;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -146,7 +147,17 @@ namespace Koru
 
         void Update()
         {
+            if (scene == null) return;
             if (state == null || state.in_battle) steering = false;
+            // The character walks every frame while the joystick is held; let go, the game
+            // learns where it stops.
+            scene.Drive(steering ? stick.x : 0f, steering ? stick.y : 0f);
+            if (!steering && wasSteering)
+            {
+                string stop = scene.Settle();
+                if (stop != null) Play(stop);
+            }
+            wasSteering = steering;
             if (!steering || Time.time < nextStep) return;
             nextStep = Time.time + 0.25f;
             string command = scene.Steer(stick.x, stick.y);

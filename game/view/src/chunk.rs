@@ -20,6 +20,13 @@ use crate::world::{Noise, decorate, look};
 /// The side of a chunk, in metres.
 pub const CHUNK: f32 = 32.0;
 
+/// Nearer than this (metres), the props of a chunk are drawn in full ("props"); further,
+/// their lighter copy ("props_far"), without an outline.
+pub const PROPS_NEAR: f32 = 24.0;
+
+/// How much the far props are simplified (metres: points closer merge).
+const FAR_CELL: f32 = 0.45;
+
 /// The chunk where `(x, z)` (metres) lies.
 pub fn chunk_of(x: f32, z: f32) -> (i32, i32) {
     ((x / CHUNK).floor() as i32, (z / CHUNK).floor() as i32)
@@ -677,8 +684,15 @@ pub fn chunk(ix: i32, iz: i32) -> Model {
     if !out.grass.positions.is_empty() {
         parts.push(Part::fixed("grass", out.grass));
     }
-    if !out.props.positions.is_empty() {
-        parts.push(Part::fixed("props", out.props));
+    // The props in four squares, so that engines draw only those in sight, in full up
+    // close and their lighter copy far away (see `PROPS_NEAR`).
+    let half = CHUNK / 2.0;
+    let quarter = |p: V3| usize::from(p[0] - x0 >= half) + 2 * usize::from(p[2] - z0 >= half);
+    for props in out.props.split(4, quarter) {
+        if !props.positions.is_empty() {
+            parts.push(Part::fixed("props_far", props.simplified(FAR_CELL)));
+            parts.push(Part::fixed("props", props));
+        }
     }
     // The water of the lakes of the wild lands.
     let in_valley = koru_core::world::in_valley(decimetres(x0 + 16.0, z0 + 16.0));

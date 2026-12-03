@@ -926,7 +926,8 @@ mod tests {
             .iter()
             .map(|&(x, z)| crate::chunk::chunk(x, z).vertex_count())
             .sum();
-        assert!((20_000..1_500_000).contains(&v), "{v} vertices nearby");
+        // (With the lighter copy of the props for far away: about a tenth more.)
+        assert!((20_000..1_650_000).contains(&v), "{v} vertices nearby");
         let game = Game::new(3);
         let s = open_stage(&game);
         assert_eq!(s.team.len(), 1);
