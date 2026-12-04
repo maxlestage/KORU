@@ -378,6 +378,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   tour, jusqu'à ce que la créature se repose, que le combat finisse ou qu'une créature de
   l'équipe soit fatiguée ; le joueur reprend alors la main (`Command::FightOn`, 40 tours
   au plus). Un combat de 5 à 10 appuis n'en demande plus qu'un.
+- **« 🤝 Jusqu'à l'amitié »** : une fois la créature sauvage au repos (elle n'agit plus), un
+  appui lui tend la main autant de fois qu'il faut, sans dépenser de baie, jusqu'à ce
+  qu'elle rejoigne l'équipe (`Command::BefriendOn`). Rencontrer, « Jusqu'au bout »,
+  « Jusqu'à l'amitié » : un nouvel ami en trois appuis.
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les

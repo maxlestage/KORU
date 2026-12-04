@@ -126,6 +126,10 @@ pub enum Command {
     /// battle is over or a creature of the team is tired (then the player chooses again).
     /// One tap for a whole battle.
     FightOn,
+    /// Battle, once the wild creature rests: reach out, empty-handed, again and again
+    /// until it trusts the player (it no longer acts, so nothing can go wrong). No berry is
+    /// spent.
+    BefriendOn,
     /// Near a merchant: sell one of something of the bag, or all of it at once (one tap
     /// instead of one for each).
     Sell {
@@ -1435,6 +1439,22 @@ impl Game {
         }
         match command {
             Command::CloseShop => return Ok(events),
+            Command::BefriendOn => {
+                if self
+                    .battle
+                    .as_ref()
+                    .is_none_or(|b| !b.resting || b.rival.is_some())
+                {
+                    return Err(GameError::NotNow);
+                }
+                for _ in 0..FIGHT_ON_TURNS {
+                    events.extend(self.apply(Command::Befriend { item: None })?);
+                    if self.battle.is_none() {
+                        break;
+                    }
+                }
+                return Ok(events);
+            }
             Command::FightOn => {
                 if self.battle.as_ref().is_none_or(|b| b.resting) {
                     return Err(GameError::NotNow);
@@ -2506,6 +2526,9 @@ impl Game {
             // The rival's creatures are his friends: no reaching out to them.
             if battle.rival.is_none() {
                 out.push(Command::Befriend { item: None });
+                if battle.resting {
+                    out.push(Command::BefriendOn);
+                }
                 for berry in ItemId::ALL
                     .into_iter()
                     .filter(|i| i.is_berry() && self.count(*i) > 0)
@@ -4032,6 +4055,62 @@ mod tests {
             reordered |= slots != sorted;
         }
         assert!(reordered, "some foe changes the order");
+    }
+
+    #[test]
+    fn one_tap_wins_the_trust_of_a_resting_creature() {
+        let mut game = Game::new(9);
+        let mut wild = Creature::new(SpeciesId::Braiso, 3);
+        wild.hp = 0;
+        let battle = Battle {
+            wild,
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+            at: [0, 0],
+            wild_id: 0,
+            together: false,
+            rival: None,
+            rival_total: 0,
+            duel: None,
+        };
+        // Still playing: one reach at a time.
+        game.battle = Some(battle.clone());
+        assert!(!game.actions().contains(&Command::BefriendOn));
+        assert_eq!(game.apply(Command::BefriendOn), Err(GameError::NotNow));
+        // Resting: one tap, and it joins; no berry spent.
+        game.battle = Some(Battle {
+            resting: true,
+            ..battle
+        });
+        game.add_item(ItemId::SweetBerry, 2);
+        let berries = game.count(ItemId::SweetBerry);
+        let actions = game.actions();
+        let at = actions
+            .iter()
+            .position(|c| *c == Command::BefriendOn)
+            .unwrap();
+        assert_eq!(actions[at - 1], Command::Befriend { item: None });
+        let team = game.team.len();
+        let events = game.apply(Command::BefriendOn).unwrap();
+        assert!(
+            events
+                .iter()
+                .filter(|e| matches!(e, Event::Trust { .. }))
+                .count()
+                > 1
+        );
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::Befriended {
+                species: SpeciesId::Braiso,
+                ..
+            }
+        )));
+        assert!(game.battle.is_none());
+        assert_eq!(game.team.len(), team + 1);
+        assert_eq!(game.count(ItemId::SweetBerry), berries);
     }
 
     #[test]
