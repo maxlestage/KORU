@@ -1248,11 +1248,25 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             ],
         )
         .into(),
-        Command::Sell { item: i, .. } => format!(
+        Command::Sell {
+            item: i,
+            all: false,
+            ..
+        } => format!(
             "{} · +{} 🪙",
             pick(lang, ["Vendre", "Sell", "Vender"]),
             i.resale()
         ),
+        Command::Sell {
+            item: i, all: true, ..
+        } => {
+            let n = game.count(*i);
+            format!(
+                "{} {n} · +{} 🪙",
+                pick(lang, ["Vendre les", "Sell all", "Vender los"]),
+                i.resale() * u32::from(n)
+            )
+        }
         Command::Stow { slot, stowed } => format!(
             "{} · {}",
             if *stowed {
@@ -1600,11 +1614,22 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("You buy {} for {coins} coins.", lower_first(item(*i, lang))),
             Lang::Es => format!("Compras {} por {coins} monedas.", lower_first(item(*i, lang))),
         },
-        Event::Sold { item: i, coins } => match lang {
-            Lang::Fr => format!("Tu vends {} : +{coins} pièces.", lower_first(item(*i, lang))),
-            Lang::En => format!("You sell {}: +{coins} coins.", lower_first(item(*i, lang))),
-            Lang::Es => format!("Vendes {}: +{coins} monedas.", lower_first(item(*i, lang))),
-        },
+        Event::Sold {
+            item: i,
+            coins,
+            count,
+        } => {
+            let what = if *count > 1 {
+                format!("{count} × {}", lower_first(item(*i, lang)))
+            } else {
+                lower_first(item(*i, lang))
+            };
+            match lang {
+                Lang::Fr => format!("Tu vends {what} : +{coins} pièces."),
+                Lang::En => format!("You sell {what}: +{coins} coins."),
+                Lang::Es => format!("Vendes {what}: +{coins} monedas."),
+            }
+        }
         Event::JoinedTeam { species: s, stage } => match lang {
             Lang::Fr => format!("{} rejoint l'équipe !", name(*s, *stage)),
             Lang::En => format!("{} joins the team!", name(*s, *stage)),

@@ -122,10 +122,13 @@ pub enum Command {
     },
     /// Leave the shop opened by talking to a merchant: the usual buttons come back.
     CloseShop,
-    /// Near a merchant: sell one of something of the bag.
+    /// Near a merchant: sell one of something of the bag, or all of it at once (one tap
+    /// instead of one for each).
     Sell {
         id: u32,
         item: ItemId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        all: bool,
     },
     /// Outside battles: a creature of the team is put away (it stays in the team and
     /// comes out to fight, but no longer follows through the world), or comes out again.
@@ -156,6 +159,10 @@ pub enum Side {
     Rival,
     /// One of the creatures of someone who challenged the player to a duel.
     Duel,
+}
+
+fn one() -> u16 {
+    1
 }
 
 /// Something that happened, for the engine to animate and the player to read.
@@ -343,6 +350,9 @@ pub enum Event {
     Sold {
         item: ItemId,
         coins: u32,
+        /// How many were sold (one, or all of them).
+        #[serde(default = "one")]
+        count: u16,
     },
     /// A creature of the team was put away, or came out to follow again.
     Stowed {
@@ -1482,15 +1492,18 @@ impl Game {
                 events.push(Event::Bought { item, coins });
                 return Ok(events);
             }
-            Command::Sell { id, item } => {
+            Command::Sell { id, item, all } => {
                 self.merchant(id)?;
-                if self.count(item) == 0 {
+                let count = if all { self.count(item) } else { 1 };
+                if count == 0 || self.count(item) == 0 {
                     return Err(GameError::NoItem);
                 }
-                self.take_item(item)?;
-                let coins = item.resale();
+                for _ in 0..count {
+                    self.take_item(item)?;
+                }
+                let coins = item.resale() * u32::from(count);
                 self.coins += coins;
-                events.push(Event::Sold { item, coins });
+                events.push(Event::Sold { item, coins, count });
                 return Ok(events);
             }
             Command::Stow { slot, stowed } => {
@@ -2252,7 +2265,20 @@ impl Game {
         ItemId::ALL
             .into_iter()
             .filter(|i| self.count(*i) > 0)
-            .map(|item| Command::Sell { id: m.id, item })
+            .flat_map(|item| {
+                let one = Command::Sell {
+                    id: m.id,
+                    item,
+                    all: false,
+                };
+                // Two or more: all at once too.
+                let all = (self.count(item) > 1).then_some(Command::Sell {
+                    id: m.id,
+                    item,
+                    all: true,
+                });
+                std::iter::once(one).chain(all)
+            })
             .collect()
     }
 
@@ -3031,6 +3057,7 @@ mod tests {
         let sour = Command::Sell {
             id: m.id,
             item: ItemId::SourBerry,
+            all: false,
         };
         assert!(game.sell_actions().contains(&sour));
         let pocket = game.bag();
@@ -3044,7 +3071,8 @@ mod tests {
             game.apply(sour.clone()).unwrap(),
             [Event::Sold {
                 item: ItemId::SourBerry,
-                coins: 7
+                coins: 7,
+                count: 1
             }]
         );
         assert_eq!(game.coins, 9);
@@ -3067,6 +3095,31 @@ mod tests {
         assert_eq!(game.shop, None);
         // Saved, and older saves start with none.
         assert_eq!(Game::load(&game.save()).unwrap().coins, 16);
+        // Several of a kind: all of them in one tap.
+        game.position = m.at;
+        game.add_item(ItemId::SourBerry, 3);
+        let all = Command::Sell {
+            id: m.id,
+            item: ItemId::SourBerry,
+            all: true,
+        };
+        assert!(game.sell_actions().contains(&all));
+        let label = crate::text::action(&all, &game, crate::text::Lang::Fr);
+        assert_eq!(label, "Vendre les 3 · +21 🪙");
+        let coins = game.coins;
+        assert_eq!(
+            game.apply(all.clone()).unwrap(),
+            [Event::Sold {
+                item: ItemId::SourBerry,
+                coins: 21,
+                count: 3
+            }]
+        );
+        assert_eq!(game.coins, coins + 21);
+        assert_eq!(game.count(ItemId::SourBerry), 0);
+        // Only one left: no "all" button.
+        game.add_item(ItemId::SourBerry, 1);
+        assert!(!game.sell_actions().contains(&all));
         // Someone who is not a merchant buys nothing.
         let other = people[2];
         game.position = other.at;
