@@ -219,9 +219,9 @@ Dix-neuf quêtes : huit de « Premiers pas » au « Journal complet » (six esp�
 celles des villages, « Un coup de main » (un service rendu) et « Premier duel », puis le
 carnet continue pour celles et ceux qui veulent tout découvrir : 12, 25, 50, 100, 200 et
 300 espèces, jusqu'à « Ami de toutes les créatures » (les 493), avec des graines d'éveil et
-de grandes tisanes de plus en plus nombreuses. Entre-temps, « Le bon voisin » (cinq services,
-après 50 espèces) et « Le premier badge » (une arène gagnée, après 100 espèces). Les quêtes
-qui comptent montrent où l'on en est (« 8 / 12 », « 3 / 5 »). Une partie commencée avant ces
+de grandes tisanes de plus en plus nombreuses. Entre-temps, « Le bon voisin » (un service
+dans chacun des trois villages et villes, après 50 espèces) et « Le premier badge » (une arène gagnée, après 100 espèces). Les quêtes
+qui comptent montrent où l'on en est (« 8 / 12 », « 2 / 3 »). Une partie commencée avant ces
 quêtes reprend juste après sa dernière quête finie (`Quests::list`). Le simulateur
 d'équilibre (`examples/balance.rs`) va maintenant aussi au village rendre service et
 relever les duels.
@@ -405,6 +405,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   demandé et qu'elle est loin, « 🎁 Vers Camille, à Port-Koru (1,2 km) » apparaît en tête
   de « 🧭 Voyager » ; un appui mène devant elle, et « Donner » est alors le bouton suivant
   (`Command::Bring`). Les distances ne coupent plus « m » ou « km » en fin de ligne.
+- **Le village ou l'arène en un appui** : dès la première quête des villages, « 🧭 Voyager »
+  propose aussi « 🏘 Vers Brumeval (2,9 km) », le village le plus proche où un service ou un
+  duel attend encore, et « 🏟 Vers l'arène du Feu (400 m) », l'arène la plus proche pas encore
+  gagnée (`Command::Head`, `Game::heading`). Avant, les premiers pas restent simples.
 - **La page d'accueil suit le jeu** : douze cartes d'accessibilité (dont le balayage par
   contacteur, « un appui suffit », peu de boutons à la fois et les trois modes) et, dans
   les systèmes de jeu, les arènes et les pièces avec les marchands, en trois langues.

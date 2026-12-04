@@ -56,6 +56,11 @@ pub enum Command {
     /// Walk one stretch towards the next person of the story (or the place a chapter asks
     /// to see), without steering: for playing with one hand.
     Follow,
+    /// Walk to a village with something left to do, or to an arena not won yet (its
+    /// number): the quests of the villages in one tap.
+    Head {
+        to: u32,
+    },
     /// Walk to someone whose favour is ready (the bag holds what they asked for), and stop
     /// in front of them: then "Give" is one tap away.
     Bring {
@@ -1768,6 +1773,13 @@ impl Game {
                 self.walk_to(to, events);
                 self.bump(from, to, events);
             }
+            Command::Head { to } => {
+                let Some(s) = self.heading().into_iter().find(|s| s.index == to) else {
+                    return Err(GameError::NotNow);
+                };
+                let to = self.before(s.at, s.radius / 2);
+                self.walk_to(to, events);
+            }
             Command::Bring { id } => {
                 let Some((npc, ..)) = self
                     .favors_asked()
@@ -2413,6 +2425,11 @@ impl Game {
             .filter(|(n, _, count, have)| have >= count && !near.iter().any(|p| p.id == n.id))
             .map(|(n, ..)| Command::Bring { id: n.id })
             .chain(
+                self.heading()
+                    .into_iter()
+                    .map(|s| Command::Head { to: s.index }),
+            )
+            .chain(
                 place(self.place)
                     .neighbors
                     .iter()
@@ -2420,6 +2437,39 @@ impl Game {
                     .map(|to| Command::Go { to: *to }),
             )
             .collect()
+    }
+
+    /// Where the quests of the villages lead, when not there already: the nearest village
+    /// with a favour or a duel left, and the nearest arena whose champion is not beaten.
+    pub fn heading(&self) -> Vec<crate::story::Settlement> {
+        use crate::story::{SettlementKind, gives_favor, is_duelist, residents};
+        // From the first quest of the villages on: before, the first steps stay simple.
+        if self.battle.is_some() || !self.quests.reached(QuestId::HelpingHand) {
+            return Vec::new();
+        }
+        let here = crate::story::settlement_at(self.position).map(|s| s.index);
+        let nearest = |list: Vec<crate::story::Settlement>| {
+            list.into_iter()
+                .filter(|s| Some(s.index) != here)
+                .min_by_key(|s| world::distance(self.position, s.at))
+        };
+        let village = nearest(
+            crate::story::villages()
+                .filter(|s| {
+                    residents(s).iter().any(|n| {
+                        (gives_favor(n) && !self.helped.contains(&n.id))
+                            || (is_duelist(n) && !self.duels_won.contains(&n.id))
+                    })
+                })
+                .collect(),
+        );
+        let arena = nearest(
+            crate::story::settlements_near(self.position, ARENA_SEARCH)
+                .into_iter()
+                .filter(|s| s.kind == SettlementKind::Arena && !self.badges.contains(&s.index))
+                .collect(),
+        );
+        village.into_iter().chain(arena).collect()
     }
 
     pub fn merchant_near(&self) -> Option<crate::story::Npc> {
@@ -2854,6 +2904,10 @@ pub const STEP: i32 = 800;
 
 /// How far before the person of the story [`Command::Follow`] stops (decimetres).
 pub const FOLLOW_STOP: i32 = 60;
+
+/// How far "Travel" looks for an arena not won yet (decimetres): about three cells of the
+/// wild lands.
+pub const ARENA_SEARCH: i32 = 16_000;
 
 /// Walking (or riding) this close to a wild creature, in decimetres, bumps into it: it
 /// wants to play.
@@ -3394,6 +3448,63 @@ mod tests {
     }
 
     #[test]
+    fn one_tap_heads_for_a_village_or_an_arena() {
+        use crate::story::{SettlementKind, gives_favor, is_duelist, residents, villages};
+        let fr = crate::text::Lang::Fr;
+        let mut game = Game::new(6);
+        assert!(game.heading().is_empty(), "not in the first steps");
+        game.quests.done = crate::quest::QUESTS
+            .iter()
+            .position(|q| q.id == QuestId::HelpingHand)
+            .unwrap();
+        let heading = game.heading();
+        assert_eq!(heading.len(), 2, "a village and an arena");
+        assert!(matches!(
+            heading[0].kind,
+            SettlementKind::Village | SettlementKind::Town
+        ));
+        assert_eq!(heading[1].kind, SettlementKind::Arena);
+        let arena = Command::Head {
+            to: heading[1].index,
+        };
+        assert!(game.go_actions().contains(&arena));
+        let label = crate::text::action(&arena, &game, fr);
+        assert!(label.starts_with("🏟 Vers l'arène "), "{label}");
+        game.apply(arena.clone()).unwrap();
+        assert_eq!(
+            crate::story::settlement_at(game.position).map(|s| s.index),
+            Some(heading[1].index)
+        );
+        assert!(!game.go_actions().contains(&arena), "there already");
+        assert!(
+            game.nearby_people().len() >= 3,
+            "the challengers are in reach"
+        );
+        // A village where everything is done is not offered any more.
+        let village = Command::Head {
+            to: heading[0].index,
+        };
+        let label = crate::text::action(&village, &game, fr);
+        assert!(label.starts_with("🏘 Vers "), "{label}");
+        for v in villages() {
+            for n in residents(&v) {
+                if gives_favor(&n) {
+                    game.helped.insert(n.id);
+                }
+                if is_duelist(&n) {
+                    game.duels_won.insert(n.id);
+                }
+            }
+        }
+        assert!(
+            game.heading()
+                .iter()
+                .all(|s| s.kind == SettlementKind::Arena)
+        );
+        assert_eq!(game.apply(village), Err(GameError::NotNow));
+    }
+
+    #[test]
     fn the_village_quests_ask_for_favours_duels_and_badges() {
         use crate::quest::{QUESTS, Quests};
         let at = |id: QuestId| QUESTS.iter().position(|q| q.id == id).unwrap();
@@ -3408,12 +3519,12 @@ mod tests {
         game.duels_won.insert(36);
         game.apply(Command::Rest).unwrap();
         assert_eq!(game.quests.active(), Some(QuestId::Journal12));
-        // Five favours: how far the player is.
+        // A favour in every village: how far the player is.
         game.quests.done = at(QuestId::GoodNeighbour);
-        game.helped.extend([51, 67]);
+        game.helped.insert(51);
         assert_eq!(
             crate::text::quest_progress(&game, QuestId::GoodNeighbour).as_deref(),
-            Some("3 / 5")
+            Some("2 / 3")
         );
         // The saves made before go on right after their last quest done.
         let read = |json: &str| serde_json::from_str::<Quests>(json).unwrap();
@@ -3440,9 +3551,9 @@ mod tests {
             .unwrap();
         assert_eq!(game.quests.active(), Some(QuestId::Journal12));
         game.journal.befriended = SpeciesId::ALL[..30].iter().copied().collect();
-        // The quests of the villages in between: five favours done, a badge won.
+        // The quests of the villages in between: three favours done, a badge won.
         game.badges.insert(0);
-        game.helped.extend([35, 51, 67, 83, 99]);
+        game.helped.extend([3, 35, 51]);
         // Any command of the game checks the quests: resting at the camp.
         let same = Command::Rest;
         let events = game.apply(same.clone()).unwrap();
