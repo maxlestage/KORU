@@ -82,20 +82,18 @@ fn choose(game: &Game, tap: usize) -> Command {
                 return a.clone();
             }
         }
-        // A quest of the villages: walk to Port-Koru, one stretch at a time.
+        // A quest of the villages: one tap to the nearest village, or arena.
+        let arena = game.quests.active() == Some(QuestId::FirstBadge);
         let village = matches!(
             game.quests.active(),
             Some(QuestId::HelpingHand | QuestId::FirstDuel | QuestId::GoodNeighbour)
         );
-        let port = koru_core::story::settlement(koru_core::story::PORT_KORU).unwrap();
-        let [x, z] = game.position;
-        let d = koru_core::world::distance(game.position, port.at);
-        if village && d > 300 {
-            let step = d.min(koru_core::game::STEP - 10);
-            return Command::Walk {
-                x: x + (port.at[0] - x) * step / d,
-                z: z + (port.at[1] - z) * step / d,
-            };
+        for (i, s) in game.heading().iter().enumerate() {
+            if (village && i == 0 && s.kind != koru_core::story::SettlementKind::Arena)
+                || (arena && s.kind == koru_core::story::SettlementKind::Arena)
+            {
+                return Command::Head { to: s.index };
+            }
         }
     }
     if has(&Command::Explore) && tap % 4 != 3 {

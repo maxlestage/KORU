@@ -15,7 +15,7 @@ pub enum QuestId {
     NightLights,
     WindRider,
     FullJournal,
-    /// The people of the villages: a favour, a duel, a badge, five favours.
+    /// The people of the villages: a favour, a duel, a favour in every village, a badge.
     HelpingHand,
     FirstDuel,
     FirstBadge,
@@ -122,7 +122,7 @@ pub const QUESTS: [QuestDef; 19] = [
     },
     QuestDef {
         id: QuestId::GoodNeighbour,
-        goal: Goal::Favors(5),
+        goal: Goal::Favors(3),
         reward: &[(ItemId::AwakeningSeed, 1), (ItemId::GreatTea, 3)],
     },
     QuestDef {
@@ -230,6 +230,14 @@ impl From<QuestsSave> for Quests {
 impl Quests {
     pub fn active(&self) -> Option<QuestId> {
         QUESTS.get(self.done).map(|q| q.id)
+    }
+
+    /// Whether the player got as far as `quest` (it is the active one, or done).
+    pub fn reached(&self, quest: QuestId) -> bool {
+        QUESTS
+            .iter()
+            .position(|q| q.id == quest)
+            .is_some_and(|i| self.done >= i)
     }
 
     pub fn completed(&self) -> impl Iterator<Item = QuestId> + '_ {

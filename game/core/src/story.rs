@@ -276,6 +276,13 @@ pub fn settlements_near(p: Point, range: i32) -> Vec<Settlement> {
     out
 }
 
+/// The villages and towns, where people ask for favours and challenge to duels.
+pub fn villages() -> impl Iterator<Item = Settlement> {
+    FIXED
+        .into_iter()
+        .filter(|s| matches!(s.kind, SettlementKind::Town | SettlementKind::Village))
+}
+
 /// The settlement `p` stands in, if any.
 pub fn settlement_at(p: Point) -> Option<Settlement> {
     settlements_near(p, 0).into_iter().next()

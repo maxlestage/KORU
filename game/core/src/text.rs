@@ -968,9 +968,9 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Vence a los retadores de una arena, luego a su campeón, y gana su insignia.",
             ],
             QuestId::GoodNeighbour => [
-                "Rends service à cinq personnes des villages.",
-                "Do favours for five people of the villages.",
-                "Haz favores a cinco personas de los pueblos.",
+                "Rends service à Brumeval, à Port-Koru et à Pierrefeu.",
+                "Do a favour in Brumeval, Port-Koru and Pierrefeu.",
+                "Haz un favor en Brumeval, Port-Koru y Pierrefeu.",
             ],
             QuestId::Journal12 => [
                 "Lie-toi d'amitié avec 12 espèces différentes.",
@@ -1185,6 +1185,28 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             let far = distance(game, target, lang);
             format!(
                 "➜ {} {name} ({far})",
+                pick(lang, ["Vers", "Towards", "Hacia"])
+            )
+        }
+        Command::Head { to } => {
+            let Some(s) = game.heading().into_iter().find(|s| s.index == *to) else {
+                return "?".into();
+            };
+            let far = distance(game, s.at, lang);
+            let name = crate::tales::settlement(s.index, s.kind, lang);
+            let (icon, name) = if s.kind == crate::story::SettlementKind::Arena {
+                // « L'arène du Feu » after « Vers »: « vers l'arène du Feu ».
+                let mut low = name.chars();
+                let first = low
+                    .next()
+                    .map(|c| c.to_lowercase().to_string())
+                    .unwrap_or_default();
+                ("🏟", first + low.as_str())
+            } else {
+                ("🏘", name.to_owned())
+            };
+            format!(
+                "{icon} {} {name} ({far})",
                 pick(lang, ["Vers", "Towards", "Hacia"])
             )
         }
