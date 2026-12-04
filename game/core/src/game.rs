@@ -2500,6 +2500,9 @@ impl Game {
                 Goal::Evolve => self.team.iter().chain(&self.refuge).any(|c| c.stage > 0),
                 Goal::Calm(n) => self.journal.calmed >= n,
                 Goal::Journal(n) => self.journal.befriended.len() >= n,
+                Goal::Favors(n) => self.helped.len() >= n,
+                Goal::Duels(n) => self.duels_won.len() >= n,
+                Goal::Badges(n) => self.badges.len() >= n,
             };
             if !done {
                 break;
@@ -3391,12 +3394,55 @@ mod tests {
     }
 
     #[test]
+    fn the_village_quests_ask_for_favours_duels_and_badges() {
+        use crate::quest::{QUESTS, Quests};
+        let at = |id: QuestId| QUESTS.iter().position(|q| q.id == id).unwrap();
+        let mut game = Game::new(5);
+        game.quests.done = at(QuestId::HelpingHand);
+        game.helped.insert(35);
+        let events = game.apply(Command::Rest).unwrap();
+        assert!(events.contains(&Event::QuestCompleted {
+            quest: QuestId::HelpingHand
+        }));
+        assert_eq!(game.quests.active(), Some(QuestId::FirstDuel));
+        game.duels_won.insert(36);
+        game.apply(Command::Rest).unwrap();
+        assert_eq!(game.quests.active(), Some(QuestId::Journal12));
+        // Five favours: how far the player is.
+        game.quests.done = at(QuestId::GoodNeighbour);
+        game.helped.extend([51, 67]);
+        assert_eq!(
+            crate::text::quest_progress(&game, QuestId::GoodNeighbour).as_deref(),
+            Some("3 / 5")
+        );
+        // The saves made before go on right after their last quest done.
+        let read = |json: &str| serde_json::from_str::<Quests>(json).unwrap();
+        assert_eq!(read(r#"{"done":0}"#).active(), Some(QuestId::FirstSteps));
+        assert_eq!(read(r#"{"done":8}"#).active(), Some(QuestId::HelpingHand));
+        assert_eq!(read(r#"{"done":10}"#).active(), Some(QuestId::Journal50));
+        assert_eq!(
+            read(r#"{"done":11}"#).active(),
+            Some(QuestId::GoodNeighbour)
+        );
+        assert_eq!(read(r#"{"done":15}"#).active(), None);
+        let now = read(r#"{"done":10}"#);
+        assert_eq!(read(&serde_json::to_string(&now).unwrap()), now);
+        assert_eq!(read(r#"{"done":9,"list":1}"#).done, 9);
+    }
+
+    #[test]
     fn the_journal_quests_go_on_up_to_every_species() {
         use crate::text::quest_progress;
         let mut game = Game::new(5);
-        game.quests.done = 8;
+        game.quests.done = crate::quest::QUESTS
+            .iter()
+            .position(|q| q.id == QuestId::Journal12)
+            .unwrap();
         assert_eq!(game.quests.active(), Some(QuestId::Journal12));
         game.journal.befriended = SpeciesId::ALL[..30].iter().copied().collect();
+        // The quests of the villages in between: five favours done, a badge won.
+        game.badges.insert(0);
+        game.helped.extend([35, 51, 67, 83, 99]);
         // Any command of the game checks the quests: resting at the camp.
         let same = Command::Rest;
         let events = game.apply(same.clone()).unwrap();
@@ -3422,7 +3468,7 @@ mod tests {
         assert_eq!(game.quests.active(), None);
         assert_eq!(
             game.count(ItemId::AwakeningSeed),
-            seeds + 3 + 4 + 5 + 6 + 10
+            seeds + 3 + 1 + 4 + 1 + 5 + 6 + 10
         );
     }
 

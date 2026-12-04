@@ -1,6 +1,7 @@
 //! Plays many games with a simple, patient strategy and prints how they go:
 //! `cargo run --example balance`. A tool to tune the difficulty.
 
+use koru_core::quest::QuestId;
 use koru_core::{Command, Event, Game, ItemId, PlaceId};
 
 fn choose(game: &Game, tap: usize) -> Command {
@@ -9,6 +10,7 @@ fn choose(game: &Game, tap: usize) -> Command {
     actions.extend(game.go_actions());
     actions.extend(game.around_actions());
     let has = |c: &Command| actions.contains(c);
+    let tired = game.team.iter().any(|c| c.hp * 2 < c.max_hp());
     if let Some(b) = &game.battle {
         let lead = &game.team[game.lead().unwrap()];
         if lead.hp * 3 < lead.max_hp()
@@ -22,7 +24,8 @@ fn choose(game: &Game, tap: usize) -> Command {
                 slot: game.lead().unwrap(),
             };
         }
-        if b.resting || b.wild.hp * 2 < b.wild.max_hp() {
+        // Someone's creatures are not to befriend: fight to the end.
+        if b.rival.is_none() && (b.resting || b.wild.hp * 2 < b.wild.max_hp()) {
             let fav = b.wild.species.def().favorite;
             if has(&Command::Befriend { item: Some(fav) }) {
                 return Command::Befriend { item: Some(fav) };
@@ -42,7 +45,6 @@ fn choose(game: &Game, tap: usize) -> Command {
             return a.clone();
         }
     }
-    let tired = game.team.iter().any(|c| c.hp * 2 < c.max_hp());
     if tired && has(&Command::Rest) {
         return Command::Rest;
     }
@@ -58,6 +60,42 @@ fn choose(game: &Game, tap: usize) -> Command {
         });
         if let Some(a) = back {
             return a.clone();
+        }
+    }
+    // The people of the villages, when in good shape: a favour asked (or brought), a duel.
+    if !tired {
+        for a in &actions {
+            let ready = |id: &u32| {
+                game.favors_asked()
+                    .iter()
+                    .any(|(n, _, count, have)| n.id == *id && have >= count)
+            };
+            let talk = match a {
+                Command::Bring { .. } => true,
+                Command::Talk { id } if id % 16 == 3 => {
+                    !game.helped.contains(id) && (!game.asked.contains(id) || ready(id))
+                }
+                Command::Talk { id } if id % 16 == 4 => !game.duels_won.contains(id),
+                _ => false,
+            };
+            if talk {
+                return a.clone();
+            }
+        }
+        // A quest of the villages: walk to Port-Koru, one stretch at a time.
+        let village = matches!(
+            game.quests.active(),
+            Some(QuestId::HelpingHand | QuestId::FirstDuel | QuestId::GoodNeighbour)
+        );
+        let port = koru_core::story::settlement(koru_core::story::PORT_KORU).unwrap();
+        let [x, z] = game.position;
+        let d = koru_core::world::distance(game.position, port.at);
+        if village && d > 300 {
+            let step = d.min(koru_core::game::STEP - 10);
+            return Command::Walk {
+                x: x + (port.at[0] - x) * step / d,
+                z: z + (port.at[1] - z) * step / d,
+            };
         }
     }
     if has(&Command::Explore) && tap % 4 != 3 {
