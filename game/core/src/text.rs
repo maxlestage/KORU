@@ -424,6 +424,11 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
             K::Character => ["Personnage", "Character", "Personaje"],
             K::ReadAloud => ["Lire à voix haute", "Read aloud", "Leer en voz alta"],
             K::Breaks => ["Rappel de pause", "Break reminder", "Recordatorio de pausa"],
+            K::Repeat => [
+                "Ignorer les appuis répétés",
+                "Ignore repeated taps",
+                "Ignorar toques repetidos",
+            ],
         },
     )
 }
@@ -485,6 +490,12 @@ pub fn setting_value(
             (m, Lang::Fr) => format!("Toutes les {m}\u{a0}min"),
             (m, Lang::En) => format!("Every {m}\u{a0}min"),
             (m, Lang::Es) => format!("Cada {m}\u{a0}min"),
+        },
+        K::Repeat => match (s.repeat_ms, lang) {
+            (0, _) => pick(lang, ["Non", "No", "No"]).to_owned(),
+            (ms, Lang::En) => format!("For {}\u{a0}s", seconds(ms, '.')),
+            (ms, Lang::Fr) => format!("Pendant {}\u{a0}s", seconds(ms, ',')),
+            (ms, Lang::Es) => format!("Durante {}\u{a0}s", seconds(ms, ',')),
         },
         K::Character => match lang {
             Lang::Fr => format!("Personnage {}", u16::from(s.character) + 1),
@@ -582,6 +593,11 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Un message doux propose une pause pour reposer la main et le bras, après ce temps de jeu.",
                 "A gentle message suggests a break to rest the hand and arm, after this much play.",
                 "Un mensaje suave propone una pausa para descansar la mano y el brazo, tras este tiempo de juego.",
+            ],
+            K::Repeat => [
+                "Un deuxième appui trop rapide, souvent involontaire (tremblement, raideur), ne compte pas\u{a0}: seul le premier joue.",
+                "A second tap that comes too fast, often by accident (tremor, stiffness), does not count: only the first one plays.",
+                "Un segundo toque demasiado rápido, a menudo involuntario (temblor, rigidez), no cuenta: solo juega el primero.",
             ],
             K::Character => [
                 "Choisis ton personnage parmi 250 jeunes explorateurs et exploratrices.",
@@ -684,6 +700,16 @@ pub fn badges(game: &Game, lang: Lang) -> Vec<String> {
 
 /// How far something is, in metres rounded to ten or in kilometres: « 320 m », « 1,2 km »
 /// (the world counts in decimetres). The unit never goes to the next line alone.
+/// A short time in seconds, "0,5" or "1", with the decimal separator of the language.
+fn seconds(ms: u16, separator: char) -> String {
+    let (whole, tenths) = (ms / 1000, ms % 1000 / 100);
+    if tenths == 0 {
+        whole.to_string()
+    } else {
+        format!("{whole}{separator}{tenths}")
+    }
+}
+
 fn distance(game: &Game, target: crate::world::Point, lang: Lang) -> String {
     let m = crate::world::distance(game.position, target) / 10;
     let far = if m >= 1000 {

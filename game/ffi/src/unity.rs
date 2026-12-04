@@ -203,7 +203,7 @@ namespace Koru
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
-    [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; public int break_min; }
+    [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; public int break_min; public int repeat_ms; }
     [Serializable] public class KoruBagEntryDto { public string name; public string help; public string pocket; public int count; public KoruActionDto[] actions; }
     [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
@@ -245,6 +245,8 @@ namespace Koru
         /// "Break reminder": minutes played since the last break, and the reminder shown.
         float playedSeconds;
         bool breakDue;
+        /// "Ignore repeated taps": when a button of the game last played.
+        float lastTap = -100f;
         /// The big map over the world: a bigger touch to choose where to go.
         bool bigMapOpen;
         bool bagOpen;
@@ -325,6 +327,17 @@ namespace Koru
             bigMapStale = true;
             scene.Haptics = state.settings == null || state.settings.haptics;
             scene.Show(client);
+        }
+
+        /// A tap on a button of the game: played, unless "ignore repeated taps" is on and
+        /// it comes too soon after the last one (a tremor, a stiff hand tapping twice).
+        bool Tap(string commandJson)
+        {
+            int repeatMs = state != null && state.settings != null ? state.settings.repeat_ms : 0;
+            float since = Time.unscaledTime - lastTap;
+            if (repeatMs > 0 && since >= 0f && since * 1000f < repeatMs) return false;
+            lastTap = Time.unscaledTime;
+            return Play(commandJson);
         }
 
         /// Plays a command; false when the game refuses it.
@@ -899,7 +912,7 @@ namespace Koru
                 {
                     if (lit < shownHere)
                     {
-                        Play(actions[first + lit].command_json);
+                        Tap(actions[first + lit].command_json);
                         return;
                     }
                     if (lit < buttons)
@@ -928,7 +941,7 @@ namespace Koru
                 var style = lit >= 0 ? (i == lit ? main : button) : (i == 0 && page == 0 ? main : button);
                 if (GUI.Button(new Rect(bx, by, bw, bh), Plain(actions[first + i].label), style))
                 {
-                    Play(actions[first + i].command_json);
+                    Tap(actions[first + i].command_json);
                     break;
                 }
                 by -= bh + pad * 0.5f;
@@ -1116,7 +1129,7 @@ namespace Koru
                         // Selling keeps the bag open: one thing after another.
                         if (!actions[i].command_json.Contains("\"type\":\"sell\"")) bagOpen = false;
                         GUI.EndScrollView();
-                        Play(actions[i].command_json);
+                        Tap(actions[i].command_json);
                         return;
                     }
                     by += row + pad * 0.5f;
@@ -1226,7 +1239,7 @@ namespace Koru
                 if (cut > 0) label = label.Substring(0, cut);
                 if (GUI.Button(new Rect(bx, r.y + u * 1.65f, bw, u * 1.05f), label, button))
                 {
-                    Play(actions[i].command_json);
+                    Tap(actions[i].command_json);
                     return true;
                 }
                 bx += left ? bw + pad * 0.4f : -(bw + pad * 0.4f);
@@ -2532,6 +2545,7 @@ namespace UnityEngine
         public static float time { get { return 0; } }
         public static float deltaTime { get { return 0; } }
         public static float unscaledDeltaTime { get { return 0; } }
+        public static float unscaledTime { get { return 0; } }
         public static double timeAsDouble { get { return 0; } }
     }
 

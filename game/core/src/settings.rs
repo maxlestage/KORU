@@ -97,6 +97,9 @@ pub struct Settings {
     /// A gentle reminder to take a break after this many minutes of play (0: never). The
     /// engines count the time; the words come from [`crate::text::ui`] ("break_time").
     pub break_min: u8,
+    /// "Ignore repeated taps": a second tap on a button of the game sooner than this
+    /// (milliseconds, 0: never) is not played, for tremors or stiffness that tap twice.
+    pub repeat_ms: u16,
 }
 
 /// How many characters there are to choose from.
@@ -119,6 +122,7 @@ impl Default for Settings {
             character: 0,
             read_aloud: false,
             break_min: 0,
+            repeat_ms: 0,
         }
     }
 }
@@ -140,14 +144,16 @@ pub enum SettingKey {
     Character,
     ReadAloud,
     Breaks,
+    Repeat,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 13] = [
+    pub const ALL: [SettingKey; 14] = [
         SettingKey::Hand,
         SettingKey::Scan,
         SettingKey::ScanSpeed,
         SettingKey::TargetScale,
+        SettingKey::Repeat,
         SettingKey::TextSpeed,
         SettingKey::ReadAloud,
         SettingKey::Breaks,
@@ -233,6 +239,10 @@ impl Settings {
                 .iter()
                 .map(|v| with(&|s| s.break_min = *v))
                 .collect(),
+            SettingKey::Repeat => [0u16, 500, 1000]
+                .iter()
+                .map(|v| with(&|s| s.repeat_ms = *v))
+                .collect(),
             SettingKey::Character => (0..CHARACTERS)
                 .map(|v| with(&|s| s.character = v))
                 .collect(),
@@ -263,7 +273,14 @@ impl Settings {
         self.scan_ms = self.scan_ms.clamp(600, 5000);
         self.character = self.character.min(CHARACTERS - 1);
         self.break_min = self.break_min.min(120);
+        self.repeat_ms = self.repeat_ms.min(2000);
         self
+    }
+
+    /// Whether a tap on a button of the game plays, `since_ms` after the last one that
+    /// played: always, unless "ignore repeated taps" is on and it came too soon.
+    pub fn counts_tap(&self, since_ms: f64) -> bool {
+        self.repeat_ms == 0 || !(0.0..f64::from(self.repeat_ms)).contains(&since_ms)
     }
 
     /// How fast the voice reads, when reading aloud: 1 is the voice's usual pace. It
@@ -304,5 +321,32 @@ mod tests {
                     .all(|c| c.settings.clone().sanitized() == c.settings)
             );
         }
+    }
+
+    #[test]
+    fn repeated_taps_are_ignored_only_when_asked() {
+        let mut s = Settings::default();
+        // Off: every tap plays, even two at once.
+        assert!(s.counts_tap(0.0) && s.counts_tap(30.0));
+        s.repeat_ms = 500;
+        assert!(!s.counts_tap(0.0) && !s.counts_tap(499.0));
+        assert!(s.counts_tap(500.0) && s.counts_tap(10_000.0));
+        // A clock that went back (a new page): the tap plays.
+        assert!(s.counts_tap(-5.0));
+        // Older saves have none; out of range, it stays short.
+        let old: Settings = serde_json::from_str(r#"{"break_min":20}"#).unwrap();
+        assert_eq!(old.repeat_ms, 0);
+        s.repeat_ms = 60_000;
+        assert_eq!(s.sanitized().repeat_ms, 2000);
+        let fr = |ms| {
+            let s = Settings {
+                repeat_ms: ms,
+                ..Settings::default()
+            };
+            crate::text::setting_value(SettingKey::Repeat, &s, crate::text::Lang::Fr)
+        };
+        assert_eq!(fr(0), "Non");
+        assert_eq!(fr(500), "Pendant 0,5\u{a0}s");
+        assert_eq!(fr(1000), "Pendant 1\u{a0}s");
     }
 }

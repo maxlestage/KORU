@@ -141,6 +141,16 @@ public struct KoruSettings: Codable, Equatable, Sendable {
     /// "Break reminder": a gentle message after this many minutes of play (0: never). The
     /// app counts the time and shows `labels["break_time"]`.
     public var breakMin: Int?
+    /// "Ignore repeated taps": a second tap on a button of the game sooner than this many
+    /// milliseconds is not played (0: every tap plays).
+    public var repeatMs: Int?
+
+    /// Whether a tap on a button of the game plays, `sinceMs` after the last one that
+    /// played (the same rule as `Settings::counts_tap` in Rust).
+    public func countsTap(sinceMs: Double) -> Bool {
+        let repeatMs = Double(self.repeatMs ?? 0)
+        return repeatMs == 0 || sinceMs < 0 || sinceMs >= repeatMs
+    }
 }
 
 /// What the screen shows.

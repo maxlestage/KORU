@@ -358,6 +358,21 @@ pub fn play(props: &str) -> Node {
         }
     };
 
+    // A tap on a button of the game: played, unless "ignore repeated taps" is on and it
+    // comes too soon after the last one (a tremor, a stiff hand tapping twice).
+    let tap = move |command: Command| {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let t = crate::client::now_ms();
+            let since = t - LAST_TAP.with(std::cell::Cell::get);
+            if !game.with(|g| g.settings.counts_tap(since)) {
+                return;
+            }
+            LAST_TAP.with(|c| c.set(t));
+        }
+        play(command);
+    };
+
     // A tap in the 3D world: the first of its commands the game accepts.
     #[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))]
     let play_first = move |commands: Vec<Command>| {
@@ -693,7 +708,7 @@ pub fn play(props: &str) -> Node {
                                                     if !matches!(command, Command::Sell { .. }) {
                                                         bag_open.set(false);
                                                     }
-                                                    play(command.clone());
+                                                    tap(command.clone());
                                                 })
                                                 .text(label),
                                         );
@@ -900,7 +915,7 @@ pub fn play(props: &str) -> Node {
                         .class(class)
                         .attr("type", "button")
                         .attr("aria-current", if lit == Some(i) { "true" } else { "false" })
-                        .on_click(move |_e| play(command.clone()))
+                        .on_click(move |_e| tap(command.clone()))
                         .child(picture)
                         .child(text)
                         .into()
@@ -919,7 +934,7 @@ pub fn play(props: &str) -> Node {
                 .on_click(move |_e| {
                     let actions = game.with(|g| g.actions());
                     match lit(scan_count()) {
-                        Some(i) if i < actions.len() => play(actions[i].clone()),
+                        Some(i) if i < actions.len() => tap(actions[i].clone()),
                         Some(_) => replay(),
                         None => {}
                     }
@@ -951,7 +966,7 @@ pub fn play(props: &str) -> Node {
                     });
                     cards
                         .into_iter()
-                        .map(|(i, c, buttons)| card(&c, Some(i), buttons, play, t, gl).into())
+                        .map(|(i, c, buttons)| card(&c, Some(i), buttons, tap, t, gl).into())
                         .collect()
                 }))
                 .child(h3().class("groster__sub").text_dyn(move || {
@@ -976,7 +991,7 @@ pub fn play(props: &str) -> Node {
                     }
                     cards
                         .into_iter()
-                        .map(|(c, buttons)| card(&c, None, buttons, play, t, gl).into())
+                        .map(|(c, buttons)| card(&c, None, buttons, tap, t, gl).into())
                         .collect()
                 }))
                 .child(h3().class("groster__sub").text_dyn(move || {
@@ -1370,6 +1385,8 @@ thread_local! {
     /// check (a long gap means the page slept: a break too).
     static PLAY_SINCE: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
     static LAST_TICK: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+    /// "Ignore repeated taps": when a button of the game last played (ms).
+    static LAST_TAP: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
     /// Walking on its own (the « Avancer tout seul » button).
     static CRUISE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
