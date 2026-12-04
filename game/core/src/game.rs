@@ -2734,7 +2734,16 @@ impl Game {
         if let Some(m) = self.merchant_near()
             && self.shop == Some(m.id)
         {
-            for item in ItemId::FOR_SALE {
+            // What a favour still needs comes first.
+            let needed: Vec<ItemId> = self
+                .favors_asked()
+                .into_iter()
+                .filter(|(_, _, count, have)| have < count)
+                .map(|(_, item, ..)| item)
+                .collect();
+            let mut items = ItemId::FOR_SALE;
+            items.sort_by_key(|i| !needed.contains(i));
+            for item in items {
                 if self.coins >= item.price() {
                     out.push(Command::Buy { id: m.id, item });
                 }
@@ -3327,8 +3336,8 @@ mod tests {
                 id: m.id,
                 item: ItemId::AwakeningSeed
             }),
-            Err(GameError::NotNow),
-            "not for sale"
+            Err(GameError::NotEnoughCoins),
+            "the seed costs more"
         );
         // Selling is offered in the bag, for half the price.
         let sour = Command::Sell {
@@ -3445,6 +3454,47 @@ mod tests {
         for item in [ItemId::Tea, ItemId::GreatTea] {
             assert!(card.contains(&Command::UseItem { item, slot: 0 }));
         }
+    }
+
+    #[test]
+    fn the_shop_puts_first_what_a_favour_needs() {
+        let port = crate::story::settlement(crate::story::PORT_KORU).unwrap();
+        let people = crate::story::residents(&port);
+        let (merchant, asker) = (people[1], people[2]);
+        assert!(crate::story::is_merchant(&merchant));
+        let (item, count) = crate::story::favor(&asker);
+        // Every berry a favour can ask for is for sale.
+        assert!(ItemId::FOR_SALE.contains(&item));
+        let mut game = Game::new(4);
+        game.inventory.remove(&item);
+        game.asked.insert(asker.id);
+        game.coins = 1000;
+        game.position = merchant.at;
+        game.apply(Command::Talk { id: merchant.id }).unwrap();
+        let buy = Command::Buy {
+            id: merchant.id,
+            item,
+        };
+        assert_eq!(game.actions()[0], buy);
+        let fr = crate::text::Lang::Fr;
+        let label = crate::text::action(&buy, &game, fr);
+        assert!(
+            label.ends_with(&format!(" · pour Camille (0/{count})")),
+            "{label}"
+        );
+        for _ in 0..count {
+            game.apply(buy.clone()).unwrap();
+        }
+        // Enough now: the usual order, and the usual label.
+        assert!(!crate::text::action(&buy, &game, fr).contains("pour"));
+        assert_eq!(
+            game.actions()[0],
+            Command::Buy {
+                id: merchant.id,
+                item: ItemId::FOR_SALE[0]
+            }
+        );
+        assert!(crate::text::favors(&game, fr)[0].ends_with("prêt à donner"));
     }
 
     #[test]

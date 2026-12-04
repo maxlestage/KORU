@@ -1352,12 +1352,28 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             };
             format!("{verb} · {}", creature(*from))
         }
-        Command::Buy { item: i, .. } => format!(
-            "{} : {} · {} 🪙",
-            pick(lang, ["Acheter", "Buy", "Comprar"]),
-            lower_first(item(*i, lang)),
-            i.price()
-        ),
+        Command::Buy { item: i, .. } => {
+            let mut label = format!(
+                "{} : {} · {} 🪙",
+                pick(lang, ["Acheter", "Buy", "Comprar"]),
+                lower_first(item(*i, lang)),
+                i.price()
+            );
+            // For a favour: who it is for, and how many there are already.
+            let favor = game
+                .favors_asked()
+                .into_iter()
+                .find(|(_, it, count, have)| it == i && have < count);
+            if let Some((npc, _, count, have)) = favor {
+                let who = crate::tales::who(npc.role, lang);
+                label += &match lang {
+                    Lang::Fr => format!(" · pour {who} ({have}/{count})"),
+                    Lang::En => format!(" · for {who} ({have}/{count})"),
+                    Lang::Es => format!(" · para {who} ({have}/{count})"),
+                };
+            }
+            label
+        }
         Command::BefriendOn => pick(
             lang,
             [

@@ -325,7 +325,8 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **De l'argent et des marchands** : on gagne des pièces 🪙 en calmant une créature
   sauvage (5 + son niveau, le double contre Kaï) et à chaque quête finie (30). Dans
   chaque village et chaque ville, une personne tient boutique (« 🪙 Boutique de… ») :
-  près d'elle, des boutons « Acheter » (baies et tisanes, selon les pièces qu'on a) ;
+  près d'elle, des boutons « Acheter » (les trois baies, les tisanes et la graine d'éveil
+  à 300 pièces, selon les pièces qu'on a) ;
   le sac propose « Vendre » pour chaque objet, à moitié prix, et reste ouvert pour
   vendre plusieurs choses. Les pièces s'affichent en haut du sac (site et Unity) et
   sont sauvegardées (`Game::coins`, `Command::Buy`, `Command::Sell`).
@@ -409,6 +410,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   propose aussi « 🏘 Vers Brumeval (2,9 km) », le village le plus proche où un service ou un
   duel attend encore, et « 🏟 Vers l'arène du Feu (400 m) », l'arène la plus proche pas encore
   gagnée (`Command::Head`, `Game::heading`). Avant, les premiers pas restent simples.
+- **La boutique aide à rendre service** : ce qu'un service attend passe en tête des achats,
+  avec pour qui et combien on en a déjà (« Acheter : baie douce · 10 🪙 · pour Camille
+  (0/2) »). Les baies épicées, qu'un service peut demander, sont enfin en vente.
 - **La page d'accueil suit le jeu** : douze cartes d'accessibilité (dont le balayage par
   contacteur, « un appui suffit », peu de boutons à la fois et les trois modes) et, dans
   les systèmes de jeu, les arènes et les pièces avec les marchands, en trois langues.
