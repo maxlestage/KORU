@@ -216,7 +216,7 @@ fn lead_emoji(label: &str) -> Option<(&str, &str)> {
 
 fn command_icon(command: &Command) -> &'static str {
     match command {
-        Command::Go { .. } | Command::Follow => "right",
+        Command::Go { .. } | Command::Follow | Command::Bring { .. } => "right",
         Command::Explore => "compass",
         Command::Rest => "home",
         Command::Pet { .. } => "heart",

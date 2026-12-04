@@ -396,6 +396,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   douce (1/2) », puis « prêt à donner »). Il disparaît une fois le service rendu. Rien à
   retenir de tête (`Game::asked`, `text::favors`, `favor_list` pour Unity, en haut du sac,
   et `KoruState.favorList` pour iOS).
+- **Aller rendre un service en un appui** : quand le sac contient ce qu'une personne a
+  demandé et qu'elle est loin, « 🎁 Vers Camille, à Port-Koru (1,2 km) » apparaît en tête
+  de « 🧭 Voyager » ; un appui mène devant elle, et « Donner » est alors le bouton suivant
+  (`Command::Bring`). Les distances ne coupent plus « m » ou « km » en fin de ligne.
 - **La page d'accueil suit le jeu** : douze cartes d'accessibilité (dont le balayage par
   contacteur, « un appui suffit », peu de boutons à la fois et les trois modes) et, dans
   les systèmes de jeu, les arènes et les pièces avec les marchands, en trois langues.

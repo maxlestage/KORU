@@ -56,6 +56,11 @@ pub enum Command {
     /// Walk one stretch towards the next person of the story (or the place a chapter asks
     /// to see), without steering: for playing with one hand.
     Follow,
+    /// Walk to someone whose favour is ready (the bag holds what they asked for), and stop
+    /// in front of them: then "Give" is one tap away.
+    Bring {
+        id: u32,
+    },
     /// Look around: a creature to meet, or something to find.
     Explore,
     /// At the camp: the whole team is restored.
@@ -1763,6 +1768,20 @@ impl Game {
                 self.walk_to(to, events);
                 self.bump(from, to, events);
             }
+            Command::Bring { id } => {
+                let Some((npc, ..)) = self
+                    .favors_asked()
+                    .into_iter()
+                    .find(|(n, _, count, have)| n.id == id && have >= count)
+                else {
+                    return Err(GameError::NotNow);
+                };
+                if self.battle.is_some() || self.nearby_people().iter().any(|n| n.id == id) {
+                    return Err(GameError::NotNow);
+                }
+                let to = self.before(npc.at, FOLLOW_STOP);
+                self.walk_to(to, events);
+            }
             Command::Talk { id } => self.talk(id, events)?,
             Command::Dive => self.dive(events)?,
             Command::Ride { mount } => {
@@ -2387,11 +2406,19 @@ impl Game {
         if self.battle.is_some() {
             return Vec::new();
         }
-        place(self.place)
-            .neighbors
-            .iter()
-            .filter(|to| self.is_open(**to))
-            .map(|to| Command::Go { to: *to })
+        let near = self.nearby_people();
+        // First the people whose favour is ready, when they are not right here.
+        self.favors_asked()
+            .into_iter()
+            .filter(|(n, _, count, have)| have >= count && !near.iter().any(|p| p.id == n.id))
+            .map(|(n, ..)| Command::Bring { id: n.id })
+            .chain(
+                place(self.place)
+                    .neighbors
+                    .iter()
+                    .filter(|to| self.is_open(**to))
+                    .map(|to| Command::Go { to: *to }),
+            )
             .collect()
     }
 
@@ -3069,6 +3096,25 @@ mod tests {
         assert_eq!(saved.asked, game.asked);
         game.add_item(item, count + 1);
         assert!(crate::text::favors(&game, fr)[0].ends_with("prêt à donner"));
+        // Far away, one tap walks back to them.
+        assert!(
+            !game.go_actions().contains(&Command::Bring { id: asker.id }),
+            "right here"
+        );
+        game.position = crate::story::aroha().at;
+        let bring = Command::Bring { id: asker.id };
+        assert!(game.go_actions().contains(&bring));
+        let label = crate::text::action(&bring, &game, fr);
+        assert!(
+            label.starts_with("🎁 Vers ")
+                && label.contains("Port-Koru")
+                && label.ends_with("\u{a0}m)"),
+            "{label}"
+        );
+        game.apply(bring.clone()).unwrap();
+        assert!(game.nearby_people().iter().any(|n| n.id == asker.id));
+        assert!(!game.go_actions().contains(&bring));
+        assert_eq!(game.apply(bring), Err(GameError::NotNow));
         let label = crate::text::action(&Command::Talk { id: asker.id }, &game, fr);
         assert!(label.starts_with("🎁 Donner"), "{label}");
         let coins = game.coins;
@@ -4487,7 +4533,7 @@ mod tests {
         game.position = [0, 0];
         let label = crate::text::action(&Command::Follow, &game, crate::text::Lang::Fr);
         assert!(
-            label.starts_with("➜ Vers ") && label.contains(" m"),
+            label.starts_with("➜ Vers ") && label.contains("\u{a0}m"),
             "{label}"
         );
         // Kaï waits where his chapter has him.
