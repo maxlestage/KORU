@@ -302,12 +302,15 @@ impl ItemId {
         self.price() / 2
     }
 
-    /// What merchants sell.
-    pub const FOR_SALE: [ItemId; 4] = [
+    /// What merchants sell: every berry a favour can ask for, the teas, and the seed
+    /// that wakes a creature up to evolve.
+    pub const FOR_SALE: [ItemId; 6] = [
         ItemId::SweetBerry,
         ItemId::SourBerry,
+        ItemId::SpicyBerry,
         ItemId::Tea,
         ItemId::GreatTea,
+        ItemId::AwakeningSeed,
     ];
 
     /// The pocket of the bag it goes in.
