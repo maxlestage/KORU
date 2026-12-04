@@ -1148,6 +1148,22 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             )
         }
         Command::Rest => pick(lang, ["Se reposer", "Rest", "Descansar"]).into(),
+        Command::Shelter => {
+            let Some(spot) = game.shelter() else {
+                return "?".into();
+            };
+            let name = match spot {
+                crate::game::RestSpot::Camp(p) => place(p, lang),
+                crate::game::RestSpot::Settlement(s) => {
+                    crate::tales::settlement(s.index, s.kind, lang)
+                }
+            };
+            format!(
+                "🛏 {} · {name} ({})",
+                pick(lang, ["Se reposer", "Rest", "Descansar"]),
+                distance(game, spot.at(), lang)
+            )
+        }
         Command::Pet { slot } => format!(
             "{} {}",
             pick(lang, ["Caresser", "Pet", "Acariciar"]),

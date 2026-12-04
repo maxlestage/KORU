@@ -203,6 +203,7 @@ fn primary(command: &Command) -> bool {
             | Command::Befriend { item: None }
             | Command::Evolve { .. }
             | Command::Rest
+            | Command::Shelter
     )
 }
 
@@ -220,7 +221,7 @@ fn command_icon(command: &Command) -> &'static str {
             "right"
         }
         Command::Explore => "compass",
-        Command::Rest => "home",
+        Command::Rest | Command::Shelter => "home",
         Command::Pet { .. } => "heart",
         Command::Evolve { .. } => "sparkles",
         Command::UseItem { .. } => "leaf",

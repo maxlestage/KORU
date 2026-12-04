@@ -363,6 +363,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   quand on est loin. Le bouton « Se reposer » n'y apparaît que si une créature de
   l'équipe est blessée, pour ne pas ajouter un bouton pour rien en traversant un village
   (`Game::can_rest`).
+- **Aller se reposer en un appui** : quand une créature de l'équipe a moins de la moitié de
+  son énergie et qu'on ne peut pas se reposer sur place, « 🛏 Se reposer · L'arène du Feu
+  (60 m) » mène au campement, au village, à la ville ou à l'arène le plus proche et y
+  repose toute l'équipe : un appui au lieu d'un long trajet (`Game::shelter`,
+  `Command::Shelter`).
 - **La boutique s'ouvre quand on parle au marchand** (« 🪙 Boutique de Morgan », toujours
   proposé quand un marchand est près) : on ne voit plus alors que ce qu'il vend et « Quitter
   la boutique ». Les achats n'allongent plus la liste des boutons en traversant un village,
