@@ -120,6 +120,8 @@ pub enum Command {
         id: u32,
         item: ItemId,
     },
+    /// Leave the shop opened by talking to a merchant: the usual buttons come back.
+    CloseShop,
     /// Near a merchant: sell one of something of the bag.
     Sell {
         id: u32,
@@ -519,6 +521,10 @@ pub struct Game {
     /// Coins, earned in battles and quests and by selling, spent at the merchants'.
     #[serde(default)]
     pub coins: u32,
+    /// The merchant whose shop is open (talking to them opens it): while it is, the
+    /// buttons are only what they sell, and a way out. Walking away closes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shop: Option<u32>,
     /// The people helped (their favour done).
     #[serde(default)]
     pub helped: BTreeSet<u32>,
@@ -569,6 +575,7 @@ impl Game {
             spared: None,
             mount: crate::data::Mount::Horse,
             coins: 0,
+            shop: None,
             helped: BTreeSet::new(),
             duels_won: BTreeSet::new(),
             badges: BTreeSet::new(),
@@ -1046,6 +1053,7 @@ impl Game {
                 role: npc.role,
                 line: Line::Shop,
             });
+            self.shop = Some(id);
             return Ok(());
         }
         if crate::story::gives_favor(&npc) {
@@ -1394,7 +1402,23 @@ impl Game {
     /// Plays one command.
     pub fn apply(&mut self, command: Command) -> Result<Vec<Event>, GameError> {
         let mut events = Vec::new();
+        // Doing anything else than shopping (walking away first of all) closes the shop.
+        if !matches!(
+            command,
+            Command::Buy { .. }
+                | Command::Sell { .. }
+                | Command::Settings { .. }
+                | Command::Reorder { .. }
+                | Command::Lead { .. }
+                | Command::Stow { .. }
+                | Command::UseItem { .. }
+                | Command::Pet { .. }
+                | Command::Evolve { .. }
+        ) {
+            self.shop = None;
+        }
         match command {
+            Command::CloseShop => return Ok(events),
             Command::Settings { settings } => {
                 self.settings = settings.sanitized();
                 events.push(Event::SettingsChanged);
@@ -2438,6 +2462,19 @@ impl Game {
             out.push(Command::Leave);
             return out;
         }
+        // The shop open: what the coins can buy, and the way out; nothing else to look
+        // through (selling is in the bag).
+        if let Some(m) = self.merchant_near()
+            && self.shop == Some(m.id)
+        {
+            for item in ItemId::FOR_SALE {
+                if self.coins >= item.price() {
+                    out.push(Command::Buy { id: m.id, item });
+                }
+            }
+            out.push(Command::CloseShop);
+            return out;
+        }
         let here = place(self.place);
         if (!self.nearby_wilds().is_empty() || !self.nearby_loot().is_empty())
             && self.lead().is_some()
@@ -2495,13 +2532,11 @@ impl Game {
         for n in self.nearby_people().into_iter().take(2) {
             out.push(Command::Talk { id: n.id });
         }
-        // A merchant: what the coins can buy (selling is in the bag).
-        if let Some(m) = self.merchant_near() {
-            for item in ItemId::FOR_SALE {
-                if self.coins >= item.price() {
-                    out.push(Command::Buy { id: m.id, item });
-                }
-            }
+        // The merchant near is always offered: their shop holds what there is to buy.
+        if let Some(m) = self.merchant_near()
+            && !out.contains(&Command::Talk { id: m.id })
+        {
+            out.push(Command::Talk { id: m.id });
         }
         if self.lead().is_some() {
             for w in self.nearby_wilds().into_iter().take(3) {
@@ -2910,6 +2945,14 @@ mod tests {
         let m = game.merchant_near().expect("a merchant within reach");
         let label = crate::text::action(&Command::Talk { id: m.id }, &game, crate::text::Lang::Fr);
         assert!(label.starts_with("🪙"), "{label}");
+        assert!(game.actions().contains(&Command::Talk { id: m.id }));
+        // The shop is closed until it is asked for: no row of buttons to buy on the way.
+        assert!(
+            !game
+                .actions()
+                .iter()
+                .any(|c| matches!(c, Command::Buy { .. }))
+        );
         let said = game.apply(Command::Talk { id: m.id }).unwrap();
         assert!(said.iter().any(|e| matches!(
             e,
@@ -2918,19 +2961,22 @@ mod tests {
                 ..
             }
         )));
-        // Twelve coins: a sweet berry, not a tea.
-        let buys: Vec<Command> = game
-            .actions()
-            .into_iter()
-            .filter(|c| matches!(c, Command::Buy { .. }))
-            .collect();
+        // Open: only what twelve coins can buy (a sweet berry, not a tea), and the way
+        // out.
         assert_eq!(
-            buys,
-            [Command::Buy {
-                id: m.id,
-                item: ItemId::SweetBerry
-            }]
+            game.actions(),
+            [
+                Command::Buy {
+                    id: m.id,
+                    item: ItemId::SweetBerry
+                },
+                Command::CloseShop
+            ]
         );
+        let buys = [Command::Buy {
+            id: m.id,
+            item: ItemId::SweetBerry,
+        }];
         let before = game.count(ItemId::SweetBerry);
         let events = game.apply(buys[0].clone()).unwrap();
         assert_eq!(
@@ -2981,6 +3027,20 @@ mod tests {
         assert_eq!(game.count(ItemId::SourBerry), 1);
         game.apply(sour.clone()).unwrap();
         assert_eq!(game.apply(sour), Err(GameError::NoItem));
+        // Still open after selling; leaving it brings the usual buttons back.
+        assert!(game.actions().contains(&Command::CloseShop));
+        assert_eq!(game.apply(Command::CloseShop).unwrap(), []);
+        assert!(game.actions().contains(&Command::Talk { id: m.id }));
+        assert!(!game.actions().contains(&Command::CloseShop));
+        // Walking away closes it too.
+        game.apply(Command::Talk { id: m.id }).unwrap();
+        assert!(game.actions().contains(&Command::CloseShop));
+        game.apply(Command::Walk {
+            x: m.at[0] + 5,
+            z: m.at[1],
+        })
+        .unwrap();
+        assert_eq!(game.shop, None);
         // Saved, and older saves start with none.
         assert_eq!(Game::load(&game.save()).unwrap().coins, 16);
         // Someone who is not a merchant buys nothing.

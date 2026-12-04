@@ -359,6 +359,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   quand on est loin. Le bouton « Se reposer » n'y apparaît que si une créature de
   l'équipe est blessée, pour ne pas ajouter un bouton pour rien en traversant un village
   (`Game::can_rest`).
+- **La boutique s'ouvre quand on parle au marchand** (« 🪙 Boutique de Morgan », toujours
+  proposé quand un marchand est près) : on ne voit plus alors que ce qu'il vend et « Quitter
+  la boutique ». Les achats n'allongent plus la liste des boutons en traversant un village,
+  ce qui compte beaucoup avec le balayage. S'éloigner la ferme aussi (`Game::shop`,
+  `Command::CloseShop`).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les

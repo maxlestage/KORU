@@ -1239,6 +1239,15 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             lower_first(item(*i, lang)),
             i.price()
         ),
+        Command::CloseShop => pick(
+            lang,
+            [
+                "Quitter la boutique",
+                "Leave the shop",
+                "Salir de la tienda",
+            ],
+        )
+        .into(),
         Command::Sell { item: i, .. } => format!(
             "{} · +{} 🪙",
             pick(lang, ["Vendre", "Sell", "Vender"]),
