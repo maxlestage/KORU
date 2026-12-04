@@ -73,7 +73,7 @@ fn choose(game: &Game, tap: usize) -> Command {
             let talk = match a {
                 Command::Bring { .. } => true,
                 Command::Talk { id } if id % 16 == 3 => {
-                    !game.helped.contains(id) && (!game.asked.contains(id) || ready(id))
+                    game.favor_open(*id) && (!game.asked.contains(id) || ready(id))
                 }
                 Command::Talk { id } if id % 16 == 4 => !game.duels_won.contains(id),
                 _ => false,

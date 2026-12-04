@@ -452,6 +452,9 @@ pub const FIGHT_ON_TURNS: usize = 40;
 
 /// Coins for a favour done to someone of a village.
 pub const FAVOR_COINS: u32 = 40;
+/// After a favour, the same person asks for another once this many more creatures are
+/// calmed: a reason to come back to the villages, never a rush.
+pub const FAVOR_AGAIN: u32 = 5;
 
 /// Coins for beating the champion of an arena the first time.
 pub const CHAMPION_COINS: u32 = 200;
@@ -596,6 +599,10 @@ pub struct Game {
     /// The people helped (their favour done).
     #[serde(default)]
     pub helped: BTreeSet<u32>,
+    /// For each person helped: how many favours done, and how many creatures calmed the
+    /// next one waits for.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub favors_done: BTreeMap<u32, (u16, u32)>,
     /// The people who asked for a favour still to do: the player need not remember them.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub asked: BTreeSet<u32>,
@@ -650,6 +657,7 @@ impl Game {
             travel: false,
             around: false,
             helped: BTreeSet::new(),
+            favors_done: BTreeMap::new(),
             asked: BTreeSet::new(),
             duels_won: BTreeSet::new(),
             badges: BTreeSet::new(),
@@ -1262,13 +1270,13 @@ impl Game {
     /// Someone who needs a few things: they say what, or take them and pay.
     fn favor(&mut self, npc: &crate::story::Npc, events: &mut Vec<Event>) {
         use crate::story::Line;
-        let (item, count) = crate::story::favor(npc);
+        let (item, count) = self.favor_wanted(npc);
         let said = |line| Event::Said {
             id: npc.id,
             role: npc.role,
             line,
         };
-        if self.helped.contains(&npc.id) {
+        if !self.favor_open(npc.id) {
             events.push(said(Line::FavorDone));
         } else if self.count(item) >= count {
             for _ in 0..count {
@@ -1276,12 +1284,36 @@ impl Game {
             }
             self.helped.insert(npc.id);
             self.asked.remove(&npc.id);
+            let done = self.favors_done.get(&npc.id).map_or(0, |d| d.0);
+            self.favors_done.insert(
+                npc.id,
+                (done.saturating_add(1), self.journal.calmed + FAVOR_AGAIN),
+            );
             events.push(said(Line::FavorThanks { item, count }));
             self.earn(FAVOR_COINS, events);
         } else {
             self.asked.insert(npc.id);
             events.push(said(Line::FavorAsk { item, count }));
         }
+    }
+
+    /// Whether someone who gives favours has one to ask now: the first, or the next once
+    /// enough creatures are calmed since the last.
+    pub fn favor_open(&self, id: u32) -> bool {
+        !self.helped.contains(&id)
+            || self
+                .favors_done
+                .get(&id)
+                .is_none_or(|&(_, at)| self.journal.calmed >= at)
+    }
+
+    /// What someone's favour needs now: something else after each one done.
+    pub fn favor_wanted(&self, npc: &crate::story::Npc) -> (ItemId, u16) {
+        let done = self
+            .favors_done
+            .get(&npc.id)
+            .map_or(u16::from(self.helped.contains(&npc.id)), |d| d.0);
+        crate::story::favor_round(npc, done)
     }
 
     /// The favours still to do: who asked, what they need, and how many the bag holds.
@@ -1293,7 +1325,7 @@ impl Game {
                 let npc = crate::story::residents(&home)
                     .into_iter()
                     .find(|n| n.id == id)?;
-                let (item, count) = crate::story::favor(&npc);
+                let (item, count) = self.favor_wanted(&npc);
                 Some((npc, item, count, self.count(item)))
             })
             .collect()
@@ -2492,7 +2524,7 @@ impl Game {
             crate::story::villages()
                 .filter(|s| {
                     residents(s).iter().any(|n| {
-                        (gives_favor(n) && !self.helped.contains(&n.id))
+                        (gives_favor(n) && self.favor_open(n.id))
                             || (is_duelist(n) && !self.duels_won.contains(&n.id))
                     })
                 })
@@ -3607,6 +3639,8 @@ mod tests {
             for n in residents(&v) {
                 if gives_favor(&n) {
                     game.helped.insert(n.id);
+                    game.favors_done
+                        .insert(n.id, (1, game.journal.calmed + FAVOR_AGAIN));
                 }
                 if is_duelist(&n) {
                     game.duels_won.insert(n.id);
@@ -3618,7 +3652,69 @@ mod tests {
                 .iter()
                 .all(|s| s.kind == SettlementKind::Arena)
         );
-        assert_eq!(game.apply(village), Err(GameError::NotNow));
+        assert_eq!(game.apply(village.clone()), Err(GameError::NotNow));
+        // Five creatures calmed later, the people ask for another favour: back again.
+        game.journal.calmed += FAVOR_AGAIN;
+        assert!(
+            game.heading()
+                .iter()
+                .any(|s| s.kind != SettlementKind::Arena)
+        );
+    }
+
+    #[test]
+    fn people_ask_for_another_favour_a_little_later() {
+        let mut game = Game::new(5);
+        let port = crate::story::villages()
+            .find(|s| s.kind == crate::story::SettlementKind::Town)
+            .unwrap();
+        let asker = crate::story::residents(&port)
+            .into_iter()
+            .find(crate::story::gives_favor)
+            .unwrap();
+        game.position = game.before(asker.at, 10);
+        // The first favour, done.
+        let (first, count) = game.favor_wanted(&asker);
+        let had = game.count(first);
+        game.add_item(first, count);
+        game.apply(Command::Talk { id: asker.id }).unwrap();
+        assert!(game.helped.contains(&asker.id));
+        assert_eq!(game.count(first), had);
+        // Right after: thanks, nothing more to bring, no gift on the map.
+        assert!(!game.favor_open(asker.id));
+        let events = game.apply(Command::Talk { id: asker.id }).unwrap();
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::Said {
+                line: crate::story::Line::FavorDone,
+                ..
+            }
+        )));
+        // Five creatures calmed later: another favour, something else.
+        game.journal.calmed += FAVOR_AGAIN;
+        assert!(game.favor_open(asker.id));
+        let (second, count) = game.favor_wanted(&asker);
+        assert_ne!(second, first);
+        let events = game.apply(Command::Talk { id: asker.id }).unwrap();
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::Said {
+                line: crate::story::Line::FavorAsk { .. },
+                ..
+            }
+        )));
+        assert_eq!(game.favors_asked().len(), 1);
+        game.add_item(second, count);
+        let coins = game.coins;
+        game.apply(Command::Talk { id: asker.id }).unwrap();
+        assert_eq!(game.coins, coins + FAVOR_COINS);
+        assert_eq!(game.favors_done[&asker.id].0, 2);
+        // The quests count the people helped, not the favours: still one.
+        assert_eq!(game.helped.len(), 1);
+        // A save keeps it all.
+        let again = Game::load(&game.save()).unwrap();
+        assert_eq!(again.favors_done, game.favors_done);
+        assert!(!again.favor_open(asker.id));
     }
 
     #[test]

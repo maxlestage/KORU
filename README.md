@@ -338,7 +338,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   Unity et iOS l'affichent.
 - **Des services et des duels** : dans chaque village et ville, une personne demande un
   service (« ❓ Aider… ») : deux ou trois baies ou tisanes ; quand on les a, le bouton
-  devient « 🎁 Donner… » et elle paie 40 pièces (une fois). Une autre défie le joueur
+  devient « 🎁 Donner… » et elle paie 40 pièces. Cinq créatures apaisées plus tard, elle
+  demande un nouveau service, avec autre chose (le petit cadeau rose revient sur la carte ;
+  `Game::favor_open`, `Game::favors_done`, `FAVOR_AGAIN`) ; les quêtes comptent les
+  personnes aidées, pas les services. Une autre défie le joueur
   (« ⚔ Défier… ») : deux ou trois créatures communes de son niveau, racontées comme
   les siennes (`Side::Duel`), « Équipe adverse : ● ● » en haut. La première victoire
   rapporte 60 pièces et une grande tisane ; on peut la revoir pour une revanche
