@@ -367,6 +367,8 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **L'attaque la plus forte vient en premier** en combat, selon la créature en face
   (puissance, élément de l'attaquant, efficacité) : avec le balayage, c'est la première qui
   s'allume, un appui de moins à chaque tour (`move_strength`).
+- **Tout vendre d'un appui** : dans le sac, près d'un marchand, « Vendre les 5 · +25 🪙 »
+  à côté de « Vendre · +5 🪙 » dès qu'on a deux exemplaires ou plus (`Command::Sell { all }`).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les
