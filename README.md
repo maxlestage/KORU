@@ -374,6 +374,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Unity comme le site** : le titre du sac dit « Sac · Pièces 30 · Badges d'arène 2 » en
   toutes lettres (la police de Unity n'a pas d'emojis), les badges sont listés sans emoji,
   et le sac reste ouvert après une vente.
+- **« ⚡ Jusqu'au bout » : tout un combat en un appui**. La meilleure attaque, tour après
+  tour, jusqu'à ce que la créature se repose, que le combat finisse ou qu'une créature de
+  l'équipe soit fatiguée ; le joueur reprend alors la main (`Command::FightOn`, 40 tours
+  au plus). Un combat de 5 à 10 appuis n'en demande plus qu'un.
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les

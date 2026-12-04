@@ -1252,6 +1252,15 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             lower_first(item(*i, lang)),
             i.price()
         ),
+        Command::FightOn => pick(
+            lang,
+            [
+                "⚡ Jusqu'au bout",
+                "⚡ Fight to the end",
+                "⚡ Hasta el final",
+            ],
+        )
+        .into(),
         Command::CloseShop => pick(
             lang,
             [
