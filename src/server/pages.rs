@@ -840,7 +840,8 @@ fn gallery(ctx: &Ctx<'_>) -> Element {
 fn access(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
     let icons = [
-        "hand", "mirror", "clock", "tap", "target", "speed", "vibrate", "save",
+        "hand", "mirror", "clock", "tap", "target", "speed", "vibrate", "save", "pointer", "play",
+        "layers", "scale",
     ];
     let bubbles = [
         "bubble",
@@ -911,7 +912,7 @@ fn systems(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
     let icons = [
         "swords", "paw", "heart", "sparkles", "flag", "bag", "chart", "save", "access", "star",
-        "bell", "pointer",
+        "shield", "tap",
     ];
     section().class("section section--alt").id("systems").child(
         div()

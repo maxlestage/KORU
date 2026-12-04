@@ -134,7 +134,7 @@ pub struct Texts {
     pub access_eyebrow: S,
     pub access_title: S,
     pub access_lead: S,
-    pub access: [(S, S); 8],
+    pub access: [(S, S); 12],
     pub access_more: S,
     pub hand_left: S,
     pub hand_right: S,
@@ -367,6 +367,22 @@ pub static FR: Texts = Texts {
             "Sauvegarde continue",
             "Le jeu enregistre chaque étape : des sessions courtes, sans rien perdre.",
         ),
+        (
+            "Balayage par contacteur",
+            "Les boutons s'allument tour à tour et la voix les nomme : un seul grand bouton suffit pour tout choisir.",
+        ),
+        (
+            "Un appui suffit",
+            "« Jusqu'au bout » joue tout un combat, « Jusqu'à l'amitié » gagne une confiance : un appui au lieu de dix.",
+        ),
+        (
+            "Peu de boutons à la fois",
+            "Les destinations, la boutique et ce qui est autour attendent derrière un seul bouton.",
+        ),
+        (
+            "Doux, normal ou difficile",
+            "Trois modes de jeu ; l'attaque la plus forte vient en premier, son efficacité écrite dessus.",
+        ),
     ],
     access_more: "Lire la déclaration d'accessibilité du site",
     hand_left: "Main gauche",
@@ -390,8 +406,11 @@ pub static FR: Texts = Texts {
         ("Sauvegarde", "Automatique, à chaque étape."),
         ("Accessibilité", "Réglages au cœur des règles du jeu."),
         ("Récompenses", "Encourager, jamais punir."),
-        ("Événements", "Le monde vit et réagit à tes choix."),
-        ("Interactions", "Chaque geste a une réponse claire."),
+        ("Arènes", "Trois dresseurs, puis un champion et son badge."),
+        (
+            "Pièces et marchands",
+            "Gagner, acheter, revendre d'un appui.",
+        ),
     ],
 
     tech_eyebrow: "Technologie",
@@ -783,6 +802,22 @@ pub static EN: Texts = Texts {
             "Continuous saving",
             "The game saves every step: short sessions, nothing lost.",
         ),
+        (
+            "Switch scanning",
+            "Buttons light up in turn and the voice names them: one big button is enough to choose everything.",
+        ),
+        (
+            "One tap is enough",
+            "“Fight to the end” plays a whole battle, “Until it trusts you” wins a friend: one tap instead of ten.",
+        ),
+        (
+            "Few buttons at a time",
+            "Places to go, the shop and what is around wait behind a single button.",
+        ),
+        (
+            "Gentle, normal or hard",
+            "Three game modes; the strongest move comes first, with how well it works written on it.",
+        ),
     ],
     access_more: "Read the website's accessibility statement",
     hand_left: "Left hand",
@@ -803,8 +838,8 @@ pub static EN: Texts = Texts {
         ("Saving", "Automatic, at every step."),
         ("Accessibility", "Settings at the heart of the rules."),
         ("Rewards", "Encourage, never punish."),
-        ("Events", "The world lives and reacts to your choices."),
-        ("Interactions", "Every gesture gets a clear answer."),
+        ("Arenas", "Three trainers, then a champion and a badge."),
+        ("Coins and merchants", "Earn, buy, sell back in one tap."),
     ],
 
     tech_eyebrow: "Technology",
@@ -1190,6 +1225,22 @@ pub static ES: Texts = Texts {
             "Guardado continuo",
             "El juego guarda cada paso: sesiones cortas, sin perder nada.",
         ),
+        (
+            "Barrido con pulsador",
+            "Los botones se iluminan por turnos y la voz los nombra: un solo botón grande basta para elegirlo todo.",
+        ),
+        (
+            "Basta un toque",
+            "«Hasta el final» juega todo un combate, «Hasta la amistad» gana una confianza: un toque en vez de diez.",
+        ),
+        (
+            "Pocos botones a la vez",
+            "Los destinos, la tienda y lo que hay alrededor esperan detrás de un solo botón.",
+        ),
+        (
+            "Suave, normal o difícil",
+            "Tres modos de juego; el ataque más fuerte va primero, con su eficacia escrita.",
+        ),
     ],
     access_more: "Leer la declaración de accesibilidad del sitio",
     hand_left: "Mano izquierda",
@@ -1216,8 +1267,14 @@ pub static ES: Texts = Texts {
         ("Guardado", "Automático, en cada paso."),
         ("Accesibilidad", "Ajustes en el corazón de las reglas."),
         ("Recompensas", "Animar, nunca castigar."),
-        ("Eventos", "El mundo vive y reacciona a tus decisiones."),
-        ("Interacciones", "Cada gesto tiene una respuesta clara."),
+        (
+            "Arenas",
+            "Tres entrenadores, luego un campeón y su insignia.",
+        ),
+        (
+            "Monedas y comerciantes",
+            "Ganar, comprar y revender de un toque.",
+        ),
     ],
 
     tech_eyebrow: "Tecnología",
