@@ -382,6 +382,12 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             ],
             "camera_further" => ["Éloigner la vue", "Move the view back", "Alejar la vista"],
             "favors" => ["Services demandés", "Favours asked", "Favores pedidos"],
+            "break_time" => [
+                "☕ Tu joues depuis un moment : c'est le bon moment pour une pause. Étire doucement la main et le bras, bois un peu d'eau. La partie t'attend, rien ne se perd.",
+                "☕ You have been playing for a while: a good moment for a break. Gently stretch your hand and arm, drink some water. The game waits for you, nothing is lost.",
+                "☕ Llevas un rato jugando: es buen momento para una pausa. Estira suavemente la mano y el brazo, bebe un poco de agua. La partida te espera, no se pierde nada.",
+            ],
+            "break_ok" => ["D'accord", "All right", "De acuerdo"],
             _ => ["", "", ""],
         },
     )
@@ -417,6 +423,7 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
             K::Detail => ["Détails du décor", "Scenery detail", "Detalle del paisaje"],
             K::Character => ["Personnage", "Character", "Personaje"],
             K::ReadAloud => ["Lire à voix haute", "Read aloud", "Leer en voz alta"],
+            K::Breaks => ["Rappel de pause", "Break reminder", "Recordatorio de pausa"],
         },
     )
 }
@@ -473,6 +480,12 @@ pub fn setting_value(
         .into(),
         K::Scan => on_off(s.scan),
         K::ReadAloud => on_off(s.read_aloud),
+        K::Breaks => match (s.break_min, lang) {
+            (0, _) => pick(lang, ["Jamais", "Never", "Nunca"]).to_owned(),
+            (m, Lang::Fr) => format!("Toutes les {m}\u{a0}min"),
+            (m, Lang::En) => format!("Every {m}\u{a0}min"),
+            (m, Lang::Es) => format!("Cada {m}\u{a0}min"),
+        },
         K::Character => match lang {
             Lang::Fr => format!("Personnage {}", u16::from(s.character) + 1),
             Lang::En => format!("Character {}", u16::from(s.character) + 1),
@@ -565,6 +578,11 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "A voice reads what happens: what people say, battles, discoveries.",
                 "Una voz lee lo que pasa: lo que dice la gente, los combates, los descubrimientos.",
             ],
+            K::Breaks => [
+                "Un message doux propose une pause pour reposer la main et le bras, après ce temps de jeu.",
+                "A gentle message suggests a break to rest the hand and arm, after this much play.",
+                "Un mensaje suave propone una pausa para descansar la mano y el brazo, tras este tiempo de juego.",
+            ],
             K::Character => [
                 "Choisis ton personnage parmi 250 jeunes explorateurs et exploratrices.",
                 "Choose your character among 250 young explorers.",
@@ -613,7 +631,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 33] = [
+pub const UI_KEYS: [&str; 35] = [
     "story_recap",
     "coins",
     "badges",
@@ -647,6 +665,8 @@ pub const UI_KEYS: [&str; 33] = [
     "with_you",
     "refuge_empty",
     "favors",
+    "break_time",
+    "break_ok",
 ];
 
 /// The badges won, one line each: « 🏅 L'arène du Feu ».

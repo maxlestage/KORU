@@ -376,6 +376,11 @@ button{font:inherit;color:inherit}
 .gquest strong{color:var(--sun)}
 .gquest__icon{font-size:1.5rem;line-height:1}
 .gquest:empty{display:none}
+.gpause{display:none}
+.gpause.is-open{display:grid;position:sticky;top:calc(env(safe-area-inset-top) + 4.6rem);z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.35);background:#163a40;gap:.8rem;padding:1rem;border-radius:var(--radius-sm);border:2px solid rgba(120,200,255,.55);line-height:1.5}
+.gpause__text{margin:0;font-size:1.05rem}
+.gpause .gtoggle{justify-self:start;min-height:48px;color:var(--text);font-size:1rem}
+.game[data-hand="right"] .gpause .gtoggle{justify-self:end}
 .gquest__list{margin:.3rem 0 0;padding:0;list-style:none;display:grid;gap:.3rem;overflow-wrap:anywhere}
 .grival{font-weight:700;letter-spacing:.04em;color:var(--sun)}
 .cast{list-style:none;margin:2rem 0 0;padding:0;display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))}

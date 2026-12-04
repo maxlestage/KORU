@@ -94,6 +94,9 @@ pub struct Settings {
     pub character: u8,
     /// What happens is read aloud by the device's voice (see [`crate::text::spoken`]).
     pub read_aloud: bool,
+    /// A gentle reminder to take a break after this many minutes of play (0: never). The
+    /// engines count the time; the words come from [`crate::text::ui`] ("break_time").
+    pub break_min: u8,
 }
 
 /// How many characters there are to choose from.
@@ -115,6 +118,7 @@ impl Default for Settings {
             detail: Detail::Rich,
             character: 0,
             read_aloud: false,
+            break_min: 0,
         }
     }
 }
@@ -135,16 +139,18 @@ pub enum SettingKey {
     Detail,
     Character,
     ReadAloud,
+    Breaks,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 12] = [
+    pub const ALL: [SettingKey; 13] = [
         SettingKey::Hand,
         SettingKey::Scan,
         SettingKey::ScanSpeed,
         SettingKey::TargetScale,
         SettingKey::TextSpeed,
         SettingKey::ReadAloud,
+        SettingKey::Breaks,
         SettingKey::Haptics,
         SettingKey::ReduceMotion,
         SettingKey::Detail,
@@ -223,6 +229,10 @@ impl Settings {
                 .iter()
                 .map(|v| with(&|s| s.read_aloud = *v))
                 .collect(),
+            SettingKey::Breaks => [0u8, 20, 40]
+                .iter()
+                .map(|v| with(&|s| s.break_min = *v))
+                .collect(),
             SettingKey::Character => (0..CHARACTERS)
                 .map(|v| with(&|s| s.character = v))
                 .collect(),
@@ -252,6 +262,7 @@ impl Settings {
         self.target_scale = self.target_scale.clamp(100, 200);
         self.scan_ms = self.scan_ms.clamp(600, 5000);
         self.character = self.character.min(CHARACTERS - 1);
+        self.break_min = self.break_min.min(120);
         self
     }
 

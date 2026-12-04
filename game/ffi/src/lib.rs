@@ -362,7 +362,15 @@ mod tests {
             assert_eq!(state["story"]["recap"].as_array().unwrap().len(), 0);
             assert_eq!(state["labels"]["story_recap"], "Relire l'histoire");
             let screen = state["settings_screen"].as_array().unwrap();
-            assert_eq!(screen.len(), 12);
+            assert_eq!(screen.len(), 13);
+            let breaks = screen.iter().find(|r| r["key"] == "breaks").unwrap();
+            assert_eq!(breaks["choices"][1]["label"], "Toutes les 20\u{a0}min");
+            assert!(
+                state["labels"]["break_time"]
+                    .as_str()
+                    .unwrap()
+                    .contains("pause")
+            );
             // The character picker: 250 choices, its key as Unity reads it.
             let character = screen.iter().find(|r| r["key"] == "character").unwrap();
             assert_eq!(character["choices"].as_array().unwrap().len(), 250);

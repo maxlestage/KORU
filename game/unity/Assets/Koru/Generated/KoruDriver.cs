@@ -26,6 +26,9 @@ namespace Koru
         Vector2 rosterScroll;
         Vector2 settingsScroll;
         bool storyOpen;
+        /// "Break reminder": minutes played since the last break, and the reminder shown.
+        float playedSeconds;
+        bool breakDue;
         /// The big map over the world: a bigger touch to choose where to go.
         bool bigMapOpen;
         bool bagOpen;
@@ -121,6 +124,8 @@ namespace Koru
             foreach (var e in result.events) log.Add(Plain(e.text));
             lineStart = Time.time;
             scanStart = Time.time;
+            // Playing on after the break reminder: it closes, the count starts again.
+            if (breakDue) { breakDue = false; playedSeconds = 0f; }
             while (log.Count > 3) log.RemoveAt(0);
             File.WriteAllText(savePath, client.Save());
             return true;
@@ -156,9 +161,28 @@ namespace Koru
             GUI.Box(knob, GUIContent.none, main);
         }
 
+        /// The app in the background is a break: the count starts again.
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) playedSeconds = 0f;
+        }
+
         void Update()
         {
             if (scene == null) return;
+            // "Break reminder": after the chosen minutes of play, a gentle message (read
+            // aloud too when the voice reads).
+            int breakMin = state != null && state.settings != null ? state.settings.break_min : 0;
+            if (breakMin > 0 && !breakDue)
+            {
+                playedSeconds += Time.unscaledDeltaTime;
+                if (playedSeconds >= breakMin * 60f)
+                {
+                    breakDue = true;
+                    if (state.settings.read_aloud && state.labels != null)
+                        KoruVoice.Say(new KoruSpeakDto { text = Plain(state.labels.break_time), lang = state.speech_lang, rate = state.speech_rate });
+                }
+            }
             if (state == null || state.in_battle)
             {
                 steering = false;
@@ -492,6 +516,20 @@ namespace Koru
             if (storyOpen)
             {
                 StoryScreen(safe, u, pad, left, labels);
+                return;
+            }
+            if (breakDue)
+            {
+                // The break reminder, over the world: the words of the game, and one big
+                // button (any command played closes it too).
+                var area = new Rect(safe.x + pad, safe.y + safe.height * 0.3f, safe.width - pad * 2, u * 6f);
+                GUI.Box(area, GUIContent.none, panel);
+                GUI.Label(new Rect(area.x + pad * 2, area.y + pad * 2, area.width - pad * 4, u * 3.4f), Plain(labels.break_time), text);
+                if (GUI.Button(new Rect(area.x + pad * 2, area.yMax - u * 1.8f, area.width - pad * 4, u * 1.4f), labels.break_ok ?? "OK", main))
+                {
+                    breakDue = false;
+                    playedSeconds = 0f;
+                }
                 return;
             }
 

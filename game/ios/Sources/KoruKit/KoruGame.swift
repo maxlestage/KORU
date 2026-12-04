@@ -134,6 +134,13 @@ public struct KoruSettings: Codable, Equatable, Sendable {
     public var scanMs: Int?
     /// "Read aloud": the device's voice says what happens (see `KoruVoice`).
     public var readAloud: Bool?
+    /// How much scenery the world shows ("Light", "Medium", "Rich").
+    public var detail: String?
+    /// The player's character, 0 to 249.
+    public var character: Int?
+    /// "Break reminder": a gentle message after this many minutes of play (0: never). The
+    /// app counts the time and shows `labels["break_time"]`.
+    public var breakMin: Int?
 }
 
 /// What the screen shows.
