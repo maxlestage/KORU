@@ -1270,6 +1270,10 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             ],
         )
         .into(),
+        Command::Travel { open: true } => {
+            pick(lang, ["🧭 Voyager", "🧭 Travel", "🧭 Viajar"]).into()
+        }
+        Command::Travel { open: false } => pick(lang, ["↩ Retour", "↩ Back", "↩ Volver"]).into(),
         Command::CloseShop => pick(
             lang,
             [

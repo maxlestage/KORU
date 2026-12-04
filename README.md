@@ -385,6 +385,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Une seule image par bouton** sur le site : quand le texte d'une action commence par son
   propre emoji (« ⚔ Défier Sacha », « 🪙 Boutique de Morgan », « 🤝 Jusqu'à l'amitié »),
   l'emoji prend la place de l'icône dessinée au lieu de s'y ajouter (`lead_emoji`).
+- **« 🧭 Voyager »** : dès qu'il y a au moins deux lieux voisins où aller, les boutons
+  « Aller à… » attendent derrière un seul bouton, qui ouvre les destinations et « ↩ Retour ».
+  Partir referme le menu. La liste habituelle est plus courte, ce qui compte avec le
+  balayage (`Command::Travel`, `Game::go_actions`).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les

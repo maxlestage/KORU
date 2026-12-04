@@ -122,6 +122,11 @@ pub enum Command {
     },
     /// Leave the shop opened by talking to a merchant: the usual buttons come back.
     CloseShop,
+    /// The places to walk to, behind one button (`open`), or back to the usual buttons:
+    /// fewer buttons to look through, above all while scanning.
+    Travel {
+        open: bool,
+    },
     /// Battle: the strongest move, turn after turn, until the wild creature rests, the
     /// battle is over or a creature of the team is tired (then the player chooses again).
     /// One tap for a whole battle.
@@ -406,6 +411,8 @@ impl std::error::Error for GameError {}
 
 /// How many levels higher the opponents are in hard mode.
 pub const HARD_LEVELS: u16 = 3;
+/// From this many places to walk to, they wait behind one "Travel" button.
+pub const TRAVEL_MENU: usize = 2;
 /// At most this many turns for one "to the end" tap.
 pub const FIGHT_ON_TURNS: usize = 40;
 
@@ -545,6 +552,9 @@ pub struct Game {
     /// buttons are only what they sell, and a way out. Walking away closes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shop: Option<u32>,
+    /// The places to walk to are shown (after "Travel"), instead of the usual buttons.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub travel: bool,
     /// The people helped (their favour done).
     #[serde(default)]
     pub helped: BTreeSet<u32>,
@@ -596,6 +606,7 @@ impl Game {
             mount: crate::data::Mount::Horse,
             coins: 0,
             shop: None,
+            travel: false,
             helped: BTreeSet::new(),
             duels_won: BTreeSet::new(),
             badges: BTreeSet::new(),
@@ -1437,8 +1448,18 @@ impl Game {
         ) {
             self.shop = None;
         }
+        if !matches!(command, Command::Travel { .. } | Command::Settings { .. }) {
+            self.travel = false;
+        }
         match command {
             Command::CloseShop => return Ok(events),
+            Command::Travel { open } => {
+                if self.battle.is_some() || (open && self.go_actions().len() < TRAVEL_MENU) {
+                    return Err(GameError::NotNow);
+                }
+                self.travel = open;
+                return Ok(events);
+            }
             Command::BefriendOn => {
                 if self
                     .battle
@@ -2303,6 +2324,19 @@ impl Game {
         })
     }
 
+    /// The neighbouring places the player can walk to.
+    pub fn go_actions(&self) -> Vec<Command> {
+        if self.battle.is_some() {
+            return Vec::new();
+        }
+        place(self.place)
+            .neighbors
+            .iter()
+            .filter(|to| self.is_open(**to))
+            .map(|to| Command::Go { to: *to })
+            .collect()
+    }
+
     pub fn merchant_near(&self) -> Option<crate::story::Npc> {
         if self.battle.is_some() {
             return None;
@@ -2570,6 +2604,12 @@ impl Game {
             out.push(Command::CloseShop);
             return out;
         }
+        // The places to walk to, alone with the way back.
+        if self.travel {
+            out.extend(self.go_actions());
+            out.push(Command::Travel { open: false });
+            return out;
+        }
         let here = place(self.place);
         if (!self.nearby_wilds().is_empty() || !self.nearby_loot().is_empty())
             && self.lead().is_some()
@@ -2586,12 +2626,13 @@ impl Game {
         {
             out.push(Command::Follow);
         }
-        out.extend(
-            here.neighbors
-                .iter()
-                .filter(|to| self.is_open(**to))
-                .map(|to| Command::Go { to: *to }),
-        );
+        // Several places to walk to: behind one button.
+        let goes = self.go_actions();
+        if goes.len() >= TRAVEL_MENU {
+            out.push(Command::Travel { open: true });
+        } else {
+            out.extend(goes);
+        }
         for (slot, c) in self.team.iter().enumerate() {
             if c.can_evolve() {
                 out.push(Command::Evolve { slot });
@@ -4204,8 +4245,24 @@ mod tests {
             game.apply(Command::Go { to }).unwrap();
         }
         // No wall: the windy heights are there to explore at once.
-        assert!(game.actions().contains(&Command::Go { to: PlaceId::Lake }));
+        assert!(
+            game.go_actions()
+                .contains(&Command::Go { to: PlaceId::Lake })
+        );
+        // Several places: behind one button, then alone with the way back.
+        let actions = game.actions();
+        assert!(actions.contains(&Command::Travel { open: true }));
+        assert!(!actions.iter().any(|c| matches!(c, Command::Go { .. })));
+        assert_eq!(game.apply(Command::Travel { open: true }).unwrap(), []);
+        let mut menu = game.go_actions();
+        menu.push(Command::Travel { open: false });
+        assert_eq!(game.actions(), menu);
+        game.apply(Command::Travel { open: false }).unwrap();
+        assert!(game.actions().contains(&Command::Travel { open: true }));
+        // Going closes it.
+        game.apply(Command::Travel { open: true }).unwrap();
         game.apply(Command::Go { to: PlaceId::Lake }).unwrap();
+        assert!(!game.travel);
         assert!(
             game.actions().contains(&Command::Rest),
             "the lake is a camp"
