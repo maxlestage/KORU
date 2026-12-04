@@ -1656,7 +1656,7 @@ impl Game {
                 }
             }
             Command::Rest => {
-                if !place(self.place).camp {
+                if !self.can_rest() {
                     return Err(GameError::NotNow);
                 }
                 for c in &mut self.team {
@@ -2191,6 +2191,26 @@ impl Game {
     }
 
     /// The merchant near, if there is one.
+    /// Resting: always at a camp; in a town, a village or an arena too, as soon as a
+    /// creature of the team is hurt (no walking all the way back to the camp, no button
+    /// for nothing while crossing a village).
+    pub fn can_rest(&self) -> bool {
+        use crate::story::SettlementKind;
+        if self.battle.is_some() {
+            return false;
+        }
+        if place(self.place).camp {
+            return true;
+        }
+        let hurt = self.team.iter().any(|c| c.hp < c.max_hp());
+        hurt && crate::story::settlement_at(self.position).is_some_and(|s| {
+            matches!(
+                s.kind,
+                SettlementKind::Town | SettlementKind::Village | SettlementKind::Arena
+            )
+        })
+    }
+
     pub fn merchant_near(&self) -> Option<crate::story::Npc> {
         if self.battle.is_some() {
             return None;
@@ -2425,7 +2445,7 @@ impl Game {
             out.push(Command::Explore);
         }
         let _ = here;
-        if here.camp {
+        if self.can_rest() {
             out.push(Command::Rest);
         }
         // The story is far: one tap walks towards it.
@@ -3799,6 +3819,39 @@ mod tests {
             Game::load(&json.replacen("\"version\":1", "\"version\":99", 1)),
             Err(LoadError::TooNew(99))
         ));
+    }
+
+    #[test]
+    fn the_team_rests_in_towns_villages_and_arenas_when_hurt() {
+        let mut game = Game::new(8);
+        let mut checked = 0;
+        for (at, rests) in [
+            ([-2800, 2100], true), // Port-Koru, a town
+            ([700, 2800], true),   // Pierrefeu, a village
+            ([950, 150], true),    // the first arena
+            ([1300, 650], false),  // a house alone
+        ] {
+            game.position = at;
+            game.place = world::region_at(at);
+            if place(game.place).camp {
+                // A camp: resting there always works.
+                assert!(game.actions().contains(&Command::Rest), "{at:?}");
+                continue;
+            }
+            checked += 1;
+            game.team[0].hp = game.team[0].max_hp();
+            // Nothing to heal: no button for nothing.
+            assert!(!game.actions().contains(&Command::Rest), "{at:?}");
+            game.team[0].hp = 1;
+            assert_eq!(game.actions().contains(&Command::Rest), rests, "{at:?}");
+            if rests {
+                assert_eq!(game.apply(Command::Rest).unwrap(), vec![Event::Rested]);
+                assert_eq!(game.team[0].hp, game.team[0].max_hp());
+            } else {
+                assert_eq!(game.apply(Command::Rest), Err(GameError::NotNow));
+            }
+        }
+        assert!(checked >= 3);
     }
 
     #[test]

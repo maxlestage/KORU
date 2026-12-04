@@ -355,6 +355,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   feuilles · peu efficace », « Braise · très efficace » (`text::action`). Moins de choses à
   retenir, moins de tours perdus ; la voix le lit aussi, et le site l'écrit sur une petite
   ligne sous le nom.
+- **Se reposer en ville, au village et à l'arène** : plus besoin de revenir au campement
+  quand on est loin. Le bouton « Se reposer » n'y apparaît que si une créature de
+  l'équipe est blessée, pour ne pas ajouter un bouton pour rien en traversant un village
+  (`Game::can_rest`).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les
