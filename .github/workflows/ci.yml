@@ -8,7 +8,7 @@
 # - android: the Rust bridge for Android (arm64-v8a, armeabi-v7a, x86_64);
 # - merge: when everything is green, the branch is merged into master (except master
 #   itself and branches named wip/...). A push made with the workflow token starts no
-#   other workflow, so GitHub Pages and Heroku are then started explicitly.
+#   other workflow, so Heroku is then started explicitly.
 
 name: CI
 
@@ -45,7 +45,7 @@ jobs:
           wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section \
             --out-dir pkg target/wasm32-unknown-unknown/wasm-release/koru_site.wasm
       - run: cargo test --locked
-      - name: Static export (GitHub Pages)
+      - name: Static export
         run: BASE_PATH=/KORU cargo run --locked --release -- export dist
 
   game:
@@ -147,9 +147,8 @@ jobs:
           git checkout master
           git merge --no-ff --no-edit "origin/$branch" -m "Merge branch '$branch' into master (auto-merge)"
           git push origin master
-      - name: Deploy (GitHub Pages and Heroku)
+      - name: Deploy (Heroku)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh workflow run pages.yml --ref master --repo "$GITHUB_REPOSITORY"
           gh workflow run heroku.yml --ref master --repo "$GITHUB_REPOSITORY"
