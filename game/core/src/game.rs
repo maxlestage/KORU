@@ -127,6 +127,11 @@ pub enum Command {
     Travel {
         open: bool,
     },
+    /// The creatures to meet and the things to pick up around, one by one, behind one
+    /// button (`open`), or back to the usual buttons ("Explore" is there for the nearest).
+    Around {
+        open: bool,
+    },
     /// Battle: the strongest move, turn after turn, until the wild creature rests, the
     /// battle is over or a creature of the team is tired (then the player chooses again).
     /// One tap for a whole battle.
@@ -555,6 +560,10 @@ pub struct Game {
     /// The places to walk to are shown (after "Travel"), instead of the usual buttons.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub travel: bool,
+    /// The creatures and things around are shown (after "Around me"), instead of the usual
+    /// buttons.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub around: bool,
     /// The people helped (their favour done).
     #[serde(default)]
     pub helped: BTreeSet<u32>,
@@ -607,6 +616,7 @@ impl Game {
             coins: 0,
             shop: None,
             travel: false,
+            around: false,
             helped: BTreeSet::new(),
             duels_won: BTreeSet::new(),
             badges: BTreeSet::new(),
@@ -1451,8 +1461,18 @@ impl Game {
         if !matches!(command, Command::Travel { .. } | Command::Settings { .. }) {
             self.travel = false;
         }
+        if !matches!(command, Command::Around { .. } | Command::Settings { .. }) {
+            self.around = false;
+        }
         match command {
             Command::CloseShop => return Ok(events),
+            Command::Around { open } => {
+                if self.battle.is_some() || (open && self.around_actions().len() < TRAVEL_MENU) {
+                    return Err(GameError::NotNow);
+                }
+                self.around = open;
+                return Ok(events);
+            }
             Command::Travel { open } => {
                 if self.battle.is_some() || (open && self.go_actions().len() < TRAVEL_MENU) {
                     return Err(GameError::NotNow);
@@ -2324,6 +2344,23 @@ impl Game {
         })
     }
 
+    /// The creatures to meet and the things to pick up around (the nearest first).
+    pub fn around_actions(&self) -> Vec<Command> {
+        if self.battle.is_some() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        if self.lead().is_some() {
+            for w in self.nearby_wilds().into_iter().take(3) {
+                out.push(Command::Approach { id: w.id });
+            }
+        }
+        for l in self.nearby_loot().into_iter().take(2) {
+            out.push(Command::PickUp { id: l.id });
+        }
+        out
+    }
+
     /// The neighbouring places the player can walk to.
     pub fn go_actions(&self) -> Vec<Command> {
         if self.battle.is_some() {
@@ -2610,6 +2647,11 @@ impl Game {
             out.push(Command::Travel { open: false });
             return out;
         }
+        if self.around {
+            out.extend(self.around_actions());
+            out.push(Command::Around { open: false });
+            return out;
+        }
         let here = place(self.place);
         if (!self.nearby_wilds().is_empty() || !self.nearby_loot().is_empty())
             && self.lead().is_some()
@@ -2674,13 +2716,12 @@ impl Game {
         {
             out.push(Command::Talk { id: m.id });
         }
-        if self.lead().is_some() {
-            for w in self.nearby_wilds().into_iter().take(3) {
-                out.push(Command::Approach { id: w.id });
-            }
-        }
-        for l in self.nearby_loot().into_iter().take(2) {
-            out.push(Command::PickUp { id: l.id });
+        // The creatures and things around: behind one button when there are several.
+        let around = self.around_actions();
+        if around.len() >= TRAVEL_MENU {
+            out.push(Command::Around { open: true });
+        } else {
+            out.extend(around);
         }
         if self.count(ItemId::AwakeningSeed) > 0
             && let Some(lead) = self.lead()
@@ -4481,8 +4522,28 @@ mod tests {
         );
         // A creature seen in the meadow: walk to it, meet it.
         let w = game.nearby_wilds()[0].clone();
-        assert!(game.actions().contains(&Command::Approach { id: w.id }));
+        assert!(
+            game.around_actions()
+                .contains(&Command::Approach { id: w.id })
+        );
+        // Several around: behind "Around me", then alone with the way back.
+        if game.around_actions().len() >= TRAVEL_MENU {
+            let actions = game.actions();
+            assert!(actions.contains(&Command::Around { open: true }));
+            assert!(
+                !actions
+                    .iter()
+                    .any(|c| matches!(c, Command::Approach { .. } | Command::PickUp { .. }))
+            );
+            game.apply(Command::Around { open: true }).unwrap();
+            let mut menu = game.around_actions();
+            menu.push(Command::Around { open: false });
+            assert_eq!(game.actions(), menu);
+        } else {
+            assert!(game.actions().contains(&Command::Approach { id: w.id }));
+        }
         let events = game.apply(Command::Approach { id: w.id }).unwrap();
+        assert!(!game.around, "meeting closes the menu");
         assert!(events.contains(&Event::Encounter {
             species: w.species,
             level: w.level

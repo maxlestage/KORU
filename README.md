@@ -389,6 +389,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   « Aller à… » attendent derrière un seul bouton, qui ouvre les destinations et « ↩ Retour ».
   Partir referme le menu. La liste habituelle est plus courte, ce qui compte avec le
   balayage (`Command::Travel`, `Game::go_actions`).
+- **« 👀 Autour de moi »** : de même, les « Rencontrer… » et « Ramasser… » (jusqu'à cinq
+  boutons) attendent derrière un seul bouton dès qu'il y en a deux ; « Explorer » reste là
+  pour le plus proche, en un appui (`Command::Around`, `Game::around_actions`). En ville,
+  la liste passe de 15 à 9 boutons avec « Voyager ».
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les

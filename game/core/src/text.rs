@@ -1270,6 +1270,12 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             ],
         )
         .into(),
+        Command::Around { open: true } => pick(
+            lang,
+            ["👀 Autour de moi", "👀 Around me", "👀 A mi alrededor"],
+        )
+        .into(),
+        Command::Around { open: false } => pick(lang, ["↩ Retour", "↩ Back", "↩ Volver"]).into(),
         Command::Travel { open: true } => {
             pick(lang, ["🧭 Voyager", "🧭 Travel", "🧭 Viajar"]).into()
         }
