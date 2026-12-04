@@ -381,6 +381,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
                 "Acercar la vista",
             ],
             "camera_further" => ["Éloigner la vue", "Move the view back", "Alejar la vista"],
+            "favors" => ["Services demandés", "Favours asked", "Favores pedidos"],
             _ => ["", "", ""],
         },
     )
@@ -612,7 +613,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 32] = [
+pub const UI_KEYS: [&str; 33] = [
     "story_recap",
     "coins",
     "badges",
@@ -645,6 +646,7 @@ pub const UI_KEYS: [&str; 32] = [
     "friend",
     "with_you",
     "refuge_empty",
+    "favors",
 ];
 
 /// The badges won, one line each: « 🏅 L'arène du Feu ».
@@ -656,6 +658,40 @@ pub fn badges(game: &Game, lang: Lang) -> Vec<String> {
                 "🏅 {}",
                 crate::tales::settlement(index, crate::story::SettlementKind::Arena, lang)
             )
+        })
+        .collect()
+}
+
+/// The favours still to do, one line each: « Léa, à Port-Koru : 3 × baie douce (2/3) »,
+/// and « prête à donner » once the bag holds enough.
+pub fn favors(game: &Game, lang: Lang) -> Vec<String> {
+    game.favors_asked()
+        .into_iter()
+        .map(|(npc, it, count, have)| {
+            let name = crate::tales::who(npc.role, lang);
+            let place = npc
+                .home
+                .and_then(crate::story::settlement)
+                .map(|s| crate::tales::settlement(s.index, s.kind, lang))
+                .unwrap_or_default();
+            let what = item(it, lang).to_lowercase();
+            let ready = have >= count;
+            match (lang, ready) {
+                (Lang::Fr, false) => {
+                    format!("{name}, à {place} : {count} × {what} ({have}/{count})")
+                }
+                (Lang::Fr, true) => format!("{name}, à {place} : {count} × {what} — prêt à donner"),
+                (Lang::En, false) => {
+                    format!("{name}, in {place}: {count} × {what} ({have}/{count})")
+                }
+                (Lang::En, true) => format!("{name}, in {place}: {count} × {what} — ready to give"),
+                (Lang::Es, false) => {
+                    format!("{name}, en {place}: {count} × {what} ({have}/{count})")
+                }
+                (Lang::Es, true) => {
+                    format!("{name}, en {place}: {count} × {what} — listo para dar")
+                }
+            }
         })
         .collect()
 }

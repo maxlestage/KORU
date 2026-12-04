@@ -484,6 +484,20 @@ pub fn play(props: &str) -> Node {
                 None => format!(r#"<span class="gquest__icon" aria-hidden="true">🏆</span><span><strong>{}</strong></span>"#, t.play_all_done),
             })
         }))
+        // The favours asked by the people met: who, where, and what to bring them.
+        .child(div().class("gquest gquest--favors").attr("aria-live", "polite").html_dyn(move || {
+            game.with(|g| {
+                let lines = text::favors(g, gl);
+                if lines.is_empty() {
+                    return String::new();
+                }
+                let items: String = lines.iter().map(|l| format!("<li>{}</li>", escape(l))).collect();
+                format!(
+                    r#"<span class="gquest__icon" aria-hidden="true">🤝</span><span><strong>{}</strong><ul class="gquest__list">{items}</ul></span>"#,
+                    text::ui("favors", gl)
+                )
+            })
+        }))
         .child(
             div()
                 .class("gstage")

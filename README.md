@@ -393,6 +393,12 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   boutons) attendent derrière un seul bouton dès qu'il y en a deux ; « Explorer » reste là
   pour le plus proche, en un appui (`Command::Around`, `Game::around_actions`). En ville,
   la liste passe de 15 à 9 boutons avec « Voyager ».
+- **Les services demandés, notés pour toi** : quand quelqu'un d'un village demande un
+  service, le jeu s'en souvient ; un encadré « 🤝 Services demandés » sous la quête dit qui,
+  où et quoi apporter, avec ce que le sac contient déjà (« Camille, à Port-Koru : 2 × baie
+  douce (1/2) », puis « prêt à donner »). Il disparaît une fois le service rendu. Rien à
+  retenir de tête (`Game::asked`, `text::favors`, `favor_list` pour Unity, en haut du sac,
+  et `KoruState.favorList` pour iOS).
 - **La page d'accueil suit le jeu** : douze cartes d'accessibilité (dont le balayage par
   contacteur, « un appui suffit », peu de boutons à la fois et les trois modes) et, dans
   les systèmes de jeu, les arènes et les pièces avec les marchands, en trois langues.
