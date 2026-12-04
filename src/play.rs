@@ -566,10 +566,22 @@ pub fn play(props: &str) -> Node {
                         )
                         .child(div().class("gbagpanel__list").children_dyn(move || {
                             let entries = bag.with(Clone::clone);
-                            if entries.is_empty() {
-                                return vec![p().class("gsmall").text(text::ui("bag_empty", gl)).into()];
-                            }
+                            // The arena badges won, under the things of the bag.
+                            let badges = game.with(|g| text::badges(g, gl));
                             let mut out: Vec<Node> = Vec::new();
+                            if !badges.is_empty() {
+                                out.push(h4().class("gbagpanel__pocket").text(text::ui("badges", gl)).into());
+                                let mut list = ul().class("gbadges");
+                                for b in badges {
+                                    list = list.child(li().class("gchip").text(b));
+                                }
+                                out.push(list.into());
+                            }
+                            if entries.is_empty() {
+                                out.insert(0, p().class("gsmall").text(text::ui("bag_empty", gl)).into());
+                                return out;
+                            }
+                            let badges_at = out.len();
                             for pocket in koru_core::Pocket::ALL {
                                 let here: Vec<_> = entries.iter().filter(|e| e.pocket == pocket).collect();
                                 if here.is_empty() {
@@ -614,6 +626,8 @@ pub fn play(props: &str) -> Node {
                                     );
                                 }
                             }
+                            // The badges last.
+                            out.rotate_left(badges_at);
                             out
                         })),
                 )

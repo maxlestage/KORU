@@ -647,6 +647,19 @@ pub const UI_KEYS: [&str; 32] = [
     "refuge_empty",
 ];
 
+/// The badges won, one line each: « 🏅 L'arène du Feu ».
+pub fn badges(game: &Game, lang: Lang) -> Vec<String> {
+    game.badges
+        .iter()
+        .map(|&index| {
+            format!(
+                "🏅 {}",
+                crate::tales::settlement(index, crate::story::SettlementKind::Arena, lang)
+            )
+        })
+        .collect()
+}
+
 /// In a battle against Kaï: his team, a full dot for each creature still to play, an
 /// empty one for each tired ("Équipe de Kaï : ● ● ○"). None in other battles.
 pub fn rival_team(battle: &crate::game::Battle, lang: Lang) -> Option<String> {
@@ -2047,6 +2060,16 @@ mod tests {
             }
         }
         assert!(strong > 0 && weak > 0);
+    }
+
+    #[test]
+    fn badges_are_named_after_their_arena() {
+        let mut game = Game::new(2);
+        assert!(badges(&game, Lang::Fr).is_empty());
+        game.badges.insert(crate::story::FIRST_ARENA);
+        assert_eq!(badges(&game, Lang::Fr), ["🏅 L'arène du Feu"]);
+        assert_eq!(badges(&game, Lang::En), ["🏅 The Fire Arena"]);
+        assert_eq!(badges(&game, Lang::Es), ["🏅 La arena del Fuego"]);
     }
 
     #[test]

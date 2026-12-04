@@ -205,7 +205,7 @@ namespace Koru
     [Serializable] public class KoruItemDto { public string name; public int count; }
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; }
     [Serializable] public class KoruBagEntryDto { public string name; public string help; public string pocket; public int count; public KoruActionDto[] actions; }
-    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
+    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
     [Serializable] public class KoruSpeakDto { public string text; public string lang; public float rate; }
@@ -1018,15 +1018,13 @@ namespace Koru
             GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.bag + "  ·  🪙 " + state.coins + "  ·  🏅 " + state.badges, title);
             var entries = state.bag ?? new KoruBagEntryDto[0];
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
-            if (entries.Length == 0)
-            {
-                GUI.Label(view, labels.bag_empty, text);
-                return;
-            }
+            // The arena badges won, under the things of the bag.
+            var badgeList = state.badge_list ?? new string[0];
             float w = view.width - u * 0.6f;
             float row = u * 1.3f;
             // Room for each thing: its name, what it is for, then its buttons.
-            float total = 0f;
+            float total = entries.Length == 0 ? u * 1.6f : 0f;
+            if (badgeList.Length > 0) total += u * 1.0f + badgeList.Length * u * 0.9f;
             string pocket = null;
             foreach (var e in entries)
             {
@@ -1036,6 +1034,11 @@ namespace Koru
             }
             bagScroll = GUI.BeginScrollView(view, bagScroll, new Rect(0, 0, w, total));
             float y = 0f;
+            if (entries.Length == 0)
+            {
+                GUI.Label(new Rect(0, 0, w, u * 1.5f), labels.bag_empty, text);
+                y += u * 1.6f;
+            }
             pocket = null;
             foreach (var e in entries)
             {
@@ -1066,6 +1069,16 @@ namespace Koru
                     by += row + pad * 0.5f;
                 }
                 y += h + pad;
+            }
+            if (badgeList.Length > 0)
+            {
+                GUI.Label(new Rect(0, y, w, u * 0.9f), labels.badges, title);
+                y += u * 1.0f;
+                foreach (var b in badgeList)
+                {
+                    GUI.Label(new Rect(pad, y, w - pad, u * 0.85f), b, text);
+                    y += u * 0.9f;
+                }
             }
             GUI.EndScrollView();
         }

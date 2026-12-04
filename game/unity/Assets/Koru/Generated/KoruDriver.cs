@@ -802,15 +802,13 @@ namespace Koru
             GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.bag + "  ·  🪙 " + state.coins + "  ·  🏅 " + state.badges, title);
             var entries = state.bag ?? new KoruBagEntryDto[0];
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
-            if (entries.Length == 0)
-            {
-                GUI.Label(view, labels.bag_empty, text);
-                return;
-            }
+            // The arena badges won, under the things of the bag.
+            var badgeList = state.badge_list ?? new string[0];
             float w = view.width - u * 0.6f;
             float row = u * 1.3f;
             // Room for each thing: its name, what it is for, then its buttons.
-            float total = 0f;
+            float total = entries.Length == 0 ? u * 1.6f : 0f;
+            if (badgeList.Length > 0) total += u * 1.0f + badgeList.Length * u * 0.9f;
             string pocket = null;
             foreach (var e in entries)
             {
@@ -820,6 +818,11 @@ namespace Koru
             }
             bagScroll = GUI.BeginScrollView(view, bagScroll, new Rect(0, 0, w, total));
             float y = 0f;
+            if (entries.Length == 0)
+            {
+                GUI.Label(new Rect(0, 0, w, u * 1.5f), labels.bag_empty, text);
+                y += u * 1.6f;
+            }
             pocket = null;
             foreach (var e in entries)
             {
@@ -850,6 +853,16 @@ namespace Koru
                     by += row + pad * 0.5f;
                 }
                 y += h + pad;
+            }
+            if (badgeList.Length > 0)
+            {
+                GUI.Label(new Rect(0, y, w, u * 0.9f), labels.badges, title);
+                y += u * 1.0f;
+                foreach (var b in badgeList)
+                {
+                    GUI.Label(new Rect(pad, y, w - pad, u * 0.85f), b, text);
+                    y += u * 0.9f;
+                }
             }
             GUI.EndScrollView();
         }
