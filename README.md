@@ -364,6 +364,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   la boutique ». Les achats n'allongent plus la liste des boutons en traversant un village,
   ce qui compte beaucoup avec le balayage. S'éloigner la ferme aussi (`Game::shop`,
   `Command::CloseShop`).
+- **L'attaque la plus forte vient en premier** en combat, selon la créature en face
+  (puissance, élément de l'attaquant, efficacité) : avec le balayage, c'est la première qui
+  s'allume, un appui de moins à chaque tour (`move_strength`).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les
