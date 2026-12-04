@@ -410,6 +410,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   propose aussi « 🏘 Vers Brumeval (2,9 km) », le village le plus proche où un service ou un
   duel attend encore, et « 🏟 Vers l'arène du Feu (400 m) », l'arène la plus proche pas encore
   gagnée (`Command::Head`, `Game::heading`). Avant, les premiers pas restent simples.
+- **Les services sur la carte** : la petite et la grande carte montrent un petit cadeau rose
+  🎁 là où quelqu'un attend un service, et la grande carte propose « 🎁 Un service à rendre
+  · 10 m au nord-est » pour y aller d'un appui, même de loin (`Mark::Favor`, dessiné par
+  `koru-view` pour le site, Unity et iOS).
 - **La boutique aide à rendre service** : ce qu'un service attend passe en tête des achats,
   avec pour qui et combien on en a déjà (« Acheter : baie douce · 10 🪙 · pour Camille
   (0/2) »). Les baies épicées, qu'un service peut demander, sont enfin en vente.

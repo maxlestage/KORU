@@ -40,6 +40,8 @@ pub enum Mark {
     Arena,
     /// Someone who sells and buys things.
     Shop,
+    /// Someone whose favour is not done yet: a little gift.
+    Favor,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -118,10 +120,12 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
     for p in koru_core::story::people_near(me, reach, game.story.chapter) {
         let at = rel(p.at);
         if inside(at) {
-            spots.push(Spot {
-                mark: Mark::Person,
-                at,
-            });
+            let mark = if koru_core::story::gives_favor(&p) && !game.helped.contains(&p.id) {
+                Mark::Favor
+            } else {
+                Mark::Person
+            };
+            spots.push(Spot { mark, at });
         }
     }
     for w in &game.wilds {
@@ -216,6 +220,18 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
                 at,
             });
         }
+        // Someone whose favour waits, in any village.
+        let favors = koru_core::story::villages()
+            .flat_map(|v| koru_core::story::residents(&v))
+            .filter(|n| koru_core::story::gives_favor(n) && !game.helped.contains(&n.id))
+            .map(|n| n.at)
+            .collect();
+        if let Some(at) = nearest(favors) {
+            far.push(Spot {
+                mark: Mark::Favor,
+                at,
+            });
+        }
     }
     MiniMap {
         radius,
@@ -268,7 +284,7 @@ fn way(east: f32, north: f32, lang: Lang) -> &'static str {
 /// first, then a wild creature, a known one, someone, something on the ground, a ride,
 /// a house. Places closer than 3 m are left out (already there).
 pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
-    let kinds: [(Mark, &str, [&str; 3]); 9] = [
+    let kinds: [(Mark, &str, [&str; 3]); 10] = [
         (
             Mark::Story,
             "⭐",
@@ -286,6 +302,15 @@ pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
                 "Créature déjà amie",
                 "Creature already a friend",
                 "Criatura ya amiga",
+            ],
+        ),
+        (
+            Mark::Favor,
+            "🎁",
+            [
+                "Un service à rendre",
+                "A favour to do",
+                "Un favor que hacer",
             ],
         ),
         (Mark::Person, "🧑", ["Quelqu'un", "Someone", "Alguien"]),
@@ -403,7 +428,7 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
         Mark::Home | Mark::Arena => 0,
         Mark::Shop => 2,
         Mark::Item => 1,
-        Mark::Person => 2,
+        Mark::Person | Mark::Favor => 2,
         Mark::Wild | Mark::Friend => 3,
         Mark::Mount(_) => 4,
         Mark::Story => 5,
@@ -428,6 +453,14 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
             Mark::Item => dot(x, y, 1.6, "#ffe08a", "none"),
             Mark::Shop => dot(x, y, 2.4, "#ffd23f", "#5a3a00"),
             Mark::Person => dot(x, y, 2.2, "#ffffff", "#1b3a2c"),
+            // A little gift: a box and its ribbon.
+            Mark::Favor => format!(
+                r##"<rect x="{:.1}" y="{:.1}" width="5.6" height="5.6" rx="1" fill="#ff8fd0" stroke="#4a1830" stroke-width="0.8"/><path d="M{x:.1} {:.1}v5.6M{:.1} {y:.1}h5.6" stroke="#ffffff" stroke-width="1"/>"##,
+                x - 2.8,
+                y - 2.8,
+                y - 2.8,
+                x - 2.8
+            ),
             Mark::Wild => dot(x, y, 2.6, "#ff7a5c", "#3a1408"),
             Mark::Friend => dot(x, y, 2.6, "#ff9fc0", "#4a1830"),
             Mark::Mount(_) => format!(
@@ -526,6 +559,38 @@ mod tests {
         let mut map = minimap(&Game::new(21));
         map.goal = Some([10.0, 0.0]);
         assert!(svg(&map, 0.0, Lang::Fr).contains(r#"r="4.2""#));
+    }
+
+    #[test]
+    fn the_people_whose_favour_waits_show_as_a_gift() {
+        let port = koru_core::story::settlement(koru_core::story::PORT_KORU).unwrap();
+        let asker = koru_core::story::residents(&port)
+            .into_iter()
+            .find(koru_core::story::gives_favor)
+            .unwrap();
+        let mut game = Game::new(21);
+        game.position = [asker.at[0] + 100, asker.at[1]];
+        let map = minimap(&game);
+        let gift = map
+            .spots
+            .iter()
+            .find(|s| s.mark == Mark::Favor)
+            .expect("a gift");
+        assert!((gift.at[0] + 10.0).abs() < 0.01 && gift.at[1].abs() < 0.01);
+        assert!(svg(&map, 0.0, Lang::Fr).contains("#ff8fd0"));
+        let big = map_around(&game, BIG_RADIUS);
+        let place = places(&big, Lang::Fr)
+            .into_iter()
+            .find(|p| p.mark == Mark::Favor)
+            .expect("a button to go there");
+        assert!(
+            place.label.starts_with("🎁 Un service à rendre · 10 m"),
+            "{}",
+            place.label
+        );
+        // Once helped, just someone.
+        game.helped.insert(asker.id);
+        assert!(!minimap(&game).spots.iter().any(|s| s.mark == Mark::Favor));
     }
 
     #[test]
