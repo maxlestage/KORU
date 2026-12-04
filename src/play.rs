@@ -215,7 +215,7 @@ fn command_icon(command: &Command) -> &'static str {
         Command::Evolve { .. } => "sparkles",
         Command::UseItem { .. } => "leaf",
         Command::Fight { .. } => "star",
-        Command::Befriend { item: None } => "hand",
+        Command::Befriend { item: None } | Command::BefriendOn => "hand",
         Command::Befriend { .. } => "heart",
         Command::Switch { .. } => "mirror",
         Command::Leave | Command::GetOff | Command::CloseShop => "down",

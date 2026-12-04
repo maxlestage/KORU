@@ -1252,6 +1252,15 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             lower_first(item(*i, lang)),
             i.price()
         ),
+        Command::BefriendOn => pick(
+            lang,
+            [
+                "🤝 Jusqu'à l'amitié",
+                "🤝 Until it trusts you",
+                "🤝 Hasta la amistad",
+            ],
+        )
+        .into(),
         Command::FightOn => pick(
             lang,
             [
