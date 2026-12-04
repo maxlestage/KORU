@@ -2429,7 +2429,16 @@ impl Game {
         if let Some(battle) = &self.battle {
             let Some(ally) = self.lead() else { return out };
             if !battle.resting {
-                out.extend((0..self.team[ally].moves.len()).map(|slot| Command::Fight { slot }));
+                // The strongest move against the creature in front comes first: the first
+                // lit while scanning, the first under the thumb. Ties keep their order.
+                let user = &self.team[ally];
+                let mut slots: Vec<usize> = (0..user.moves.len()).collect();
+                slots.sort_by(|a, b| {
+                    let strength =
+                        |slot: usize| move_strength(user, &battle.wild, user.moves[slot]);
+                    strength(*b).total_cmp(&strength(*a))
+                });
+                out.extend(slots.into_iter().map(|slot| Command::Fight { slot }));
             }
             // The rival's creatures are his friends: no reaching out to them.
             if battle.rival.is_none() {
@@ -2674,6 +2683,21 @@ fn damage(
         1.0
     };
     base * same * effect.multiplier() * (0.9 + rng.unit() * 0.1)
+}
+
+/// How hard a move hits this creature, before the stats and the luck: 0 for a move that
+/// does not hit.
+fn move_strength(user: &Creature, target: &Creature, mv: MoveId) -> f64 {
+    let MoveKind::Damage { power } = move_def(mv).kind else {
+        return 0.0;
+    };
+    let same = if move_def(mv).element == Some(user.element()) {
+        1.2
+    } else {
+        1.0
+    };
+    let effect = effectiveness_both(move_def(mv).element, target.element(), target.second());
+    f64::from(power) * same * effect.multiplier()
 }
 
 /// The wild creature's choice: its best move most of the time, a heal when tired.
@@ -3879,6 +3903,45 @@ mod tests {
             Game::load(&json.replacen("\"version\":1", "\"version\":99", 1)),
             Err(LoadError::TooNew(99))
         ));
+    }
+
+    #[test]
+    fn the_strongest_move_comes_first_in_a_battle() {
+        let mut game = Game::new(5);
+        let mut reordered = false;
+        for species in SpeciesId::ALL.into_iter().take(80) {
+            game.battle = Some(Battle {
+                wild: Creature::new(species, 5),
+                trust: 0,
+                resting: false,
+                turn: 0,
+                healed: false,
+                at: [0, 0],
+                wild_id: 0,
+                together: true,
+                rival: None,
+                rival_total: 0,
+                duel: None,
+            });
+            let lead = &game.team[game.lead().unwrap()];
+            let wild = &game.battle.as_ref().unwrap().wild;
+            let slots: Vec<usize> = game
+                .actions()
+                .into_iter()
+                .filter_map(|c| match c {
+                    Command::Fight { slot } => Some(slot),
+                    _ => None,
+                })
+                .collect();
+            // Every move once, the strongest first.
+            let mut sorted = slots.clone();
+            sorted.sort_unstable();
+            assert_eq!(sorted, (0..lead.moves.len()).collect::<Vec<_>>());
+            let strength = |slot: usize| move_strength(lead, wild, lead.moves[slot]);
+            assert!(slots.windows(2).all(|w| strength(w[0]) >= strength(w[1])));
+            reordered |= slots != sorted;
+        }
+        assert!(reordered, "some foe changes the order");
     }
 
     #[test]
