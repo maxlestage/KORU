@@ -841,7 +841,7 @@ fn access(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
     let icons = [
         "hand", "mirror", "clock", "tap", "target", "speed", "vibrate", "save", "pointer", "play",
-        "layers", "scale",
+        "layers", "scale", "pause", "shield", "eye", "compass",
     ];
     let bubbles = [
         "bubble",
