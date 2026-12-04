@@ -32,6 +32,22 @@ pub struct BagEntry {
     pub actions: Vec<Command>,
 }
 
+/// A place where the team can rest (see [`Game::shelter`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestSpot {
+    Camp(PlaceId),
+    Settlement(crate::story::Settlement),
+}
+
+impl RestSpot {
+    pub fn at(&self) -> Point {
+        match self {
+            RestSpot::Camp(p) => world::region(*p).center,
+            RestSpot::Settlement(s) => s.at,
+        }
+    }
+}
+
 /// One tap of the player.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -70,6 +86,9 @@ pub enum Command {
     Explore,
     /// At the camp: the whole team is restored.
     Rest,
+    /// The team worn out, far from a place to rest: walk to the nearest one (a camp, a
+    /// village or town, an arena) and rest there, in one tap.
+    Shelter,
     /// Pet a creature of the team (once per exploration): the bond grows.
     Pet {
         slot: usize,
@@ -1840,6 +1859,22 @@ impl Game {
                     (None, None) => return Err(GameError::NotNow),
                 }
             }
+            Command::Shelter => {
+                let Some(spot) = self.shelter() else {
+                    return Err(GameError::NotNow);
+                };
+                let to = match spot {
+                    RestSpot::Camp(p) => world::region(p).center,
+                    RestSpot::Settlement(s) => self.before(s.at, s.radius / 2),
+                };
+                self.walk_to(to, events);
+                if self.can_rest() {
+                    for c in &mut self.team {
+                        c.restore();
+                    }
+                    events.push(Event::Rested);
+                }
+            }
             Command::Rest => {
                 if !self.can_rest() {
                     return Err(GameError::NotNow);
@@ -2472,6 +2507,36 @@ impl Game {
         village.into_iter().chain(arena).collect()
     }
 
+    /// The nearest place to rest, when a creature of the team has less than half its
+    /// energy and the team cannot rest right here: a camp open to the player, a village or
+    /// town, an arena.
+    pub fn shelter(&self) -> Option<RestSpot> {
+        use crate::story::SettlementKind;
+        if self.battle.is_some() || self.can_rest() {
+            return None;
+        }
+        let worn = self
+            .team
+            .iter()
+            .any(|c| u32::from(c.hp) * 2 < u32::from(c.max_hp()));
+        if !worn {
+            return None;
+        }
+        let camps = PLACES
+            .iter()
+            .filter(|p| p.camp && self.is_open(p.id))
+            .map(|p| RestSpot::Camp(p.id));
+        let arenas = crate::story::settlements_near(self.position, ARENA_SEARCH)
+            .into_iter()
+            .filter(|s| s.kind == SettlementKind::Arena);
+        let settlements = crate::story::villages()
+            .chain(arenas)
+            .map(RestSpot::Settlement);
+        camps
+            .chain(settlements)
+            .min_by_key(|s| world::distance(self.position, s.at()))
+    }
+
     pub fn merchant_near(&self) -> Option<crate::story::Npc> {
         if self.battle.is_some() {
             return None;
@@ -2771,6 +2836,8 @@ impl Game {
         let _ = here;
         if self.can_rest() {
             out.push(Command::Rest);
+        } else if self.shelter().is_some() {
+            out.push(Command::Shelter);
         }
         // The story is far: one tap walks towards it.
         if let Some((target, _)) = self.story_target()
@@ -4582,6 +4649,49 @@ mod tests {
             }
         }
         assert!(checked >= 3);
+    }
+
+    #[test]
+    fn a_worn_out_team_goes_to_rest_in_one_tap() {
+        use crate::text::{Lang, action};
+        let mut game = Game::new(8);
+        // By a house alone, far from a camp: no rest here.
+        game.position = [1300, 650];
+        game.place = world::region_at(game.position);
+        assert!(!game.can_rest());
+        // A little tired: nothing to do yet.
+        game.team[0].hp = game.team[0].max_hp() - 1;
+        assert!(!game.actions().contains(&Command::Shelter));
+        assert_eq!(game.apply(Command::Shelter), Err(GameError::NotNow));
+        // Worn out: one tap to the nearest place to rest, named, with how far it is.
+        game.team[0].hp = 1;
+        assert!(game.actions().contains(&Command::Shelter));
+        assert!(!game.actions().contains(&Command::Rest));
+        let spot = game.shelter().unwrap();
+        let label = action(&Command::Shelter, &game, Lang::Fr);
+        assert!(label.starts_with("🛏 Se reposer · "), "{label}");
+        assert!(label.ends_with("\u{a0}m)"), "{label}");
+        let events = game.apply(Command::Shelter).unwrap();
+        assert!(events.contains(&Event::Rested), "{events:?}");
+        assert_eq!(game.team[0].hp, game.team[0].max_hp());
+        assert!(
+            world::distance(game.position, spot.at()) < world::distance([1300, 650], spot.at())
+        );
+        // Rested: no more button.
+        assert!(game.shelter().is_none());
+        // In a battle, never.
+        game.team[0].hp = 1;
+        game.position = [1300, 650];
+        game.apply(Command::Explore).ok();
+        if game.battle.is_some() {
+            assert!(!game.actions().contains(&Command::Shelter));
+        }
+        // Where the team can rest already, « Se reposer » instead.
+        game.battle = None;
+        game.position = [-2800, 2100];
+        game.place = world::region_at(game.position);
+        assert!(game.actions().contains(&Command::Rest));
+        assert!(!game.actions().contains(&Command::Shelter));
     }
 
     #[test]
