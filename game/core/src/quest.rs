@@ -15,6 +15,11 @@ pub enum QuestId {
     NightLights,
     WindRider,
     FullJournal,
+    /// The people of the villages: a favour, a duel, a badge, five favours.
+    HelpingHand,
+    FirstDuel,
+    FirstBadge,
+    GoodNeighbour,
     /// The journal goes on, for players who want to befriend every species: 12, 25,
     /// 50, 100, 200, 300 and all 493, each with a bigger gift.
     Journal12,
@@ -35,6 +40,12 @@ pub enum Goal {
     Calm(u32),
     /// Befriend this many different species.
     Journal(usize),
+    /// Do this many favours for people of the villages.
+    Favors(usize),
+    /// Win this many duels (arena challengers and champions count).
+    Duels(usize),
+    /// Win this many arena badges.
+    Badges(usize),
 }
 
 pub struct QuestDef {
@@ -43,7 +54,7 @@ pub struct QuestDef {
     pub reward: &'static [(ItemId, u16)],
 }
 
-pub const QUESTS: [QuestDef; 15] = [
+pub const QUESTS: [QuestDef; 19] = [
     QuestDef {
         id: QuestId::FirstSteps,
         goal: Goal::Visit(PlaceId::Meadow),
@@ -85,6 +96,16 @@ pub const QUESTS: [QuestDef; 15] = [
         reward: &[(ItemId::GreatTea, 3), (ItemId::SweetBerry, 5)],
     },
     QuestDef {
+        id: QuestId::HelpingHand,
+        goal: Goal::Favors(1),
+        reward: &[(ItemId::Tea, 3)],
+    },
+    QuestDef {
+        id: QuestId::FirstDuel,
+        goal: Goal::Duels(1),
+        reward: &[(ItemId::SpicyBerry, 3), (ItemId::Tea, 2)],
+    },
+    QuestDef {
         id: QuestId::Journal12,
         goal: Goal::Journal(12),
         reward: &[(ItemId::AwakeningSeed, 1), (ItemId::Tea, 3)],
@@ -100,9 +121,19 @@ pub const QUESTS: [QuestDef; 15] = [
         reward: &[(ItemId::AwakeningSeed, 3), (ItemId::GreatTea, 3)],
     },
     QuestDef {
+        id: QuestId::GoodNeighbour,
+        goal: Goal::Favors(5),
+        reward: &[(ItemId::AwakeningSeed, 1), (ItemId::GreatTea, 3)],
+    },
+    QuestDef {
         id: QuestId::Journal100,
         goal: Goal::Journal(100),
         reward: &[(ItemId::AwakeningSeed, 4), (ItemId::GreatTea, 4)],
+    },
+    QuestDef {
+        id: QuestId::FirstBadge,
+        goal: Goal::Badges(1),
+        reward: &[(ItemId::AwakeningSeed, 1), (ItemId::GreatTea, 2)],
     },
     QuestDef {
         id: QuestId::Journal200,
@@ -130,11 +161,70 @@ impl QuestId {
     }
 }
 
+/// The quests before those of the villages, in their order: what `done` counted in the
+/// saves made then.
+const FIRST_LIST: [QuestId; 15] = [
+    QuestId::FirstSteps,
+    QuestId::NewFriend,
+    QuestId::RiverSong,
+    QuestId::GrowTogether,
+    QuestId::DeepCave,
+    QuestId::NightLights,
+    QuestId::WindRider,
+    QuestId::FullJournal,
+    QuestId::Journal12,
+    QuestId::Journal25,
+    QuestId::Journal50,
+    QuestId::Journal100,
+    QuestId::Journal200,
+    QuestId::Journal300,
+    QuestId::EveryFriend,
+];
+
+/// The list of quests `done` counts in: 1 since the quests of the villages.
+const LIST: u8 = 1;
+
 /// Where the player is in the quests.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "QuestsSave")]
 pub struct Quests {
     /// How many quests are completed (the next one is the active one).
     pub done: usize,
+    /// The list `done` counts in (older saves: 0, read again in the list of today).
+    pub list: u8,
+}
+
+impl Default for Quests {
+    fn default() -> Self {
+        Quests {
+            done: 0,
+            list: LIST,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct QuestsSave {
+    done: usize,
+    #[serde(default)]
+    list: u8,
+}
+
+impl From<QuestsSave> for Quests {
+    /// An older save goes on right after its last quest done: the new quests before it
+    /// count as done, the next ones come in turn.
+    fn from(save: QuestsSave) -> Self {
+        let done = if save.list >= LIST || save.done == 0 {
+            save.done
+        } else {
+            let last = FIRST_LIST[save.done.min(FIRST_LIST.len()) - 1];
+            QUESTS
+                .iter()
+                .position(|q| q.id == last)
+                .map_or(0, |i| i + 1)
+        };
+        Quests { done, list: LIST }
+    }
 }
 
 impl Quests {

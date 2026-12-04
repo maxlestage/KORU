@@ -215,11 +215,16 @@ téléchargeables depuis chaque exécution de la CI) :
 | La Clairière des fougères | campement, prairie, rivière, clairière, grotte | Pebbo, Lumi, Ondo, Braiso, Plumo |
 | Les Hauts Vents (après une évolution) | falaises, lac aux lucioles (second campement), sommet | Plumo, Pebbo, Lumi, Ondo, Braiso |
 
-Quinze quêtes : huit de « Premiers pas » au « Journal complet » (six espèces amies), puis
-le carnet continue pour celles et ceux qui veulent tout découvrir : 12, 25, 50, 100, 200 et
+Dix-neuf quêtes : huit de « Premiers pas » au « Journal complet » (six espèces amies), puis
+celles des villages, « Un coup de main » (un service rendu) et « Premier duel », puis le
+carnet continue pour celles et ceux qui veulent tout découvrir : 12, 25, 50, 100, 200 et
 300 espèces, jusqu'à « Ami de toutes les créatures » (les 493), avec des graines d'éveil et
-de grandes tisanes de plus en plus nombreuses. Les quêtes qui comptent montrent où l'on en
-est (« 8 / 12 »).
+de grandes tisanes de plus en plus nombreuses. Entre-temps, « Le bon voisin » (cinq services,
+après 50 espèces) et « Le premier badge » (une arène gagnée, après 100 espèces). Les quêtes
+qui comptent montrent où l'on en est (« 8 / 12 », « 3 / 5 »). Une partie commencée avant ces
+quêtes reprend juste après sa dernière quête finie (`Quests::list`). Le simulateur
+d'équilibre (`examples/balance.rs`) va maintenant aussi au village rendre service et
+relever les duels.
 
 ### Le monde ouvert
 

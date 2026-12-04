@@ -873,6 +873,10 @@ pub fn quest_title(q: QuestId, lang: Lang) -> &'static str {
                 "The full journal",
                 "El diario completo",
             ],
+            QuestId::HelpingHand => ["Un coup de main", "A helping hand", "Echar una mano"],
+            QuestId::FirstDuel => ["Premier duel", "First duel", "Primer duelo"],
+            QuestId::FirstBadge => ["Le premier badge", "The first badge", "La primera insignia"],
+            QuestId::GoodNeighbour => ["Le bon voisin", "The good neighbour", "El buen vecino"],
             QuestId::Journal12 => [
                 "Le carnet s'épaissit",
                 "A thicker journal",
@@ -948,6 +952,26 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Befriend six different species.",
                 "Hazte amigo de seis especies diferentes.",
             ],
+            QuestId::HelpingHand => [
+                "Rends service à quelqu'un d'un village : parle à ses habitants.",
+                "Do a favour for someone in a village: talk to the people there.",
+                "Haz un favor a alguien de un pueblo: habla con sus habitantes.",
+            ],
+            QuestId::FirstDuel => [
+                "Gagne un duel contre quelqu'un d'un village.",
+                "Win a duel against someone in a village.",
+                "Gana un duelo contra alguien de un pueblo.",
+            ],
+            QuestId::FirstBadge => [
+                "Bats les dresseurs d'une arène, puis son champion, et gagne son badge.",
+                "Beat the challengers of an arena, then its champion, and win their badge.",
+                "Vence a los retadores de una arena, luego a su campeón, y gana su insignia.",
+            ],
+            QuestId::GoodNeighbour => [
+                "Rends service à cinq personnes des villages.",
+                "Do favours for five people of the villages.",
+                "Haz favores a cinco personas de los pueblos.",
+            ],
             QuestId::Journal12 => [
                 "Lie-toi d'amitié avec 12 espèces différentes.",
                 "Befriend 12 different species.",
@@ -993,6 +1017,7 @@ pub fn quest_progress(game: &Game, q: QuestId) -> Option<String> {
     let (now, goal) = match q.def().goal {
         Goal::Journal(n) => (game.journal.befriended.len(), n),
         Goal::Calm(n) => (game.journal.calmed as usize, n as usize),
+        Goal::Favors(n) if n > 1 => (game.helped.len(), n),
         _ => return None,
     };
     Some(format!("{} / {goal}", now.min(goal)))
