@@ -29,6 +29,8 @@ namespace Koru
         /// "Break reminder": minutes played since the last break, and the reminder shown.
         float playedSeconds;
         bool breakDue;
+        /// "Ignore repeated taps": when a button of the game last played.
+        float lastTap = -100f;
         /// The big map over the world: a bigger touch to choose where to go.
         bool bigMapOpen;
         bool bagOpen;
@@ -109,6 +111,17 @@ namespace Koru
             bigMapStale = true;
             scene.Haptics = state.settings == null || state.settings.haptics;
             scene.Show(client);
+        }
+
+        /// A tap on a button of the game: played, unless "ignore repeated taps" is on and
+        /// it comes too soon after the last one (a tremor, a stiff hand tapping twice).
+        bool Tap(string commandJson)
+        {
+            int repeatMs = state != null && state.settings != null ? state.settings.repeat_ms : 0;
+            float since = Time.unscaledTime - lastTap;
+            if (repeatMs > 0 && since >= 0f && since * 1000f < repeatMs) return false;
+            lastTap = Time.unscaledTime;
+            return Play(commandJson);
         }
 
         /// Plays a command; false when the game refuses it.
@@ -683,7 +696,7 @@ namespace Koru
                 {
                     if (lit < shownHere)
                     {
-                        Play(actions[first + lit].command_json);
+                        Tap(actions[first + lit].command_json);
                         return;
                     }
                     if (lit < buttons)
@@ -712,7 +725,7 @@ namespace Koru
                 var style = lit >= 0 ? (i == lit ? main : button) : (i == 0 && page == 0 ? main : button);
                 if (GUI.Button(new Rect(bx, by, bw, bh), Plain(actions[first + i].label), style))
                 {
-                    Play(actions[first + i].command_json);
+                    Tap(actions[first + i].command_json);
                     break;
                 }
                 by -= bh + pad * 0.5f;
@@ -900,7 +913,7 @@ namespace Koru
                         // Selling keeps the bag open: one thing after another.
                         if (!actions[i].command_json.Contains("\"type\":\"sell\"")) bagOpen = false;
                         GUI.EndScrollView();
-                        Play(actions[i].command_json);
+                        Tap(actions[i].command_json);
                         return;
                     }
                     by += row + pad * 0.5f;
@@ -1010,7 +1023,7 @@ namespace Koru
                 if (cut > 0) label = label.Substring(0, cut);
                 if (GUI.Button(new Rect(bx, r.y + u * 1.65f, bw, u * 1.05f), label, button))
                 {
-                    Play(actions[i].command_json);
+                    Tap(actions[i].command_json);
                     return true;
                 }
                 bx += left ? bw + pad * 0.4f : -(bw + pad * 0.4f);

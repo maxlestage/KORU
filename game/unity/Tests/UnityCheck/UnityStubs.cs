@@ -230,6 +230,7 @@ namespace UnityEngine
         public static float time { get { return 0; } }
         public static float deltaTime { get { return 0; } }
         public static float unscaledDeltaTime { get { return 0; } }
+        public static float unscaledTime { get { return 0; } }
         public static double timeAsDouble { get { return 0; } }
     }
 

@@ -18,6 +18,13 @@ final class KoruKitTests: XCTestCase {
         // Nothing to read aloud: the player has not asked for it.
         XCTAssertNil(game.speech)
         XCTAssertEqual(after.settings.readAloud, false)
+        // Every tap plays, until "ignore repeated taps" is on.
+        var settings = after.settings
+        XCTAssertEqual(settings.repeatMs, 0)
+        XCTAssertTrue(settings.countsTap(sinceMs: 10))
+        settings.repeatMs = 500
+        XCTAssertFalse(settings.countsTap(sinceMs: 10))
+        XCTAssertTrue(settings.countsTap(sinceMs: 600))
         XCTAssertEqual(after.speechLang, "fr-FR")
         XCTAssertTrue(after.actions.allSatisfy { !($0.spoken ?? "").isEmpty })
 
