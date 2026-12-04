@@ -3588,7 +3588,17 @@ mod tests {
         assert_eq!(read(r#"{"done":15}"#).active(), None);
         let now = read(r#"{"done":10}"#);
         assert_eq!(read(&serde_json::to_string(&now).unwrap()), now);
-        assert_eq!(read(r#"{"done":9,"list":1}"#).done, 9);
+        // The saves of the quests of the villages: the arenas' come in turn.
+        assert_eq!(read(r#"{"done":9,"list":2}"#).done, 9);
+        assert_eq!(
+            read(r#"{"done":17,"list":1}"#).active(),
+            Some(QuestId::ArenaTrio)
+        );
+        assert_eq!(
+            read(r#"{"done":18,"list":1}"#).active(),
+            Some(QuestId::ArenaTour)
+        );
+        assert_eq!(read(r#"{"done":19,"list":1}"#).active(), None);
     }
 
     #[test]
@@ -3622,14 +3632,24 @@ mod tests {
             crate::text::quest_goal_now(&game, QuestId::Journal50, crate::text::Lang::Fr),
             "Lie-toi d'amitié avec 50 espèces : plonge aussi, des créatures vivent sous l'eau. (30 / 50)"
         );
-        // Every species: the last quest, and then none.
+        // Every species: the arenas wait in between, with how far the player is.
         game.journal.befriended = SpeciesId::ALL.iter().copied().collect();
         let seeds = game.count(ItemId::AwakeningSeed);
+        game.apply(same.clone()).unwrap();
+        assert_eq!(game.quests.active(), Some(QuestId::ArenaTrio));
+        assert_eq!(
+            quest_progress(&game, QuestId::ArenaTrio).as_deref(),
+            Some("1 / 3")
+        );
+        game.badges.extend([1, 2]);
+        game.apply(same.clone()).unwrap();
+        assert_eq!(game.quests.active(), Some(QuestId::ArenaTour));
+        game.badges.extend(3..8);
         game.apply(same).unwrap();
         assert_eq!(game.quests.active(), None);
         assert_eq!(
             game.count(ItemId::AwakeningSeed),
-            seeds + 3 + 1 + 4 + 1 + 5 + 6 + 10
+            seeds + 3 + 1 + 4 + 1 + 5 + 3 + 6 + 6 + 10
         );
     }
 

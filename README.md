@@ -215,12 +215,13 @@ téléchargeables depuis chaque exécution de la CI) :
 | La Clairière des fougères | campement, prairie, rivière, clairière, grotte | Pebbo, Lumi, Ondo, Braiso, Plumo |
 | Les Hauts Vents (après une évolution) | falaises, lac aux lucioles (second campement), sommet | Plumo, Pebbo, Lumi, Ondo, Braiso |
 
-Dix-neuf quêtes : huit de « Premiers pas » au « Journal complet » (six espèces amies), puis
+Vingt et une quêtes : huit de « Premiers pas » au « Journal complet » (six espèces amies), puis
 celles des villages, « Un coup de main » (un service rendu) et « Premier duel », puis le
 carnet continue pour celles et ceux qui veulent tout découvrir : 12, 25, 50, 100, 200 et
 300 espèces, jusqu'à « Ami de toutes les créatures » (les 493), avec des graines d'éveil et
 de grandes tisanes de plus en plus nombreuses. Entre-temps, « Le bon voisin » (un service
-dans chacun des trois villages et villes, après 50 espèces) et « Le premier badge » (une arène gagnée, après 100 espèces). Les quêtes
+dans chacun des trois villages et villes, après 50 espèces) et « Le premier badge » (une arène gagnée, après 100 espèces), puis les arènes continuent :
+« Trois badges » (après 200 espèces) et « Le tour des arènes » (huit badges, après 300). Les quêtes
 qui comptent montrent où l'on en est (« 8 / 12 », « 2 / 3 »). Une partie commencée avant ces
 quêtes reprend juste après sa dernière quête finie (`Quests::list`). Le simulateur
 d'équilibre (`examples/balance.rs`) va maintenant aussi au village rendre service et
@@ -410,6 +411,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   propose aussi « 🏘 Vers Brumeval (2,9 km) », le village le plus proche où un service ou un
   duel attend encore, et « 🏟 Vers l'arène du Feu (400 m) », l'arène la plus proche pas encore
   gagnée (`Command::Head`, `Game::heading`). Avant, les premiers pas restent simples.
+- **Les arènes continuent** : après « Le premier badge », deux quêtes de plus, « Trois badges »
+  et « Le tour des arènes » (huit badges), avec où l'on en est (« 1 / 3 ») ; « 🧭 Voyager »
+  mène d'un appui à l'arène la plus proche dont on n'a pas le badge. Une partie en cours
+  reprend au bon endroit.
 - **Les services sur la carte** : la petite et la grande carte montrent un petit cadeau rose
   🎁 là où quelqu'un attend un service, et la grande carte propose « 🎁 Un service à rendre
   · 10 m au nord-est » pour y aller d'un appui, même de loin (`Mark::Favor`, dessiné par

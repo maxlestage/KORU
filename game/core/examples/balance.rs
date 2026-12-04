@@ -83,7 +83,10 @@ fn choose(game: &Game, tap: usize) -> Command {
             }
         }
         // A quest of the villages: one tap to the nearest village, or arena.
-        let arena = game.quests.active() == Some(QuestId::FirstBadge);
+        let arena = matches!(
+            game.quests.active(),
+            Some(QuestId::FirstBadge | QuestId::ArenaTrio | QuestId::ArenaTour)
+        );
         let village = matches!(
             game.quests.active(),
             Some(QuestId::HelpingHand | QuestId::FirstDuel | QuestId::GoodNeighbour)
