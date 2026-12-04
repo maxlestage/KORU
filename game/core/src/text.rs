@@ -662,6 +662,22 @@ pub fn badges(game: &Game, lang: Lang) -> Vec<String> {
         .collect()
 }
 
+/// How far something is, in metres rounded to ten or in kilometres: « 320 m », « 1,2 km »
+/// (the world counts in decimetres). The unit never goes to the next line alone.
+fn distance(game: &Game, target: crate::world::Point, lang: Lang) -> String {
+    let m = crate::world::distance(game.position, target) / 10;
+    let far = if m >= 1000 {
+        format!("{:.1}\u{a0}km", m as f32 / 1000.0)
+    } else {
+        format!("{}\u{a0}m", (m / 10).max(1) * 10)
+    };
+    if lang == Lang::En {
+        far
+    } else {
+        far.replace('.', ",")
+    }
+}
+
 /// The favours still to do, one line each: « Léa, à Port-Koru : 3 × baie douce (2/3) »,
 /// and « prête à donner » once the bag holds enough.
 pub fn favors(game: &Game, lang: Lang) -> Vec<String> {
@@ -1141,22 +1157,29 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 Some(sp) => crate::tales::speaker(sp, lang).to_owned(),
                 None => place(crate::world::region_at(target), lang).to_owned(),
             };
-            // Distances in metres, rounded to ten (the world counts in decimetres).
-            let m = crate::world::distance(game.position, target) / 10;
-            let far = if m >= 1000 {
-                format!("{:.1} km", m as f32 / 1000.0)
-            } else {
-                format!("{} m", (m / 10).max(1) * 10)
-            };
-            let far = if lang == Lang::En {
-                far
-            } else {
-                far.replace('.', ",")
-            };
+            let far = distance(game, target, lang);
             format!(
                 "➜ {} {name} ({far})",
                 pick(lang, ["Vers", "Towards", "Hacia"])
             )
+        }
+        Command::Bring { id } => {
+            let favor = game.favors_asked().into_iter().find(|(n, ..)| n.id == *id);
+            let Some((npc, ..)) = favor else {
+                return "?".into();
+            };
+            let name = crate::tales::who(npc.role, lang);
+            let home = npc
+                .home
+                .and_then(crate::story::settlement)
+                .map(|s| crate::tales::settlement(s.index, s.kind, lang))
+                .unwrap_or_default();
+            let far = distance(game, npc.at, lang);
+            match lang {
+                Lang::Fr => format!("🎁 Vers {name}, à {home} ({far})"),
+                Lang::En => format!("🎁 To {name}, in {home} ({far})"),
+                Lang::Es => format!("🎁 Hacia {name}, en {home} ({far})"),
+            }
         }
         Command::Talk { id } => {
             let npc = game.nearby_people().into_iter().find(|n| n.id == *id);
