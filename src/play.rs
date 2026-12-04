@@ -206,6 +206,14 @@ fn primary(command: &Command) -> bool {
     )
 }
 
+/// The picture a label starts with, and the rest: « ⚔ Défier Sacha » → (⚔, Défier Sacha).
+/// None when the first word is a word.
+fn lead_emoji(label: &str) -> Option<(&str, &str)> {
+    let (first, rest) = label.split_once(' ')?;
+    let picture = !first.is_empty() && first.chars().all(|c| !c.is_alphanumeric() && !c.is_ascii());
+    (picture && !rest.trim().is_empty()).then_some((first, rest.trim_start()))
+}
+
 fn command_icon(command: &Command) -> &'static str {
     match command {
         Command::Go { .. } | Command::Follow => "right",
@@ -791,6 +799,16 @@ pub fn play(props: &str) -> Node {
                         class.push_str(" is-lit");
                     }
                     let ic = command_icon(&command);
+                    // A label that starts with its own picture (« 🤝 Jusqu'à l'amitié ») shows
+                    // it in place of the drawn icon: one picture, not two.
+                    let (emoji, label) = match lead_emoji(&label) {
+                        Some((e, rest)) => (Some(e.to_owned()), rest.to_owned()),
+                        None => (None, label),
+                    };
+                    let picture = match emoji {
+                        Some(e) => span().attr("aria-hidden", "true").class("gbtn__emoji").text(e),
+                        None => span().attr("aria-hidden", "true").html(icon(ic)),
+                    };
                     // A move says how well it works on a small line of its own, under its
                     // name: the button stays short and easy to read.
                     let text = match (&command, label.rsplit_once(" · ")) {
@@ -804,7 +822,7 @@ pub fn play(props: &str) -> Node {
                         .attr("type", "button")
                         .attr("aria-current", if lit == Some(i) { "true" } else { "false" })
                         .on_click(move |_e| play(command.clone()))
-                        .child(span().attr("aria-hidden", "true").html(icon(ic)))
+                        .child(picture)
                         .child(text)
                         .into()
                 })
@@ -1506,4 +1524,31 @@ fn escape(s: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lead_emoji;
+
+    #[test]
+    fn a_label_s_own_picture_takes_the_place_of_the_icon() {
+        assert_eq!(lead_emoji("⚔ Défier Sacha"), Some(("⚔", "Défier Sacha")));
+        assert_eq!(
+            lead_emoji("🤝 Jusqu'à l'amitié"),
+            Some(("🤝", "Jusqu'à l'amitié"))
+        );
+        assert_eq!(
+            lead_emoji("🪙 Boutique de Morgan"),
+            Some(("🪙", "Boutique de Morgan"))
+        );
+        assert_eq!(
+            lead_emoji("➜ Vers Mamie Aroha (270 m)"),
+            Some(("➜", "Vers Mamie Aroha (270 m)"))
+        );
+        // Words stay words.
+        assert_eq!(lead_emoji("Explorer"), None);
+        assert_eq!(lead_emoji("Tisane → Fernu"), None);
+        assert_eq!(lead_emoji("Acheter : baie douce · 10 🪙"), None);
+        assert_eq!(lead_emoji("🪙"), None);
+    }
 }

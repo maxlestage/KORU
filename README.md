@@ -382,6 +382,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   appui lui tend la main autant de fois qu'il faut, sans dépenser de baie, jusqu'à ce
   qu'elle rejoigne l'équipe (`Command::BefriendOn`). Rencontrer, « Jusqu'au bout »,
   « Jusqu'à l'amitié » : un nouvel ami en trois appuis.
+- **Une seule image par bouton** sur le site : quand le texte d'une action commence par son
+  propre emoji (« ⚔ Défier Sacha », « 🪙 Boutique de Morgan », « 🤝 Jusqu'à l'amitié »),
+  l'emoji prend la place de l'icône dessinée au lieu de s'y ajouter (`lead_emoji`).
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les
