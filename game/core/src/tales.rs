@@ -167,9 +167,9 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
         Line::FavorDone => pick(
             lang,
             [
-                "Encore merci pour ton aide ! Tout le village en parle.",
-                "Thanks again for your help! The whole village talks about it.",
-                "¡Gracias otra vez por tu ayuda! Todo el pueblo habla de ello.",
+                "Encore merci pour ton aide ! Tout le village en parle. Repasse me voir un peu plus tard.",
+                "Thanks again for your help! The whole village talks about it. Come and see me again a bit later.",
+                "¡Gracias otra vez por tu ayuda! Todo el pueblo habla de ello. Vuelve a verme un poco más tarde.",
             ],
         )
         .into(),

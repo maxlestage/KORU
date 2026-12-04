@@ -1378,9 +1378,9 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 }
             } else if let Some(n) = npc
                 .filter(crate::story::gives_favor)
-                .filter(|n| !game.helped.contains(&n.id))
+                .filter(|n| game.favor_open(n.id))
             {
-                let (it, count) = crate::story::favor(&n);
+                let (it, count) = game.favor_wanted(&n);
                 if game.count(it) >= count {
                     match lang {
                         Lang::Fr => format!(

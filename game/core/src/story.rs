@@ -571,6 +571,12 @@ pub fn is_duelist(npc: &Npc) -> bool {
 
 /// What someone who asks a favour needs: two or three of something.
 pub fn favor(npc: &Npc) -> (crate::data::ItemId, u16) {
+    favor_round(npc, 0)
+}
+
+/// What someone needs for their favour after `done` favours already: something else each
+/// time, two or three of it.
+pub fn favor_round(npc: &Npc, done: u16) -> (crate::data::ItemId, u16) {
     use crate::data::ItemId;
     let seed = match npc.role {
         Role::Villager { seed, .. } => seed,
@@ -582,7 +588,11 @@ pub fn favor(npc: &Npc) -> (crate::data::ItemId, u16) {
         ItemId::SpicyBerry,
         ItemId::Tea,
     ];
-    (items[usize::from(seed) % 4], 2 + u16::from(seed / 4 % 2))
+    let k = usize::from(seed) + usize::from(done);
+    (
+        items[k % 4],
+        2 + ((u16::from(seed) / 4 + done.wrapping_mul(3)) % 2),
+    )
 }
 
 /// The creatures of someone who challenges the player: two or three, common ones, of

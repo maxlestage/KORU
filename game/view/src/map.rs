@@ -120,7 +120,7 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
     for p in koru_core::story::people_near(me, reach, game.story.chapter) {
         let at = rel(p.at);
         if inside(at) {
-            let mark = if koru_core::story::gives_favor(&p) && !game.helped.contains(&p.id) {
+            let mark = if koru_core::story::gives_favor(&p) && game.favor_open(p.id) {
                 Mark::Favor
             } else {
                 Mark::Person
@@ -223,7 +223,7 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
         // Someone whose favour waits, in any village.
         let favors = koru_core::story::villages()
             .flat_map(|v| koru_core::story::residents(&v))
-            .filter(|n| koru_core::story::gives_favor(n) && !game.helped.contains(&n.id))
+            .filter(|n| koru_core::story::gives_favor(n) && game.favor_open(n.id))
             .map(|n| n.at)
             .collect();
         if let Some(at) = nearest(favors) {
@@ -588,9 +588,15 @@ mod tests {
             "{}",
             place.label
         );
-        // Once helped, just someone.
+        // Once helped, just someone; a gift again when they ask for another favour.
         game.helped.insert(asker.id);
+        game.favors_done.insert(
+            asker.id,
+            (1, game.journal.calmed + koru_core::game::FAVOR_AGAIN),
+        );
         assert!(!minimap(&game).spots.iter().any(|s| s.mark == Mark::Favor));
+        game.journal.calmed += koru_core::game::FAVOR_AGAIN;
+        assert!(minimap(&game).spots.iter().any(|s| s.mark == Mark::Favor));
     }
 
     #[test]
