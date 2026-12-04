@@ -799,7 +799,7 @@ namespace Koru
             float bw = Mathf.Min(area.width * 0.4f, u * 5f);
             var close = new Rect(left ? area.x + pad : area.xMax - pad - bw, area.y + pad, bw, u * 1.4f);
             if (GUI.Button(close, labels.close ?? "×", main)) { bagOpen = false; return; }
-            GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.bag + "  ·  🪙 " + state.coins + "  ·  🏅 " + state.badges, title);
+            GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.bag + "  ·  " + labels.coins + " " + state.coins + (state.badges > 0 ? "  ·  " + labels.badges + " " + state.badges : ""), title);
             var entries = state.bag ?? new KoruBagEntryDto[0];
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
             // The arena badges won, under the things of the bag.
@@ -845,7 +845,8 @@ namespace Koru
                 {
                     if (GUI.Button(new Rect(r.x + pad, by, r.width - pad * 2, row), Plain(actions[i].label), button))
                     {
-                        bagOpen = false;
+                        // Selling keeps the bag open: one thing after another.
+                        if (!actions[i].command_json.Contains("\"type\":\"sell\"")) bagOpen = false;
                         GUI.EndScrollView();
                         Play(actions[i].command_json);
                         return;
@@ -860,7 +861,8 @@ namespace Koru
                 y += u * 1.0f;
                 foreach (var b in badgeList)
                 {
-                    GUI.Label(new Rect(pad, y, w - pad, u * 0.85f), b, text);
+                    // The font has no emoji: the arena name alone, after a dot.
+                    GUI.Label(new Rect(pad, y, w - pad, u * 0.85f), "• " + Plain(b).Trim(), text);
                     y += u * 0.9f;
                 }
             }
