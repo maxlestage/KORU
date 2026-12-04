@@ -422,8 +422,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **La boutique aide à rendre service** : ce qu'un service attend passe en tête des achats,
   avec pour qui et combien on en a déjà (« Acheter : baie douce · 10 🪙 · pour Camille
   (0/2) »). Les baies épicées, qu'un service peut demander, sont enfin en vente.
-- **La page d'accueil suit le jeu** : douze cartes d'accessibilité (dont le balayage par
-  contacteur, « un appui suffit », peu de boutons à la fois et les trois modes) et, dans
+- **La page d'accueil suit le jeu** : seize cartes d'accessibilité (dont le balayage par
+  contacteur, « un appui suffit », peu de boutons à la fois, les trois modes, le rappel de
+  pause, les appuis répétés ignorés, le contraste élevé et « Voyager » qui guide en un appui) et, dans
   les systèmes de jeu, les arènes et les pièces avec les marchands, en trois langues.
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les

@@ -134,7 +134,7 @@ pub struct Texts {
     pub access_eyebrow: S,
     pub access_title: S,
     pub access_lead: S,
-    pub access: [(S, S); 12],
+    pub access: [(S, S); 16],
     pub access_more: S,
     pub hand_left: S,
     pub hand_right: S,
@@ -382,6 +382,22 @@ pub static FR: Texts = Texts {
         (
             "Doux, normal ou difficile",
             "Trois modes de jeu ; l'attaque la plus forte vient en premier, son efficacité écrite dessus.",
+        ),
+        (
+            "Rappel de pause",
+            "Après 20 ou 40 minutes, un message doux propose de reposer la main et le bras.",
+        ),
+        (
+            "Appuis répétés ignorés",
+            "Un deuxième appui trop rapide, dû à un tremblement ou à une raideur, ne compte pas.",
+        ),
+        (
+            "Contraste élevé",
+            "Noir, blanc et jaune, des bords nets\u{a0}: chaque bouton se distingue au premier coup d'œil.",
+        ),
+        (
+            "Guidé en un appui",
+            "«\u{a0}Voyager\u{a0}» mène d'un seul appui au village, à l'arène ou au service qui attend.",
         ),
     ],
     access_more: "Lire la déclaration d'accessibilité du site",
@@ -818,6 +834,22 @@ pub static EN: Texts = Texts {
             "Gentle, normal or hard",
             "Three game modes; the strongest move comes first, with how well it works written on it.",
         ),
+        (
+            "Break reminder",
+            "After 20 or 40 minutes, a gentle message suggests resting the hand and arm.",
+        ),
+        (
+            "Repeated taps ignored",
+            "A second tap that comes too fast, from a tremor or stiffness, does not count.",
+        ),
+        (
+            "High contrast",
+            "Black, white and yellow with sharp edges: every button stands out at a glance.",
+        ),
+        (
+            "Guided in one tap",
+            "“Travel” leads in a single tap to the village, the arena or the favour that waits.",
+        ),
     ],
     access_more: "Read the website's accessibility statement",
     hand_left: "Left hand",
@@ -1240,6 +1272,22 @@ pub static ES: Texts = Texts {
         (
             "Suave, normal o difícil",
             "Tres modos de juego; el ataque más fuerte va primero, con su eficacia escrita.",
+        ),
+        (
+            "Recordatorio de pausa",
+            "Tras 20 o 40 minutos, un mensaje suave propone descansar la mano y el brazo.",
+        ),
+        (
+            "Toques repetidos ignorados",
+            "Un segundo toque demasiado rápido, por un temblor o una rigidez, no cuenta.",
+        ),
+        (
+            "Alto contraste",
+            "Negro, blanco y amarillo, bordes nítidos: cada botón se distingue de un vistazo.",
+        ),
+        (
+            "Guiado en un toque",
+            "«Viajar» lleva en un solo toque al pueblo, a la arena o al favor que espera.",
         ),
     ],
     access_more: "Leer la declaración de accesibilidad del sitio",
