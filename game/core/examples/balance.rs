@@ -7,6 +7,7 @@ fn choose(game: &Game, tap: usize) -> Command {
     let mut actions = game.actions();
     // The places to walk to wait behind "Travel": the strategy sees them all.
     actions.extend(game.go_actions());
+    actions.extend(game.around_actions());
     let has = |c: &Command| actions.contains(c);
     if let Some(b) = &game.battle {
         let lead = &game.team[game.lead().unwrap()];
