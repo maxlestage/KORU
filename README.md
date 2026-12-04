@@ -393,6 +393,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   boutons) attendent derrière un seul bouton dès qu'il y en a deux ; « Explorer » reste là
   pour le plus proche, en un appui (`Command::Around`, `Game::around_actions`). En ville,
   la liste passe de 15 à 9 boutons avec « Voyager ».
+- **La page d'accueil suit le jeu** : douze cartes d'accessibilité (dont le balayage par
+  contacteur, « un appui suffit », peu de boutons à la fois et les trois modes) et, dans
+  les systèmes de jeu, les arènes et les pièces avec les marchands, en trois langues.
 - **Le t-shirt et la nage** : la texture des hauts est unie ; ils sont ombrés en Rust
   (`people::shade_cloth` : coutures à l'ourlet, au col et aux manches, ombres sur les
   côtés et sous les bras, plis à la taille) pour avoir du volume. En nageant, le dos, les
