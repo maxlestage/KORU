@@ -567,6 +567,9 @@ pub struct Game {
     /// The people helped (their favour done).
     #[serde(default)]
     pub helped: BTreeSet<u32>,
+    /// The people who asked for a favour still to do: the player need not remember them.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub asked: BTreeSet<u32>,
     /// The people beaten in a duel (the challengers and champions of the arenas too).
     #[serde(default)]
     pub duels_won: BTreeSet<u32>,
@@ -618,6 +621,7 @@ impl Game {
             travel: false,
             around: false,
             helped: BTreeSet::new(),
+            asked: BTreeSet::new(),
             duels_won: BTreeSet::new(),
             badges: BTreeSet::new(),
         };
@@ -1242,11 +1246,28 @@ impl Game {
                 let _ = self.take_item(item);
             }
             self.helped.insert(npc.id);
+            self.asked.remove(&npc.id);
             events.push(said(Line::FavorThanks { item, count }));
             self.earn(FAVOR_COINS, events);
         } else {
+            self.asked.insert(npc.id);
             events.push(said(Line::FavorAsk { item, count }));
         }
+    }
+
+    /// The favours still to do: who asked, what they need, and how many the bag holds.
+    pub fn favors_asked(&self) -> Vec<(crate::story::Npc, ItemId, u16, u16)> {
+        self.asked
+            .iter()
+            .filter_map(|&id| {
+                let home = crate::story::settlement(id / 16)?;
+                let npc = crate::story::residents(&home)
+                    .into_iter()
+                    .find(|n| n.id == id)?;
+                let (item, count) = crate::story::favor(&npc);
+                Some((npc, item, count, self.count(item)))
+            })
+            .collect()
     }
 
     /// How many challengers of the arena of the champion `id` are still to beat.
@@ -3037,7 +3058,17 @@ mod tests {
         let events = game.apply(Command::Talk { id: asker.id }).unwrap();
         assert_eq!(said(&events), Some(Line::FavorAsk { item, count }));
         assert!(crate::text::describe(&events[0], fr).contains(&count.to_string()));
+        // The bag remembers who asked what, and says when it is ready.
+        let favors = crate::text::favors(&game, fr);
+        assert_eq!(favors.len(), 1);
+        assert!(
+            favors[0].contains("Port-Koru") && favors[0].ends_with(&format!("(0/{count})")),
+            "{favors:?}"
+        );
+        let saved: Game = serde_json::from_str(&serde_json::to_string(&game).unwrap()).unwrap();
+        assert_eq!(saved.asked, game.asked);
         game.add_item(item, count + 1);
+        assert!(crate::text::favors(&game, fr)[0].ends_with("prêt à donner"));
         let label = crate::text::action(&Command::Talk { id: asker.id }, &game, fr);
         assert!(label.starts_with("🎁 Donner"), "{label}");
         let coins = game.coins;
@@ -3046,6 +3077,7 @@ mod tests {
         assert_eq!(game.count(item), 1);
         assert_eq!(game.coins, coins + FAVOR_COINS);
         assert!(game.helped.contains(&asker.id));
+        assert!(crate::text::favors(&game, fr).is_empty());
         let events = game.apply(Command::Talk { id: asker.id }).unwrap();
         assert_eq!(said(&events), Some(Line::FavorDone));
         assert_eq!(game.count(item), 1, "helped once");

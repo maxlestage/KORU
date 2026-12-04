@@ -809,6 +809,9 @@ namespace Koru
             // Room for each thing: its name, what it is for, then its buttons.
             float total = entries.Length == 0 ? u * 1.6f : 0f;
             if (badgeList.Length > 0) total += u * 1.0f + badgeList.Length * u * 0.9f;
+            // The favours asked by the people met, above: what to bring them.
+            var favorList = state.favor_list ?? new string[0];
+            if (favorList.Length > 0) total += u * 1.0f + favorList.Length * u * 1.5f + pad;
             string pocket = null;
             foreach (var e in entries)
             {
@@ -818,9 +821,20 @@ namespace Koru
             }
             bagScroll = GUI.BeginScrollView(view, bagScroll, new Rect(0, 0, w, total));
             float y = 0f;
+            if (favorList.Length > 0)
+            {
+                GUI.Label(new Rect(0, y, w, u * 0.9f), labels.favors, title);
+                y += u * 1.0f;
+                foreach (var f in favorList)
+                {
+                    GUI.Label(new Rect(pad, y, w - pad, u * 1.4f), "• " + f, text);
+                    y += u * 1.5f;
+                }
+                y += pad;
+            }
             if (entries.Length == 0)
             {
-                GUI.Label(new Rect(0, 0, w, u * 1.5f), labels.bag_empty, text);
+                GUI.Label(new Rect(0, y, w, u * 1.5f), labels.bag_empty, text);
                 y += u * 1.6f;
             }
             pocket = null;

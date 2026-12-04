@@ -153,6 +153,8 @@ public struct KoruState: Decodable, Equatable, Sendable {
     public let badges: Int?
     /// The badges, one line each, named after their arena ("🏅 L'arène du Feu").
     public let badgeList: [String]?
+    /// The favours asked by the people met, one line each: who, where, and what to bring.
+    public let favorList: [String]?
     /// The bag, pocket by pocket.
     public let bag: [KoruBagEntry]?
     public let quest: KoruQuest?

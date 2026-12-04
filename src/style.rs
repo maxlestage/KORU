@@ -375,6 +375,8 @@ button{font:inherit;color:inherit}
 .gquest--story{border-color:rgba(255,212,92,.45);background:linear-gradient(135deg,rgba(255,212,92,.12),transparent)}
 .gquest strong{color:var(--sun)}
 .gquest__icon{font-size:1.5rem;line-height:1}
+.gquest:empty{display:none}
+.gquest__list{margin:.3rem 0 0;padding:0;list-style:none;display:grid;gap:.3rem;overflow-wrap:anywhere}
 .grival{font-weight:700;letter-spacing:.04em;color:var(--sun)}
 .cast{list-style:none;margin:2rem 0 0;padding:0;display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))}
 .cast__one{display:flex;gap:1rem;align-items:center;padding:1rem;border-radius:var(--radius-sm);background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
