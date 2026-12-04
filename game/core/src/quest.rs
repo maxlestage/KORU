@@ -20,6 +20,9 @@ pub enum QuestId {
     FirstDuel,
     FirstBadge,
     GoodNeighbour,
+    /// The arenas go on: three badges, then eight, between the journal quests.
+    ArenaTrio,
+    ArenaTour,
     /// The journal goes on, for players who want to befriend every species: 12, 25,
     /// 50, 100, 200, 300 and all 493, each with a bigger gift.
     Journal12,
@@ -54,7 +57,7 @@ pub struct QuestDef {
     pub reward: &'static [(ItemId, u16)],
 }
 
-pub const QUESTS: [QuestDef; 19] = [
+pub const QUESTS: [QuestDef; 21] = [
     QuestDef {
         id: QuestId::FirstSteps,
         goal: Goal::Visit(PlaceId::Meadow),
@@ -141,8 +144,18 @@ pub const QUESTS: [QuestDef; 19] = [
         reward: &[(ItemId::AwakeningSeed, 5), (ItemId::GreatTea, 5)],
     },
     QuestDef {
+        id: QuestId::ArenaTrio,
+        goal: Goal::Badges(3),
+        reward: &[(ItemId::AwakeningSeed, 3), (ItemId::GreatTea, 3)],
+    },
+    QuestDef {
         id: QuestId::Journal300,
         goal: Goal::Journal(300),
+        reward: &[(ItemId::AwakeningSeed, 6), (ItemId::GreatTea, 6)],
+    },
+    QuestDef {
+        id: QuestId::ArenaTour,
+        goal: Goal::Badges(8),
         reward: &[(ItemId::AwakeningSeed, 6), (ItemId::GreatTea, 6)],
     },
     QuestDef {
@@ -181,8 +194,33 @@ const FIRST_LIST: [QuestId; 15] = [
     QuestId::EveryFriend,
 ];
 
-/// The list of quests `done` counts in: 1 since the quests of the villages.
-const LIST: u8 = 1;
+/// The quests of the villages, before those of the arenas: what `done` counted in the
+/// saves of list 1.
+const VILLAGE_LIST: [QuestId; 19] = [
+    QuestId::FirstSteps,
+    QuestId::NewFriend,
+    QuestId::RiverSong,
+    QuestId::GrowTogether,
+    QuestId::DeepCave,
+    QuestId::NightLights,
+    QuestId::WindRider,
+    QuestId::FullJournal,
+    QuestId::HelpingHand,
+    QuestId::FirstDuel,
+    QuestId::Journal12,
+    QuestId::Journal25,
+    QuestId::Journal50,
+    QuestId::GoodNeighbour,
+    QuestId::Journal100,
+    QuestId::FirstBadge,
+    QuestId::Journal200,
+    QuestId::Journal300,
+    QuestId::EveryFriend,
+];
+
+/// The list of quests `done` counts in: 1 since the quests of the villages, 2 since
+/// those of the arenas.
+const LIST: u8 = 2;
 
 /// Where the player is in the quests.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,7 +255,12 @@ impl From<QuestsSave> for Quests {
         let done = if save.list >= LIST || save.done == 0 {
             save.done
         } else {
-            let last = FIRST_LIST[save.done.min(FIRST_LIST.len()) - 1];
+            let old: &[QuestId] = if save.list == 0 {
+                &FIRST_LIST
+            } else {
+                &VILLAGE_LIST
+            };
+            let last = old[save.done.min(old.len()) - 1];
             QUESTS
                 .iter()
                 .position(|q| q.id == last)

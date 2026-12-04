@@ -897,6 +897,12 @@ pub fn quest_title(q: QuestId, lang: Lang) -> &'static str {
             QuestId::FirstDuel => ["Premier duel", "First duel", "Primer duelo"],
             QuestId::FirstBadge => ["Le premier badge", "The first badge", "La primera insignia"],
             QuestId::GoodNeighbour => ["Le bon voisin", "The good neighbour", "El buen vecino"],
+            QuestId::ArenaTrio => ["Trois badges", "Three badges", "Tres insignias"],
+            QuestId::ArenaTour => [
+                "Le tour des arènes",
+                "The tour of the arenas",
+                "La vuelta a las arenas",
+            ],
             QuestId::Journal12 => [
                 "Le carnet s'épaissit",
                 "A thicker journal",
@@ -992,6 +998,16 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Do a favour in Brumeval, Port-Koru and Pierrefeu.",
                 "Haz un favor en Brumeval, Port-Koru y Pierrefeu.",
             ],
+            QuestId::ArenaTrio => [
+                "Gagne le badge de trois arènes\u{a0}: «\u{a0}🧭 Voyager\u{a0}» mène à la plus proche.",
+                "Win the badge of three arenas: “🧭 Travel” leads to the nearest one.",
+                "Gana la insignia de tres arenas: «🧭 Viajar» lleva a la más cercana.",
+            ],
+            QuestId::ArenaTour => [
+                "Gagne huit badges d'arène, plus loin dans les Terres sauvages.",
+                "Win eight arena badges, further into the Wild Lands.",
+                "Gana ocho insignias de arena, más lejos en las Tierras salvajes.",
+            ],
             QuestId::Journal12 => [
                 "Lie-toi d'amitié avec 12 espèces différentes.",
                 "Befriend 12 different species.",
@@ -1038,6 +1054,7 @@ pub fn quest_progress(game: &Game, q: QuestId) -> Option<String> {
         Goal::Journal(n) => (game.journal.befriended.len(), n),
         Goal::Calm(n) => (game.journal.calmed as usize, n as usize),
         Goal::Favors(n) if n > 1 => (game.helped.len(), n),
+        Goal::Badges(n) if n > 1 => (game.badges.len(), n),
         _ => return None,
     };
     Some(format!("{} / {goal}", now.min(goal)))
