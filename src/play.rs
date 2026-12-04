@@ -218,7 +218,7 @@ fn command_icon(command: &Command) -> &'static str {
         Command::Befriend { item: None } => "hand",
         Command::Befriend { .. } => "heart",
         Command::Switch { .. } => "mirror",
-        Command::Leave | Command::GetOff => "down",
+        Command::Leave | Command::GetOff | Command::CloseShop => "down",
         Command::Ride { .. } => "speed",
         Command::Buy { .. } | Command::Sell { .. } => "bag",
         _ => "pointer",
