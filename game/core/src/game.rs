@@ -122,6 +122,10 @@ pub enum Command {
     },
     /// Leave the shop opened by talking to a merchant: the usual buttons come back.
     CloseShop,
+    /// Battle: the strongest move, turn after turn, until the wild creature rests, the
+    /// battle is over or a creature of the team is tired (then the player chooses again).
+    /// One tap for a whole battle.
+    FightOn,
     /// Near a merchant: sell one of something of the bag, or all of it at once (one tap
     /// instead of one for each).
     Sell {
@@ -398,6 +402,8 @@ impl std::error::Error for GameError {}
 
 /// How many levels higher the opponents are in hard mode.
 pub const HARD_LEVELS: u16 = 3;
+/// At most this many turns for one "to the end" tap.
+pub const FIGHT_ON_TURNS: usize = 40;
 
 /// Coins for a favour done to someone of a village.
 pub const FAVOR_COINS: u32 = 40;
@@ -1429,6 +1435,35 @@ impl Game {
         }
         match command {
             Command::CloseShop => return Ok(events),
+            Command::FightOn => {
+                if self.battle.as_ref().is_none_or(|b| b.resting) {
+                    return Err(GameError::NotNow);
+                }
+                for _ in 0..FIGHT_ON_TURNS {
+                    let Some(fight) = self
+                        .actions()
+                        .into_iter()
+                        .find(|c| matches!(c, Command::Fight { .. }))
+                    else {
+                        break;
+                    };
+                    let turn = self.apply(fight)?;
+                    let tired = turn.iter().any(|e| {
+                        matches!(
+                            e,
+                            Event::Tired {
+                                side: Side::Ally,
+                                ..
+                            }
+                        )
+                    });
+                    events.extend(turn);
+                    if tired || self.battle.as_ref().is_none_or(|b| b.resting) {
+                        break;
+                    }
+                }
+                return Ok(events);
+            }
             Command::Settings { settings } => {
                 self.settings = settings.sanitized();
                 events.push(Event::SettingsChanged);
@@ -2465,6 +2500,8 @@ impl Game {
                     strength(*b).total_cmp(&strength(*a))
                 });
                 out.extend(slots.into_iter().map(|slot| Command::Fight { slot }));
+                // Or the whole battle in one tap.
+                out.push(Command::FightOn);
             }
             // The rival's creatures are his friends: no reaching out to them.
             if battle.rival.is_none() {
@@ -3995,6 +4032,57 @@ mod tests {
             reordered |= slots != sorted;
         }
         assert!(reordered, "some foe changes the order");
+    }
+
+    #[test]
+    fn one_tap_plays_the_battle_to_the_end() {
+        let mut game = Game::new(6);
+        // Not outside a battle.
+        assert!(!game.actions().contains(&Command::FightOn));
+        assert_eq!(game.apply(Command::FightOn), Err(GameError::NotNow));
+        game.battle = Some(Battle {
+            wild: Creature::new(SpeciesId::Braiso, 2),
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+            at: [0, 0],
+            wild_id: 0,
+            together: false,
+            rival: None,
+            rival_total: 0,
+            duel: None,
+        });
+        let actions = game.actions();
+        let at = actions.iter().position(|c| *c == Command::FightOn).unwrap();
+        // Right after the moves.
+        assert!(matches!(actions[at - 1], Command::Fight { .. }));
+        let events = game.apply(Command::FightOn).unwrap();
+        let ally_moves = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    Event::Moved {
+                        side: Side::Ally,
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert!(ally_moves > 1, "several turns in one tap: {events:?}");
+        // It stops when the player has something to choose.
+        let tired = events.iter().any(|e| {
+            matches!(
+                e,
+                Event::Tired {
+                    side: Side::Ally,
+                    ..
+                }
+            )
+        });
+        assert!(tired || game.battle.as_ref().is_none_or(|b| b.resting));
+        assert!(!game.actions().contains(&Command::FightOn) || tired);
     }
 
     #[test]
