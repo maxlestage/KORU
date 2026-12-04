@@ -198,12 +198,12 @@ namespace Koru
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string coins; public string badges; public string bag; public string bag_empty; public string bag_nothing_now; public string favors; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string coins; public string badges; public string bag; public string bag_empty; public string bag_nothing_now; public string favors; public string break_time; public string break_ok; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
-    [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; }
+    [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; public int break_min; }
     [Serializable] public class KoruBagEntryDto { public string name; public string help; public string pocket; public int count; public KoruActionDto[] actions; }
     [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
@@ -242,6 +242,9 @@ namespace Koru
         Vector2 rosterScroll;
         Vector2 settingsScroll;
         bool storyOpen;
+        /// "Break reminder": minutes played since the last break, and the reminder shown.
+        float playedSeconds;
+        bool breakDue;
         /// The big map over the world: a bigger touch to choose where to go.
         bool bigMapOpen;
         bool bagOpen;
@@ -337,6 +340,8 @@ namespace Koru
             foreach (var e in result.events) log.Add(Plain(e.text));
             lineStart = Time.time;
             scanStart = Time.time;
+            // Playing on after the break reminder: it closes, the count starts again.
+            if (breakDue) { breakDue = false; playedSeconds = 0f; }
             while (log.Count > 3) log.RemoveAt(0);
             File.WriteAllText(savePath, client.Save());
             return true;
@@ -372,9 +377,28 @@ namespace Koru
             GUI.Box(knob, GUIContent.none, main);
         }
 
+        /// The app in the background is a break: the count starts again.
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) playedSeconds = 0f;
+        }
+
         void Update()
         {
             if (scene == null) return;
+            // "Break reminder": after the chosen minutes of play, a gentle message (read
+            // aloud too when the voice reads).
+            int breakMin = state != null && state.settings != null ? state.settings.break_min : 0;
+            if (breakMin > 0 && !breakDue)
+            {
+                playedSeconds += Time.unscaledDeltaTime;
+                if (playedSeconds >= breakMin * 60f)
+                {
+                    breakDue = true;
+                    if (state.settings.read_aloud && state.labels != null)
+                        KoruVoice.Say(new KoruSpeakDto { text = Plain(state.labels.break_time), lang = state.speech_lang, rate = state.speech_rate });
+                }
+            }
             if (state == null || state.in_battle)
             {
                 steering = false;
@@ -708,6 +732,20 @@ namespace Koru
             if (storyOpen)
             {
                 StoryScreen(safe, u, pad, left, labels);
+                return;
+            }
+            if (breakDue)
+            {
+                // The break reminder, over the world: the words of the game, and one big
+                // button (any command played closes it too).
+                var area = new Rect(safe.x + pad, safe.y + safe.height * 0.3f, safe.width - pad * 2, u * 6f);
+                GUI.Box(area, GUIContent.none, panel);
+                GUI.Label(new Rect(area.x + pad * 2, area.y + pad * 2, area.width - pad * 4, u * 3.4f), Plain(labels.break_time), text);
+                if (GUI.Button(new Rect(area.x + pad * 2, area.yMax - u * 1.8f, area.width - pad * 4, u * 1.4f), labels.break_ok ?? "OK", main))
+                {
+                    breakDue = false;
+                    playedSeconds = 0f;
+                }
                 return;
             }
 

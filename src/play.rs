@@ -253,6 +253,8 @@ pub fn play(props: &str) -> Node {
     // every step).
     let bag_open = use_state(false);
     let big_map = use_state(false);
+    // "Break reminder": shown after the chosen minutes of play.
+    let break_due = use_state(false);
     let bag = memo(move || game.with(|g| g.bag()));
     let coins = memo(move || game.with(|g| (g.coins, g.badges.len())));
     // Scanning: the time now, and when the buttons started lighting up in turn.
@@ -316,6 +318,12 @@ pub fn play(props: &str) -> Node {
         });
         confirm.set(false);
         scan_start.set(now.get());
+        // Playing on after the break reminder: it closes, the count starts again.
+        if break_due.get() {
+            break_due.set(false);
+            #[cfg(target_arch = "wasm32")]
+            PLAY_SINCE.with(|c| c.set(crate::client::now_ms()));
+        }
         #[cfg(target_arch = "wasm32")]
         {
             let effects = koru_view::stage::effects(&events);
@@ -378,6 +386,39 @@ pub fn play(props: &str) -> Node {
             }
         };
         crate::client::every(1000, move || flush(false));
+        // "Break reminder": checked every half minute.
+        PLAY_SINCE.with(|c| c.set(crate::client::now_ms()));
+        crate::client::every(30_000, move || {
+            let t = crate::client::now_ms();
+            // Five minutes without a check: the page slept, a break was taken.
+            if t - LAST_TICK.with(std::cell::Cell::get) > 300_000.0 {
+                PLAY_SINCE.with(|c| c.set(t));
+            }
+            LAST_TICK.with(|c| c.set(t));
+            let (minutes, read, rate) = game.with(|g| {
+                (
+                    g.settings.break_min,
+                    g.settings.read_aloud,
+                    g.settings.speech_rate(),
+                )
+            });
+            if minutes == 0 || break_due.get() {
+                return;
+            }
+            if t - PLAY_SINCE.with(std::cell::Cell::get) >= f64::from(minutes) * 60_000.0 {
+                break_due.set(true);
+                if read {
+                    crate::client::speak(
+                        &text::speakable(text::ui("break_time", gl)),
+                        text::speech_lang(gl),
+                        rate,
+                    );
+                }
+                if game.with(|g| g.settings.haptics) {
+                    crate::client::vibrate(200);
+                }
+            }
+        });
         let doc: web_sys::EventTarget = crate::client::document().into();
         crate::client::on::<web_sys::Event>(&doc, "visibilitychange", true, move |_| flush(true));
         let win: web_sys::EventTarget = web_sys::window().expect("window").into();
@@ -450,6 +491,28 @@ pub fn play(props: &str) -> Node {
                 });
             }
         })
+        // "Break reminder": a gentle message, and one button (any command closes it too).
+        .child(
+            div()
+                .class("gpause")
+                .class_if("is-open", move || break_due.get())
+                .attr("role", "status")
+                .attr("aria-live", "polite")
+                .child(p().class("gpause__text").text_dyn(move || {
+                    if break_due.get() { text::ui("break_time", gl).to_owned() } else { String::new() }
+                }))
+                .child(
+                    button()
+                        .class("gtoggle")
+                        .attr("type", "button")
+                        .on_click(move |_e| {
+                            break_due.set(false);
+                            #[cfg(target_arch = "wasm32")]
+                            PLAY_SINCE.with(|c| c.set(crate::client::now_ms()));
+                        })
+                        .text(text::ui("break_ok", gl)),
+                ),
+        )
         // The story, while it goes on: who to see next.
         .child(div().class("gquest gquest--story").attr("aria-live", "polite").html_dyn(move || {
             game.with(|g| {
@@ -1303,6 +1366,10 @@ thread_local! {
     /// When the game was last kept in the browser (ms), and whether steps came since.
     static LAST_SAVE: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
     static UNSAVED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// "Break reminder": when the play started again (after the last break), and the last
+    /// check (a long gap means the page slept: a break too).
+    static PLAY_SINCE: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+    static LAST_TICK: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
     /// Walking on its own (the « Avancer tout seul » button).
     static CRUISE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
