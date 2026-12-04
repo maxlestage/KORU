@@ -7,7 +7,7 @@
 Le site de présentation de KORU, un jeu mobile d'aventure et de créatures pour iOS et Android,
 pensé dès le premier jour pour les personnes hémiplégiques.
 
-[Site (GitHub Pages)](https://maxlestage.github.io/KORU/) · [Site (Heroku)](https://koru-site-8a97aadf970c.herokuapp.com/)
+[Site](https://koru-site-8a97aadf970c.herokuapp.com/)
 
 **Français** · [English](#english) · [Español](#español)
 
@@ -40,7 +40,7 @@ pensé dès le premier jour pour les personnes hémiplégiques.
 | [`src/art.rs`](src/art.rs) | le logo koru, les créatures, le paysage et les icônes (SVG générés en Rust) |
 | [`src/islands.rs`](src/islands.rs) | les îlots interactifs (Fernu, interrupteur d'animations) |
 | [`src/client/`](src/client) | le module WebAssembly : révélations, parallaxe, compteurs, menu |
-| [`src/server/`](src/server) | le serveur Paquets, les icônes PNG, l'export statique pour GitHub Pages |
+| [`src/server/`](src/server) | le serveur Paquets, les icônes PNG, l'export statique |
 | [`tests/`](tests) | chaque page dans chaque langue, les fichiers de la PWA, l'export sous `/KORU` |
 | [`src/play.rs`](src/play.rs) | le prototype jouable, branché sur le cœur du jeu |
 | [`game/`](game) | le jeu : cœur Rust, pont natif, couche Swift iOS, build Android |
@@ -54,10 +54,7 @@ Rien à installer : GitHub Actions construit, teste, fusionne et déploie.
 2. **CI** ([`ci.yml`](.github/workflows/ci.yml)) : formatage, clippy (serveur et
    WebAssembly), tests, export statique. Si tout est vert, la branche est **fusionnée
    automatiquement dans `master`** (sauf les branches `wip/...`).
-3. **GitHub Pages** ([`pages.yml`](.github/workflows/pages.yml)) publie le site statique
-   sur <https://maxlestage.github.io/KORU/> à chaque mise à jour de `master`.
-   Réglage unique : *Settings → Pages → Source : GitHub Actions*.
-4. **Heroku** ([`heroku.yml`](.github/workflows/heroku.yml)) déploie l'application avec le
+3. **Heroku** ([`heroku.yml`](.github/workflows/heroku.yml)) déploie l'application avec le
    buildpack **emk/rust** sur la pile heroku-26. Réglage unique : *Settings → Secrets and
    variables → Actions* → secret `HEROKU_API_KEY` (Heroku → *Account settings* → *API Key*),
    et éventuellement la variable `HEROKU_APP_NAME` (`koru-site` par défaut).
@@ -85,7 +82,7 @@ wasm-bindgen --target web --no-typescript --out-dir pkg \
 # 2. Le serveur, sur http://localhost:3000 (PORT sur Heroku)
 cargo run --release
 
-# 3. Le site statique, pour GitHub Pages
+# 3. Le site statique (pour un hébergement de fichiers)
 BASE_PATH=/KORU cargo run --release -- export dist
 
 # Vérifications (celles de la CI)
@@ -740,8 +737,8 @@ KORU's presentation website: an adventure and creature game for iOS and Android,
 for people living with hemiplegia. The site is written **entirely in Rust** with Paquets
 (pages, styles, drawings, icons, PWA), mobile first, heavily animated (with "reduce motion"
 respected and a pause switch), installable and available offline, in French, English and
-Spanish. Every push is checked and **merged into `master` automatically**, then published on
-GitHub Pages and deployed to Heroku with the **emk/rust** buildpack — all from a phone.
+Spanish. Every push is checked and **merged into `master` automatically**, then deployed to
+Heroku with the **emk/rust** buildpack — all from a phone.
 
 ## Español
 
@@ -750,8 +747,8 @@ pensado para personas con hemiplejía. El sitio está escrito **íntegramente en
 Paquets (páginas, estilos, dibujos, iconos, PWA), móvil primero, muy animado (respetando
 «reducir movimiento» y con un botón de pausa), instalable y disponible sin conexión, en
 francés, inglés y español. Cada push se comprueba y se **fusiona automáticamente en
-`master`**, y luego se publica en GitHub Pages y se despliega en Heroku con el buildpack
-**emk/rust**, todo desde un móvil.
+`master`**, y luego se despliega en Heroku con el buildpack **emk/rust**, todo desde un
+móvil.
 
 ---
 
