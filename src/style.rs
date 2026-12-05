@@ -545,6 +545,10 @@ html:has(.gworld.is-live) .firefly{display:none}
 .game.is-contrast .gbtn{background:#000;color:#fff;border:2px solid #fff}
 .game.is-contrast .gbtn--main{background:#ffe14d;color:#000;border-color:#ffe14d}
 .game.is-contrast .gbtn .icon{color:currentColor}
+.game[data-edge=left]::after,.game[data-edge=right]::after{content:"";position:fixed;top:0;bottom:0;width:.5rem;background:linear-gradient(180deg,#ff5a3c,#ffb020);z-index:60;pointer-events:none}
+.game[data-edge=left]::after{left:0}
+.game[data-edge=right]::after{right:0}
+.game.is-contrast[data-edge]::after{background:#ffe14d}
 /* Scanning: the lit button, and the big button that chooses it */
 .game .gbtn.is-lit,.game .glisten .gtoggle.is-lit{outline:4px solid var(--sun);outline-offset:3px;transform:scale(1.04);box-shadow:0 0 0 8px rgba(255,207,110,.3)}
 .gscan{position:sticky;bottom:calc(var(--bar) + .5rem + env(safe-area-inset-bottom));z-index:5}

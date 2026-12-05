@@ -506,6 +506,15 @@ namespace Koru
             float pad = u * 0.35f;
             bool left = state.settings != null && state.settings.hand == "Left";
             var labels = state.labels ?? new KoruLabelsDto();
+            // "Edge marker": a bright band along the edge that is overlooked, under all the
+            // rest, on every screen.
+            string edge = state.settings != null ? state.settings.edge_mark : null;
+            if (edge == "left" || edge == "right")
+            {
+                float ew = u * 0.3f;
+                var edgeTex = Image(state.settings.high_contrast ? "edge_mark_contrast" : "edge_mark", 96);
+                if (edgeTex != null) GUI.DrawTexture(new Rect(edge == "left" ? safe.x : safe.xMax - ew, safe.y, ew, safe.height), edgeTex, ScaleMode.StretchToFill);
+            }
             if (roster)
             {
                 Roster(safe, u, pad, left, labels);

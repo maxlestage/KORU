@@ -203,7 +203,7 @@ namespace Koru
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
-    [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; public int break_min; public int repeat_ms; }
+    [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; public int break_min; public int repeat_ms; public string edge_mark; }
     [Serializable] public class KoruBagEntryDto { public string name; public string help; public string pocket; public int count; public KoruActionDto[] actions; }
     [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public string[] adventure; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
@@ -722,6 +722,15 @@ namespace Koru
             float pad = u * 0.35f;
             bool left = state.settings != null && state.settings.hand == "Left";
             var labels = state.labels ?? new KoruLabelsDto();
+            // "Edge marker": a bright band along the edge that is overlooked, under all the
+            // rest, on every screen.
+            string edge = state.settings != null ? state.settings.edge_mark : null;
+            if (edge == "left" || edge == "right")
+            {
+                float ew = u * 0.3f;
+                var edgeTex = Image(state.settings.high_contrast ? "edge_mark_contrast" : "edge_mark", 96);
+                if (edgeTex != null) GUI.DrawTexture(new Rect(edge == "left" ? safe.x : safe.xMax - ew, safe.y, ew, safe.height), edgeTex, ScaleMode.StretchToFill);
+            }
             if (roster)
             {
                 Roster(safe, u, pad, left, labels);

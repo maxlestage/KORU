@@ -144,6 +144,9 @@ public struct KoruSettings: Codable, Equatable, Sendable {
     /// "Ignore repeated taps": a second tap on a button of the game sooner than this many
     /// milliseconds is not played (0: every tap plays).
     public var repeatMs: Int?
+    /// "Edge marker": a bright band along the "left" or "right" edge of the screen, the
+    /// side that tends to be overlooked ("off": none).
+    public var edgeMark: String?
 
     /// Whether a tap on a button of the game plays, `sinceMs` after the last one that
     /// played (the same rule as `Settings::counts_tap` in Rust).

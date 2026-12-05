@@ -90,7 +90,7 @@ fn rounded(fill: &str, stroke: &str, defs: &str) -> String {
 }
 
 /// The names of the interface images, for `koru_view_image`.
-pub const NAMES: [&str; 13] = [
+pub const NAMES: [&str; 15] = [
     "panel_contrast",
     "button_contrast",
     "button_main_contrast",
@@ -104,6 +104,8 @@ pub const NAMES: [&str; 13] = [
     "bar_bond",
     "bar_xp",
     "logo",
+    "edge_mark",
+    "edge_mark_contrast",
 ];
 
 /// An interface image by name, a creature's portrait (`portrait:<species>:<stage>`) or a
@@ -139,6 +141,14 @@ pub fn image(name: &str, size: u32) -> Option<Image> {
         "bar_bond" => rounded("url(#g)", "none", &gradient("g", "#ff8a9c", "#c4b2ff")),
         "bar_xp" => rounded("url(#g)", "none", &gradient("g", "#5cb8ff", "#9fe3ff")),
         "logo" => koru_art::app_icon(0.0, true),
+        // The band along the edge that is overlooked: bright, warm, stretched along it.
+        "edge_mark" => format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs>{}</defs><rect width="96" height="96" fill="url(#g)"/></svg>"#,
+            gradient("g", "#ff5a3c", "#ffb020")
+        ),
+        "edge_mark_contrast" => {
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#ffe14d"/></svg>"##.to_owned()
+        }
         // High contrast: black, white edges, yellow for the main button.
         "panel_contrast" => {
             rounded("#000000", "#ffffff", "").replace("stroke-width=\"2\"", "stroke-width=\"5\"")
