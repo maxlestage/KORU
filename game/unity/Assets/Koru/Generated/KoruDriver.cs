@@ -43,6 +43,8 @@ namespace Koru
         float scanStart;
         // Scanning step by step: how many times "Next" moved the light on.
         int scanSteps;
+        // A switch (Space or Enter, from a switch interface) held down: it plays once.
+        bool switchHeld;
         // "Read aloud": the last thing said (to hear it again), and the lit button already
         // named while scanning (its place, in which round of scanning).
         KoruSpeakDto lastSpeech;
@@ -714,6 +716,27 @@ namespace Koru
             }
             if (lit >= 0)
             {
+                // Switches: a switch interface types Space or Enter. Enter chooses the lit
+                // button, and Space too, or moves the light on step by step. Held down, a
+                // switch plays once.
+                var ev = Event.current;
+                bool isSwitch = ev.keyCode == KeyCode.Space || ev.keyCode == KeyCode.Return || ev.keyCode == KeyCode.KeypadEnter;
+                bool keyNext = false, keyChoose = false;
+                if (isSwitch && ev.type == EventType.KeyUp)
+                {
+                    switchHeld = false;
+                    ev.Use();
+                }
+                else if (isSwitch && ev.type == EventType.KeyDown)
+                {
+                    if (!switchHeld)
+                    {
+                        switchHeld = true;
+                        keyNext = ev.keyCode == KeyCode.Space && state.settings.scan_ms == 0;
+                        keyChoose = !keyNext;
+                    }
+                    ev.Use();
+                }
                 // Scanning: one big button along the bottom chooses the lit one.
                 var choose = new Rect(safe.x + pad, safe.yMax - pad - u * 2.4f, safe.width - pad * 2, u * 2.4f);
                 // Step by step: "Next" beside "Choose" (on the side away from the hand), two
@@ -723,13 +746,13 @@ namespace Koru
                     float half = (choose.width - pad) * 0.5f;
                     var next = new Rect(left ? choose.x + half + pad : choose.x, choose.y, half, choose.height);
                     choose = new Rect(left ? choose.x : choose.x + half + pad, choose.y, half, choose.height);
-                    if (GUI.Button(next, "> " + labels.scan_next, button))
+                    if (GUI.Button(next, "> " + labels.scan_next, button) || keyNext)
                     {
                         scanSteps++;
                         return;
                     }
                 }
-                if (GUI.Button(choose, labels.scan_choose, main))
+                if (GUI.Button(choose, labels.scan_choose, main) || keyChoose)
                 {
                     if (lit < shownHere)
                     {

@@ -141,7 +141,8 @@ namespace UnityEngine
     public enum CameraClearFlags { Skybox, SolidColor, Depth, Nothing }
     public enum LightType { Spot, Directional, Point }
     public enum LightShadows { None, Hard, Soft }
-    public enum EventType { MouseDown, MouseUp, MouseDrag, ScrollWheel, Repaint, Layout, Used }
+    public enum EventType { MouseDown, MouseUp, MouseDrag, KeyDown, KeyUp, ScrollWheel, Repaint, Layout, Used }
+    public enum KeyCode { None = 0, Return = 13, Space = 32, KeypadEnter = 271 }
     public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad }
 
     [AttributeUsage(AttributeTargets.Method)]
@@ -215,6 +216,7 @@ namespace UnityEngine
         public int button { get; set; }
         public Vector2 mousePosition { get; set; }
         public Vector2 delta { get; set; }
+        public KeyCode keyCode { get; set; }
         public void Use() { }
     }
 
