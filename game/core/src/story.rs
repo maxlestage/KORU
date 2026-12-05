@@ -290,6 +290,12 @@ pub fn settlement_at(p: Point) -> Option<Settlement> {
 
 /// A settlement of the story by its number.
 pub fn settlement(index: u32) -> Option<Settlement> {
+    if (FIRST_HOUSE..WILD_ARENAS).contains(&index) {
+        // A house alone: its cell, from its number.
+        let k = index - FIRST_HOUSE;
+        let (cx, cz) = ((k / 4096) as i32 - 2048, (k % 4096) as i32 - 2048);
+        return cell_house(cx, cz).filter(|s| s.index == index);
+    }
     FIXED.iter().find(|s| s.index == index).copied()
 }
 
@@ -559,9 +565,20 @@ pub fn is_merchant(npc: &Npc) -> bool {
 }
 
 /// Whether someone asks the player for a favour: the third person in front of the
-/// houses of every village and town.
+/// houses of every village and town, and someone in one house alone in two.
 pub fn gives_favor(npc: &Npc) -> bool {
-    npc.home.is_some() && npc.id % 16 == 3 && matches!(npc.role, Role::Villager { .. })
+    match npc.role {
+        // One house alone in two: far from the merchants, they need a hand too.
+        Role::Villager { seed, .. } if lives_alone(npc) => seed % 2 == 0,
+        Role::Villager { .. } => npc.home.is_some() && npc.id % 16 == 3,
+        Role::Story(_) => false,
+    }
+}
+
+/// Whether someone lives in a house alone in the wild lands, far from the villages.
+pub fn lives_alone(npc: &Npc) -> bool {
+    npc.home
+        .is_some_and(|h| (FIRST_HOUSE..WILD_ARENAS).contains(&h))
 }
 
 /// Whether someone challenges the player to a duel: the fourth person.
@@ -992,6 +1009,13 @@ pub enum Line {
     },
     /// Helped already.
     FavorDone,
+    /// Someone in a house alone, far from everything, who needs a few things.
+    FavorAskFar {
+        item: crate::data::ItemId,
+        count: u16,
+    },
+    /// Someone in a house alone, helped already.
+    FavorDoneFar,
     /// Someone who wants a duel.
     DuelAsk,
     /// Beaten in a duel.

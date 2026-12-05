@@ -341,7 +341,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   devient « 🎁 Donner… » et elle paie 40 pièces. Cinq créatures apaisées plus tard, elle
   demande un nouveau service, avec autre chose (le petit cadeau rose revient sur la carte ;
   `Game::favor_open`, `Game::favors_done`, `FAVOR_AGAIN`) ; les quêtes comptent les
-  personnes aidées, pas les services. Une autre défie le joueur
+  personnes aidées, pas les services. Dans les Terres sauvages, l'habitant d'une maison
+  isolée sur deux demande aussi un service : loin du marché, il paie le double, 80 pièces
+  (`story::lives_alone`, `FAVOR_COINS_FAR`), avec ses propres phrases. Il apparaît dans la
+  liste des services « dans une maison isolée » (`story::settlement` retrouve une maison
+  isolée à partir de son seul numéro). Une autre défie le joueur
   (« ⚔ Défier… ») : deux ou trois créatures communes de son niveau, racontées comme
   les siennes (`Side::Duel`), « Équipe adverse : ● ● » en haut. La première victoire
   rapporte 60 pièces et une grande tisane ; on peut la revoir pour une revanche

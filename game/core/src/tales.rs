@@ -173,6 +173,24 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
             ],
         )
         .into(),
+        Line::FavorAskFar { item, count } => {
+            let what = crate::text::item(item, lang).to_lowercase();
+            match lang {
+                Lang::Fr => format!("Une visite, si loin de tout\u{a0}! Le marché est bien trop loin pour moi\u{a0}: il me faudrait {count} × {what}. Reviens quand tu les as, je paierai bien le chemin."),
+                Lang::En => format!("A visitor, so far from everything! The market is much too far for me: I need {count} × {what}. Come back when you have them, I'll pay well for the walk."),
+                Lang::Es => format!("¡Una visita, tan lejos de todo! El mercado me queda demasiado lejos: necesito {count} × {what}. Vuelve cuando los tengas, te pagaré bien el camino."),
+            }
+            .into()
+        }
+        Line::FavorDoneFar => pick(
+            lang,
+            [
+                "Ça fait du bien, une visite, si loin de tout. Repasse me voir un peu plus tard\u{a0}: il me manquera bien autre chose.",
+                "It does me good, a visit so far from everything. Come back a bit later: I'll be short of something else.",
+                "Sienta bien una visita, tan lejos de todo. Vuelve un poco más tarde: me faltará otra cosa.",
+            ],
+        )
+        .into(),
         Line::ArenaLocked(left) => match lang {
             Lang::Fr => format!("Je suis le champion de cette arène. Bats d'abord mes dresseurs\u{a0}: il en reste {left}."),
             Lang::En => format!("I am the champion of this arena. Beat my challengers first: {left} left."),

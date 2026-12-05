@@ -479,6 +479,9 @@ pub const FIGHT_ON_TURNS: usize = 40;
 
 /// Coins for a favour done to someone of a village.
 pub const FAVOR_COINS: u32 = 40;
+/// The coins for a favour done far from everything, in a house alone: the way there is
+/// long.
+pub const FAVOR_COINS_FAR: u32 = 80;
 /// After a favour, the same person asks for another once this many more creatures are
 /// calmed: a reason to come back to the villages, never a rush.
 pub const FAVOR_AGAIN: u32 = 5;
@@ -1322,13 +1325,18 @@ impl Game {
     fn favor(&mut self, npc: &crate::story::Npc, events: &mut Vec<Event>) {
         use crate::story::Line;
         let (item, count) = self.favor_wanted(npc);
+        let far = crate::story::lives_alone(npc);
         let said = |line| Event::Said {
             id: npc.id,
             role: npc.role,
             line,
         };
         if !self.favor_open(npc.id) {
-            events.push(said(Line::FavorDone));
+            events.push(said(if far {
+                Line::FavorDoneFar
+            } else {
+                Line::FavorDone
+            }));
         } else if self.count(item) >= count {
             for _ in 0..count {
                 let _ = self.take_item(item);
@@ -1341,10 +1349,14 @@ impl Game {
                 (done.saturating_add(1), self.journal.calmed + FAVOR_AGAIN),
             );
             events.push(said(Line::FavorThanks { item, count }));
-            self.earn(FAVOR_COINS, events);
+            self.earn(if far { FAVOR_COINS_FAR } else { FAVOR_COINS }, events);
         } else {
             self.asked.insert(npc.id);
-            events.push(said(Line::FavorAsk { item, count }));
+            events.push(said(if far {
+                Line::FavorAskFar { item, count }
+            } else {
+                Line::FavorAsk { item, count }
+            }));
         }
     }
 
@@ -3814,6 +3826,75 @@ mod tests {
         for item in [ItemId::Tea, ItemId::GreatTea] {
             assert!(card.contains(&Command::UseItem { item, slot: 0 }));
         }
+    }
+
+    #[test]
+    fn someone_in_a_house_alone_asks_a_favour_and_pays_the_walk() {
+        use crate::story::{FIRST_HOUSE, Line, WILD_ARENAS};
+        // Houses alone in the wild lands around the valley; in one in two, someone needs a
+        // hand.
+        let houses: Vec<_> = crate::story::settlements_near([0, 0], 60_000)
+            .into_iter()
+            .filter(|s| (FIRST_HOUSE..WILD_ARENAS).contains(&s.index))
+            .collect();
+        let askers: Vec<_> = houses
+            .iter()
+            .filter_map(|h| crate::story::residents(h).into_iter().next())
+            .filter(crate::story::gives_favor)
+            .collect();
+        assert!(houses.len() >= 6, "{}", houses.len());
+        assert!(
+            askers.len() * 4 >= houses.len() && askers.len() < houses.len(),
+            "{} of {}",
+            askers.len(),
+            houses.len()
+        );
+        // Found again from their number alone (the list of favours, far away).
+        for h in &houses {
+            assert_eq!(crate::story::settlement(h.index), Some(*h));
+        }
+        let npc = askers[0];
+        assert!(crate::story::lives_alone(&npc));
+        let mut game = Game::new(5);
+        game.position = npc.at;
+        let said = |events: &[Event]| {
+            events.iter().find_map(|e| match e {
+                Event::Said { line, .. } => Some(*line),
+                _ => None,
+            })
+        };
+        let (item, count) = game.favor_wanted(&npc);
+        game.inventory.remove(&item);
+        let events = game.apply(Command::Talk { id: npc.id }).unwrap();
+        assert_eq!(said(&events), Some(Line::FavorAskFar { item, count }));
+        // Remembered, with where they live.
+        game.position = [0, 0];
+        assert_eq!(game.favors_asked().len(), 1);
+        let line = &crate::text::favors(&game, crate::text::Lang::Fr)[0];
+        assert!(line.contains(", dans une maison isolée\u{a0}: "), "{line}");
+        let line = &crate::text::favors(&game, crate::text::Lang::En)[0];
+        assert!(line.contains(", in a house alone: "), "{line}");
+        // Done: twice the coins of a village, for the long way.
+        game.position = npc.at;
+        game.add_item(item, count);
+        let coins = game.coins;
+        let events = game.apply(Command::Talk { id: npc.id }).unwrap();
+        assert_eq!(said(&events), Some(Line::FavorThanks { item, count }));
+        assert_eq!(game.coins, coins + FAVOR_COINS_FAR);
+        assert_eq!(FAVOR_COINS_FAR, FAVOR_COINS * 2);
+        let events = game.apply(Command::Talk { id: npc.id }).unwrap();
+        assert_eq!(said(&events), Some(Line::FavorDoneFar));
+        // In a village, the place reads « à Port-Koru ».
+        let port = crate::story::settlement(crate::story::PORT_KORU).unwrap();
+        let villager = crate::story::residents(&port)
+            .into_iter()
+            .find(crate::story::gives_favor)
+            .unwrap();
+        assert!(!crate::story::lives_alone(&villager));
+        game.asked.clear();
+        game.asked.insert(villager.id);
+        let line = &crate::text::favors(&game, crate::text::Lang::Fr)[0];
+        assert!(line.contains(", à Port-Koru\u{a0}: "), "{line}");
     }
 
     #[test]
