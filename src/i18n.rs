@@ -240,7 +240,7 @@ pub struct Texts {
 
 pub static FR: Texts = Texts {
     meta_title: "KORU — l'aventure de créatures qui se joue d'une seule main",
-    meta_description: "KORU est un jeu mobile d'aventure et de créatures pour iOS et Android, pensé dès le premier jour pour les personnes hémiplégiques : tout se joue d'une seule main, sans chrono.",
+    meta_description: "KORU est un jeu mobile d'aventure et de créatures pour iOS et Android, pensé dès le premier jour pour les personnes hémiplégiques\u{a0}: tout se joue d'une seule main, sans chrono.",
     skip: "Aller au contenu",
     nav: [
         "Le jeu",
@@ -270,7 +270,7 @@ pub static FR: Texts = Texts {
     stats: [
         ("1", "", "main suffit pour tout jouer"),
         ("0", "", "chrono imposé"),
-        ("2", "", "plateformes : iOS et Android"),
+        ("2", "", "plateformes\u{a0}: iOS et Android"),
         ("3", "", "langues dès le lancement"),
     ],
     marquee: [
@@ -286,7 +286,7 @@ pub static FR: Texts = Texts {
 
     game_eyebrow: "Le jeu",
     game_title: "Un monde qui se déroule comme une jeune fougère",
-    game_lead: "KORU est un RPG d'aventure en 3D et en 2D : tu explores des îles vivantes, tu rencontres des créatures et tu construis des liens qui les font évoluer.",
+    game_lead: "KORU est un RPG d'aventure en 3D et en 2D\u{a0}: tu explores des îles vivantes, tu rencontres des créatures et tu construis des liens qui les font évoluer.",
     pillars: [
         (
             "Explorer",
@@ -298,21 +298,21 @@ pub static FR: Texts = Texts {
         ),
         (
             "Se lier",
-            "Pas de capture brutale : on gagne la confiance d'une créature, et elle choisit de te suivre.",
+            "Pas de capture brutale\u{a0}: on gagne la confiance d'une créature, et elle choisit de te suivre.",
         ),
         (
             "Évoluer",
             "Tes créatures grandissent avec toi et se transforment au fil de vos aventures communes.",
         ),
     ],
-    koru_quote: "Le koru, c'est la spirale de la fougère qui se déroule : un symbole de croissance et de renouveau. Exactement ce que l'on veut que le jeu fasse ressentir.",
+    koru_quote: "Le koru, c'est la spirale de la fougère qui se déroule\u{a0}: un symbole de croissance et de renouveau. Exactement ce que l'on veut que le jeu fasse ressentir.",
 
     story_eyebrow: "L'histoire",
     story_title: "Le réveil du Grand Koru",
     story_lead: "La vieille fougère du cœur de la vallée ne se déroule plus. Onze chapitres pour rencontrer les gens du pays, affronter Kaï, ton rival, et la voir s'ouvrir à nouveau, à ton rythme.",
     story_people: [
         "Elle veille sur le campement et t'envoie à l'aventure.",
-        "Son petit-fils, ton rival : il veut réveiller le Grand Koru le premier.",
+        "Son petit-fils, ton rival\u{a0}: il veut réveiller le Grand Koru le premier.",
         "Le meunier de Brumeval, dont la roue ne tourne plus.",
         "La cartographe, qui dessine chacun de tes chemins.",
         "Le capitaine de Port-Koru, qui a vu une lumière sur la mer.",
@@ -322,9 +322,9 @@ pub static FR: Texts = Texts {
 
     creatures_eyebrow: "Créatures",
     creatures_title: "Des compagnons qui grandissent avec toi",
-    creatures_lead: "Dix des 493 créatures du jeu, chacune en trois stades d'évolution : à toi de découvrir les autres en explorant.",
+    creatures_lead: "Dix des 493 créatures du jeu, chacune en trois stades d'évolution\u{a0}: à toi de découvrir les autres en explorant.",
     companion_title: "Essaie avec Fernu",
-    companion_text: "Une seule main suffit : touche les boutons pour gagner sa confiance et le faire évoluer.",
+    companion_text: "Une seule main suffit\u{a0}: touche les boutons pour gagner sa confiance et le faire évoluer.",
     pet: "Caresser",
     evolve: "Faire évoluer",
     bond: "Lien",
@@ -333,7 +333,7 @@ pub static FR: Texts = Texts {
 
     access_eyebrow: "Accessibilité",
     access_title: "Pensé avec et pour les personnes hémiplégiques",
-    access_lead: "L'accessibilité n'est pas une option cachée dans un menu : c'est la manière dont tout le jeu est construit.",
+    access_lead: "L'accessibilité n'est pas une option cachée dans un menu\u{a0}: c'est la manière dont tout le jeu est construit.",
     access: [
         (
             "Une seule main",
@@ -349,7 +349,7 @@ pub static FR: Texts = Texts {
         ),
         (
             "Gestes simples",
-            "Toucher et glisser, c'est tout : pas de pincement ni de geste à plusieurs doigts.",
+            "Toucher et glisser, c'est tout\u{a0}: pas de pincement ni de geste à plusieurs doigts.",
         ),
         (
             "Grandes cibles",
@@ -361,19 +361,19 @@ pub static FR: Texts = Texts {
         ),
         (
             "Retours multisensoriels",
-            "Vibrations, sons et repères visuels confirment chaque action ; une voix peut lire les textes.",
+            "Vibrations, sons et repères visuels confirment chaque action\u{a0}; une voix peut lire les textes.",
         ),
         (
             "Sauvegarde continue",
-            "Le jeu enregistre chaque étape : des sessions courtes, sans rien perdre.",
+            "Le jeu enregistre chaque étape\u{a0}: des sessions courtes, sans rien perdre.",
         ),
         (
             "Balayage par contacteur",
-            "Les boutons s'allument tour à tour et la voix les nomme : un seul grand bouton suffit pour tout choisir.",
+            "Les boutons s'allument tour à tour et la voix les nomme\u{a0}: un seul grand bouton suffit pour tout choisir.",
         ),
         (
             "Un appui suffit",
-            "« Jusqu'au bout » joue tout un combat, « Jusqu'à l'amitié » gagne une confiance : un appui au lieu de dix.",
+            "«\u{a0}Jusqu'au bout\u{a0}» joue tout un combat, «\u{a0}Jusqu'à l'amitié\u{a0}» gagne une confiance\u{a0}: un appui au lieu de dix.",
         ),
         (
             "Peu de boutons à la fois",
@@ -381,7 +381,7 @@ pub static FR: Texts = Texts {
         ),
         (
             "Doux, normal ou difficile",
-            "Trois modes de jeu ; l'attaque la plus forte vient en premier, son efficacité écrite dessus.",
+            "Trois modes de jeu\u{a0}; l'attaque la plus forte vient en premier, son efficacité écrite dessus.",
         ),
         (
             "Rappel de pause",
@@ -435,7 +435,7 @@ pub static FR: Texts = Texts {
 
     tech_eyebrow: "Technologie",
     tech_title: "Unity pour les yeux, Rust pour le cœur",
-    tech_lead: "Chacun fait ce qu'il fait le mieux : Unity affiche le monde, Rust décide de tout ce qui s'y passe.",
+    tech_lead: "Chacun fait ce qu'il fait le mieux\u{a0}: Unity affiche le monde, Rust décide de tout ce qui s'y passe.",
     layers: [
         (
             "Unity",
@@ -455,7 +455,7 @@ pub static FR: Texts = Texts {
         (
             "Swift",
             "Couche iOS",
-            "La partie iOS est écrite en Swift : intégration au système, retours haptiques et build iOS.",
+            "La partie iOS est écrite en Swift\u{a0}: intégration au système, retours haptiques et build iOS.",
         ),
         (
             "Android",
@@ -464,7 +464,7 @@ pub static FR: Texts = Texts {
         ),
     ],
     tech_note_title: "Validé par un prototype d'abord",
-    tech_note: "Unity est pensé autour de C#. Utiliser Rust à la place passe par une intégration native : elle sera validée tôt sur iOS et Android (cycle de vie, performances, débogage, compilation) avant d'aller plus loin.",
+    tech_note: "Unity est pensé autour de C#. Utiliser Rust à la place passe par une intégration native\u{a0}: elle sera validée tôt sur iOS et Android (cycle de vie, performances, débogage, compilation) avant d'aller plus loin.",
     rules: [
         ("C++", "Interdit"),
         ("C#", "Interdit pour le code de jeu"),
@@ -473,14 +473,14 @@ pub static FR: Texts = Texts {
 
     roadmap_eyebrow: "Feuille de route",
     roadmap_title: "Petit d'abord, solide ensuite",
-    roadmap_lead: "Pas de centaines de créatures d'un coup : un prototype jouable minimal, puis on grandit.",
+    roadmap_lead: "Pas de centaines de créatures d'un coup\u{a0}: un prototype jouable minimal, puis on grandit.",
     now: "En cours",
     next: "Ensuite",
     later: "Plus tard",
     phases: [
         (
             "Prototype technique",
-            "Unity et Rust qui se parlent sur iOS et Android : cycle de vie, performances, débogage.",
+            "Unity et Rust qui se parlent sur iOS et Android\u{a0}: cycle de vie, performances, débogage.",
         ),
         (
             "Prototype jouable minimal",
@@ -504,39 +504,39 @@ pub static FR: Texts = Texts {
     faq_title: "Questions fréquentes",
     faq: [
         (
-            "Quand sort KORU ?",
+            "Quand sort KORU\u{a0}?",
             "KORU est en développement. Le prototype passe d'abord, la date de sortie sera annoncée ici.",
         ),
         (
-            "Sur quels appareils ?",
+            "Sur quels appareils\u{a0}?",
             "Sur iPhone et iPad (iOS) et sur les téléphones et tablettes Android.",
         ),
         (
-            "Faut-il les deux mains pour jouer ?",
+            "Faut-il les deux mains pour jouer\u{a0}?",
             "Non. Tout le jeu se joue avec une seule main, gauche ou droite, et l'interface s'adapte à ton côté.",
         ),
         (
-            "Y a-t-il des actions chronométrées ?",
+            "Y a-t-il des actions chronométrées\u{a0}?",
             "Aucune. Les combats sont au tour par tour et tu peux mettre le jeu en pause à tout moment.",
         ),
         (
-            "Le jeu sera-t-il gratuit ?",
+            "Le jeu sera-t-il gratuit\u{a0}?",
             "Le modèle économique n'est pas encore décidé. Il sera annoncé clairement avant le lancement.",
         ),
         (
-            "En quelles langues ?",
+            "En quelles langues\u{a0}?",
             "En français, en anglais et en espagnol dès le lancement.",
         ),
         (
-            "Comment suivre le projet ?",
-            "Installe ce site sur ton écran d'accueil : il fonctionne hors ligne et affiche les nouveautés à chaque ouverture.",
+            "Comment suivre le projet\u{a0}?",
+            "Installe ce site sur ton écran d'accueil\u{a0}: il fonctionne hors ligne et affiche les nouveautés à chaque ouverture.",
         ),
     ],
 
     install_title: "Garde KORU dans ta poche",
     install_text: "Ce site s'installe comme une application et reste disponible hors ligne.",
-    install_ios: "Sur iPhone : bouton Partager, puis « Sur l'écran d'accueil ».",
-    install_android: "Sur Android : menu ⋮, puis « Installer l'application ».",
+    install_ios: "Sur iPhone\u{a0}: bouton Partager, puis «\u{a0}Sur l'écran d'accueil\u{a0}».",
+    install_android: "Sur Android\u{a0}: menu ⋮, puis «\u{a0}Installer l'application\u{a0}».",
 
     cta_title: "L'aventure commence bientôt",
     cta_text: "KORU arrive sur iOS et Android. Une seule main, ton rythme, tes créatures.",
@@ -554,7 +554,7 @@ pub static FR: Texts = Texts {
     footer_source: "Code source du site",
     footer_issues: "Signaler un problème",
     footer_built: "Site écrit en Rust avec Paquets",
-    footer_stack: "Jeu : Unity + Rust · iOS : Swift",
+    footer_stack: "Jeu\u{a0}: Unity + Rust · iOS\u{a0}: Swift",
     footer_offline: "Disponible hors ligne",
     footer_status: "Projet en développement",
     footer_rights: "Tous droits réservés.",
@@ -571,11 +571,11 @@ pub static FR: Texts = Texts {
     accessibility: LongPage {
         title: "Déclaration d'accessibilité",
         description: "Comment le site de KORU est rendu accessible, et comment nous signaler un problème.",
-        intro: "Le jeu KORU est conçu pour les personnes hémiplégiques. Son site suit la même exigence : il doit pouvoir être lu et utilisé d'une seule main, au clavier, avec un lecteur d'écran et sans animation.",
+        intro: "Le jeu KORU est conçu pour les personnes hémiplégiques. Son site suit la même exigence\u{a0}: il doit pouvoir être lu et utilisé d'une seule main, au clavier, avec un lecteur d'écran et sans animation.",
         sections: [
             (
                 "Notre objectif",
-                "Le site vise le niveau AA des règles WCAG 2.2 : contrastes élevés, textes redimensionnables, structure claire de titres et de repères, liens et boutons explicites.",
+                "Le site vise le niveau AA des règles WCAG 2.2\u{a0}: contrastes élevés, textes redimensionnables, structure claire de titres et de repères, liens et boutons explicites.",
             ),
             (
                 "Une seule main",
@@ -583,7 +583,7 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Animations",
-                "Le site est très animé, mais il respecte le réglage « réduire les animations » de ton appareil. Un bouton Animations permet aussi de tout mettre en pause, et ce choix est retenu.",
+                "Le site est très animé, mais il respecte le réglage «\u{a0}réduire les animations\u{a0}» de ton appareil. Un bouton Animations permet aussi de tout mettre en pause, et ce choix est retenu.",
             ),
             (
                 "Clavier et lecteurs d'écran",
@@ -591,13 +591,13 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Nous signaler un problème",
-                "Si une partie du site te pose problème, ouvre un ticket sur le dépôt GitHub du projet : nous corrigerons au plus vite.",
+                "Si une partie du site te pose problème, ouvre un ticket sur le dépôt GitHub du projet\u{a0}: nous corrigerons au plus vite.",
             ),
         ],
     },
     privacy: LongPage {
         title: "Confidentialité",
-        description: "Le site de KORU ne collecte aucune donnée personnelle : aucun cookie, aucun traceur, aucune mesure d'audience.",
+        description: "Le site de KORU ne collecte aucune donnée personnelle\u{a0}: aucun cookie, aucun traceur, aucune mesure d'audience.",
         intro: "Ce site n'a besoin de rien savoir de toi. Il ne collecte aucune donnée personnelle et ne contient aucun outil de suivi.",
         sections: [
             (
@@ -633,7 +633,7 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Hébergement",
-                "Application : Heroku (Salesforce, Inc.), San Francisco, États-Unis. Version statique : GitHub Pages (GitHub, Inc.), San Francisco, États-Unis.",
+                "Application\u{a0}: Heroku (Salesforce, Inc.), San Francisco, États-Unis. Version statique\u{a0}: GitHub Pages (GitHub, Inc.), San Francisco, États-Unis.",
             ),
             (
                 "Propriété intellectuelle",
@@ -645,7 +645,7 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Projet en développement",
-                "Les informations présentées décrivent un jeu en cours de création : fonctionnalités, visuels et calendrier peuvent évoluer.",
+                "Les informations présentées décrivent un jeu en cours de création\u{a0}: fonctionnalités, visuels et calendrier peuvent évoluer.",
             ),
         ],
     },
@@ -657,9 +657,9 @@ pub static FR: Texts = Texts {
     play_nav: "Jouer",
     play_cta: "Jouer au prototype",
     play_title: "Prototype jouable",
-    play_description: "Joue au prototype de KORU dans ton navigateur, d'une seule main : explore, apaise, lie-toi d'amitié avec des créatures et fais-les évoluer.",
-    play_intro: "Le vrai cœur du jeu, écrit en Rust, tourne ici dans ton navigateur : le même code que les futures versions iOS et Android. Tout se joue d'une main, sans chrono, et la partie s'enregistre toute seule.",
-    play_note: "Prototype en développement : les graphismes du jeu final seront en 3D et en 2D avec Unity.",
+    play_description: "Joue au prototype de KORU dans ton navigateur, d'une seule main\u{a0}: explore, apaise, lie-toi d'amitié avec des créatures et fais-les évoluer.",
+    play_intro: "Le vrai cœur du jeu, écrit en Rust, tourne ici dans ton navigateur\u{a0}: le même code que les futures versions iOS et Android. Tout se joue d'une main, sans chrono, et la partie s'enregistre toute seule.",
+    play_note: "Prototype en développement\u{a0}: les graphismes du jeu final seront en 3D et en 2D avec Unity.",
     play_level: "niv.",
     play_energy: "Énergie",
     play_trust: "Confiance",
@@ -672,22 +672,22 @@ pub static FR: Texts = Texts {
     play_new: "Nouvelle partie",
     play_confirm: "Toucher encore pour confirmer",
     play_new_game: "Une nouvelle aventure commence au campement.",
-    play_welcome_back: "Bon retour ! Ta partie a été retrouvée.",
-    play_all_done: "Toutes les quêtes du prototype sont accomplies. Bravo !",
+    play_welcome_back: "Bon retour\u{a0}! Ta partie a été retrouvée.",
+    play_all_done: "Toutes les quêtes du prototype sont accomplies. Bravo\u{a0}!",
     play_creatures: "Mes créatures",
     play_refuge: "Refuge",
     play_bestiary: "Bestiaire",
     play_seen: "Vue",
     play_friend: "Amie",
     play_owned: "avec toi",
-    play_refuge_empty: "Le refuge est vide : tes nouveaux amis y viendront quand l'équipe est complète.",
+    play_refuge_empty: "Le refuge est vide\u{a0}: tes nouveaux amis y viendront quand l'équipe est complète.",
     play_settings: "Réglages d'accessibilité",
     play_world: "Le monde de KORU en 3D",
     play_hint: "Touche le sol ou pousse le joystick pour marcher, une créature pour la rencontrer, un objet pour le ramasser.",
     play_move: "Se déplacer",
     gallery_eyebrow: "Aperçu 3D",
     gallery_title: "Le monde de KORU en 3D",
-    gallery_lead: "Ces images sont dessinées par le même code Rust que le jeu : le monde ouvert, ses forêts, son ruisseau, sa faune et ses créatures, avec leur lumière et leur brume.",
+    gallery_lead: "Ces images sont dessinées par le même code Rust que le jeu\u{a0}: le monde ouvert, ses forêts, son ruisseau, sa faune et ses créatures, avec leur lumière et leur brume.",
     gallery_battle: "Un combat dans la prairie",
     gallery_stream: "Le long du ruisseau",
     gallery_world: "Le monde vu du ciel",
@@ -1605,6 +1605,27 @@ mod tests {
         assert_eq!(pick_lang("de-DE,en;q=0.5,fr;q=0.8"), Lang::Fr);
         assert_eq!(pick_lang(""), Lang::Fr);
         assert_eq!(pick_lang("ja"), Lang::Fr);
+    }
+
+    /// French punctuation that takes a space before it (or « after) takes one that does
+    /// not break: no colon or question mark alone at the start of a line on a phone.
+    #[test]
+    fn french_punctuation_holds() {
+        let needles: Vec<String> = [':', '!', '?', ';', '»']
+            .iter()
+            .map(|c| format!(" {c}"))
+            .chain(std::iter::once(format!("«{}", ' ')))
+            .collect();
+        let code = include_str!("i18n.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or_default();
+        for line in code.lines().filter(|l| !l.trim_start().starts_with("//")) {
+            for (i, part) in line.split('"').enumerate() {
+                let bad = i % 2 == 1 && needles.iter().any(|n| part.contains(n.as_str()));
+                assert!(!bad, "{line}");
+            }
+        }
     }
 
     #[test]

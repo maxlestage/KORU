@@ -200,7 +200,7 @@ pub fn place_story(p: PlaceId, lang: Lang) -> &'static str {
         lang,
         match p {
             PlaceId::Camp => [
-                "Un feu doux, des couvertures : ici, tout le monde se repose.",
+                "Un feu doux, des couvertures\u{a0}: ici, tout le monde se repose.",
                 "A gentle fire and blankets: here, everyone rests.",
                 "Un fuego suave y mantas: aquí todos descansan.",
             ],
@@ -235,7 +235,7 @@ pub fn place_story(p: PlaceId, lang: Lang) -> &'static str {
                 "Mil luciérnagas bailan sobre el agua tranquila. Aquí se puede descansar.",
             ],
             PlaceId::Summit => [
-                "Tout est là-haut : les nuages, le ciel et toi.",
+                "Tout est là-haut\u{a0}: les nuages, le ciel et toi.",
                 "Everything is up here: the clouds, the sky and you.",
                 "Todo está aquí arriba: las nubes, el cielo y tú.",
             ],
@@ -282,7 +282,7 @@ pub fn species_story(s: SpeciesId, lang: Lang) -> &'static str {
                 "Planea sobre las islas y descubre pasajes ocultos.",
             ],
             SpeciesId::Glimmi => [
-                "Un papillon de nuit aux ailes de lanterne : il danse au-dessus du lac.",
+                "Un papillon de nuit aux ailes de lanterne\u{a0}: il danse au-dessus du lac.",
                 "A moth with lantern wings: it dances above the lake at night.",
                 "Una polilla con alas de farol: baila sobre el lago de noche.",
             ],
@@ -292,7 +292,7 @@ pub fn species_story(s: SpeciesId, lang: Lang) -> &'static str {
                 "Una nutria juguetona que se desliza por los guijarros del arroyo.",
             ],
             SpeciesId::Mousso => [
-                "Un hérisson couvert de mousse : sous ses pas, les champignons poussent.",
+                "Un hérisson couvert de mousse\u{a0}: sous ses pas, les champignons poussent.",
                 "A hedgehog covered in moss: mushrooms grow where it walks.",
                 "Un erizo cubierto de musgo: donde pisa, crecen setas.",
             ],
@@ -342,7 +342,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "auto_walk" => ["Avancer tout seul", "Walk on its own", "Avanzar solo"],
             "bag" => ["Sac", "Bag", "Bolsa"],
             "bag_empty" => [
-                "Ton sac est vide : ramasse ce qui brille par terre !",
+                "Ton sac est vide\u{a0}: ramasse ce qui brille par terre\u{a0}!",
                 "Your bag is empty: pick up what shines on the ground!",
                 "Tu bolsa está vacía: ¡recoge lo que brilla en el suelo!",
             ],
@@ -357,12 +357,12 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "badges" => ["Badges d'arène", "Arena badges", "Insignias de arena"],
             "adventure" => ["Ton aventure", "Your adventure", "Tu aventura"],
             "big_map_help" => [
-                "Touche un endroit : tu y vas tout seul.",
+                "Touche un endroit\u{a0}: tu y vas tout seul.",
                 "Touch a place: you walk there on your own.",
                 "Toca un lugar: vas allí solo.",
             ],
             "map" => [
-                "Carte des environs : touche un endroit pour y aller",
+                "Carte des environs\u{a0}: touche un endroit pour y aller",
                 "Map of the surroundings: touch a place to go there",
                 "Mapa de los alrededores: toca un lugar para ir allí",
             ],
@@ -384,7 +384,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "camera_further" => ["Éloigner la vue", "Move the view back", "Alejar la vista"],
             "favors" => ["Services demandés", "Favours asked", "Favores pedidos"],
             "break_time" => [
-                "☕ Tu joues depuis un moment : c'est le bon moment pour une pause. Étire doucement la main et le bras, bois un peu d'eau. La partie t'attend, rien ne se perd.",
+                "☕ Tu joues depuis un moment\u{a0}: c'est le bon moment pour une pause. Étire doucement la main et le bras, bois un peu d'eau. La partie t'attend, rien ne se perd.",
                 "☕ You have been playing for a while: a good moment for a break. Gently stretch your hand and arm, drink some water. The game waits for you, nothing is lost.",
                 "☕ Llevas un rato jugando: es buen momento para una pausa. Estira suavemente la mano y el brazo, bebe un poco de agua. La partida te espera, no se pierde nada.",
             ],
@@ -570,12 +570,12 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Colores más marcados y bordes nítidos.",
             ],
             K::Gentle => [
-                "Doux : les créatures sauvages jouent plus doucement. Difficile : des adversaires plus forts, qui frappent plus fort, mais une fois et demie plus de pièces.",
+                "Doux\u{a0}: les créatures sauvages jouent plus doucement. Difficile\u{a0}: des adversaires plus forts, qui frappent plus fort, mais une fois et demie plus de pièces.",
                 "Gentle: wild creatures play more gently. Hard: stronger opponents who hit harder, but one and a half times the coins.",
                 "Suave: las criaturas salvajes juegan con más suavidad. Difícil: rivales más fuertes que golpean más fuerte, pero una vez y media más monedas.",
             ],
             K::Scan => [
-                "Les boutons s'allument tour à tour : un seul grand bouton choisit celui qui brille. Rien à viser.",
+                "Les boutons s'allument tour à tour\u{a0}: un seul grand bouton choisit celui qui brille. Rien à viser.",
                 "Buttons light up one after another: one big button chooses the lit one. Nothing to aim at.",
                 "Los botones se iluminan uno tras otro: un solo botón grande elige el iluminado. Nada que apuntar.",
             ],
@@ -585,12 +585,12 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Cuánto tiempo queda iluminado cada botón.",
             ],
             K::Detail => [
-                "Moins de décor : un écran plus calme et un téléphone moins sollicité.",
+                "Moins de décor\u{a0}: un écran plus calme et un téléphone moins sollicité.",
                 "Less scenery: a calmer screen and a lighter load for the phone.",
                 "Menos paisaje: una pantalla más tranquila y menos carga para el teléfono.",
             ],
             K::ReadAloud => [
-                "Une voix lit ce qui se passe : les paroles des gens, les combats, les découvertes.",
+                "Une voix lit ce qui se passe\u{a0}: les paroles des gens, les combats, les découvertes.",
                 "A voice reads what happens: what people say, battles, discoveries.",
                 "Una voz lee lo que pasa: lo que dice la gente, los combates, los descubrimientos.",
             ],
@@ -814,9 +814,11 @@ pub fn favors(game: &Game, lang: Lang) -> Vec<String> {
             let ready = have >= count;
             match (lang, ready) {
                 (Lang::Fr, false) => {
-                    format!("{name}, à {place} : {count} × {what} ({have}/{count})")
+                    format!("{name}, à {place}\u{a0}: {count} × {what} ({have}/{count})")
                 }
-                (Lang::Fr, true) => format!("{name}, à {place} : {count} × {what} — prêt à donner"),
+                (Lang::Fr, true) => {
+                    format!("{name}, à {place}\u{a0}: {count} × {what} — prêt à donner")
+                }
                 (Lang::En, false) => {
                     format!("{name}, in {place}: {count} × {what} ({have}/{count})")
                 }
@@ -846,10 +848,13 @@ pub fn rival_team(battle: &crate::game::Battle, lang: Lang) -> Option<String> {
         if battle.duel.is_some() {
             pick(
                 lang,
-                ["Équipe adverse :", "Opponent's team:", "Equipo rival:"],
+                ["Équipe adverse\u{a0}:", "Opponent's team:", "Equipo rival:"],
             )
         } else {
-            pick(lang, ["Équipe de Kaï :", "Kaï's team:", "Equipo de Kaï:"])
+            pick(
+                lang,
+                ["Équipe de Kaï\u{a0}:", "Kaï's team:", "Equipo de Kaï:"],
+            )
         },
         dots.join(" ")
     ))
@@ -1079,7 +1084,7 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Hazte amigo de seis especies diferentes.",
             ],
             QuestId::HelpingHand => [
-                "Rends service à quelqu'un d'un village : parle à ses habitants.",
+                "Rends service à quelqu'un d'un village\u{a0}: parle à ses habitants.",
                 "Do a favour for someone in a village: talk to the people there.",
                 "Haz un favor a alguien de un pueblo: habla con sus habitantes.",
             ],
@@ -1114,12 +1119,12 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Hazte amigo de 12 especies diferentes.",
             ],
             QuestId::Journal25 => [
-                "Lie-toi d'amitié avec 25 espèces : cherche plus loin, dans les Terres sauvages.",
+                "Lie-toi d'amitié avec 25 espèces\u{a0}: cherche plus loin, dans les Terres sauvages.",
                 "Befriend 25 species: look further, in the Wild Lands.",
                 "Hazte amigo de 25 especies: busca más lejos, en las Tierras salvajes.",
             ],
             QuestId::Journal50 => [
-                "Lie-toi d'amitié avec 50 espèces : plonge aussi, des créatures vivent sous l'eau.",
+                "Lie-toi d'amitié avec 50 espèces\u{a0}: plonge aussi, des créatures vivent sous l'eau.",
                 "Befriend 50 species: dive too, some creatures live under water.",
                 "Hazte amigo de 50 especies: bucea también, hay criaturas bajo el agua.",
             ],
@@ -1129,7 +1134,7 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Hazte amigo de 100 especies.",
             ],
             QuestId::Journal200 => [
-                "Lie-toi d'amitié avec 200 espèces : les plus rares se cachent loin du camp.",
+                "Lie-toi d'amitié avec 200 espèces\u{a0}: les plus rares se cachent loin du camp.",
                 "Befriend 200 species: the rarest hide far from camp.",
                 "Hazte amigo de 200 especies: las más raras se esconden lejos del campamento.",
             ],
@@ -1216,8 +1221,9 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 .map(|l| item(l.item, lang))
                 .unwrap_or("?");
             format!(
-                "{} : {}",
+                "{}{}{}",
                 pick(lang, ["Ramasser", "Pick up", "Recoger"]),
+                colon(lang),
                 lower_first(what)
             )
         }
@@ -1282,8 +1288,9 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             pick(lang, ["Tendre la main", "Reach out", "Tender la mano"]).into()
         }
         Command::Befriend { item: Some(i) } => format!(
-            "{} : {}",
+            "{}{}{}",
             pick(lang, ["Offrir", "Offer", "Ofrecer"]),
+            colon(lang),
             lower_first(item(*i, lang))
         ),
         Command::Switch { slot } => format!(
@@ -1301,7 +1308,7 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 crate::data::Mount::Quad => ["le quad", "the quad", "el quad"],
             };
             if !game.mounts.contains(mount) {
-                let found: T3 = ["qui attend ici !", "waiting here!", "que espera aquí!"];
+                let found: T3 = ["qui attend ici\u{a0}!", "waiting here!", "que espera aquí!"];
                 let verb = pick(lang, ["Prendre", "Take", "Coger"]);
                 let what = pick(lang, what);
                 return match lang {
@@ -1317,9 +1324,9 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 (crate::data::Mount::Horse, false) => ["Monter", "Ride", "Montar"],
                 (_, false) => ["Prendre", "Take", "Coger"],
                 (crate::data::Mount::Horse, true) => {
-                    ["Changer : monter", "Change: ride", "Cambiar: montar"]
+                    ["Changer\u{a0}: monter", "Change: ride", "Cambiar: montar"]
                 }
-                (_, true) => ["Changer : prendre", "Change: take", "Cambiar: coger"],
+                (_, true) => ["Changer\u{a0}: prendre", "Change: take", "Cambiar: coger"],
             };
             format!(
                 "{} {} {}",
@@ -1425,7 +1432,7 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                     }
                 } else if left > 0 {
                     match lang {
-                        Lang::Fr => format!("👑 {who}, champion·ne : encore {left} à battre"),
+                        Lang::Fr => format!("👑 {who}, champion·ne\u{a0}: encore {left} à battre"),
                         Lang::En => format!("👑 {who}, the champion: {left} more to beat"),
                         Lang::Es => format!("👑 {who}, campeón: faltan {left}"),
                     }
@@ -1483,15 +1490,17 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 )
             }
         }
-        Command::Together { on: true } => {
-            pick(lang, ["Tous ensemble !", "All together!", "¡Todos juntos!"]).into()
-        }
+        Command::Together { on: true } => pick(
+            lang,
+            ["Tous ensemble\u{a0}!", "All together!", "¡Todos juntos!"],
+        )
+        .into(),
         Command::Together { on: false } => {
             pick(lang, ["Un seul à la fois", "One at a time", "Uno a la vez"]).into()
         }
         Command::Lead { slot } => format!(
             "{} {}",
-            pick(lang, ["En tête :", "Lead:", "Al frente:"]),
+            pick(lang, ["En tête\u{a0}:", "Lead:", "Al frente:"]),
             creature(*slot)
         ),
         Command::Settings { .. } => pick(lang, ["Réglages", "Settings", "Ajustes"]).into(),
@@ -1507,8 +1516,9 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         }
         Command::Buy { item: i, .. } => {
             let mut label = format!(
-                "{} : {} · {} 🪙",
+                "{}{}{} · {} 🪙",
                 pick(lang, ["Acheter", "Buy", "Comprar"]),
+                colon(lang),
                 lower_first(item(*i, lang)),
                 i.price()
             );
@@ -1646,6 +1656,36 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
     }
 }
 
+/// A colon between a word and what follows: French puts a space before it, which must
+/// not break (the colon alone at the start of a line).
+fn colon(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Fr => "\u{a0}: ",
+        _ => ": ",
+    }
+}
+
+/// One thing of the bag, with its article: « une baie douce », “a sweet berry”, «una baya
+/// dulce». Every name is feminine in French and Spanish.
+pub fn one_item(i: ItemId, lang: Lang) -> String {
+    let name = lower_first(item(i, lang));
+    match lang {
+        Lang::Fr => format!("une {name}"),
+        Lang::Es => format!("una {name}"),
+        Lang::En if name.starts_with(['a', 'e', 'i', 'o', 'u']) => format!("an {name}"),
+        Lang::En => format!("a {name}"),
+    }
+}
+
+/// Some things of the bag: one with its article, or how many.
+fn items(count: u16, i: ItemId, lang: Lang) -> String {
+    if count == 1 {
+        one_item(i, lang)
+    } else {
+        format!("{count} × {}", lower_first(item(i, lang)))
+    }
+}
+
 fn lower_first(s: &str) -> String {
     let mut chars = s.chars();
     match chars.next() {
@@ -1684,17 +1724,17 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             }
         }
         Event::Found { item: i, count } => match lang {
-            Lang::Fr => format!("Tu trouves {count} × {}.", lower_first(item(*i, lang))),
-            Lang::En => format!("You find {count} × {}.", lower_first(item(*i, lang))),
-            Lang::Es => format!("Encuentras {count} × {}.", lower_first(item(*i, lang))),
+            Lang::Fr => format!("Tu trouves {}.", items(*count, *i, lang)),
+            Lang::En => format!("You find {}.", items(*count, *i, lang)),
+            Lang::Es => format!("Encuentras {}.", items(*count, *i, lang)),
         },
         Event::RivalSends { species: s, stage, level, duel: true } => match lang {
-            Lang::Fr => format!("Ton adversaire envoie {} (niv. {level}) !", name(*s, *stage)),
+            Lang::Fr => format!("Ton adversaire envoie {} (niv. {level})\u{a0}!", name(*s, *stage)),
             Lang::En => format!("Your opponent sends out {} (lv. {level})!", name(*s, *stage)),
             Lang::Es => format!("¡Tu rival saca a {} (nv. {level})!", name(*s, *stage)),
         },
         Event::RivalSends { species: s, stage, level, .. } => match lang {
-            Lang::Fr => format!("Kaï envoie {} (niv. {level}) !", name(*s, *stage)),
+            Lang::Fr => format!("Kaï envoie {} (niv. {level})\u{a0}!", name(*s, *stage)),
             Lang::En => format!("Kaï sends out {} (lv. {level})!", name(*s, *stage)),
             Lang::Es => format!("¡Kaï saca a {} (nv. {level})!", name(*s, *stage)),
         },
@@ -1707,18 +1747,18 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             };
             let what = pick(lang, what);
             match lang {
-                Lang::Fr => format!("{} Tu as trouvé {what} ! Il est à toi maintenant.", mount_icon(*mount)),
+                Lang::Fr => format!("{} Tu as trouvé {what}\u{a0}! Il est à toi maintenant.", mount_icon(*mount)),
                 Lang::En => format!("{} You found {what}! It's yours now.", mount_icon(*mount)),
                 Lang::Es => format!("{} ¡Has encontrado {what}! Ahora es tuyo.", mount_icon(*mount)),
             }
         }
         Event::Bumped { species: s } => match lang {
-            Lang::Fr => format!("💥 Tu percutes {} ! Il veut se battre.", name(*s, 0)),
+            Lang::Fr => format!("💥 Tu percutes {}\u{a0}! Il veut se battre.", name(*s, 0)),
             Lang::En => format!("💥 You bump into {}! It wants to fight.", name(*s, 0)),
             Lang::Es => format!("💥 ¡Chocas con {}! Quiere pelear.", name(*s, 0)),
         },
         Event::Encounter { species: s, level } => match lang {
-            Lang::Fr => format!("{} (niv. {level}) s'approche, curieux !", name(*s, 0)),
+            Lang::Fr => format!("{} (niv. {level}) s'approche, curieux\u{a0}!", name(*s, 0)),
             Lang::En => format!("{} (lv. {level}) comes closer, curious!", name(*s, 0)),
             Lang::Es => format!("¡{} (nv. {level}) se acerca, curioso!", name(*s, 0)),
         },
@@ -1727,18 +1767,18 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             let on = (*side != Side::Ally).then(|| name(*target, *target_stage));
             let mut text = match (lang, on) {
                 // The others of the team lend a hand to the one in front.
-                (Lang::Fr, None) if *helper => format!("{} donne un coup de pouce : {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::Fr, None) if *helper => format!("{} donne un coup de pouce\u{a0}: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
                 (Lang::En, None) if *helper => format!("{} lends a hand: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
                 (Lang::Es, None) if *helper => format!("{} echa una mano: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
                 (Lang::Fr, None) => format!("{} utilise {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
                 (Lang::En, None) => format!("{} uses {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
                 (Lang::Es, None) => format!("{} usa {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
-                (Lang::Fr, Some(t)) => format!("{} vise {t} : {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
+                (Lang::Fr, Some(t)) => format!("{} vise {t}\u{a0}: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
                 (Lang::En, Some(t)) => format!("{} aims at {t}: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
                 (Lang::Es, Some(t)) => format!("{} apunta a {t}: {} (−{damage}).", who(*side, *s, *stage), move_name(*mv, lang)),
             };
             match effect {
-                Effect::Strong => text.push_str(pick(lang, [" C'est très efficace !", " It's very effective!", " ¡Es muy eficaz!"])),
+                Effect::Strong => text.push_str(pick(lang, [" C'est très efficace\u{a0}!", " It's very effective!", " ¡Es muy eficaz!"])),
                 Effect::Weak => text.push_str(pick(lang, [" Peu efficace.", " Not very effective.", " Poco eficaz."])),
                 Effect::Normal => {}
             }
@@ -1758,7 +1798,7 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Es => format!("{} se pone a cubierto.", who(*side, *s, *stage)),
         },
         Event::Tired { side, species: s, stage } => match (side, lang) {
-            (Side::Wild, Lang::Fr) => format!("{} est fatigué et se pose. Tends-lui la main !", name(*s, *stage)),
+            (Side::Wild, Lang::Fr) => format!("{} est fatigué et se pose. Tends-lui la main\u{a0}!", name(*s, *stage)),
             (Side::Wild, Lang::En) => format!("{} is tired and settles down. Reach out to it!", name(*s, *stage)),
             (Side::Wild, Lang::Es) => format!("{} está cansado y se sienta. ¡Tiéndele la mano!", name(*s, *stage)),
             (Side::Rival, Lang::Fr) => format!("{} est fatigué et retourne auprès de Kaï.", who(*side, *s, *stage)),
@@ -1778,13 +1818,13 @@ pub fn describe(event: &Event, lang: Lang) -> String {
                 Lang::Es => format!("Confianza +{gain} ({value}/100)."),
             };
             if *favorite {
-                text.push_str(pick(lang, [" C'est sa baie préférée !", " It's its favourite berry!", " ¡Es su baya favorita!"]));
+                text.push_str(pick(lang, [" C'est sa baie préférée\u{a0}!", " It's its favourite berry!", " ¡Es su baya favorita!"]));
             }
             text
         }
         Event::Befriended { species: s, to_refuge } => {
             let mut text = match lang {
-                Lang::Fr => format!("💚 {} choisit de te suivre !", name(*s, 0)),
+                Lang::Fr => format!("💚 {} choisit de te suivre\u{a0}!", name(*s, 0)),
                 Lang::En => format!("💚 {} chooses to follow you!", name(*s, 0)),
                 Lang::Es => format!("💚 ¡{} decide seguirte!", name(*s, 0)),
             };
@@ -1794,17 +1834,17 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             text
         }
         Event::Calmed { xp } => match lang {
-            Lang::Fr => format!("Bien joué ! +{xp} d'expérience."),
+            Lang::Fr => format!("Bien joué\u{a0}! +{xp} d'expérience."),
             Lang::En => format!("Well played! +{xp} experience."),
             Lang::Es => format!("¡Bien jugado! +{xp} de experiencia."),
         },
         Event::LevelUp { species: s, stage, level } => match lang {
-            Lang::Fr => format!("⭐ {} passe au niveau {level} !", name(*s, *stage)),
+            Lang::Fr => format!("⭐ {} passe au niveau {level}\u{a0}!", name(*s, *stage)),
             Lang::En => format!("⭐ {} reaches level {level}!", name(*s, *stage)),
             Lang::Es => format!("⭐ ¡{} sube al nivel {level}!", name(*s, *stage)),
         },
         Event::Learned { species: s, stage, mv } => match lang {
-            Lang::Fr => format!("{} apprend {} !", name(*s, *stage), move_name(*mv, lang)),
+            Lang::Fr => format!("{} apprend {}\u{a0}!", name(*s, *stage), move_name(*mv, lang)),
             Lang::En => format!("{} learns {}!", name(*s, *stage), move_name(*mv, lang)),
             Lang::Es => format!("¡{} aprende {}!", name(*s, *stage), move_name(*mv, lang)),
         },
@@ -1814,32 +1854,32 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Es => format!("🌱 {} está listo para evolucionar, cuando quieras.", name(*s, *stage)),
         },
         Event::Evolved { species: s, from, to, .. } => match lang {
-            Lang::Fr => format!("🌟 {} devient {} !", name(*s, *from), name(*s, *to)),
+            Lang::Fr => format!("🌟 {} devient {}\u{a0}!", name(*s, *from), name(*s, *to)),
             Lang::En => format!("🌟 {} becomes {}!", name(*s, *from), name(*s, *to)),
             Lang::Es => format!("🌟 ¡{} se convierte en {}!", name(*s, *from), name(*s, *to)),
         },
         Event::ItemUsed { item: ItemId::AwakeningSeed, species: s, stage, .. } => match lang {
-            Lang::Fr => format!("🌱 {} croque la graine d'éveil et sent une force nouvelle !", name(*s, *stage)),
+            Lang::Fr => format!("🌱 {} croque la graine d'éveil et sent une force nouvelle\u{a0}!", name(*s, *stage)),
             Lang::En => format!("🌱 {} nibbles the awakening seed and feels new strength!", name(*s, *stage)),
             Lang::Es => format!("🌱 ¡{} mordisquea la semilla del despertar y siente una fuerza nueva!", name(*s, *stage)),
         },
         Event::ItemUsed { item: i, species: s, stage, healed } => match lang {
-            Lang::Fr => format!("{} boit {} (+{healed}).", name(*s, *stage), lower_first(item(*i, lang))),
+            Lang::Fr => format!("{} boit la {} (+{healed}).", name(*s, *stage), lower_first(item(*i, lang))),
             Lang::En => format!("{} drinks the {} (+{healed}).", name(*s, *stage), lower_first(item(*i, lang))),
-            Lang::Es => format!("{} bebe {} (+{healed}).", name(*s, *stage), lower_first(item(*i, lang))),
+            Lang::Es => format!("{} bebe la {} (+{healed}).", name(*s, *stage), lower_first(item(*i, lang))),
         },
         Event::Gained { item: i, count } => match lang {
-            Lang::Fr => format!("🎁 Tu reçois {count} × {}.", lower_first(item(*i, lang))),
-            Lang::En => format!("🎁 You receive {count} × {}.", lower_first(item(*i, lang))),
-            Lang::Es => format!("🎁 Recibes {count} × {}.", lower_first(item(*i, lang))),
+            Lang::Fr => format!("🎁 Tu reçois {}.", items(*count, *i, lang)),
+            Lang::En => format!("🎁 You receive {}.", items(*count, *i, lang)),
+            Lang::Es => format!("🎁 Recibes {}.", items(*count, *i, lang)),
         },
         Event::Switched { species: s, stage } => match lang {
-            Lang::Fr => format!("À toi, {} !", name(*s, *stage)),
+            Lang::Fr => format!("À toi, {}\u{a0}!", name(*s, *stage)),
             Lang::En => format!("Your turn, {}!", name(*s, *stage)),
             Lang::Es => format!("¡Te toca, {}!", name(*s, *stage)),
         },
         Event::Together { on: true } => pick(lang, [
-            "Toute l'équipe joue ensemble !",
+            "Toute l'équipe joue ensemble\u{a0}!",
             "The whole team plays together!",
             "¡Todo el equipo juega junto!",
         ])
@@ -1859,7 +1899,7 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             };
             match lang {
                 Lang::Fr => format!(
-                    "{} Tu {} ! Ton équipe file se reposer ; elle revient dès que tu descends.",
+                    "{} Tu {}\u{a0}! Ton équipe file se reposer\u{a0}; elle revient dès que tu descends.",
                     mount_icon(*mount),
                     what[0]
                 ),
@@ -1876,13 +1916,13 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             }
         }
         Event::GotOff => pick(lang, [
-            "Tu descends. Ton équipe te rejoint !",
+            "Tu descends. Ton équipe te rejoint\u{a0}!",
             "You get off. Your team joins you!",
             "Bajas. ¡Tu equipo se une a ti!",
         ])
         .into(),
         Event::Dived => pick(lang, [
-            "🌊 Tu plonges… Quelque chose bouge dans l'eau bleue !",
+            "🌊 Tu plonges… Quelque chose bouge dans l'eau bleue\u{a0}!",
             "🌊 You dive… Something moves in the blue water!",
             "🌊 Te sumerges… ¡Algo se mueve en el agua azul!",
         ])
@@ -1906,7 +1946,7 @@ pub fn describe(event: &Event, lang: Lang) -> String {
         ])
         .into(),
         Event::AllTired => pick(lang, [
-            "Toute l'équipe est fatiguée : retour au campement pour se reposer. Rien n'est perdu.",
+            "Toute l'équipe est fatiguée\u{a0}: retour au campement pour se reposer. Rien n'est perdu.",
             "The whole team is tired: back to camp for a rest. Nothing is lost.",
             "Todo el equipo está cansado: de vuelta al campamento a descansar. No se pierde nada.",
         ])
@@ -1918,17 +1958,18 @@ pub fn describe(event: &Event, lang: Lang) -> String {
         ])
         .into(),
         Event::Petted { species: s, stage, bond } => match lang {
-            Lang::Fr => format!("💛 {} se blottit contre toi. Lien : {bond}/100.", name(*s, *stage)),
+            Lang::Fr => format!("💛 {} se blottit contre toi. Lien\u{a0}: {bond}/100.", name(*s, *stage)),
             Lang::En => format!("💛 {} snuggles up to you. Bond: {bond}/100.", name(*s, *stage)),
             Lang::Es => format!("💛 {} se acurruca contigo. Vínculo: {bond}/100.", name(*s, *stage)),
         },
         Event::QuestStarted { quest } => format!(
-            "📜 {} : {}",
+            "📜 {}{}{}",
             quest_title(*quest, lang),
+            colon(lang),
             quest_goal(*quest, lang)
         ),
         Event::QuestCompleted { quest } => match lang {
-            Lang::Fr => format!("🏅 Quête accomplie : {} !", quest_title(*quest, lang)),
+            Lang::Fr => format!("🏅 Quête accomplie\u{a0}: {}\u{a0}!", quest_title(*quest, lang)),
             Lang::En => format!("🏅 Quest complete: {}!", quest_title(*quest, lang)),
             Lang::Es => format!("🏅 Misión cumplida: ¡{}!", quest_title(*quest, lang)),
         },
@@ -1950,7 +1991,7 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             stage,
             stowed: true,
         } => match lang {
-            Lang::Fr => format!("{} est rangé : il ne te suit plus, mais viendra se battre.", name(*s, *stage)),
+            Lang::Fr => format!("{} est rangé\u{a0}: il ne te suit plus, mais viendra se battre.", name(*s, *stage)),
             Lang::En => format!("{} is put away: it no longer follows you, but will come to fight.", name(*s, *stage)),
             Lang::Es => format!("{} está guardado: ya no te sigue, pero vendrá a luchar.", name(*s, *stage)),
         },
@@ -1960,7 +2001,7 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Es => format!("{} sale y te sigue.", name(*s, *stage)),
         },
         Event::Badge { badges } => match lang {
-            Lang::Fr => format!("🏅 Badge de l'arène gagné ! Tu en as {badges}."),
+            Lang::Fr => format!("🏅 Badge de l'arène gagné\u{a0}! Tu en as {badges}."),
             Lang::En => format!("🏅 Arena badge won! You have {badges}."),
             Lang::Es => format!("🏅 ¡Insignia de la arena ganada! Tienes {badges}."),
         },
@@ -1970,20 +2011,16 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Es => format!("🪙 +{coins} monedas."),
         },
         Event::Bought { item: i, coins } => match lang {
-            Lang::Fr => format!("Tu achètes {} pour {coins} pièces.", lower_first(item(*i, lang))),
-            Lang::En => format!("You buy {} for {coins} coins.", lower_first(item(*i, lang))),
-            Lang::Es => format!("Compras {} por {coins} monedas.", lower_first(item(*i, lang))),
+            Lang::Fr => format!("Tu achètes {} pour {coins} pièces.", one_item(*i, lang)),
+            Lang::En => format!("You buy {} for {coins} coins.", one_item(*i, lang)),
+            Lang::Es => format!("Compras {} por {coins} monedas.", one_item(*i, lang)),
         },
         Event::Sold {
             item: i,
             coins,
             count,
         } => {
-            let what = if *count > 1 {
-                format!("{count} × {}", lower_first(item(*i, lang)))
-            } else {
-                lower_first(item(*i, lang))
-            };
+            let what = items(*count, *i, lang);
             match lang {
                 Lang::Fr => format!("Tu vends {what}\u{a0}: +{coins} pièces."),
                 Lang::En => format!("You sell {what}: +{coins} coins."),
@@ -1995,11 +2032,7 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             coins,
             count,
         } => {
-            let what = if *count > 1 {
-                format!("{count} × {}", lower_first(item(*i, lang)))
-            } else {
-                lower_first(item(*i, lang))
-            };
+            let what = items(*count, *i, lang);
             match lang {
                 Lang::Fr => format!("Tu rends {what}\u{a0}: +{coins} pièces."),
                 Lang::En => format!("You give back {what}: +{coins} coins."),
@@ -2011,11 +2044,7 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             coins,
             count,
         } => {
-            let what = if *count > 1 {
-                format!("{count} × {}", lower_first(item(*i, lang)))
-            } else {
-                lower_first(item(*i, lang))
-            };
+            let what = items(*count, *i, lang);
             match lang {
                 Lang::Fr => format!("Tu rachètes {what}\u{a0}: −{coins} pièces."),
                 Lang::En => format!("You buy back {what}: −{coins} coins."),
@@ -2023,12 +2052,12 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             }
         }
         Event::JoinedTeam { species: s, stage } => match lang {
-            Lang::Fr => format!("{} rejoint l'équipe !", name(*s, *stage)),
+            Lang::Fr => format!("{} rejoint l'équipe\u{a0}!", name(*s, *stage)),
             Lang::En => format!("{} joins the team!", name(*s, *stage)),
             Lang::Es => format!("¡{} se une al equipo!", name(*s, *stage)),
         },
         Event::PathOpened { zone: z } => match lang {
-            Lang::Fr => format!("🗺️ Un nouveau chemin s'ouvre : {} !", zone(*z, lang)),
+            Lang::Fr => format!("🗺️ Un nouveau chemin s'ouvre\u{a0}: {}\u{a0}!", zone(*z, lang)),
             Lang::En => format!("🗺️ A new path opens: {}!", zone(*z, lang)),
             Lang::Es => format!("🗺️ Se abre un nuevo camino: ¡{}!", zone(*z, lang)),
         },
@@ -2348,6 +2377,57 @@ fn kin_story(i: u16, lang: Lang) -> &'static str {
 mod tests {
     use super::*;
 
+    /// One thing of the bag is told with its article, and a colon never breaks off.
+    #[test]
+    fn things_have_their_article_and_french_punctuation_holds() {
+        assert_eq!(one_item(ItemId::SweetBerry, Lang::Fr), "une baie douce");
+        assert_eq!(
+            one_item(ItemId::AwakeningSeed, Lang::En),
+            "an awakening seed"
+        );
+        assert_eq!(one_item(ItemId::Tea, Lang::En), "a herbal tea");
+        assert_eq!(one_item(ItemId::GreatTea, Lang::Es), "una gran infusión");
+        assert_eq!(items(3, ItemId::Tea, Lang::Fr), "3 × tisane");
+        let bought = crate::game::Event::Bought {
+            item: ItemId::SweetBerry,
+            coins: 10,
+        };
+        assert_eq!(
+            describe(&bought, Lang::Fr),
+            "Tu achètes une baie douce pour 10 pièces."
+        );
+        assert_eq!(
+            describe(&bought, Lang::En),
+            "You buy a sweet berry for 10 coins."
+        );
+        let game = Game::new(1);
+        let offer = crate::game::Command::Befriend {
+            item: Some(ItemId::SweetBerry),
+        };
+        assert_eq!(action(&offer, &game, Lang::Fr), "Offrir\u{a0}: baie douce");
+        assert_eq!(action(&offer, &game, Lang::En), "Offer: sweet berry");
+        // In the texts of the game (the site checks its own), French punctuation that takes a space
+        // before it (or « after) takes one that does not break.
+        let needles: Vec<String> = [':', '!', '?', ';', '»']
+            .iter()
+            .map(|c| format!(" {c}"))
+            .chain(std::iter::once(format!("«{}", ' ')))
+            .collect();
+        for (file, source) in [
+            ("text.rs", include_str!("text.rs")),
+            ("tales.rs", include_str!("tales.rs")),
+        ] {
+            let code = source.split("#[cfg(test)]").next().unwrap_or_default();
+            for line in code.lines().filter(|l| !l.trim_start().starts_with("//")) {
+                for (i, part) in line.split('"').enumerate() {
+                    // Odd parts are inside quotes (no line of these files escapes a quote).
+                    let bad = i % 2 == 1 && needles.iter().any(|n| part.contains(n.as_str()));
+                    assert!(!bad, "{file}: {line}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn the_voice_reads_sentences_not_pictures() {
         let events = [
@@ -2369,7 +2449,7 @@ mod tests {
         assert!(spoken(&events, Lang::Fr).starts_with("Tu plonges"));
         assert_eq!(spoken(&events[..1], Lang::Fr), "");
         assert_eq!(
-            speakable("⚔ Kaï envoie Braiso (niv. 9) !"),
+            speakable("⚔ Kaï envoie Braiso (niv. 9)\u{a0}!"),
             "Kaï envoie Braiso (niv. 9) !"
         );
         assert_eq!(
