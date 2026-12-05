@@ -528,6 +528,12 @@ html:has(.gworld.is-live) .firefly{display:none}
 .game .gbtn{min-height:calc(2.8rem * var(--gscale));font-size:calc(.76rem * var(--gscale))}
 .game .gbtn--main{min-height:calc(3.4rem * var(--gscale));font-size:calc(.84rem * var(--gscale))}
 .game .gmini,.game .gseg button{min-height:calc(2.3rem * var(--gscale));font-size:calc(.7rem * var(--gscale))}
+.game{--gtext:calc(var(--gscale) / 1.25)}
+.game .glog{font-size:calc(.95rem * var(--gtext))}
+.game .gquest,.game .gbagpanel,.game .gsetting{font-size:calc(1rem * var(--gtext))}
+.game .gpause__text{font-size:calc(1.05rem * var(--gtext))}
+.game .gsmall{font-size:calc(.8rem * var(--gtext))}
+.game .gname span,.game .gsetting__name span{font-size:calc(.85rem * var(--gtext))}
 .game[data-speed="slow"] .glog li.is-new{animation:type 2.4s steps(40) both}
 .game[data-speed="normal"] .glog li.is-new{animation:type 1.2s steps(40) both}
 .game[data-speed="fast"] .glog li.is-new{animation:type .5s steps(40) both}
