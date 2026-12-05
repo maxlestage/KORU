@@ -69,18 +69,7 @@ pub fn path_distance(x: f32, z: f32) -> f32 {
     best
 }
 
-/// The stream of the east, from upstream to downstream: from a spring under the cliffs,
-/// past the river's heart (never across a path), down to a pond in the south.
-const STREAM: [[f32; 2]; 8] = [
-    [46.0, 100.0],
-    [44.0, 86.0],
-    [39.5, 72.0],
-    [37.0, 60.0],
-    [38.0, 46.0],
-    [42.0, 32.0],
-    [46.5, 19.0],
-    [48.0, 11.0],
-];
+use koru_core::world::STREAM;
 
 /// Half the width of the stream's water (metres).
 pub const STREAM_HALF: f32 = 1.7;
@@ -90,31 +79,14 @@ pub const STREAM_HALF: f32 = 1.7;
 pub(crate) fn stream() -> &'static [([f32; 2], f32)] {
     static LINE: std::sync::OnceLock<Vec<([f32; 2], f32)>> = std::sync::OnceLock::new();
     LINE.get_or_init(|| {
-        let mut points = Vec::new();
-        let n = STREAM.len();
-        for i in 0..n - 1 {
-            let p0 = STREAM[i.saturating_sub(1)];
-            let (p1, p2) = (STREAM[i], STREAM[i + 1]);
-            let p3 = STREAM[(i + 2).min(n - 1)];
-            for k in 0..8 {
-                let t = k as f32 / 8.0;
-                let (t2, t3) = (t * t, t * t * t);
-                let f = |a: f32, b: f32, c: f32, d: f32| {
-                    0.5 * (2.0 * b
-                        + (c - a) * t
-                        + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2
-                        + (3.0 * b - a - 3.0 * c + d) * t3)
-                };
-                points.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
-            }
-        }
-        points.push(STREAM[n - 1]);
+        // The line itself is the game's (where one fishes); here, the height of its water.
+        let points = koru_core::world::stream_line();
         let mut level = f32::MAX;
         points
-            .into_iter()
+            .iter()
             .map(|p| {
                 level = level.min(land_height(p[0], p[1]) - 0.35);
-                (p, level)
+                (*p, level)
             })
             .collect()
     })

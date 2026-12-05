@@ -226,6 +226,7 @@ fn command_icon(command: &Command) -> &'static str {
         Command::Pet { .. } => "heart",
         Command::Evolve { .. } => "sparkles",
         Command::UseItem { .. } => "leaf",
+        Command::Fish => "fish",
         Command::Fight { .. } | Command::BackToBattle => "star",
         Command::Befriend { item: None } | Command::BefriendOn => "hand",
         Command::Befriend { .. } => "heart",
