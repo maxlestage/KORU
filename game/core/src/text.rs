@@ -810,28 +810,43 @@ pub fn favors(game: &Game, lang: Lang) -> Vec<String> {
                 .and_then(crate::story::settlement)
                 .map(|s| crate::tales::settlement(s.index, s.kind, lang))
                 .unwrap_or_default();
+            let place = at_place(place, lang);
             let what = item(it, lang).to_lowercase();
             let ready = have >= count;
             match (lang, ready) {
                 (Lang::Fr, false) => {
-                    format!("{name}, à {place}\u{a0}: {count} × {what} ({have}/{count})")
+                    format!("{name}, {place}\u{a0}: {count} × {what} ({have}/{count})")
                 }
                 (Lang::Fr, true) => {
-                    format!("{name}, à {place}\u{a0}: {count} × {what} — prêt à donner")
+                    format!("{name}, {place}\u{a0}: {count} × {what} — prêt à donner")
                 }
-                (Lang::En, false) => {
-                    format!("{name}, in {place}: {count} × {what} ({have}/{count})")
-                }
-                (Lang::En, true) => format!("{name}, in {place}: {count} × {what} — ready to give"),
-                (Lang::Es, false) => {
-                    format!("{name}, en {place}: {count} × {what} ({have}/{count})")
-                }
-                (Lang::Es, true) => {
-                    format!("{name}, en {place}: {count} × {what} — listo para dar")
-                }
+                (_, false) => format!("{name}, {place}: {count} × {what} ({have}/{count})"),
+                (Lang::En, true) => format!("{name}, {place}: {count} × {what} — ready to give"),
+                (Lang::Es, true) => format!("{name}, {place}: {count} × {what} — listo para dar"),
             }
         })
         .collect()
+}
+
+/// Where someone lives, after their name: « à Port-Koru », « dans un village », « à la
+/// maison de Lila »; “in a house alone”; «en una casa aislada».
+fn at_place(place: &str, lang: Lang) -> String {
+    let named = !["Un ", "Une ", "A ", "Una ", "La ", "The ", "El ", "L'"]
+        .iter()
+        .any(|a| place.starts_with(a));
+    let place = if named {
+        place.to_string()
+    } else {
+        lower_first(place)
+    };
+    match lang {
+        Lang::Fr if place.starts_with("un ") || place.starts_with("une ") => {
+            format!("dans {place}")
+        }
+        Lang::Fr => format!("à {place}"),
+        Lang::En => format!("in {place}"),
+        Lang::Es => format!("en {place}"),
+    }
 }
 
 /// In a battle against Kaï: his team, a full dot for each creature still to play, an
