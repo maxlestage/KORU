@@ -239,6 +239,12 @@ pub enum Command {
     },
     /// While scanning: back to tapping the buttons themselves.
     ScanStop,
+    /// While scanning: every setting, one button each (`key` none), or the values of one
+    /// of them. A switch alone reaches them all, without the settings screen.
+    ScanSettings {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<crate::settings::SettingKey>,
+    },
     /// While scanning: the voice names each button as it lights up (and reads what
     /// happens), or no longer. A switch alone reaches it, without the settings screen.
     ScanVoice {
@@ -605,6 +611,16 @@ pub struct BestiaryEntry {
     pub best_stage: u8,
 }
 
+/// Where the player is in the scanning settings, past the first page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "page", rename_all = "snake_case")]
+pub enum ScanPage {
+    /// Every setting, one button each.
+    All,
+    /// The values of one setting.
+    One { key: crate::settings::SettingKey },
+}
+
 /// What the player has met and done.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Journal {
@@ -675,6 +691,9 @@ pub struct Game {
     /// instead of the usual buttons.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub scan_menu: bool,
+    /// In the scanning settings: the list of every setting, or the values of one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan_page: Option<ScanPage>,
     /// The people helped (their favour done).
     #[serde(default)]
     pub helped: BTreeSet<u32>,
@@ -758,6 +777,7 @@ impl Game {
             travel: false,
             around: false,
             scan_menu: false,
+            scan_page: None,
             helped: BTreeSet::new(),
             favors_done: BTreeMap::new(),
             asked: BTreeSet::new(),
@@ -1720,6 +1740,18 @@ impl Game {
                     return Err(GameError::NotNow);
                 }
                 self.scan_menu = open;
+                self.scan_page = None;
+                return Ok(events);
+            }
+            Command::ScanSettings { key } => {
+                if !self.settings.scan || key == Some(crate::settings::SettingKey::Character) {
+                    return Err(GameError::NotNow);
+                }
+                self.scan_menu = true;
+                self.scan_page = Some(match key {
+                    None => ScanPage::All,
+                    Some(key) => ScanPage::One { key },
+                });
                 return Ok(events);
             }
             Command::ScanSpeed { ms, .. } => {
@@ -1746,10 +1778,16 @@ impl Game {
                 }
                 self.settings.scan = false;
                 self.scan_menu = false;
+                self.scan_page = None;
                 events.push(Event::SettingsChanged);
                 return Ok(events);
             }
-            _ => self.scan_menu = false,
+            // A setting chosen while scanning: its values stay shown.
+            Command::Settings { .. } => {}
+            _ => {
+                self.scan_menu = false;
+                self.scan_page = None;
+            }
         }
         // Doing anything else than shopping (walking away first of all) closes the shop.
         if !matches!(
@@ -1867,6 +1905,10 @@ impl Game {
             }
             Command::Settings { settings } => {
                 self.settings = settings.sanitized();
+                if !self.settings.scan {
+                    self.scan_menu = false;
+                    self.scan_page = None;
+                }
                 events.push(Event::SettingsChanged);
                 return Ok(events);
             }
@@ -3119,7 +3161,24 @@ impl Game {
             return self.game_actions();
         }
         if self.scan_menu {
-            return self.scan_actions();
+            return match self.scan_page {
+                None => self.scan_actions(),
+                Some(ScanPage::All) => crate::settings::SettingKey::ALL
+                    .into_iter()
+                    .filter(|k| *k != crate::settings::SettingKey::Character)
+                    .map(|key| Command::ScanSettings { key: Some(key) })
+                    .chain([Command::ScanMenu { open: true }])
+                    .collect(),
+                Some(ScanPage::One { key }) => self
+                    .settings
+                    .choices(key)
+                    .into_iter()
+                    .map(|c| Command::Settings {
+                        settings: c.settings,
+                    })
+                    .chain([Command::ScanSettings { key: None }])
+                    .collect(),
+            };
         }
         let mut out = self.game_actions();
         out.push(Command::ScanMenu { open: true });
@@ -3153,6 +3212,7 @@ impl Game {
         out.push(Command::ScanVoice {
             on: !self.settings.read_aloud,
         });
+        out.push(Command::ScanSettings { key: None });
         out.push(Command::ScanStop);
         out.push(Command::ScanMenu { open: false });
         out
@@ -4640,6 +4700,7 @@ mod tests {
                     slower: false
                 },
                 Command::ScanVoice { on: true },
+                Command::ScanSettings { key: None },
                 Command::ScanStop,
                 Command::ScanMenu { open: false },
             ]
@@ -4656,6 +4717,7 @@ mod tests {
                 "🐇 Plus rapide · 1\u{a0}s",
                 "👆 Pas à pas (Suivant, puis Choisir)",
                 "🔊 Nommer les boutons à voix haute",
+                "⚙ Tous les réglages",
                 "⏹ Arrêter le balayage",
                 "↩ Retour",
             ]
@@ -4717,6 +4779,92 @@ mod tests {
     }
 
     #[test]
+    fn a_switch_alone_reaches_every_setting() {
+        use crate::settings::SettingKey;
+        use crate::text::{Lang, action};
+        let mut game = Game::new(3);
+        game.settings.scan = true;
+        let labels = |game: &Game| -> Vec<String> {
+            game.actions()
+                .iter()
+                .map(|c| action(c, game, Lang::Fr))
+                .collect()
+        };
+        // Scanning settings, then every setting (but the character, chosen elsewhere).
+        game.apply(Command::ScanMenu { open: true }).unwrap();
+        let all = Command::ScanSettings { key: None };
+        assert!(game.actions().contains(&all));
+        assert_eq!(game.apply(all).unwrap(), []);
+        let keys = SettingKey::ALL.len() - 1;
+        assert_eq!(game.actions().len(), keys + 1);
+        assert!(!game.actions().contains(&Command::ScanSettings {
+            key: Some(SettingKey::Character)
+        }));
+        let list = labels(&game);
+        assert!(
+            list.iter()
+                .any(|l| l.starts_with("Taille des boutons et du texte · 125")),
+            "{list:?}"
+        );
+        assert_eq!(list.last().unwrap(), "↩ Retour");
+        // One setting: its values, the current one ticked.
+        game.apply(Command::ScanSettings {
+            key: Some(SettingKey::TargetScale),
+        })
+        .unwrap();
+        let values = labels(&game);
+        assert_eq!(values.len(), 6, "{values:?}");
+        assert_eq!(values.iter().filter(|l| l.starts_with("✓ ")).count(), 1);
+        assert_eq!(values.last().unwrap(), "↩ Retour");
+        // Bigger buttons: chosen, and the values stay shown, the new one ticked.
+        let bigger = game.actions()[4].clone();
+        assert_eq!(game.apply(bigger).unwrap(), [Event::SettingsChanged]);
+        assert_eq!(game.settings.target_scale, 200);
+        assert!(labels(&game)[4].starts_with("✓ "));
+        assert_eq!(
+            game.scan_page,
+            Some(ScanPage::One {
+                key: SettingKey::TargetScale
+            })
+        );
+        // Back to the list, back to the scanning settings, back to the game.
+        game.apply(Command::ScanSettings { key: None }).unwrap();
+        assert_eq!(game.scan_page, Some(ScanPage::All));
+        game.apply(Command::ScanMenu { open: true }).unwrap();
+        assert_eq!(game.scan_page, None);
+        assert!(game.actions().contains(&Command::ScanStop));
+        game.apply(Command::ScanMenu { open: false }).unwrap();
+        assert!(game.actions().contains(&Command::ScanMenu { open: true }));
+        // Scanning turned off from its own setting: back to the usual buttons, menu closed.
+        game.apply(Command::ScanSettings {
+            key: Some(SettingKey::Scan),
+        })
+        .unwrap();
+        let off = game.actions()[0].clone();
+        game.apply(off).unwrap();
+        assert!(!game.settings.scan && !game.scan_menu && game.scan_page.is_none());
+        assert_eq!(
+            game.apply(Command::ScanSettings { key: None }),
+            Err(GameError::NotNow)
+        );
+        // Every label, in every language, says something.
+        game.settings.scan = true;
+        game.apply(Command::ScanSettings { key: None }).unwrap();
+        for key in SettingKey::ALL
+            .into_iter()
+            .filter(|k| *k != SettingKey::Character)
+        {
+            game.apply(Command::ScanSettings { key: Some(key) })
+                .unwrap();
+            for lang in Lang::ALL {
+                for command in game.actions() {
+                    assert!(!action(&command, &game, lang).is_empty());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn scanning_step_by_step_needs_no_timing() {
         use crate::settings::{SCAN_STEP, SettingKey};
         use crate::text::{Lang, action, setting_value};
@@ -4745,6 +4893,7 @@ mod tests {
             [
                 auto.clone(),
                 Command::ScanVoice { on: true },
+                Command::ScanSettings { key: None },
                 Command::ScanStop,
                 Command::ScanMenu { open: false }
             ]
