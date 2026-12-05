@@ -225,6 +225,20 @@ pub enum Command {
     Settings {
         settings: Settings,
     },
+    /// While scanning: the scanning settings behind one button (`open`), or back to the
+    /// usual buttons. A switch alone can then make it slower or faster, or stop it.
+    ScanMenu {
+        open: bool,
+    },
+    /// While scanning: how long each button stays lit (one of `SCAN_SPEEDS`). `slower`
+    /// only says how it is shown.
+    ScanSpeed {
+        ms: u16,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        slower: bool,
+    },
+    /// While scanning: back to tapping the buttons themselves.
+    ScanStop,
 }
 
 /// Which side of a battle.
@@ -652,6 +666,10 @@ pub struct Game {
     /// buttons.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub around: bool,
+    /// While scanning: the scanning settings are shown (after "Scanning settings"),
+    /// instead of the usual buttons.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub scan_menu: bool,
     /// The people helped (their favour done).
     #[serde(default)]
     pub helped: BTreeSet<u32>,
@@ -734,6 +752,7 @@ impl Game {
             shop: None,
             travel: false,
             around: false,
+            scan_menu: false,
             helped: BTreeSet::new(),
             favors_done: BTreeMap::new(),
             asked: BTreeSet::new(),
@@ -1622,7 +1641,7 @@ impl Game {
     /// The bag, pocket by pocket: each thing in it, how many, and what can be done with it
     /// now (offer a berry in a battle, give a tea or a seed to one of the team).
     pub fn bag(&self) -> Vec<BagEntry> {
-        let mut uses: Vec<Command> = self.actions();
+        let mut uses: Vec<Command> = self.game_actions();
         uses.extend(self.sell_actions());
         // The thing just sold stays in the bag (even none left), to buy it back.
         let back = self
@@ -1688,6 +1707,35 @@ impl Game {
     /// Plays one command.
     pub fn apply(&mut self, command: Command) -> Result<Vec<Event>, GameError> {
         let mut events = Vec::new();
+        // The scanning settings change nothing of the game: the shop, the last sale and
+        // the battle left all stay as they were.
+        match command {
+            Command::ScanMenu { open } => {
+                if open && !self.settings.scan {
+                    return Err(GameError::NotNow);
+                }
+                self.scan_menu = open;
+                return Ok(events);
+            }
+            Command::ScanSpeed { ms, .. } => {
+                if !self.settings.scan || !crate::settings::SCAN_SPEEDS.contains(&ms) {
+                    return Err(GameError::NotNow);
+                }
+                self.settings.scan_ms = ms;
+                events.push(Event::SettingsChanged);
+                return Ok(events);
+            }
+            Command::ScanStop => {
+                if !self.settings.scan {
+                    return Err(GameError::NotNow);
+                }
+                self.settings.scan = false;
+                self.scan_menu = false;
+                events.push(Event::SettingsChanged);
+                return Ok(events);
+            }
+            _ => self.scan_menu = false,
+        }
         // Doing anything else than shopping (walking away first of all) closes the shop.
         if !matches!(
             command,
@@ -3049,8 +3097,38 @@ impl Game {
             .collect()
     }
 
-    /// Every command that makes sense now: the buttons the engine shows.
+    /// Every command that makes sense now: the buttons the engine shows. While scanning,
+    /// the last one opens the scanning settings (and, once open, only they are shown).
     pub fn actions(&self) -> Vec<Command> {
+        if !self.settings.scan {
+            return self.game_actions();
+        }
+        if self.scan_menu {
+            return self.scan_actions();
+        }
+        let mut out = self.game_actions();
+        out.push(Command::ScanMenu { open: true });
+        out
+    }
+
+    /// The scanning settings: the other speeds (slower first), stopping, and back.
+    fn scan_actions(&self) -> Vec<Command> {
+        let now = self.settings.scan_ms;
+        let mut out: Vec<Command> = crate::settings::SCAN_SPEEDS
+            .into_iter()
+            .filter(|ms| *ms != now)
+            .map(|ms| Command::ScanSpeed {
+                ms,
+                slower: ms > now,
+            })
+            .collect();
+        out.push(Command::ScanStop);
+        out.push(Command::ScanMenu { open: false });
+        out
+    }
+
+    /// The buttons of the game itself.
+    fn game_actions(&self) -> Vec<Command> {
         let mut out = Vec::new();
         let teas = ItemId::ALL
             .into_iter()
@@ -4488,6 +4566,116 @@ mod tests {
             )
             .contains('“')
         );
+    }
+
+    #[test]
+    fn while_scanning_a_switch_alone_changes_the_speed_or_stops() {
+        use crate::settings::SCAN_SPEEDS;
+        use crate::text::{Lang, action};
+        let mut game = Game::new(3);
+        // Not scanning: no such button, nothing to open.
+        assert!(!game.actions().contains(&Command::ScanMenu { open: true }));
+        assert_eq!(
+            game.apply(Command::ScanMenu { open: true }),
+            Err(GameError::NotNow)
+        );
+        let usual = game.actions();
+        game.settings.scan = true;
+        // Scanning: the very last button opens the scanning settings.
+        let mut with_menu = usual.clone();
+        with_menu.push(Command::ScanMenu { open: true });
+        assert_eq!(game.actions(), with_menu);
+        // A sale just done stays undoable through it all.
+        game.last_sale = Some(Sale {
+            merchant: 1,
+            item: ItemId::SweetBerry,
+            count: 1,
+            coins: 3,
+        });
+        assert_eq!(game.apply(Command::ScanMenu { open: true }).unwrap(), []);
+        assert_eq!(
+            game.actions(),
+            [
+                Command::ScanSpeed {
+                    ms: 2500,
+                    slower: true
+                },
+                Command::ScanSpeed {
+                    ms: 1000,
+                    slower: false
+                },
+                Command::ScanStop,
+                Command::ScanMenu { open: false },
+            ]
+        );
+        let labels: Vec<String> = game
+            .actions()
+            .iter()
+            .map(|c| action(c, &game, Lang::Fr))
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "🐢 Plus lent · 2,5\u{a0}s",
+                "🐇 Plus rapide · 1\u{a0}s",
+                "⏹ Arrêter le balayage",
+                "↩ Retour",
+            ]
+        );
+        assert_eq!(
+            action(&game.actions()[0], &game, Lang::En),
+            "🐢 Slower · 2.5\u{a0}s"
+        );
+        // Slower: the settings change, the menu stays open with the other speeds.
+        let events = game.apply(game.actions()[0].clone()).unwrap();
+        assert_eq!(events, [Event::SettingsChanged]);
+        assert_eq!(game.settings.scan_ms, 2500);
+        assert!(game.scan_menu);
+        assert_eq!(
+            game.actions()[..2],
+            [
+                Command::ScanSpeed {
+                    ms: 1500,
+                    slower: false
+                },
+                Command::ScanSpeed {
+                    ms: 1000,
+                    slower: false
+                },
+            ]
+        );
+        assert!(game.last_sale.is_some());
+        // No other speed than the ones offered.
+        assert_eq!(
+            game.apply(Command::ScanSpeed {
+                ms: 100,
+                slower: false
+            }),
+            Err(GameError::NotNow)
+        );
+        assert!(SCAN_SPEEDS.contains(&game.settings.scan_ms));
+        // Back: the usual buttons, the speed kept.
+        game.apply(Command::ScanMenu { open: false }).unwrap();
+        assert_eq!(game.actions(), with_menu);
+        // Stopping: back to tapping, no more scanning button.
+        game.apply(Command::ScanMenu { open: true }).unwrap();
+        assert_eq!(
+            game.apply(Command::ScanStop).unwrap(),
+            [Event::SettingsChanged]
+        );
+        assert!(!game.settings.scan && !game.scan_menu);
+        assert_eq!(game.actions(), usual);
+        assert!(game.last_sale.is_some());
+        // Tapping anything else (on the screen) closes the scanning settings.
+        game.settings.scan = true;
+        game.apply(Command::ScanMenu { open: true }).unwrap();
+        game.apply(Command::Explore).ok();
+        assert!(!game.scan_menu);
+        for lang in Lang::ALL {
+            for command in game.scan_actions() {
+                assert!(!action(&command, &game, lang).is_empty());
+            }
+        }
     }
 
     #[test]

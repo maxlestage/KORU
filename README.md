@@ -805,7 +805,7 @@ de chaque réglage et son titre (`SettingKey::group`, `text::setting_group`), la
 | Réglage | Choix |
 |---|---|
 | Main qui joue | gauche, droite : toutes les commandes passent de ce côté |
-| Balayage | oui, non : les boutons s'allument tour à tour et un seul grand bouton « Choisir » valide celui qui brille, sans rien viser (accès par contacteur) |
+| Balayage | oui, non : les boutons s'allument tour à tour et un seul grand bouton « Choisir » valide celui qui brille, sans rien viser (accès par contacteur). Le dernier bouton, « ⚙ Réglages du balayage », s'atteint au contacteur seul : plus lent ou plus rapide (« 🐢 Plus lent · 2,5 s »), arrêter le balayage, retour ; sans passer par l'écran des réglages ni rien perdre (vente à annuler, boutique ouverte : `Command::ScanMenu`, `ScanSpeed`, `ScanStop`). Sur le site, seule la lumière se déplace : les boutons restent les mêmes, donc un appui lent au doigt compte toujours |
 | Vitesse du balayage | lent 2,5 s, normal 1,5 s, rapide 1 s |
 | Taille des boutons et du texte | 100 à 200 % : les boutons, et aussi le récit, les quêtes, le sac et les réglages sur le site (Unity agrandissait déjà tout) |
 | Ignorer les appuis répétés | non, pendant 0,5 s ou 1 s : un deuxième appui trop rapide sur un bouton du jeu, souvent involontaire (tremblement, raideur), ne compte pas ; seul le premier joue. Le joystick, la carte et les appuis dans le monde 3D ne sont pas concernés. La règle est dans le cœur (`Settings::counts_tap`), le site, Unity et iOS (`KoruSettings.countsTap`) l'appliquent |

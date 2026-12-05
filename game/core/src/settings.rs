@@ -118,6 +118,9 @@ pub struct Settings {
 /// How many characters there are to choose from.
 pub const CHARACTERS: u8 = 250;
 
+/// How long each button stays lit while scanning (milliseconds): slow, usual, fast.
+pub const SCAN_SPEEDS: [u16; 3] = [2500, 1500, 1000];
+
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
@@ -277,7 +280,7 @@ impl Settings {
                 .iter()
                 .map(|v| with(&|s| s.scan = *v))
                 .collect(),
-            SettingKey::ScanSpeed => [2500u16, 1500, 1000]
+            SettingKey::ScanSpeed => SCAN_SPEEDS
                 .iter()
                 .map(|v| with(&|s| s.scan_ms = *v))
                 .collect(),

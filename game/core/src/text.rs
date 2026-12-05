@@ -1556,6 +1556,37 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             creature(*slot)
         ),
         Command::Settings { .. } => pick(lang, ["Réglages", "Settings", "Ajustes"]).into(),
+        Command::ScanMenu { open: true } => pick(
+            lang,
+            [
+                "⚙ Réglages du balayage",
+                "⚙ Scanning settings",
+                "⚙ Ajustes del barrido",
+            ],
+        )
+        .into(),
+        Command::ScanMenu { open: false } => pick(lang, ["↩ Retour", "↩ Back", "↩ Volver"]).into(),
+        Command::ScanSpeed { ms, slower } => {
+            let (fr, en, es) = if *slower {
+                ("🐢 Plus lent", "🐢 Slower", "🐢 Más lento")
+            } else {
+                ("🐇 Plus rapide", "🐇 Faster", "🐇 Más rápido")
+            };
+            match lang {
+                Lang::Fr => format!("{fr} · {}\u{a0}s", seconds(*ms, ',')),
+                Lang::En => format!("{en} · {}\u{a0}s", seconds(*ms, '.')),
+                Lang::Es => format!("{es} · {}\u{a0}s", seconds(*ms, ',')),
+            }
+        }
+        Command::ScanStop => pick(
+            lang,
+            [
+                "⏹ Arrêter le balayage",
+                "⏹ Stop scanning",
+                "⏹ Detener el barrido",
+            ],
+        )
+        .into(),
         Command::Reorder { from, to } => {
             let verb = if *to == 0 {
                 pick(lang, ["En tête", "To the front", "Al frente"])
