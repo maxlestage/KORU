@@ -79,7 +79,7 @@ pub struct LongPage {
     pub title: S,
     pub description: S,
     pub intro: S,
-    pub sections: [(S, S); 5],
+    pub sections: &'static [(S, S)],
 }
 
 pub struct Texts {
@@ -576,7 +576,7 @@ pub static FR: Texts = Texts {
         title: "Déclaration d'accessibilité",
         description: "Comment le site de KORU est rendu accessible, et comment nous signaler un problème.",
         intro: "Le jeu KORU est conçu pour les personnes hémiplégiques. Son site suit la même exigence\u{a0}: il doit pouvoir être lu et utilisé d'une seule main, au clavier, avec un lecteur d'écran et sans animation.",
-        sections: [
+        sections: &[
             (
                 "Notre objectif",
                 "Le site vise le niveau AA des règles WCAG 2.2\u{a0}: contrastes élevés, textes redimensionnables, structure claire de titres et de repères, liens et boutons explicites.",
@@ -594,6 +594,10 @@ pub static FR: Texts = Texts {
                 "Un lien d'évitement mène directement au contenu, le focus est toujours visible, les illustrations décoratives sont ignorées par les lecteurs d'écran et chaque page indique sa langue.",
             ),
             (
+                "Le prototype jouable",
+                "Le jeu a ses réglages d'accessibilité, rangés en quatre sections titrées\u{a0}: main qui joue, balayage au contacteur, boutons agrandis jusqu'à 200\u{a0}%, appuis répétés ignorés, lecture à voix haute, rappel de pause, contraste élevé et repère vif sur le bord oublié de l'écran. Une vente, un achat ou un combat quitté par erreur s'annule d'un appui, et la partie s'enregistre toute seule.",
+            ),
+            (
                 "Nous signaler un problème",
                 "Si une partie du site te pose problème, ouvre un ticket sur le dépôt GitHub du projet\u{a0}: nous corrigerons au plus vite.",
             ),
@@ -603,18 +607,18 @@ pub static FR: Texts = Texts {
         title: "Confidentialité",
         description: "Le site de KORU ne collecte aucune donnée personnelle\u{a0}: aucun cookie, aucun traceur, aucune mesure d'audience.",
         intro: "Ce site n'a besoin de rien savoir de toi. Il ne collecte aucune donnée personnelle et ne contient aucun outil de suivi.",
-        sections: [
+        sections: &[
             (
                 "Aucun cookie, aucun traceur",
                 "Pas de cookie publicitaire, pas de mesure d'audience, pas de bouton de réseau social qui te suit, pas de police ni de script chargés depuis un autre site.",
             ),
             (
                 "Ce qui reste sur ton appareil",
-                "Le site enregistre localement ton choix pour les animations, et son service worker garde une copie des pages pour fonctionner hors ligne. Rien de tout cela n'est envoyé.",
+                "Le site enregistre localement ton choix pour les animations, le prototype jouable y garde ta partie et tes réglages, et le service worker conserve une copie des pages pour fonctionner hors ligne. Rien de tout cela n'est envoyé.",
             ),
             (
                 "Hébergement",
-                "Les pages sont servies par Heroku et par GitHub Pages. Comme tout serveur web, ils peuvent conserver temporairement des journaux techniques (adresse IP, page demandée) pour la sécurité du service.",
+                "Les pages sont servies par Heroku. Comme tout serveur web, il peut conserver temporairement des journaux techniques (adresse IP, page demandée) pour la sécurité du service.",
             ),
             (
                 "Le jeu",
@@ -630,14 +634,14 @@ pub static FR: Texts = Texts {
         title: "Mentions légales",
         description: "Éditeur, hébergement et propriété intellectuelle du site de KORU.",
         intro: "Informations sur l'édition et l'hébergement du site de présentation de KORU.",
-        sections: [
+        sections: &[
             (
                 "Éditeur",
                 "Le site et le jeu KORU sont créés par Maxime Nathan Lestage.",
             ),
             (
                 "Hébergement",
-                "Application\u{a0}: Heroku (Salesforce, Inc.), San Francisco, États-Unis. Version statique\u{a0}: GitHub Pages (GitHub, Inc.), San Francisco, États-Unis.",
+                "Heroku (Salesforce, Inc.), San Francisco, États-Unis.",
             ),
             (
                 "Propriété intellectuelle",
@@ -1023,7 +1027,7 @@ pub static EN: Texts = Texts {
         title: "Accessibility statement",
         description: "How the KORU website is made accessible, and how to report a problem.",
         intro: "The KORU game is designed for people living with hemiplegia. Its website holds itself to the same standard: it must be readable and usable with one hand, with a keyboard, with a screen reader and without animation.",
-        sections: [
+        sections: &[
             (
                 "Our goal",
                 "The website aims for WCAG 2.2 level AA: strong contrast, resizable text, a clear structure of headings and landmarks, explicit links and buttons.",
@@ -1041,6 +1045,10 @@ pub static EN: Texts = Texts {
                 "A skip link goes straight to the content, focus is always visible, decorative illustrations are hidden from screen readers and every page declares its language.",
             ),
             (
+                "The playable prototype",
+                "The game has its own accessibility settings, sorted into four titled sections: playing hand, switch scanning, buttons enlarged up to 200%, repeated taps ignored, read aloud, break reminder, high contrast and a bright marker on the overlooked edge of the screen. A sale, a purchase or a battle left by mistake is undone in one tap, and the game saves itself.",
+            ),
+            (
                 "Report a problem",
                 "If any part of the website gets in your way, open an issue on the project's GitHub repository: we will fix it as soon as possible.",
             ),
@@ -1050,18 +1058,18 @@ pub static EN: Texts = Texts {
         title: "Privacy",
         description: "The KORU website collects no personal data: no cookies, no trackers, no analytics.",
         intro: "This website does not need to know anything about you. It collects no personal data and contains no tracking tools.",
-        sections: [
+        sections: &[
             (
                 "No cookies, no trackers",
                 "No advertising cookies, no analytics, no social buttons following you, no fonts or scripts loaded from another website.",
             ),
             (
                 "What stays on your device",
-                "The website stores your animation choice locally, and its service worker keeps a copy of the pages to work offline. None of it is ever sent.",
+                "The website stores your animation choice locally, the playable prototype keeps your game and your settings there, and the service worker keeps a copy of the pages to work offline. None of it is ever sent.",
             ),
             (
                 "Hosting",
-                "Pages are served by Heroku and GitHub Pages. Like any web server, they may briefly keep technical logs (IP address, requested page) for the security of the service.",
+                "Pages are served by Heroku. Like any web server, it may briefly keep technical logs (IP address, requested page) for the security of the service.",
             ),
             (
                 "The game",
@@ -1077,14 +1085,14 @@ pub static EN: Texts = Texts {
         title: "Legal notice",
         description: "Publisher, hosting and intellectual property of the KORU website.",
         intro: "Information about the publishing and hosting of the KORU presentation website.",
-        sections: [
+        sections: &[
             (
                 "Publisher",
                 "The KORU website and game are created by Maxime Nathan Lestage.",
             ),
             (
                 "Hosting",
-                "Application: Heroku (Salesforce, Inc.), San Francisco, United States. Static version: GitHub Pages (GitHub, Inc.), San Francisco, United States.",
+                "Heroku (Salesforce, Inc.), San Francisco, United States.",
             ),
             (
                 "Intellectual property",
@@ -1485,7 +1493,7 @@ pub static ES: Texts = Texts {
         title: "Declaración de accesibilidad",
         description: "Cómo se hace accesible el sitio de KORU y cómo informar de un problema.",
         intro: "El juego KORU está pensado para personas con hemiplejía. Su sitio sigue la misma exigencia: debe poder leerse y usarse con una sola mano, con teclado, con lector de pantalla y sin animaciones.",
-        sections: [
+        sections: &[
             (
                 "Nuestro objetivo",
                 "El sitio aspira al nivel AA de las pautas WCAG 2.2: contraste alto, texto ampliable, una estructura clara de títulos y regiones, enlaces y botones explícitos.",
@@ -1503,6 +1511,10 @@ pub static ES: Texts = Texts {
                 "Un enlace de salto lleva directamente al contenido, el foco siempre es visible, las ilustraciones decorativas se ocultan a los lectores de pantalla y cada página indica su idioma.",
             ),
             (
+                "El prototipo jugable",
+                "El juego tiene sus propios ajustes de accesibilidad, ordenados en cuatro secciones con título: mano que juega, barrido con pulsador, botones ampliados hasta el 200\u{a0}%, toques repetidos ignorados, lectura en voz alta, aviso de pausa, alto contraste y una marca viva en el borde olvidado de la pantalla. Una venta, una compra o un combate dejado por error se deshace en un toque, y la partida se guarda sola.",
+            ),
+            (
                 "Informar de un problema",
                 "Si alguna parte del sitio te causa dificultades, abre una incidencia en el repositorio GitHub del proyecto: lo corregiremos lo antes posible.",
             ),
@@ -1512,18 +1524,18 @@ pub static ES: Texts = Texts {
         title: "Privacidad",
         description: "El sitio de KORU no recoge ningún dato personal: sin cookies, sin rastreadores, sin analítica.",
         intro: "Este sitio no necesita saber nada de ti. No recoge ningún dato personal y no contiene ninguna herramienta de seguimiento.",
-        sections: [
+        sections: &[
             (
                 "Sin cookies ni rastreadores",
                 "Sin cookies publicitarias, sin analítica, sin botones sociales que te sigan, sin fuentes ni scripts cargados desde otro sitio.",
             ),
             (
                 "Lo que se queda en tu dispositivo",
-                "El sitio guarda localmente tu elección sobre las animaciones, y su service worker conserva una copia de las páginas para funcionar sin conexión. Nada de esto se envía.",
+                "El sitio guarda localmente tu elección sobre las animaciones, el prototipo jugable conserva allí tu partida y tus ajustes, y el service worker guarda una copia de las páginas para funcionar sin conexión. Nada de esto se envía.",
             ),
             (
                 "Alojamiento",
-                "Las páginas las sirven Heroku y GitHub Pages. Como cualquier servidor web, pueden conservar brevemente registros técnicos (dirección IP, página solicitada) por la seguridad del servicio.",
+                "Las páginas las sirve Heroku. Como cualquier servidor web, puede conservar brevemente registros técnicos (dirección IP, página solicitada) por la seguridad del servicio.",
             ),
             (
                 "El juego",
@@ -1539,14 +1551,14 @@ pub static ES: Texts = Texts {
         title: "Aviso legal",
         description: "Editor, alojamiento y propiedad intelectual del sitio de KORU.",
         intro: "Información sobre la edición y el alojamiento del sitio de presentación de KORU.",
-        sections: [
+        sections: &[
             (
                 "Editor",
                 "El sitio y el juego KORU son creados por Maxime Nathan Lestage.",
             ),
             (
                 "Alojamiento",
-                "Aplicación: Heroku (Salesforce, Inc.), San Francisco, Estados Unidos. Versión estática: GitHub Pages (GitHub, Inc.), San Francisco, Estados Unidos.",
+                "Heroku (Salesforce, Inc.), San Francisco, Estados Unidos.",
             ),
             (
                 "Propiedad intelectual",

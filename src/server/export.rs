@@ -1,4 +1,4 @@
-//! `koru export <dir>`: the whole site as static files, for GitHub Pages. Every page comes
+//! `koru export <dir>`: the whole site as static files, for any static host. Every page comes
 //! from the server itself, through Paquets' in-memory test client (`app.test()`), so the
 //! static site and the Heroku app are identical.
 
@@ -133,7 +133,7 @@ pub async fn export(out: &Path, base_path: &str, site_url: Option<String>) -> io
         }
         write(&url, &std::fs::read(&file)?)?;
     }
-    // Files are served as they are: no Jekyll on GitHub Pages.
+    // Files are served as they are, without a Jekyll pass on hosts that run one.
     write(".nojekyll", b"")?;
     Ok(written)
 }

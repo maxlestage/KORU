@@ -1,7 +1,7 @@
 //! The addresses of the site, shared by the server, the static export and the browser.
 //!
 //! Every page lives under its language: `/{lang}/`, `/{lang}/accessibility/`… A site
-//! published under a sub-path (GitHub Pages: `/KORU`) prefixes every link with
+//! published under a sub-path (`/KORU`) prefixes every link with
 //! [`base`], set once at startup with [`set_base`].
 
 use std::sync::RwLock;
