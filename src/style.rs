@@ -439,7 +439,7 @@ button{font:inherit;color:inherit}
 .glisten .gtoggle{display:inline-flex;align-items:center;gap:.4rem;color:var(--text)}
 .glisten .icon{width:1.2rem;height:1.2rem}
 .glog li.is-new{color:var(--text);font-weight:700;animation:rise .45s var(--ease)}
-.gpad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+.gpad{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,calc(6.5rem * var(--gscale,1.25))),calc(50% - .3rem)),1fr));gap:.6rem}
 .game[data-hand="right"] .gpad{direction:rtl}
 .gpad>*{direction:ltr}
 .gbtn{display:flex;align-items:center;gap:.5rem;min-height:3.5rem;padding:.6rem .85rem;border-radius:1.1rem;border:1px solid var(--line);background:var(--surface-2);font-weight:800;font-size:.95rem;text-align:left;line-height:1.2;cursor:pointer;transition:transform .25s var(--spring),background .2s;-webkit-tap-highlight-color:transparent}
@@ -557,6 +557,10 @@ html:has(.gworld.is-live) .firefly{display:none}
 .gchoose{display:flex;align-items:center;justify-content:center;gap:.75rem;width:100%;min-height:calc(4.5rem * var(--gscale));border:0;border-radius:1.4rem;background:linear-gradient(135deg,#ffe29b,var(--sun) 50%,#ffab4a);color:#2a1a05;font-weight:900;font-size:calc(1rem * var(--gscale));cursor:pointer;box-shadow:0 12px 30px -10px rgba(0,0,0,.6)}
 .gchoose .icon{width:calc(1.6rem * var(--gscale));height:calc(1.6rem * var(--gscale))}
 .gchoose:active{transform:scale(.97)}
+.gscan{display:flex;flex-wrap:wrap;gap:.5rem;min-width:0}
+.game[data-hand="left"] .gscan{flex-direction:row-reverse}
+.gscan>.gchoose{flex:1 1 max-content;width:auto;max-width:100%;overflow-wrap:anywhere}
+.gchoose--next{background:var(--bg-3);color:var(--text);border:2px solid var(--sun)}
 @media (min-width:64rem){.gscan{bottom:1rem}}
 /* The open world in 3D: the canvas, with the 2D scene as a light overlay */
 .gstage{position:relative}
