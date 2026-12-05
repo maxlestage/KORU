@@ -910,7 +910,7 @@ pub fn particle(name: &str) -> Option<Model> {
     // drawn instead of rising and fading away like a burst.
     let (name, still) = match name.strip_suffix(":still") {
         Some(base) => (base, true),
-        None => (name, matches!(name, "talk" | "duel" | "alert")),
+        None => (name, matches!(name, "talk" | "duel" | "alert" | "gift")),
     };
     if name == "ripple" {
         return Some(ripple());
@@ -957,6 +957,34 @@ pub fn particle(name: &str) -> Option<Model> {
             Mesh::default()
                 .with(&sword, Place::at([0.0, 0.0, 0.0]).rot([0.0, 0.0, 38.0]))
                 .with(&sword, Place::at([0.0, 0.0, 0.0]).rot([0.0, 0.0, -38.0]))
+        }
+        // Over someone who has a favour to ask: a small pink gift with a white ribbon, as
+        // on the maps.
+        "gift" => {
+            let pink = glow(hex("#ff8fd0"));
+            let white = glow(hex("#ffffff"));
+            Mesh::default()
+                .with(
+                    &crate::village::cuboid(0.24, 0.2, 0.24, pink),
+                    Place::at([0.0, 0.0, 0.0]),
+                )
+                .with(
+                    &crate::village::cuboid(0.27, 0.05, 0.27, pink),
+                    Place::at([0.0, 0.17, 0.0]),
+                )
+                .with(
+                    &crate::village::cuboid(0.05, 0.23, 0.28, white),
+                    Place::at([0.0, -0.005, 0.0]),
+                )
+                .with(
+                    &crate::village::cuboid(0.28, 0.23, 0.05, white),
+                    Place::at([0.0, -0.005, 0.0]),
+                )
+                .with(
+                    &Mesh::sphere(0.05, white, 8),
+                    Place::at([-0.055, 0.26, 0.0]),
+                )
+                .with(&Mesh::sphere(0.05, white, 8), Place::at([0.055, 0.26, 0.0]))
         }
         // The « ! » over a wild creature, when a battle starts.
         "alert" => {
@@ -1228,7 +1256,7 @@ mod tests {
         }
         assert!(particle("leaf:nope").is_none());
         // The markers over people and friends stay put: a burst's rise ends faded out.
-        for marker in ["talk", "duel", "heart:still"] {
+        for marker in ["talk", "duel", "gift", "heart:still"] {
             let m = particle(marker).unwrap();
             assert!(m.parts.iter().all(|p| p.anim == Anim::None), "{marker}");
         }

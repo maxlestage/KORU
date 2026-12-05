@@ -158,6 +158,26 @@ pub fn model(key: &str) -> Option<Model> {
     crate::model::particle(key)
 }
 
+/// The markers over the people around who wait for the player: a gift over those who
+/// have a favour to ask, crossed swords over those still to beat in a duel or an arena.
+fn cues(game: &Game, people: &[koru_core::story::Npc]) -> BTreeMap<u32, &'static str> {
+    use koru_core::story::{arena_rank, gives_favor, is_duelist};
+    people
+        .iter()
+        .filter_map(|n| {
+            let cue = if gives_favor(n) && game.favor_open(n.id) {
+                "gift"
+            } else if (is_duelist(n) || arena_rank(n).is_some()) && !game.duels_won.contains(&n.id)
+            {
+                "duel"
+            } else {
+                return None;
+            };
+            Some((n.id, cue))
+        })
+        .collect()
+}
+
 /// Something to draw this frame: a model (by its key, see [`model`]) placed at `at`,
 /// turned by `euler` (degrees, Unity's order) and scaled.
 #[derive(Clone, Debug, PartialEq)]
@@ -268,6 +288,9 @@ pub struct Director {
     story_speaker: Option<koru_core::story::Speaker>,
     /// How far the story is (the Great Koru unfurls with it).
     story_chapter: u8,
+    /// The people who wait for the player, and the marker over them: `gift` (a favour
+    /// to do), `duel` (a duel or an arena challenge still to win).
+    cues: BTreeMap<u32, &'static str>,
     /// The species the player has already befriended: a heart floats over them.
     friends: std::collections::BTreeSet<String>,
     /// Whether the character walked during the last step.
@@ -340,6 +363,7 @@ impl Director {
             people: Vec::new(),
             story_speaker: None,
             story_chapter: 0,
+            cues: BTreeMap::new(),
             walking: false,
             swimming: false,
             drive: [0.0; 2],
@@ -442,6 +466,7 @@ impl Director {
         self.people = koru_core::story::people_near(game.position, 900, game.story.chapter);
         self.story_speaker = game.story.current().map(|c| c.speaker);
         self.story_chapter = game.story.chapter;
+        self.cues = cues(game, &self.people);
         self.friends = game
             .journal
             .befriended
@@ -1374,6 +1399,17 @@ impl Director {
                     if duel { 2.1 } else { 1.6 },
                     tf,
                 ));
+            } else if let Some(&cue) = self.cues.get(&n.id) {
+                // Someone of a village or an arena who waits for the player: a pink gift
+                // (a favour), crossed swords (a duel still to win). Smaller than the
+                // story's marker, and still.
+                out.push(draw(
+                    cue.to_owned(),
+                    add(at, [0.0, 2.3, 0.0]),
+                    [0.0, tf * 40.0 % 360.0, 0.0],
+                    1.5,
+                    tf,
+                ));
             }
         }
         // The Great Koru, by the camp: as unfurled as the story is far along.
@@ -2012,7 +2048,47 @@ mod tests {
         d.show(&game, Vec::new(), 0.2);
         d.step(0.3, 0.1, 0.6);
         let keys: Vec<String> = d.draws().into_iter().map(|x| x.key).collect();
-        assert!(keys.iter().any(|k| k == "talk") && !keys.iter().any(|k| k == "duel"));
+        // Swords only over the villagers who wait for a duel, none over Kaï.
+        let villagers = d.cues.values().filter(|c| **c == "duel").count();
+        assert!(keys.iter().any(|k| k == "talk"));
+        assert_eq!(keys.iter().filter(|k| *k == "duel").count(), villagers);
+    }
+
+    #[test]
+    fn a_gift_over_who_asks_a_favour_and_swords_over_who_waits_for_a_duel() {
+        use koru_core::story::{gives_favor, is_duelist, residents, villages};
+        let mut game = Game::new(3);
+        let port = villages()
+            .find(|s| s.kind == koru_core::story::SettlementKind::Town)
+            .unwrap();
+        let people = residents(&port);
+        let asker = people.iter().find(|n| gives_favor(n)).copied().unwrap();
+        let duelist = people.iter().find(|n| is_duelist(n)).copied().unwrap();
+        game.position = port.at;
+        let mut d = Director::new();
+        let keys = |d: &mut Director, game: &Game, now: f64| {
+            d.show(game, Vec::new(), now);
+            d.step(now + 0.1, 0.1, 0.6);
+            d.draws()
+                .into_iter()
+                .map(|x| x.key)
+                .collect::<Vec<String>>()
+        };
+        let first = keys(&mut d, &game, 0.0);
+        assert!(first.iter().any(|k| k == "gift"), "{first:?}");
+        assert!(first.iter().any(|k| k == "duel"), "{first:?}");
+        assert_eq!(d.cues.get(&asker.id), Some(&"gift"));
+        assert_eq!(d.cues.get(&duelist.id), Some(&"duel"));
+        assert!(model("gift").is_some());
+        // Helped and beaten: nothing over them any more.
+        game.helped.insert(asker.id);
+        game.favors_done.insert(
+            asker.id,
+            (1, game.journal.calmed + koru_core::game::FAVOR_AGAIN),
+        );
+        game.duels_won.insert(duelist.id);
+        keys(&mut d, &game, 0.5);
+        assert!(!d.cues.contains_key(&asker.id) && !d.cues.contains_key(&duelist.id));
     }
 
     #[test]
