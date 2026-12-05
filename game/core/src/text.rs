@@ -1560,7 +1560,40 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             pick(lang, ["En tête\u{a0}:", "Lead:", "Al frente:"]),
             creature(*slot)
         ),
-        Command::Settings { .. } => pick(lang, ["Réglages", "Settings", "Ajustes"]).into(),
+        // While scanning, in the values of one setting: each value, the current one ticked.
+        Command::Settings { settings } => match game.scan_page {
+            Some(crate::game::ScanPage::One { key }) if game.scan_menu => {
+                let value = setting_value(key, settings, lang);
+                if *settings == game.settings {
+                    format!("✓ {value}")
+                } else {
+                    value
+                }
+            }
+            _ => pick(lang, ["Réglages", "Settings", "Ajustes"]).into(),
+        },
+        Command::ScanSettings { key: Some(key) } => format!(
+            "{} · {}",
+            setting(*key, lang),
+            setting_value(*key, &game.settings, lang)
+        ),
+        Command::ScanSettings { key: None } => match game.scan_page {
+            Some(crate::game::ScanPage::One { .. }) => {
+                pick(lang, ["↩ Retour", "↩ Back", "↩ Volver"]).into()
+            }
+            _ => pick(
+                lang,
+                [
+                    "⚙ Tous les réglages",
+                    "⚙ All the settings",
+                    "⚙ Todos los ajustes",
+                ],
+            )
+            .into(),
+        },
+        Command::ScanMenu { open: true } if game.scan_page.is_some() => {
+            pick(lang, ["↩ Retour", "↩ Back", "↩ Volver"]).into()
+        }
         Command::ScanMenu { open: true } => pick(
             lang,
             [
