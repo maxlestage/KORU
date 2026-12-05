@@ -2527,6 +2527,29 @@ mod tests {
     }
 
     #[test]
+    fn fishing_splashes_by_the_stream() {
+        // On the bank of the stream: the water splashes by the companion.
+        let mut game = Game::new(9);
+        game.position = [400, 600];
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        let mut now = 0.0;
+        for _ in 0..10 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+        }
+        let events = game.apply(Command::Fish).unwrap();
+        d.show(&game, crate::stage::effects(&events), now);
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..12 {
+            now += 0.1;
+            d.step(now, 0.1, 0.6);
+            seen.extend(d.draws().into_iter().map(|x| x.key));
+        }
+        assert!(seen.contains("drop:burst"), "{seen:?}");
+    }
+
+    #[test]
     fn directs_a_walk_a_battle_and_its_attacks() {
         let mut game = Game::new(9);
         let mut d = Director::new();

@@ -264,7 +264,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   `Catch`). Les poissons d'un endroit sont farouches : pour pêcher encore, il faut marcher
   30 m plus loin (`Game::fished_at`, `FISH_AGAIN`). Le tracé du ruisseau est dans le cœur
   (`world::STREAM`, `stream_line`), la vue le dessine à partir de lui : on pêche là où
-  l'on voit l'eau.
+  l'on voit l'eau. Dans la scène 3D (site et Unity), l'eau gicle autour du compagnon, une
+  prise le fait sauter dans des étincelles, une touche le secoue (avec une vibration) avant
+  que la créature ne sorte de l'eau ; plonger fait aussi gicler l'eau (`stage::effects`).
 - **Cheval, vélo, moto ou quad** : le cheval est là dès le début (« 🐴 Monter à
   cheval ») ; **le vélo, la moto et le quad sont à trouver** : le vélo au bord du chemin
   de la prairie, la moto à l'entrée de Brumeval, le quad sur la route de Pierrefeu, chacun
