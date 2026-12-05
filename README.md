@@ -265,7 +265,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   (animation de conduite de Quaternius), la caméra s'élève et recule un peu. On descend
   tout seul pour un combat ou dans l'eau profonde ; la dernière monture est retenue
   (`Command::Ride`, `Command::GetOff`, [`mount.rs`](game/view/src/mount.rs)).
-- **Avancer tout seul** : un bouton au-dessus du joystick (»») fait marcher, ou rouler,
+- **Avancer tout seul** : un bouton à côté du joystick, au-dessus des boutons de vue (»»), fait marcher, ou rouler,
   tout droit sans tenir le joystick : une seule main suffit, et les boutons de la vue
   tournent la direction. Toucher le joystick reprend la main ; le lâcher relance la
   marche ; un combat l'arrête. Unity a le même bouton, au-dessus du joystick.
@@ -394,6 +394,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   l'achat · +10 🪙 » (ou « Annuler les 2 achats » après plusieurs du même objet) vient en
   premier et rend toutes les pièces (`Command::Refund`, `Game::last_buy`). La page
   accessibilité du site réunit ces trois filets dans une carte « Un appui raté se répare ».
+- **Les commandes tiennent toujours dans la scène** : le joystick, les boutons de vue,
+  « Avancer tout seul » et la mini-carte grandissent avec « Taille des boutons et du texte »
+  mais se partagent la largeur et la hauteur de la scène (unités de conteneur `cqi`). À 200 %
+  sur un téléphone de 320 px, plus rien ne déborde ni ne se chevauche, en main droite comme
+  en main gauche, et aucun bouton ne passe sous 44 px.
 - **Une langue soignée, même sur un petit écran** : les objets ont leur article (« Tu achètes
   une baie douce », “You buy a sweet berry”, «Compras una baya dulce» ; `text::one_item`), et
   en français l'espace avant « : », « ! », « ? », « ; » et à l'intérieur des guillemets est
