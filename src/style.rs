@@ -505,6 +505,8 @@ html:has(.gworld.is-live) .firefly{display:none}
 /* Accessibility settings, applied to the prototype */
 .gsettings{display:grid;gap:.75rem;padding-top:.75rem;border-top:1px solid var(--line)}
 .gsettings__list{display:grid;gap:.6rem}
+.gsettings__group{margin:.9rem 0 0;font-size:calc(1.05rem * var(--gtext,1));color:var(--sun)}
+.gsettings__group:first-of-type{margin-top:.3rem}
 .gsetting{display:grid;gap:.4rem;padding:.7rem .8rem;border-radius:1rem;background:var(--surface);border:1px solid var(--line)}
 .gsetting__name{display:grid;gap:.1rem}
 .gsetting__name span{font-size:.85rem;color:var(--muted)}

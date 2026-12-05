@@ -119,6 +119,8 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             }).collect();
             serde_json::json!({
                 "key": key, "name": text::setting(*key, g.lang), "help": text::setting_help(*key, g.lang),
+                // The section the setting belongs to, to title it once.
+                "group": key.group(), "group_name": text::setting_group(key.group(), g.lang),
                 "choices": choices,
             })
         }).collect::<Vec<_>>(),
@@ -366,6 +368,10 @@ mod tests {
             assert_eq!(screen.len(), 15);
             let edge = screen.iter().find(|r| r["key"] == "edge_mark").unwrap();
             assert_eq!(edge["choices"][2]["label"], "À droite");
+            // Titled section by section.
+            assert_eq!(screen[0]["group"], "controls");
+            assert_eq!(screen[0]["group_name"], "Commandes");
+            assert_eq!(edge["group_name"], "Affichage");
             assert_eq!(state["settings"]["edge_mark"], "off");
             let repeat = screen.iter().find(|r| r["key"] == "repeat").unwrap();
             assert_eq!(repeat["choices"][1]["label"], "Pendant 0,5\u{a0}s");

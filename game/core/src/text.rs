@@ -394,6 +394,24 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
     )
 }
 
+/// The title of a section of the settings screen.
+pub fn setting_group(group: crate::settings::SettingGroup, lang: Lang) -> &'static str {
+    use crate::settings::SettingGroup as G;
+    pick(
+        lang,
+        match group {
+            G::Controls => ["Commandes", "Controls", "Controles"],
+            G::Comfort => [
+                "Lecture et confort",
+                "Reading and comfort",
+                "Lectura y comodidad",
+            ],
+            G::Display => ["Affichage", "Display", "Pantalla"],
+            G::Game => ["Partie", "Game", "Partida"],
+        },
+    )
+}
+
 /// The name of a setting.
 pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
     use crate::settings::SettingKey as K;
@@ -2499,6 +2517,7 @@ mod tests {
         for key in crate::settings::SettingKey::ALL {
             for lang in Lang::ALL {
                 assert!(!setting(key, lang).is_empty() && !setting_help(key, lang).is_empty());
+                assert!(!setting_group(key.group(), lang).is_empty());
                 for c in s.choices(key) {
                     assert!(!setting_value(key, &c.settings, lang).is_empty());
                 }

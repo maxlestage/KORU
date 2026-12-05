@@ -182,6 +182,44 @@ impl SettingKey {
     ];
 }
 
+/// The sections of the settings screen, in their order: the settings are long to read
+/// on a phone, a title per section helps find one (and lets a screen reader jump to it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingGroup {
+    /// How the game is played: the hand, scanning, the size of the buttons, the taps.
+    Controls,
+    /// Reading and comfort: the text, the voice, the breaks, the vibrations.
+    Comfort,
+    /// What the screen shows: the motion, the scenery, the contrast, the edge marker.
+    Display,
+    /// The game itself: its mode and the player's character.
+    Game,
+}
+
+impl SettingGroup {
+    pub const ALL: [SettingGroup; 4] = [
+        SettingGroup::Controls,
+        SettingGroup::Comfort,
+        SettingGroup::Display,
+        SettingGroup::Game,
+    ];
+}
+
+impl SettingKey {
+    /// The section the setting is shown in (the settings of a section follow each other
+    /// in `ALL`).
+    pub fn group(self) -> SettingGroup {
+        use SettingKey as K;
+        match self {
+            K::Hand | K::Scan | K::ScanSpeed | K::TargetScale | K::Repeat => SettingGroup::Controls,
+            K::TextSpeed | K::ReadAloud | K::Breaks | K::Haptics => SettingGroup::Comfort,
+            K::ReduceMotion | K::Detail | K::HighContrast | K::EdgeMark => SettingGroup::Display,
+            K::Gentle | K::Character => SettingGroup::Game,
+        }
+    }
+}
+
 /// One choice of a setting: the settings it leads to, and whether it is the current one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
@@ -341,6 +379,21 @@ mod tests {
                     .all(|c| c.settings.clone().sanitized() == c.settings)
             );
         }
+    }
+
+    #[test]
+    fn the_settings_come_section_by_section() {
+        // Each section once, in order, its settings side by side.
+        let mut seen: Vec<SettingGroup> = Vec::new();
+        for key in SettingKey::ALL {
+            if seen.last() != Some(&key.group()) {
+                assert!(!seen.contains(&key.group()), "{key:?}");
+                seen.push(key.group());
+            }
+        }
+        assert_eq!(seen, SettingGroup::ALL);
+        assert_eq!(SettingKey::Hand.group(), SettingGroup::Controls);
+        assert_eq!(SettingKey::EdgeMark.group(), SettingGroup::Display);
     }
 
     #[test]

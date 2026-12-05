@@ -1034,6 +1034,8 @@ pub fn play(props: &str) -> Node {
                 .child(div().class("gsettings__list").children_dyn(move || {
                     let current = settings.get();
                     let picker = people(&current, play, gl);
+                    // A title before each section, so a long list reads (and jumps) by parts.
+                    let mut last_group = None;
                     let rows: Vec<SettingRow> = {
                         koru_core::SettingKey::ALL
                             .iter()
@@ -1047,13 +1049,17 @@ pub fn play(props: &str) -> Node {
                                         (Command::Settings { settings: c.settings }, label, c.selected)
                                     })
                                     .collect();
-                                (text::setting(*key, gl).to_owned(), text::setting_help(*key, gl).to_owned(), choices)
+                                let group = key.group();
+                                let head = (last_group != Some(group)).then(|| text::setting_group(group, gl));
+                                last_group = Some(group);
+                                (head, text::setting(*key, gl).to_owned(), text::setting_help(*key, gl).to_owned(), choices)
                             })
                             .collect()
                     };
                     std::iter::once(picker).chain(rows.into_iter()
-                        .map(|(name, help, choices)| {
-                            div()
+                        .flat_map(|(head, name, help, choices)| {
+                            let head = head.map(|h| -> Node { h3().class("gsettings__group").text(h).into() });
+                            let row: Node = div()
                                 .class("gsetting")
                                 .child(p().class("gsetting__name").child(strong().text(name)).child(span().text(help)))
                                 .child(div().class("gseg").attr("role", "group").children(choices.into_iter().map(
@@ -1065,7 +1071,8 @@ pub fn play(props: &str) -> Node {
                                             .text(label)
                                     },
                                 )))
-                                .into()
+                                .into();
+                            head.into_iter().chain(std::iter::once(row))
                         }))
                         .collect()
                 }))
@@ -1223,8 +1230,14 @@ fn people<F: Fn(Command) + Copy + 'static>(
         .into()
 }
 
-/// A row of the settings screen: name, help, and its choices (command, label, selected).
-type SettingRow = (String, String, Vec<(Command, String, bool)>);
+/// A row of the settings screen: the title of its section when it starts one, name,
+/// help, and its choices (command, label, selected).
+type SettingRow = (
+    Option<&'static str>,
+    String,
+    String,
+    Vec<(Command, String, bool)>,
+);
 
 /// Buttons: a command and its label.
 type Buttons = Vec<(Command, String)>;
