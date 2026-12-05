@@ -167,7 +167,11 @@ fn valley_cell(px: f32, pz: f32, h: f32, n: &mut Noise, out: &mut Out) {
             if n.rand() < 0.07 {
                 out.props.add(
                     &lily(n),
-                    Place::at([px, 0.47, pz]).rot([0.0, n.range(0.0, 360.0), 0.0]),
+                    Place::at([px, koru_core::world::POND.2 + 0.02, pz]).rot([
+                        0.0,
+                        n.range(0.0, 360.0),
+                        0.0,
+                    ]),
                 );
             }
             return;
@@ -751,6 +755,10 @@ pub fn valley() -> Model {
                     // The river's own water: the stream takes its place in the open world.
                     if r.place == PlaceId::River && p.name == "water" {
                         continue;
+                    }
+                    // The lake's water: at the level of the pond dug in the valley.
+                    if r.place == PlaceId::Lake && p.name == "water" {
+                        p.pivot[1] += koru_core::world::POND.2 - crate::world::LAKE_WATER;
                     }
                     p.pivot = [p.pivot[0] + origin[0], p.pivot[1], p.pivot[2] + origin[1]];
                     parts.push(p);

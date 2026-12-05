@@ -4492,11 +4492,15 @@ mod tests {
 
     #[test]
     fn one_can_fish_by_the_water_and_see_what_bites() {
-        // Not at the camp, nor at the lake of the valley: no water there.
+        // Not at the camp, nor in the meadow: no water there.
         let mut game = Game::new(3);
         assert!(!game.actions().contains(&Command::Fish));
-        game.position = world::region(PlaceId::Lake).center;
+        game.position = world::region(PlaceId::Meadow).center;
         assert!(!game.actions().contains(&Command::Fish));
+        // On the bank of the pond of the lake, yes.
+        let ([px, pz], radius, _) = world::POND;
+        game.position = [(px * 10.0) as i32, ((pz - radius - 1.0) * 10.0) as i32];
+        assert!(game.actions().contains(&Command::Fish));
         // By the lake of the valley: a line is cast, once per spot.
         let mut game = Game::new(3);
         // On the bank of the stream of the valley, by the river: a line is cast, once per

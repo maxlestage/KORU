@@ -103,10 +103,9 @@ fn heart(place: PlaceId) -> [f32; 2] {
     metres(region(place).center)
 }
 
-/// The middle of the lake's water.
+/// The middle of the lake's water: the pond of the valley.
 fn lake() -> [f32; 2] {
-    let c = heart(PlaceId::Lake);
-    [c[0], c[1] + 8.5]
+    koru_core::world::POND.0
 }
 
 /// A point around `centre`, between `near` and `far` metres, away from the paths and the
@@ -200,7 +199,13 @@ pub fn critters() -> Vec<Critter> {
     // On and around the lake.
     let l = lake();
     for _ in 0..5 {
-        add(Kind::Duck, l, noise.range(1.5, 4.5), noise.rand(), 0.47);
+        add(
+            Kind::Duck,
+            l,
+            noise.range(1.5, 4.5),
+            noise.rand(),
+            koru_core::world::POND.2 + 0.02,
+        );
     }
     for _ in 0..3 {
         let a = noise.range(0.0, std::f32::consts::TAU);
@@ -210,7 +215,7 @@ pub fn critters() -> Vec<Critter> {
             [l[0] + a.cos() * r, l[1] + a.sin() * r],
             0.0,
             noise.rand(),
-            0.47,
+            koru_core::world::POND.2 + 0.02,
         );
     }
     for _ in 0..7 {

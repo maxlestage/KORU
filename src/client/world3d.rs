@@ -427,7 +427,8 @@ impl Scene {
             .iter()
             .chain(self.chunks.values().flat_map(|m| m.parts.iter()))
         {
-            let to = sub(p.centre, eye);
+            // Where the part is in the world: a moving part's mesh is around its pivot.
+            let to = sub(add(p.centre, p.pivot), eye);
             let far = dot(to, to).sqrt() - p.radius;
             if far > reach || (dot(to, ahead) < -p.radius - 4.0 && far > 4.0) {
                 continue;
