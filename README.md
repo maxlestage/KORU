@@ -394,6 +394,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   l'achat · +10 🪙 » (ou « Annuler les 2 achats » après plusieurs du même objet) vient en
   premier et rend toutes les pièces (`Command::Refund`, `Game::last_buy`). La page
   accessibilité du site réunit ces trois filets dans une carte « Un appui raté se répare ».
+- **Une langue soignée, même sur un petit écran** : les objets ont leur article (« Tu achètes
+  une baie douce », “You buy a sweet berry”, «Compras una baya dulce» ; `text::one_item`), et
+  en français l'espace avant « : », « ! », « ? », « ; » et à l'intérieur des guillemets est
+  insécable : la ponctuation ne se retrouve jamais seule en début de ligne. Un test relit
+  les textes du jeu et du site pour que cela tienne.
 - **« Ton aventure », d'un coup d'œil** : en bas du sac, sept lignes disent où l'on en est
   (« 📖 Histoire : Chapitre 4 / 11 », « 🤝 Espèces amies : 120 / 493 », lieux de la vallée,
   quêtes, services rendus, duels gagnés, badges d'arène) : utile pour reprendre une partie

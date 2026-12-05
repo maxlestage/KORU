@@ -4056,7 +4056,7 @@ mod tests {
         );
         assert_eq!(
             crate::text::quest_goal_now(&game, QuestId::Journal50, crate::text::Lang::Fr),
-            "Lie-toi d'amitié avec 50 espèces : plonge aussi, des créatures vivent sous l'eau. (30 / 50)"
+            "Lie-toi d'amitié avec 50 espèces\u{a0}: plonge aussi, des créatures vivent sous l'eau. (30 / 50)"
         );
         // Every species: the arenas wait in between, with how far the player is.
         game.journal.befriended = SpeciesId::ALL.iter().copied().collect();
@@ -4188,7 +4188,7 @@ mod tests {
                 crate::text::rival_team(game.battle.as_ref().unwrap(), crate::text::Lang::Fr)
                     .unwrap();
             assert!(
-                team.starts_with("Équipe de Kaï :") && !team.contains('○'),
+                team.starts_with("Équipe de Kaï\u{a0}:") && !team.contains('○'),
                 "{team}"
             );
             game.team[0].level = game.team[0].level.max(40);
