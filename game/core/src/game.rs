@@ -116,6 +116,9 @@ pub enum Command {
     },
     /// Battle: walk away. Always works, never costs anything.
     Leave,
+    /// Right after walking away from a battle (by mistake): back to it, just as it was
+    /// (the trust won, the wild creature resting).
+    BackToBattle,
     /// In the deep water of a lake: dive, and meet what lives there.
     Dive,
     /// Get on a horse, a bike, a motorbike or a quad to go faster (or change to another
@@ -406,6 +409,8 @@ pub enum Event {
         #[serde(default = "one")]
         count: u16,
     },
+    /// Back to the battle just left.
+    BackToBattle,
     /// The last sale undone: the things are back in the bag, the coins given back.
     BoughtBack {
         item: ItemId,
@@ -627,6 +632,10 @@ pub struct Game {
     /// does nothing else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sale: Option<Sale>,
+    /// The battle just left, which can be taken up again while the player does nothing
+    /// else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Battle>,
 }
 
 /// A sale that can still be undone.
@@ -686,6 +695,7 @@ impl Game {
             duels_won: BTreeSet::new(),
             badges: BTreeSet::new(),
             last_sale: None,
+            left: None,
         };
         let roll = game.rng.unit();
         game.team[0].sex = Some(crate::creature::Sex::of(SpeciesId::Fernu, roll));
@@ -1583,11 +1593,27 @@ impl Game {
         ) {
             self.last_sale = None;
         }
+        // Only right after walking away can the battle be taken up again.
+        if !matches!(command, Command::BackToBattle | Command::Settings { .. }) {
+            self.left = None;
+        }
         if !matches!(command, Command::Around { .. } | Command::Settings { .. }) {
             self.around = false;
         }
         match command {
             Command::CloseShop => return Ok(events),
+            Command::BackToBattle => {
+                let Some(battle) = self.left.take() else {
+                    return Err(GameError::NotNow);
+                };
+                if battle.wild_id != 0 {
+                    self.wilds.retain(|w| w.id != battle.wild_id);
+                }
+                self.spared = None;
+                self.battle = Some(battle);
+                events.push(Event::BackToBattle);
+                return Ok(events);
+            }
             Command::Around { open } => {
                 if self.battle.is_some() || (open && self.around_actions().len() < TRAVEL_MENU) {
                     return Err(GameError::NotNow);
@@ -2190,6 +2216,8 @@ impl Game {
                 });
             }
             Command::Leave => {
+                // Kept a moment: a tap by mistake can be undone.
+                self.left = self.battle.clone();
                 if let Some(b) = self.battle.take()
                     && b.wild_id != 0
                 {
@@ -2906,7 +2934,10 @@ impl Game {
             out.push(Command::Leave);
             return out;
         }
-        // A sale just made: it can be undone, first of all.
+        // A battle just left, or a sale just made: it can be undone, first of all.
+        if self.left.is_some() && self.lead().is_some() {
+            out.push(Command::BackToBattle);
+        }
         out.extend(self.buy_back_action());
         // The shop open: what the coins can buy, and the way out; nothing else to look
         // through (selling is in the bag).
@@ -5190,14 +5221,32 @@ mod tests {
         assert!(world::distance(game.position, w.at) <= 30);
         assert_eq!(game.battle.as_ref().unwrap().at, w.at);
         // Walking away: it keeps roaming where it was.
+        if let Some(b) = game.battle.as_mut() {
+            b.trust = 3;
+            b.resting = true;
+        }
+        let battle = game.battle.clone();
         game.apply(Command::Leave).unwrap();
         assert!(game.wilds.iter().any(|x| x.id == w.id && x.at == w.at));
-        // Something on the ground.
+        // Walked away by mistake: back to it in one tap (the first button), just as it
+        // was, the trust won and the creature resting.
+        assert_eq!(game.actions().first(), Some(&Command::BackToBattle));
+        assert_eq!(
+            game.apply(Command::BackToBattle).unwrap(),
+            [Event::BackToBattle]
+        );
+        assert_eq!(game.battle, battle);
+        assert!(game.wilds.iter().all(|x| x.id != w.id));
+        assert_eq!(game.apply(Command::BackToBattle), Err(GameError::NotNow));
+        game.apply(Command::Leave).unwrap();
+        // Anything else first: it is over.
         let l = game.nearby_loot()[0].clone();
         let before = game.count(l.item);
         game.apply(Command::PickUp { id: l.id }).unwrap();
         assert_eq!(game.count(l.item), before + l.count);
         assert!(game.loot.iter().all(|x| x.id != l.id));
+        assert_eq!(game.left, None);
+        assert!(!game.actions().contains(&Command::BackToBattle));
         // The save keeps the world.
         assert_eq!(Game::load(&game.save()).unwrap(), game);
     }
