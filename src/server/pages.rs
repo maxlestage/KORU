@@ -857,6 +857,7 @@ fn access(ctx: &Ctx<'_>) -> Element {
         "eye",
         "compass",
         "turn-left",
+        "flag",
     ];
     let bubbles = [
         "bubble",

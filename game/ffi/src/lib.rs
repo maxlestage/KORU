@@ -363,7 +363,10 @@ mod tests {
             assert_eq!(state["story"]["recap"].as_array().unwrap().len(), 0);
             assert_eq!(state["labels"]["story_recap"], "Relire l'histoire");
             let screen = state["settings_screen"].as_array().unwrap();
-            assert_eq!(screen.len(), 14);
+            assert_eq!(screen.len(), 15);
+            let edge = screen.iter().find(|r| r["key"] == "edge_mark").unwrap();
+            assert_eq!(edge["choices"][2]["label"], "À droite");
+            assert_eq!(state["settings"]["edge_mark"], "off");
             let repeat = screen.iter().find(|r| r["key"] == "repeat").unwrap();
             assert_eq!(repeat["choices"][1]["label"], "Pendant 0,5\u{a0}s");
             let breaks = screen.iter().find(|r| r["key"] == "breaks").unwrap();

@@ -4,7 +4,7 @@
 //! browser after each tap.
 
 use koru_core::text::{self, Lang as GameLang};
-use koru_core::{Command, Event, Game, Hand, ItemId};
+use koru_core::{Command, EdgeMark, Event, Game, Hand, ItemId};
 use paquets::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
@@ -463,6 +463,15 @@ pub fn play(props: &str) -> Node {
         })
         .attr_dyn("data-hand", move || {
             game.with(|g| if g.settings.hand == Hand::Left { "left" } else { "right" }.to_owned())
+        })
+        // "Edge marker": a bright band along the side that tends to be overlooked.
+        .attr_dyn("data-edge", move || {
+            game.with(|g| match g.settings.edge_mark {
+                EdgeMark::Off => "",
+                EdgeMark::Left => "left",
+                EdgeMark::Right => "right",
+            })
+            .to_owned()
         })
         .on_mount(move |_el| {
             #[cfg(target_arch = "wasm32")]

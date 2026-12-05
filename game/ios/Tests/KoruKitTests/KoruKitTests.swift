@@ -28,6 +28,8 @@ final class KoruKitTests: XCTestCase {
         settings.repeatMs = 500
         XCTAssertFalse(settings.countsTap(sinceMs: 10))
         XCTAssertTrue(settings.countsTap(sinceMs: 600))
+        // No band along an edge until it is asked for.
+        XCTAssertEqual(settings.edgeMark, "off")
         XCTAssertEqual(after.speechLang, "fr-FR")
         XCTAssertTrue(after.actions.allSatisfy { !($0.spoken ?? "").isEmpty })
 

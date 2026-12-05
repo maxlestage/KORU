@@ -434,6 +434,7 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
                 "Ignore repeated taps",
                 "Ignorar toques repetidos",
             ],
+            K::EdgeMark => ["Repère sur le bord", "Edge marker", "Marca en el borde"],
         },
     )
 }
@@ -502,6 +503,18 @@ pub fn setting_value(
             (ms, Lang::Fr) => format!("Pendant {}\u{a0}s", seconds(ms, ',')),
             (ms, Lang::Es) => format!("Durante {}\u{a0}s", seconds(ms, ',')),
         },
+        K::EdgeMark => {
+            use crate::settings::EdgeMark;
+            pick(
+                lang,
+                match s.edge_mark {
+                    EdgeMark::Off => ["Aucun", "None", "Ninguna"],
+                    EdgeMark::Left => ["À gauche", "On the left", "A la izquierda"],
+                    EdgeMark::Right => ["À droite", "On the right", "A la derecha"],
+                },
+            )
+            .to_owned()
+        }
         K::Character => match lang {
             Lang::Fr => format!("Personnage {}", u16::from(s.character) + 1),
             Lang::En => format!("Character {}", u16::from(s.character) + 1),
@@ -603,6 +616,11 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Un deuxième appui trop rapide, souvent involontaire (tremblement, raideur), ne compte pas\u{a0}: seul le premier joue.",
                 "A second tap that comes too fast, often by accident (tremor, stiffness), does not count: only the first one plays.",
                 "Un segundo toque demasiado rápido, a menudo involuntario (temblor, rigidez), no cuenta: solo juega el primero.",
+            ],
+            K::EdgeMark => [
+                "Une bande de couleur vive le long d'un bord de l'écran aide à penser à regarder de ce côté, quand on a tendance à l'oublier.",
+                "A bright band along one edge of the screen helps you remember to look on that side, if you tend to overlook it.",
+                "Una franja de color vivo en un borde de la pantalla ayuda a acordarse de mirar ese lado, si se suele pasar por alto.",
             ],
             K::Character => [
                 "Choisis ton personnage parmi 250 jeunes explorateurs et exploratrices.",

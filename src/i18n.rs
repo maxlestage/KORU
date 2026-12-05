@@ -134,7 +134,7 @@ pub struct Texts {
     pub access_eyebrow: S,
     pub access_title: S,
     pub access_lead: S,
-    pub access: [(S, S); 17],
+    pub access: [(S, S); 18],
     pub access_more: S,
     pub hand_left: S,
     pub hand_right: S,
@@ -402,6 +402,10 @@ pub static FR: Texts = Texts {
         (
             "Un appui raté se répare",
             "Une vente, un achat ou un combat quitté par erreur\u{a0}: «\u{a0}↩\u{a0}» le rattrape d'un appui, sans rien perdre.",
+        ),
+        (
+            "Un repère sur le bord",
+            "Une bande vive longe le bord gauche ou droit de l'écran, le côté qui échappe le plus au regard.",
         ),
     ],
     access_more: "Lire la déclaration d'accessibilité du site",
@@ -858,6 +862,10 @@ pub static EN: Texts = Texts {
             "A missed tap can be undone",
             "A sale, a purchase or a battle left by mistake: “↩” takes it back in one tap, with nothing lost.",
         ),
+        (
+            "A marker on the edge",
+            "A bright band runs along the left or right edge of the screen, the side the eye tends to miss.",
+        ),
     ],
     access_more: "Read the website's accessibility statement",
     hand_left: "Left hand",
@@ -1300,6 +1308,10 @@ pub static ES: Texts = Texts {
         (
             "Un toque fallido se repara",
             "Una venta, una compra o un combate dejado por error: «↩» lo deshace en un toque, sin perder nada.",
+        ),
+        (
+            "Una marca en el borde",
+            "Una banda viva recorre el borde izquierdo o derecho de la pantalla, el lado que más se le escapa a la mirada.",
         ),
     ],
     access_more: "Leer la declaración de accesibilidad del sitio",

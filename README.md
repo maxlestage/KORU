@@ -794,6 +794,7 @@ trois langues, et affichés tels quels par le prototype web et par Unity :
 | Réduire les animations | oui, non (seuls les mouvements utiles restent) |
 | Détails du décor | légers, moyens, riches : la portée de vue, l'herbe épaisse et la faune ; un écran plus calme et un téléphone moins sollicité (navigateur et Unity) |
 | Contraste élevé | oui, non (noir, blanc et jaune, bords nets) |
+| Repère sur le bord | aucun, à gauche, à droite : une bande vive (orange, jaune en contraste élevé) longe ce bord de l'écran, pour qui a tendance à ne pas regarder ce côté (héminégligence). Le cœur donne le réglage (`Settings::edge_mark`), le site, Unity (textures `edge_mark` de `koru-view`) et iOS (`KoruSettings.edgeMark`) la dessinent ; la page accessibilité a sa carte « Un repère sur le bord » |
 | Rappel de pause | jamais, toutes les 20 ou 40 min : un message doux propose de reposer la main et le bras et de boire un peu d'eau ; lu à voix haute et avec une vibration si ces réglages sont actifs. Un appui sur « D'accord » ou sur n'importe quelle action le ferme ; la page en veille ou l'appli en arrière-plan comptent comme une pause. Le cœur donne le réglage et les mots (`Settings::break_min`, `break_time`), le site et Unity comptent le temps |
 | Mode de jeu | doux, normal, difficile (les créatures sauvages jouent plus doucement ; ou bien des adversaires plus forts et plus de pièces) |
 

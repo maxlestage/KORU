@@ -69,6 +69,17 @@ impl Mode {
     pub const ALL: [Mode; 3] = [Mode::Gentle, Mode::Normal, Mode::Hard];
 }
 
+/// A bright band along one edge of the screen: after a stroke, one side is often
+/// overlooked (spatial neglect), and a mark on that edge helps to look there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EdgeMark {
+    #[default]
+    Off,
+    Left,
+    Right,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -100,6 +111,8 @@ pub struct Settings {
     /// "Ignore repeated taps": a second tap on a button of the game sooner than this
     /// (milliseconds, 0: never) is not played, for tremors or stiffness that tap twice.
     pub repeat_ms: u16,
+    /// A bright band along the left or right edge of the screen (or none).
+    pub edge_mark: EdgeMark,
 }
 
 /// How many characters there are to choose from.
@@ -123,6 +136,7 @@ impl Default for Settings {
             read_aloud: false,
             break_min: 0,
             repeat_ms: 0,
+            edge_mark: EdgeMark::Off,
         }
     }
 }
@@ -145,10 +159,11 @@ pub enum SettingKey {
     ReadAloud,
     Breaks,
     Repeat,
+    EdgeMark,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 14] = [
+    pub const ALL: [SettingKey; 15] = [
         SettingKey::Hand,
         SettingKey::Scan,
         SettingKey::ScanSpeed,
@@ -161,6 +176,7 @@ impl SettingKey {
         SettingKey::ReduceMotion,
         SettingKey::Detail,
         SettingKey::HighContrast,
+        SettingKey::EdgeMark,
         SettingKey::Gentle,
         SettingKey::Character,
     ];
@@ -243,6 +259,10 @@ impl Settings {
                 .iter()
                 .map(|v| with(&|s| s.repeat_ms = *v))
                 .collect(),
+            SettingKey::EdgeMark => [EdgeMark::Off, EdgeMark::Left, EdgeMark::Right]
+                .iter()
+                .map(|v| with(&|s| s.edge_mark = *v))
+                .collect(),
             SettingKey::Character => (0..CHARACTERS)
                 .map(|v| with(&|s| s.character = v))
                 .collect(),
@@ -321,6 +341,33 @@ mod tests {
                     .all(|c| c.settings.clone().sanitized() == c.settings)
             );
         }
+    }
+
+    #[test]
+    fn a_band_marks_the_edge_that_is_overlooked() {
+        // Off at first, and in older saves; next to the high contrast in the settings.
+        assert_eq!(Settings::default().edge_mark, EdgeMark::Off);
+        let old: Settings = serde_json::from_str(r#"{"break_min":20}"#).unwrap();
+        assert_eq!(old.edge_mark, EdgeMark::Off);
+        let at = SettingKey::ALL
+            .iter()
+            .position(|k| *k == SettingKey::EdgeMark);
+        assert_eq!(at, Some(12));
+        assert_eq!(SettingKey::ALL[11], SettingKey::HighContrast);
+        let choices = Settings::default().choices(SettingKey::EdgeMark);
+        let marks: Vec<EdgeMark> = choices.iter().map(|c| c.settings.edge_mark).collect();
+        assert_eq!(marks, [EdgeMark::Off, EdgeMark::Left, EdgeMark::Right]);
+        let json = serde_json::to_string(&choices[1].settings).unwrap();
+        assert!(json.contains(r#""edge_mark":"left""#), "{json}");
+        let fr = crate::text::Lang::Fr;
+        assert_eq!(
+            crate::text::setting_value(SettingKey::EdgeMark, &choices[1].settings, fr),
+            "À gauche"
+        );
+        assert_eq!(
+            crate::text::setting(SettingKey::EdgeMark, fr),
+            "Repère sur le bord"
+        );
     }
 
     #[test]
