@@ -291,6 +291,24 @@ pub fn effects(events: &[Event]) -> Vec<Effect> {
                 out.push(shine);
                 delay = flash + 0.9;
             }
+            // Fishing: the water splashes by the companion; a catch shines, a bite comes
+            // out of the water (its encounter follows).
+            Event::Fished { catch } => {
+                out.push(particles(Target::Ally, "drop:burst", 7, delay));
+                if *catch == koru_core::game::Catch::Bite {
+                    let mut splash = motion(Target::Ally, Anim::Shake, delay, 0.4);
+                    splash.haptic = true;
+                    out.push(splash);
+                    delay += 0.5;
+                } else {
+                    out.push(motion(Target::Ally, Anim::Hop, delay + 0.3, 0.5));
+                    out.push(particles(Target::Ally, "sparkle", 5, delay + 0.35));
+                }
+            }
+            Event::Dived => {
+                out.push(particles(Target::Ally, "drop:burst", 9, delay));
+                delay += 0.4;
+            }
             Event::Rested | Event::QuestCompleted { .. } => {
                 out.push(motion(Target::Team, Anim::Hop, delay, 0.5));
                 out.push(particles(Target::Team, "sparkle", 3, delay));
@@ -360,5 +378,35 @@ mod tests {
                 .any(|e| e.projectile == Some("leaf") && e.source == Some(Target::Ally))
         );
         assert!(fx.iter().any(|e| e.particles == Some("leaf:burst")));
+    }
+
+    #[test]
+    fn fishing_splashes_and_a_catch_shines() {
+        use koru_core::game::Catch;
+        let caught = effects(&[Event::Fished {
+            catch: Catch::Item {
+                item: ItemId::SweetBerry,
+            },
+        }]);
+        assert!(caught.iter().any(|e| e.particles == Some("drop:burst")));
+        assert!(caught.iter().any(|e| e.particles == Some("sparkle")));
+        assert!(caught.iter().all(|e| e.target == Target::Ally));
+        // A bite: a splash and a jolt, then the creature that bit hops out.
+        let bite = effects(&[
+            Event::Fished { catch: Catch::Bite },
+            Event::Encounter {
+                species: koru_core::SpeciesId::Ondo,
+                level: 3,
+            },
+        ]);
+        assert!(bite.iter().any(|e| e.haptic));
+        let hop = bite.iter().find(|e| e.target == Target::Wild).unwrap();
+        assert!(hop.delay > 0.0);
+        // Every particle named here has its model.
+        for e in caught.iter().chain(&bite) {
+            if let Some(name) = e.particles {
+                assert!(crate::model::particle(name).is_some(), "{name}");
+            }
+        }
     }
 }
