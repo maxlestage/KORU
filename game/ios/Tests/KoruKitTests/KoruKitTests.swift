@@ -60,6 +60,28 @@ final class KoruKitTests: XCTestCase {
         XCTAssertTrue(places.allSatisfy { $0.label.contains(" m ") })
     }
 
+    func testTheSettingsScreenSectionBySection() throws {
+        let game = try KoruGame(seed: 7, language: "fr")
+        let state = try game.state()
+        let rows = try XCTUnwrap(state.settingsScreen)
+        XCTAssertEqual(rows.count, 15)
+        XCTAssertEqual(rows.first?.groupName, "Commandes")
+        XCTAssertTrue(rows.allSatisfy { !$0.name.isEmpty && $0.choices.filter(\.selected).count == 1 })
+        // Four sections, each once.
+        var sections: [String] = []
+        for row in rows where sections.last != row.group { sections.append(row.group ?? "") }
+        XCTAssertEqual(sections, ["controls", "comfort", "display", "game"])
+        // A choice is played as it is offered.
+        let edge = try XCTUnwrap(rows.first { $0.key == "edge_mark" })
+        XCTAssertEqual(edge.groupName, "Affichage")
+        let after = try game.play(edge.choices[1]).state
+        XCTAssertEqual(after.settings.edgeMark, "left")
+        // The words of the interface, by the game's keys.
+        XCTAssertEqual(after.label("story_recap"), "Relire l'histoire")
+        XCTAssertFalse(after.label("break_time")?.isEmpty ?? true)
+        XCTAssertNil(after.label("nothing_here"))
+    }
+
     func testRefusesACommandThatDoesNotFit() throws {
         let game = try KoruGame(seed: 1)
         XCTAssertThrowsError(try game.play(.object(["type": .string("fight"), "slot": .number(0)])))
