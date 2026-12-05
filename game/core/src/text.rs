@@ -406,7 +406,11 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
                 "Text speed",
                 "Velocidad de los textos",
             ],
-            K::TargetScale => ["Taille des boutons", "Button size", "Tamaño de los botones"],
+            K::TargetScale => [
+                "Taille des boutons et du texte",
+                "Button and text size",
+                "Tamaño de botones y texto",
+            ],
             K::Haptics => ["Vibrations", "Vibrations", "Vibraciones"],
             K::ReduceMotion => [
                 "Réduire les animations",
@@ -546,9 +550,9 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "A qué velocidad aparecen las frases.",
             ],
             K::TargetScale => [
-                "Des boutons plus grands, plus faciles à toucher.",
-                "Bigger buttons, easier to tap.",
-                "Botones más grandes, más fáciles de tocar.",
+                "Des boutons plus grands, plus faciles à toucher, et des textes plus faciles à lire.",
+                "Bigger buttons, easier to tap, and texts easier to read.",
+                "Botones más grandes, más fáciles de tocar, y textos más fáciles de leer.",
             ],
             K::Haptics => [
                 "Le téléphone vibre aux moments importants.",
