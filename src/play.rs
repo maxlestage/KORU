@@ -232,7 +232,10 @@ fn command_icon(command: &Command) -> &'static str {
         Command::Switch { .. } => "mirror",
         Command::Leave | Command::GetOff | Command::CloseShop => "down",
         Command::Ride { .. } | Command::FightOn => "speed",
-        Command::Buy { .. } | Command::Sell { .. } | Command::BuyBack { .. } => "bag",
+        Command::Buy { .. }
+        | Command::Sell { .. }
+        | Command::BuyBack { .. }
+        | Command::Refund { .. } => "bag",
         _ => "pointer",
     }
 }

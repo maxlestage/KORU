@@ -1592,6 +1592,23 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             ],
         )
         .into(),
+        Command::Refund { .. } => {
+            let (count, coins) = game.last_buy.map_or((1, 0), |b| (b.count, b.coins));
+            let what = if count > 1 {
+                match lang {
+                    Lang::Fr => format!("Annuler les {count} achats"),
+                    Lang::En => format!("Undo the {count} purchases"),
+                    Lang::Es => format!("Deshacer las {count} compras"),
+                }
+            } else {
+                pick(
+                    lang,
+                    ["Annuler l'achat", "Undo the purchase", "Deshacer la compra"],
+                )
+                .to_string()
+            };
+            format!("↩ {what} · +{coins} 🪙")
+        }
         Command::BuyBack { .. } => {
             let (count, coins) = game.last_sale.map_or((1, 0), |s| (s.count, s.coins));
             let what = if count > 1 {
@@ -1971,6 +1988,22 @@ pub fn describe(event: &Event, lang: Lang) -> String {
                 Lang::Fr => format!("Tu vends {what}\u{a0}: +{coins} pièces."),
                 Lang::En => format!("You sell {what}: +{coins} coins."),
                 Lang::Es => format!("Vendes {what}: +{coins} monedas."),
+            }
+        }
+        Event::Refunded {
+            item: i,
+            coins,
+            count,
+        } => {
+            let what = if *count > 1 {
+                format!("{count} × {}", lower_first(item(*i, lang)))
+            } else {
+                lower_first(item(*i, lang))
+            };
+            match lang {
+                Lang::Fr => format!("Tu rends {what}\u{a0}: +{coins} pièces."),
+                Lang::En => format!("You give back {what}: +{coins} coins."),
+                Lang::Es => format!("Devuelves {what}: +{coins} monedas."),
             }
         }
         Event::BoughtBack {

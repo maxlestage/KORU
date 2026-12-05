@@ -180,6 +180,11 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         all: bool,
     },
+    /// In the shop, right after buying something (by mistake): give it back, for all the
+    /// coins.
+    Refund {
+        id: u32,
+    },
     /// Near the merchant who just bought something: undo that sale, for the same coins
     /// (a "Sell all" tapped by mistake costs nothing).
     BuyBack {
@@ -411,6 +416,12 @@ pub enum Event {
     },
     /// Back to the battle just left.
     BackToBattle,
+    /// The last purchase undone: the things given back, all the coins back.
+    Refunded {
+        item: ItemId,
+        coins: u32,
+        count: u16,
+    },
     /// The last sale undone: the things are back in the bag, the coins given back.
     BoughtBack {
         item: ItemId,
@@ -632,13 +643,17 @@ pub struct Game {
     /// does nothing else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sale: Option<Sale>,
+    /// The last purchase, which can be undone while the player does nothing else than
+    /// buy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_buy: Option<Sale>,
     /// The battle just left, which can be taken up again while the player does nothing
     /// else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left: Option<Battle>,
 }
 
-/// A sale that can still be undone.
+/// A sale (or a purchase) that can still be undone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sale {
     pub merchant: u32,
@@ -695,6 +710,7 @@ impl Game {
             duels_won: BTreeSet::new(),
             badges: BTreeSet::new(),
             last_sale: None,
+            last_buy: None,
             left: None,
         };
         let roll = game.rng.unit();
@@ -1572,6 +1588,7 @@ impl Game {
             Command::Buy { .. }
                 | Command::Sell { .. }
                 | Command::BuyBack { .. }
+                | Command::Refund { .. }
                 | Command::Settings { .. }
                 | Command::Reorder { .. }
                 | Command::Lead { .. }
@@ -1592,6 +1609,12 @@ impl Game {
             Command::Sell { .. } | Command::BuyBack { .. } | Command::Settings { .. }
         ) {
             self.last_sale = None;
+        }
+        if !matches!(
+            command,
+            Command::Buy { .. } | Command::Refund { .. } | Command::Settings { .. }
+        ) {
+            self.last_buy = None;
         }
         // Only right after walking away can the battle be taken up again.
         if !matches!(command, Command::BackToBattle | Command::Settings { .. }) {
@@ -1733,7 +1756,41 @@ impl Game {
                 }
                 self.coins -= coins;
                 self.add_item(item, 1);
+                // Several of the same thing in a row add up: undoing gives all the coins back.
+                self.last_buy = Some(match self.last_buy {
+                    Some(b) if b.merchant == id && b.item == item => Sale {
+                        count: b.count + 1,
+                        coins: b.coins + coins,
+                        ..b
+                    },
+                    _ => Sale {
+                        merchant: id,
+                        item,
+                        count: 1,
+                        coins,
+                    },
+                });
                 events.push(Event::Bought { item, coins });
+                return Ok(events);
+            }
+            Command::Refund { id } => {
+                self.merchant(id)?;
+                let Some(buy) = self.last_buy.filter(|b| b.merchant == id) else {
+                    return Err(GameError::NotNow);
+                };
+                if self.count(buy.item) < buy.count {
+                    return Err(GameError::NoItem);
+                }
+                for _ in 0..buy.count {
+                    self.take_item(buy.item)?;
+                }
+                self.coins += buy.coins;
+                self.last_buy = None;
+                events.push(Event::Refunded {
+                    item: buy.item,
+                    coins: buy.coins,
+                    count: buy.count,
+                });
                 return Ok(events);
             }
             Command::Sell { id, item, all } => {
@@ -2679,6 +2736,13 @@ impl Game {
             .find(crate::story::is_merchant)
     }
 
+    /// Undo the last purchase, if the merchant is still near and the things still there.
+    pub fn refund_action(&self) -> Option<Command> {
+        let buy = self.last_buy?;
+        let m = self.merchant_near().filter(|m| m.id == buy.merchant)?;
+        (self.count(buy.item) >= buy.count).then_some(Command::Refund { id: m.id })
+    }
+
     /// Undo the last sale, if the merchant is still near and the coins are still there.
     pub fn buy_back_action(&self) -> Option<Command> {
         let sale = self.last_sale?;
@@ -2939,6 +3003,7 @@ impl Game {
             out.push(Command::BackToBattle);
         }
         out.extend(self.buy_back_action());
+        out.extend(self.refund_action());
         // The shop open: what the coins can buy, and the way out; nothing else to look
         // through (selling is in the bag).
         if let Some(m) = self.merchant_near()
@@ -3551,6 +3616,42 @@ mod tests {
             Err(GameError::NotEnoughCoins),
             "the seed costs more"
         );
+        // Bought by mistake: undone in one tap, among the shop's buttons, for all the
+        // coins (two in a row add up).
+        let refund = Command::Refund { id: m.id };
+        assert_eq!(game.actions().first(), Some(&refund));
+        let label = crate::text::action(&refund, &game, crate::text::Lang::Fr);
+        assert_eq!(label, "↩ Annuler l'achat · +10 🪙");
+        assert_eq!(
+            game.apply(refund.clone()).unwrap(),
+            [Event::Refunded {
+                item: ItemId::SweetBerry,
+                coins: 10,
+                count: 1
+            }]
+        );
+        assert_eq!((game.coins, game.count(ItemId::SweetBerry)), (12, before));
+        assert_eq!(game.refund_action(), None);
+        assert_eq!(game.apply(refund.clone()), Err(GameError::NotNow));
+        game.coins = 30;
+        for _ in 0..2 {
+            game.apply(Command::Buy {
+                id: m.id,
+                item: ItemId::SweetBerry,
+            })
+            .unwrap();
+        }
+        let label = crate::text::action(&refund, &game, crate::text::Lang::Fr);
+        assert_eq!(label, "↩ Annuler les 2 achats · +20 🪙");
+        game.apply(refund.clone()).unwrap();
+        assert_eq!((game.coins, game.count(ItemId::SweetBerry)), (30, before));
+        // Anything else first (here, selling): it stays bought.
+        game.apply(Command::Buy {
+            id: m.id,
+            item: ItemId::SweetBerry,
+        })
+        .unwrap();
+        game.coins = 2;
         // Selling is offered in the bag, for half the price.
         let sour = Command::Sell {
             id: m.id,
@@ -3573,6 +3674,7 @@ mod tests {
                 count: 1
             }]
         );
+        assert_eq!((game.last_buy, game.refund_action()), (None, None));
         assert_eq!(game.coins, 9);
         assert_eq!(game.count(ItemId::SourBerry), 1);
         game.apply(sour.clone()).unwrap();
@@ -3743,10 +3845,12 @@ mod tests {
         for _ in 0..count {
             game.apply(buy.clone()).unwrap();
         }
-        // Enough now: the usual order, and the usual label.
+        // Enough now: the usual order (after the way to undo the purchase), and the usual
+        // label.
         assert!(!crate::text::action(&buy, &game, fr).contains("pour"));
+        assert_eq!(game.actions()[0], Command::Refund { id: merchant.id });
         assert_eq!(
-            game.actions()[0],
+            game.actions()[1],
             Command::Buy {
                 id: merchant.id,
                 item: ItemId::FOR_SALE[0]
