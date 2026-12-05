@@ -198,14 +198,14 @@ namespace Koru
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string coins; public string badges; public string bag; public string bag_empty; public string bag_nothing_now; public string favors; public string break_time; public string break_ok; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string coins; public string badges; public string bag; public string bag_empty; public string bag_nothing_now; public string favors; public string break_time; public string break_ok; public string adventure; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; public int break_min; public int repeat_ms; }
     [Serializable] public class KoruBagEntryDto { public string name; public string help; public string pocket; public int count; public KoruActionDto[] actions; }
-    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
+    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public string[] adventure; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
     [Serializable] public class KoruSpeakDto { public string text; public string lang; public float rate; }
@@ -1076,6 +1076,9 @@ namespace Koru
             // Room for each thing: its name, what it is for, then its buttons.
             float total = entries.Length == 0 ? u * 1.6f : 0f;
             if (badgeList.Length > 0) total += u * 1.0f + badgeList.Length * u * 0.9f;
+            // The adventure at a glance, last: the story, the friends, the quests…
+            var adventure = state.adventure ?? new string[0];
+            if (adventure.Length > 0) total += u * 1.0f + adventure.Length * u * 0.9f;
             // The favours asked by the people met, above: what to bring them.
             var favorList = state.favor_list ?? new string[0];
             if (favorList.Length > 0) total += u * 1.0f + favorList.Length * u * 1.5f + pad;
@@ -1144,6 +1147,16 @@ namespace Koru
                 {
                     // The font has no emoji: the arena name alone, after a dot.
                     GUI.Label(new Rect(pad, y, w - pad, u * 0.85f), "• " + Plain(b).Trim(), text);
+                    y += u * 0.9f;
+                }
+            }
+            if (adventure.Length > 0)
+            {
+                GUI.Label(new Rect(0, y, w, u * 0.9f), labels.adventure, title);
+                y += u * 1.0f;
+                foreach (var a in adventure)
+                {
+                    GUI.Label(new Rect(pad, y, w - pad, u * 0.85f), "• " + Plain(a).Trim(), text);
                     y += u * 0.9f;
                 }
             }

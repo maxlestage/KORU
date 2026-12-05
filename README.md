@@ -381,6 +381,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   s'allume, un appui de moins à chaque tour (`move_strength`).
 - **Tout vendre d'un appui** : dans le sac, près d'un marchand, « Vendre les 5 · +25 🪙 »
   à côté de « Vendre · +5 🪙 » dès qu'on a deux exemplaires ou plus (`Command::Sell { all }`).
+- **« Ton aventure », d'un coup d'œil** : en bas du sac, sept lignes disent où l'on en est
+  (« 📖 Histoire : Chapitre 4 / 11 », « 🤝 Espèces amies : 120 / 493 », lieux de la vallée,
+  quêtes, services rendus, duels gagnés, badges d'arène) : utile pour reprendre une partie
+  après une pause. Le texte vient du cœur (`text::adventure`), le site, Unity et iOS
+  (`KoruState.adventure`) l'affichent.
 - **Les badges gagnés, nommés** en bas du sac : « 🏅 L'arène du Feu », « 🏅 L'arène des
   Fées »… (`text::badges`, `badge_list` pour Unity et `KoruState.badgeList` pour iOS).
 - **Unity comme le site** : le titre du sac dit « Sac · Pièces 30 · Badges d'arène 2 » en

@@ -147,6 +147,7 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
         "coins": game.coins,
         "badges": game.badges.len(),
         "badge_list": text::badges(game, g.lang),
+        "adventure": text::adventure(game, g.lang),
         "favor_list": text::favors(game, g.lang),
         "inventory": game.inventory.iter().map(|(i, n)| serde_json::json!({
             "item": i, "name": text::item(*i, g.lang), "count": n,
@@ -415,6 +416,17 @@ mod tests {
             // No badge yet: an empty list, one line per badge later.
             assert_eq!(state["badge_list"].as_array().map(Vec::len), Some(0));
             assert_eq!(state["favor_list"].as_array().map(Vec::len), Some(0));
+            // The adventure at a glance: seven lines, the story first.
+            let adventure = state["adventure"].as_array().unwrap();
+            assert_eq!(adventure.len(), 7);
+            assert_eq!(adventure[0], "📖 Histoire\u{a0}: Chapitre 1 / 11");
+            assert!(
+                adventure[1]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("🤝 Espèces amies\u{a0}: ")
+            );
+            assert_eq!(state["labels"]["adventure"], "Ton aventure");
             let bag = state["bag"].as_array().unwrap();
             assert!(!bag.is_empty());
             assert_eq!(bag[0]["pocket"], "Baies");

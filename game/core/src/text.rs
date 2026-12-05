@@ -355,6 +355,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "stowed" => ["📦 Rangé", "📦 Put away", "📦 Guardado"],
             "coins" => ["Pièces", "Coins", "Monedas"],
             "badges" => ["Badges d'arène", "Arena badges", "Insignias de arena"],
+            "adventure" => ["Ton aventure", "Your adventure", "Tu aventura"],
             "big_map_help" => [
                 "Touche un endroit : tu y vas tout seul.",
                 "Touch a place: you walk there on your own.",
@@ -647,7 +648,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 35] = [
+pub const UI_KEYS: [&str; 36] = [
     "story_recap",
     "coins",
     "badges",
@@ -683,7 +684,76 @@ pub const UI_KEYS: [&str; 35] = [
     "favors",
     "break_time",
     "break_ok",
+    "adventure",
 ];
+
+/// The adventure so far, one line each, to see at a glance where the player is: the
+/// story, the species befriended, the places, the quests, the favours, the duels, the
+/// badges. « 🤝 Espèces amies : 12 / 493 ».
+pub fn adventure(game: &Game, lang: Lang) -> Vec<String> {
+    let line = |icon: &str, name: [&'static str; 3], value: String| {
+        let name = pick(lang, name);
+        match lang {
+            Lang::Fr => format!("{icon} {name}\u{a0}: {value}"),
+            Lang::En | Lang::Es => format!("{icon} {name}: {value}"),
+        }
+    };
+    let favors: usize = game
+        .helped
+        .iter()
+        .map(|id| game.favors_done.get(id).map_or(1, |d| usize::from(d.0)))
+        .sum();
+    let total_quests = crate::quest::QUESTS.len();
+    vec![
+        line(
+            "📖",
+            ["Histoire", "Story", "Historia"],
+            crate::tales::chapter_label(game.story.chapter, lang),
+        ),
+        line(
+            "🤝",
+            ["Espèces amies", "Friendly species", "Especies amigas"],
+            format!(
+                "{} / {}",
+                game.journal.befriended.len(),
+                crate::data::SpeciesId::ALL.len()
+            ),
+        ),
+        line(
+            "🗺️",
+            [
+                "Lieux de la vallée",
+                "Places of the valley",
+                "Lugares del valle",
+            ],
+            format!(
+                "{} / {}",
+                game.journal.visited.len(),
+                crate::data::PLACES.len()
+            ),
+        ),
+        line(
+            "📜",
+            ["Quêtes", "Quests", "Misiones"],
+            format!("{} / {total_quests}", game.quests.done.min(total_quests)),
+        ),
+        line(
+            "🎁",
+            ["Services rendus", "Favours done", "Favores hechos"],
+            favors.to_string(),
+        ),
+        line(
+            "⚔\u{fe0f}",
+            ["Duels gagnés", "Duels won", "Duelos ganados"],
+            game.duels_won.len().to_string(),
+        ),
+        line(
+            "🏅",
+            ["Badges d'arène", "Arena badges", "Insignias de arena"],
+            game.badges.len().to_string(),
+        ),
+    ]
+}
 
 /// The badges won, one line each: « 🏅 L'arène du Feu ».
 pub fn badges(game: &Game, lang: Lang) -> Vec<String> {

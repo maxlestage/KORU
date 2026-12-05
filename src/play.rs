@@ -680,8 +680,17 @@ pub fn play(props: &str) -> Node {
                                 }
                                 out.push(list.into());
                             }
+                            let push_adventure = |out: &mut Vec<Node>| {
+                                out.push(h4().class("gbagpanel__pocket").text(text::ui("adventure", gl)).into());
+                                let mut list = ul().class("gadventure");
+                                for line in game.with(|g| text::adventure(g, gl)) {
+                                    list = list.child(li().text(line));
+                                }
+                                out.push(list.into());
+                            };
                             if entries.is_empty() {
                                 out.insert(0, p().class("gsmall").text(text::ui("bag_empty", gl)).into());
+                                push_adventure(&mut out);
                                 return out;
                             }
                             let badges_at = out.len();
@@ -729,8 +738,9 @@ pub fn play(props: &str) -> Node {
                                     );
                                 }
                             }
-                            // The badges last.
+                            // The badges last, then the adventure at a glance.
                             out.rotate_left(badges_at);
+                            push_adventure(&mut out);
                             out
                         })),
                 )

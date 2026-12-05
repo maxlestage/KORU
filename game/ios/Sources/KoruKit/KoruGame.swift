@@ -172,6 +172,9 @@ public struct KoruState: Decodable, Equatable, Sendable {
     public let badgeList: [String]?
     /// The favours asked by the people met, one line each: who, where, and what to bring.
     public let favorList: [String]?
+    /// The adventure at a glance, one line each: the story, the species befriended, the
+    /// places, the quests, the favours, the duels, the badges.
+    public let adventure: [String]?
     /// The bag, pocket by pocket.
     public let bag: [KoruBagEntry]?
     public let quest: KoruQuest?
