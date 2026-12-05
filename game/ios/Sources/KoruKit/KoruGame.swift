@@ -139,7 +139,7 @@ public struct KoruSettings: Codable, Equatable, Sendable {
     /// The player's character, 0 to 249.
     public var character: Int?
     /// "Break reminder": a gentle message after this many minutes of play (0: never). The
-    /// app counts the time and shows `labels["break_time"]`.
+    /// app counts the time and shows `label("break_time")`.
     public var breakMin: Int?
     /// "Ignore repeated taps": a second tap on a button of the game sooner than this many
     /// milliseconds is not played (0: every tap plays).
@@ -154,6 +154,33 @@ public struct KoruSettings: Codable, Equatable, Sendable {
         let repeatMs = Double(self.repeatMs ?? 0)
         return repeatMs == 0 || sinceMs < 0 || sinceMs >= repeatMs
     }
+}
+
+/// One choice of a setting: its label, whether it is the current one, and the command
+/// that picks it (`KoruGame.play(_:)` takes the choice itself).
+public struct KoruSettingChoice: Decodable, Equatable, Sendable {
+    public let label: String
+    public let selected: Bool
+    public let commandJson: String
+
+    /// The command to send to pick this choice.
+    public var command: JSONValue? {
+        try? JSONDecoder().decode(JSONValue.self, from: Data(commandJson.utf8))
+    }
+}
+
+/// A setting of the settings screen, as the game words it: its name, a line of help, its
+/// choices, and the section it belongs to (a title before the first setting of each).
+public struct KoruSettingRow: Decodable, Equatable, Sendable {
+    /// `"hand"`, `"edge_mark"`…
+    public let key: String
+    public let name: String
+    public let help: String
+    /// The section: `"controls"`, `"comfort"`, `"display"` or `"game"`.
+    public let group: String?
+    /// Its title in the game's language ("Commandes", "Affichage"…).
+    public let groupName: String?
+    public let choices: [KoruSettingChoice]
 }
 
 /// What the screen shows.
@@ -182,10 +209,24 @@ public struct KoruState: Decodable, Equatable, Sendable {
     public let bag: [KoruBagEntry]?
     public let quest: KoruQuest?
     public let settings: KoruSettings
+    /// The settings screen, setting by setting and section by section: every word and
+    /// every choice come from the game, as on the website and in Unity.
+    public let settingsScreen: [KoruSettingRow]?
+    /// The words of the interface in the game's language; read them with `label(_:)`.
+    public let labels: [String: String]?
     public let actions: [KoruAction]
     /// The voice of "read aloud": its language (BCP 47) and pace (1: usual).
     public let speechLang: String?
     public let speechRate: Double?
+
+    /// A word of the interface by the game's key (`"break_time"`, `"story_recap"`…),
+    /// whether the decoder kept the keys of the dictionary or turned them to camelCase.
+    public func label(_ key: String) -> String? {
+        if let word = labels?[key] { return word }
+        let parts = key.split(separator: "_")
+        let camel = parts.enumerated().map { $0.offset == 0 ? String($0.element) : $0.element.capitalized }.joined()
+        return labels?[camel]
+    }
 }
 
 /// What the device's voice should say after a command, when the player chose "read
@@ -268,6 +309,13 @@ public final class KoruGame {
         }
         speech = result.speak
         return (events, state)
+    }
+
+    /// Picks a choice of the settings screen.
+    @discardableResult
+    public func play(_ choice: KoruSettingChoice) throws -> (events: [KoruEvent], state: KoruState) {
+        guard let command = choice.command else { throw KoruError.refused("unreadable choice") }
+        return try play(command)
     }
 
     /// The whole game, to keep on the device (for example in a file of the app).

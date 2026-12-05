@@ -143,7 +143,10 @@ Swift `KoruKit`, et compile les bibliothèques Android (`arm64-v8a`, `armeabi-v7
 
 `KoruKit` donne à une app iOS tout ce que montrent le site et Unity : l'état typé (équipe,
 combat, quêtes, **sac** par poches avec les boutons possibles), une commande par geste, la
-voix, et **la petite carte** en image (`mapImage(size:turn:)`, RGBA, lignes du haut).
+voix, **la petite carte** en image (`mapImage(size:turn:)`, RGBA, lignes du haut), et
+**l'écran des réglages** tel que le jeu le formule (`settingsScreen` : nom, aide, choix et
+section de chaque réglage ; `play(choice)` joue un choix) avec les mots de l'interface
+(`label("break_time")`), pour qu'une app iOS n'ait aucun texte ni réglage à recopier.
 Ses tests tournent aussi sous Linux contre la bibliothèque Rust compilée pour la machine.
 
 ### Unity (`game/unity`)
