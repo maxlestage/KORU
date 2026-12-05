@@ -389,6 +389,16 @@ pub fn play(props: &str) -> Node {
         play(command);
     };
 
+    // Scanning: play the lit button ("listen again" when it is the one lit).
+    let choose_lit = move || {
+        let actions = game.with(|g| g.actions());
+        match lit(scan_count()) {
+            Some(i) if i < actions.len() => tap(actions[i].clone()),
+            Some(_) => replay(),
+            None => {}
+        }
+    };
+
     // A tap in the 3D world: the first of its commands the game accepts.
     #[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))]
     let play_first = move |commands: Vec<Command>| {
@@ -506,6 +516,37 @@ pub fn play(props: &str) -> Node {
                         Err(_) => crate::client::store(KEPT_KEY, Some(&save)),
                     }
                 }
+                // Switches: a switch interface types Space or Enter. While scanning, Enter
+                // chooses the lit button, and Space too, or moves the light on step by step.
+                // Only when nothing else has the focus (the keyboard keeps its own use), and
+                // a switch held down plays once.
+                let switch_key = move |e: &web_sys::KeyboardEvent| {
+                    let focused = crate::client::document()
+                        .active_element()
+                        .filter(|el| el.tag_name() != "BODY")
+                        .is_some_and(|el| el.closest(".gscan").ok().flatten().is_none());
+                    let key = e.key();
+                    let space = key == " ";
+                    (game.with(|g| g.settings.scan) && !focused && (space || key == "Enter")).then_some(space)
+                };
+                let window: web_sys::EventTarget = crate::client::window().into();
+                crate::client::on::<web_sys::KeyboardEvent>(&window, "keydown", false, move |e| {
+                    let Some(space) = switch_key(&e) else { return };
+                    e.prevent_default();
+                    if e.repeat() {
+                        return;
+                    }
+                    if space && game.with(|g| g.settings.scan_step()) {
+                        scan_steps.update(|n| *n += 1);
+                    } else {
+                        choose_lit();
+                    }
+                });
+                crate::client::on::<web_sys::KeyboardEvent>(&window, "keyup", false, move |e| {
+                    if switch_key(&e).is_some() {
+                        e.prevent_default();
+                    }
+                });
                 // The clock of scanning: only ticks while scanning is on.
                 crate::client::every(200, move || {
                     if game.with(|g| g.settings.scan) {
@@ -978,14 +1019,7 @@ pub fn play(props: &str) -> Node {
             let choose = button()
                 .class("gchoose")
                 .attr("type", "button")
-                .on_click(move |_e| {
-                    let actions = game.with(|g| g.actions());
-                    match lit(scan_count()) {
-                        Some(i) if i < actions.len() => tap(actions[i].clone()),
-                        Some(_) => replay(),
-                        None => {}
-                    }
-                })
+                .on_click(move |_e| choose_lit())
                 .child(span().attr("aria-hidden", "true").html(icon("tap")))
                 .child(span().text(label))
                 .into();

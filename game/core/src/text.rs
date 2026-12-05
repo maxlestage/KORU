@@ -610,9 +610,9 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Suave: las criaturas salvajes juegan con más suavidad. Difícil: rivales más fuertes que golpean más fuerte, pero una vez y media más monedas.",
             ],
             K::Scan => [
-                "Les boutons s'allument tour à tour\u{a0}: un seul grand bouton choisit celui qui brille. Rien à viser.",
-                "Buttons light up one after another: one big button chooses the lit one. Nothing to aim at.",
-                "Los botones se iluminan uno tras otro: un solo botón grande elige el iluminado. Nada que apuntar.",
+                "Les boutons s'allument tour à tour\u{a0}: un seul grand bouton choisit celui qui brille. Rien à viser. Un contacteur branché marche aussi (Entrée choisit, Espace aussi ou avance pas à pas).",
+                "Buttons light up one after another: one big button chooses the lit one. Nothing to aim at. A plugged-in switch works too (Enter chooses, Space too or moves on step by step).",
+                "Los botones se iluminan uno tras otro: un solo botón grande elige el iluminado. Nada que apuntar. Un pulsador conectado también sirve (Intro elige, Espacio también o avanza paso a paso).",
             ],
             K::ScanSpeed => [
                 "Combien de temps chaque bouton reste allumé. Pas à pas\u{a0}: la lumière avance d'un appui sur «\u{a0}Suivant\u{a0}», sans rien faire à temps.",
