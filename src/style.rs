@@ -554,12 +554,17 @@ html:has(.gworld.is-live) .firefly{display:none}
 @media (min-width:64rem){.gscan{bottom:1rem}}
 /* The open world in 3D: the canvas, with the 2D scene as a light overlay */
 .gstage{position:relative}
+/* The controls over the world grow with « Taille des boutons » but always fit the stage, from
+   a 320 px phone to a tablet: the joystick, the view buttons and the minimap share its width
+   and height, and no button gets smaller than 2.75rem (44 px). */
+.gstage:has(.gworld.is-live){container-type:inline-size;--gh:min(64vh,34rem);--gstick:min(calc(7.5rem * var(--gscale,1)),42cqi,calc(var(--gh) * .36));--gbtn:max(2.75rem,min(calc(3.5rem * var(--gscale,1)),calc((100cqi - var(--gstick) - 2.7rem) / 2),calc((var(--gh) - 7rem) / 3)));--gmm:min(calc(5.6rem * var(--gscale,1)),28cqi,calc(var(--gh) * .3))}
 .gworld{display:none}
 .gworld.is-live{display:block;width:100%;height:min(64vh,34rem);touch-action:pan-y;cursor:pointer;background:#0f3a46}
 .gstage:has(.gworld.is-live) .goverlay{position:absolute;inset:0;pointer-events:none}
 .gstage:has(.gworld.is-live) .gscene{min-height:0;height:100%;background:none!important;padding:.75rem;align-content:space-between}
 .gstage:has(.gworld.is-live) .gfoe__art,.gstage:has(.gworld.is-live) .gally__art,.gstage:has(.gworld.is-live) .gteam,.gstage:has(.gworld.is-live) .gplace__story{display:none}
-.gstage:has(.gworld.is-live) .gplace{text-align:left}
+.gstage:has(.gworld.is-live) .gplace{text-align:left;padding-right:calc(var(--gmm) + .4rem)}
+.game[data-hand=left] .gstage:has(.gworld.is-live) .gplace{text-align:right;padding-right:0;padding-left:calc(var(--gmm) + .4rem)}
 .gstage:has(.gworld.is-live) .gplace__name{font-size:1.05rem;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 .gstage:has(.gworld.is-live) .gfoe,.gstage:has(.gworld.is-live) .gally{padding:.5rem .7rem;border-radius:1rem;background:rgba(6,25,26,.72);backdrop-filter:blur(6px)}
 .gstage:has(.gworld.is-live) .gally{justify-self:start;width:min(100%,13rem)}
@@ -572,7 +577,7 @@ html:has(.gworld.is-live) .firefly{display:none}
 html.calm .gstage:has(.gworld.is-live) .ghint,.game.is-calm .gstage:has(.gworld.is-live) .ghint{width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.gstage:has(.gworld.is-live) .ghint{width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;white-space:nowrap}}
 .gstick{display:none}
-.gstage:has(.gworld.is-live) .gstick{display:block;position:absolute;bottom:.8rem;right:.8rem;width:calc(7.5rem * var(--gscale,1));height:calc(7.5rem * var(--gscale,1));border-radius:50%;background:radial-gradient(circle,rgba(6,25,26,.35),rgba(6,25,26,.6));border:3px solid rgba(201,247,201,.55);touch-action:none;z-index:3;box-shadow:0 .4rem 1.2rem rgba(0,0,0,.3)}
+.gstage:has(.gworld.is-live) .gstick{display:block;position:absolute;bottom:.8rem;right:.8rem;width:var(--gstick);height:var(--gstick);border-radius:50%;background:radial-gradient(circle,rgba(6,25,26,.35),rgba(6,25,26,.6));border:3px solid rgba(201,247,201,.55);touch-action:none;z-index:3;box-shadow:0 .4rem 1.2rem rgba(0,0,0,.3)}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gstick{right:auto;left:.8rem}
 .gstage:has(.gworld.is-live):has(.gfoe) .gstick{display:none}
 .gstick__knob{position:absolute;left:30%;top:30%;width:40%;height:40%;border-radius:50%;background:linear-gradient(145deg,#c9f7c9,#5fd38d);box-shadow:0 .2rem .6rem rgba(0,0,0,.35);transition:transform .08s linear;pointer-events:none}
@@ -580,7 +585,7 @@ html.calm .gstage:has(.gworld.is-live) .ghint,.game.is-calm .gstage:has(.gworld.
 .gbagbtn{position:absolute;z-index:4;top:.6rem;left:.6rem;display:flex;align-items:center;gap:.25rem;min-height:2.75rem;padding:.3rem .7rem;border-radius:999px;border:2px solid rgba(201,247,201,.6);background:rgba(8,30,28,.78);color:var(--text);font-weight:800;font-size:1.2rem}
 .gbagbtn__n{font-size:.85rem}
 .gbagbtn[aria-expanded=true]{background:var(--fern);color:#0b2c1c}
-.gstage:has(.gworld.is-live) .gbagbtn{left:auto;right:.6rem;top:calc(1.1rem + 5.6rem * var(--gscale,1))}
+.gstage:has(.gworld.is-live) .gbagbtn{left:auto;right:.6rem;top:calc(1.1rem + var(--gmm))}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gbagbtn{right:auto;left:.6rem}
 /* In a battle, the bag goes down on the right, away from the creature's panel (bottom
    left), whichever hand plays. */
@@ -599,14 +604,14 @@ html.calm .gstage:has(.gworld.is-live) .ghint,.game.is-calm .gstage:has(.gworld.
 .gbagitem__info .gsmall{margin:.15rem 0 0}
 .gbagitem__actions{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.4rem}
 .gmap{display:none}
-.gstage:has(.gworld.is-live) .gmap{display:block;position:absolute;top:.6rem;right:.6rem;width:calc(5.6rem * var(--gscale,1));aspect-ratio:1;z-index:3;cursor:pointer;touch-action:none;filter:drop-shadow(0 .3rem .6rem rgba(0,0,0,.35))}
+.gstage:has(.gworld.is-live) .gmap{display:block;position:absolute;top:.6rem;right:.6rem;width:var(--gmm);aspect-ratio:1;z-index:3;cursor:pointer;touch-action:none;filter:drop-shadow(0 .3rem .6rem rgba(0,0,0,.35))}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gmap{right:auto;left:.6rem}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gplace{text-align:right}
 .gstage:has(.gworld.is-live):has(.gfoe) .gmap{display:none}
 .gmap svg{width:100%;height:100%;display:block}
 .gtag:not(:empty){display:inline-block;margin-left:.35rem;padding:.05rem .45rem;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);font-size:.75rem;font-weight:800}
 .gbigmapbtn{display:none}
-.gstage:has(.gworld.is-live) .gbigmapbtn{display:flex;align-items:center;justify-content:center;position:absolute;z-index:4;right:.6rem;top:calc(1.6rem + 5.6rem * var(--gscale,1) + 2.75rem);min-width:2.75rem;min-height:2.75rem;padding:.3rem .7rem;border-radius:999px;border:2px solid rgba(201,247,201,.6);background:rgba(8,30,28,.78);color:var(--text);font-size:1.2rem}
+.gstage:has(.gworld.is-live) .gbigmapbtn{display:flex;align-items:center;justify-content:center;position:absolute;z-index:4;right:.6rem;top:calc(1.6rem + var(--gmm) + 2.75rem);min-width:2.75rem;min-height:2.75rem;padding:.3rem .7rem;border-radius:999px;border:2px solid rgba(201,247,201,.6);background:rgba(8,30,28,.78);color:var(--text);font-size:1.2rem}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gbigmapbtn{right:auto;left:.6rem}
 .gbigmapbtn[aria-expanded=true]{background:var(--fern);color:#0b2c1c}
 .gstage:has(.gworld.is-live):has(.gfoe) .gbigmapbtn,.gstage:has(.gworld.is-live):has(.gfoe) .gbigmap.is-open{display:none}
@@ -616,20 +621,20 @@ html.calm .gstage:has(.gworld.is-live) .ghint,.game.is-calm .gstage:has(.gworld.
 .gbigmap__go{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));gap:.4rem}
 .gbigmap__go .gmini{justify-content:flex-start;text-align:left;white-space:normal}
 .gcruise{display:none}
-.gstage:has(.gworld.is-live) .gcruise{display:grid;place-items:center;position:absolute;right:calc(.8rem + 2rem * var(--gscale,1));bottom:calc(1.4rem + 7.5rem * var(--gscale,1));width:calc(3.5rem * var(--gscale,1));height:calc(3.5rem * var(--gscale,1));padding:0;border-radius:1rem;border:2px solid rgba(201,247,201,.55);background:rgba(6,25,26,.62);color:#e9fff0;cursor:pointer;z-index:3;box-shadow:0 .3rem .9rem rgba(0,0,0,.3)}
-.game[data-hand=left] .gstage:has(.gworld.is-live) .gcruise{right:auto;left:calc(.8rem + 2rem * var(--gscale,1))}
+.gstage:has(.gworld.is-live) .gcruise{display:grid;place-items:center;position:absolute;right:calc(1.4rem + var(--gstick));bottom:calc(.8rem + var(--gbtn) * 2 + 1rem);width:var(--gbtn);height:var(--gbtn);padding:0;border-radius:1rem;border:2px solid rgba(201,247,201,.55);background:rgba(6,25,26,.62);color:#e9fff0;cursor:pointer;z-index:3;box-shadow:0 .3rem .9rem rgba(0,0,0,.3)}
+.game[data-hand=left] .gstage:has(.gworld.is-live) .gcruise{right:auto;left:calc(1.4rem + var(--gstick))}
 .gstage:has(.gworld.is-live):has(.gfoe) .gcruise{display:none}
 .gstage:has(.gworld.is-live) .gcruise[aria-pressed=true]{background:linear-gradient(145deg,#5fd38d,#2a9d63);border-color:#c9f7c9}
 .gcruise:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
-.gcruise .icon{width:1.7rem;height:1.7rem}
+.gcruise .icon{width:calc(var(--gbtn) * .48);height:calc(var(--gbtn) * .48)}
 .gview{display:none}
-.gstage:has(.gworld.is-live) .gview{display:grid;grid-template-columns:repeat(2,calc(3.5rem * var(--gscale,1)));gap:.5rem;position:absolute;bottom:.8rem;right:calc(1.4rem + 7.5rem * var(--gscale,1));z-index:3}
-.game[data-hand=left] .gstage:has(.gworld.is-live) .gview{right:auto;left:calc(1.4rem + 7.5rem * var(--gscale,1))}
+.gstage:has(.gworld.is-live) .gview{display:grid;grid-template-columns:repeat(2,var(--gbtn));gap:.5rem;position:absolute;bottom:.8rem;right:calc(1.4rem + var(--gstick));z-index:3}
+.game[data-hand=left] .gstage:has(.gworld.is-live) .gview{right:auto;left:calc(1.4rem + var(--gstick))}
 .gstage:has(.gworld.is-live):has(.gfoe) .gview{display:none}
 .gview__btn{display:grid;place-items:center;width:100%;aspect-ratio:1;padding:0;border-radius:1rem;border:2px solid rgba(201,247,201,.55);background:rgba(6,25,26,.62);color:#e9fff0;cursor:pointer;box-shadow:0 .3rem .9rem rgba(0,0,0,.3)}
 .gview__btn:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .gview__btn:active{background:rgba(95,211,141,.55)}
-.gview__btn .icon{width:1.6rem;height:1.6rem}
+.gview__btn .icon{width:calc(var(--gbtn) * .45);height:calc(var(--gbtn) * .45)}
 @keyframes ghint-out{to{opacity:0;transform:translateY(.4rem)}}
 /* What follows each tap */
 .fx-meet .gfoe__art{animation:meet .7s var(--spring) both}
