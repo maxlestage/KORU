@@ -177,6 +177,11 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         all: bool,
     },
+    /// Near the merchant who just bought something: undo that sale, for the same coins
+    /// (a "Sell all" tapped by mistake costs nothing).
+    BuyBack {
+        id: u32,
+    },
     /// Outside battles: a creature of the team is put away (it stays in the team and
     /// comes out to fight, but no longer follows through the world), or comes out again.
     Stow {
@@ -401,6 +406,12 @@ pub enum Event {
         #[serde(default = "one")]
         count: u16,
     },
+    /// The last sale undone: the things are back in the bag, the coins given back.
+    BoughtBack {
+        item: ItemId,
+        coins: u32,
+        count: u16,
+    },
     /// A creature of the team was put away, or came out to follow again.
     Stowed {
         species: SpeciesId,
@@ -612,6 +623,19 @@ pub struct Game {
     /// The badges: the arenas whose champion was beaten (their numbers).
     #[serde(default)]
     pub badges: BTreeSet<u32>,
+    /// The last sale, which can be undone while the player stays with that merchant and
+    /// does nothing else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sale: Option<Sale>,
+}
+
+/// A sale that can still be undone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sale {
+    pub merchant: u32,
+    pub item: ItemId,
+    pub count: u16,
+    pub coins: u32,
 }
 
 /// The deep water of a lake within about 25 m of `p`, if there is one.
@@ -661,6 +685,7 @@ impl Game {
             asked: BTreeSet::new(),
             duels_won: BTreeSet::new(),
             badges: BTreeSet::new(),
+            last_sale: None,
         };
         let roll = game.rng.unit();
         game.team[0].sex = Some(crate::creature::Sex::of(SpeciesId::Fernu, roll));
@@ -1467,6 +1492,11 @@ impl Game {
     pub fn bag(&self) -> Vec<BagEntry> {
         let mut uses: Vec<Command> = self.actions();
         uses.extend(self.sell_actions());
+        // The thing just sold stays in the bag (even none left), to buy it back.
+        let back = self
+            .buy_back_action()
+            .and(self.last_sale)
+            .map(|sale| sale.item);
         for slot in 0..self.team.len() {
             uses.extend(self.team_actions(slot));
         }
@@ -1474,7 +1504,7 @@ impl Game {
         for pocket in crate::data::Pocket::ALL {
             for item in ItemId::ALL.into_iter().filter(|i| i.pocket() == pocket) {
                 let count = self.count(item);
-                if count == 0 {
+                if count == 0 && back != Some(item) {
                     continue;
                 }
                 let mut actions: Vec<Command> = Vec::new();
@@ -1483,6 +1513,7 @@ impl Game {
                         Command::Befriend { item: Some(i) }
                         | Command::UseItem { item: i, .. }
                         | Command::Sell { item: i, .. } => *i == item,
+                        Command::BuyBack { .. } => back == Some(item),
                         _ => false,
                     };
                     if fits && !actions.contains(c) {
@@ -1530,6 +1561,7 @@ impl Game {
             command,
             Command::Buy { .. }
                 | Command::Sell { .. }
+                | Command::BuyBack { .. }
                 | Command::Settings { .. }
                 | Command::Reorder { .. }
                 | Command::Lead { .. }
@@ -1542,6 +1574,14 @@ impl Game {
         }
         if !matches!(command, Command::Travel { .. } | Command::Settings { .. }) {
             self.travel = false;
+        }
+        // Only the very last sale can be undone: anything else (walking away first of all)
+        // keeps it sold.
+        if !matches!(
+            command,
+            Command::Sell { .. } | Command::BuyBack { .. } | Command::Settings { .. }
+        ) {
+            self.last_sale = None;
         }
         if !matches!(command, Command::Around { .. } | Command::Settings { .. }) {
             self.around = false;
@@ -1681,7 +1721,40 @@ impl Game {
                 }
                 let coins = item.resale() * u32::from(count);
                 self.coins += coins;
+                // A second sale of the same thing to the same merchant adds up: undoing
+                // gives all of it back.
+                self.last_sale = Some(match self.last_sale {
+                    Some(s) if s.merchant == id && s.item == item => Sale {
+                        count: s.count + count,
+                        coins: s.coins + coins,
+                        ..s
+                    },
+                    _ => Sale {
+                        merchant: id,
+                        item,
+                        count,
+                        coins,
+                    },
+                });
                 events.push(Event::Sold { item, coins, count });
+                return Ok(events);
+            }
+            Command::BuyBack { id } => {
+                self.merchant(id)?;
+                let Some(sale) = self.last_sale.filter(|s| s.merchant == id) else {
+                    return Err(GameError::NotNow);
+                };
+                if self.coins < sale.coins {
+                    return Err(GameError::NotEnoughCoins);
+                }
+                self.coins -= sale.coins;
+                self.add_item(sale.item, sale.count);
+                self.last_sale = None;
+                events.push(Event::BoughtBack {
+                    item: sale.item,
+                    coins: sale.coins,
+                    count: sale.count,
+                });
                 return Ok(events);
             }
             Command::Stow { slot, stowed } => {
@@ -2578,6 +2651,13 @@ impl Game {
             .find(crate::story::is_merchant)
     }
 
+    /// Undo the last sale, if the merchant is still near and the coins are still there.
+    pub fn buy_back_action(&self) -> Option<Command> {
+        let sale = self.last_sale?;
+        let m = self.merchant_near().filter(|m| m.id == sale.merchant)?;
+        (self.coins >= sale.coins).then_some(Command::BuyBack { id: m.id })
+    }
+
     /// What can be sold to the merchant near: one of each thing of the bag.
     pub fn sell_actions(&self) -> Vec<Command> {
         let Some(m) = self.merchant_near() else {
@@ -2826,6 +2906,8 @@ impl Game {
             out.push(Command::Leave);
             return out;
         }
+        // A sale just made: it can be undone, first of all.
+        out.extend(self.buy_back_action());
         // The shop open: what the coins can buy, and the way out; nothing else to look
         // through (selling is in the bag).
         if let Some(m) = self.merchant_near()
@@ -3502,6 +3584,52 @@ mod tests {
         );
         assert_eq!(game.coins, coins + 21);
         assert_eq!(game.count(ItemId::SourBerry), 0);
+        // Tapped by mistake: undone in one tap, first of the buttons and in the bag (the
+        // berries shown even with none left), for the same coins.
+        let back = Command::BuyBack { id: m.id };
+        assert_eq!(game.buy_back_action(), Some(back.clone()));
+        assert_eq!(game.actions().first(), Some(&back));
+        let entry = game
+            .bag()
+            .into_iter()
+            .find(|e| e.item == ItemId::SourBerry)
+            .unwrap();
+        assert_eq!((entry.count, entry.actions.first()), (0, Some(&back)));
+        let label = crate::text::action(&back, &game, crate::text::Lang::Fr);
+        assert_eq!(label, "↩ Racheter les 3 · −21 🪙");
+        assert_eq!(
+            game.apply(back.clone()).unwrap(),
+            [Event::BoughtBack {
+                item: ItemId::SourBerry,
+                coins: 21,
+                count: 3
+            }]
+        );
+        assert_eq!((game.coins, game.count(ItemId::SourBerry)), (coins, 3));
+        assert_eq!(game.apply(back.clone()), Err(GameError::NotNow));
+        // Two sales of the same thing add up; anything else in between keeps it sold.
+        game.apply(Command::Sell {
+            id: m.id,
+            item: ItemId::SourBerry,
+            all: false,
+        })
+        .unwrap();
+        game.apply(Command::Sell {
+            id: m.id,
+            item: ItemId::SourBerry,
+            all: false,
+        })
+        .unwrap();
+        assert_eq!(game.last_sale.map(|s| (s.count, s.coins)), Some((2, 14)));
+        game.apply(Command::Pet { slot: 0 }).ok();
+        assert_eq!(game.buy_back_action(), None);
+        assert!(game.bag().iter().all(|e| e.count > 0));
+        game.apply(Command::Sell {
+            id: m.id,
+            item: ItemId::SourBerry,
+            all: true,
+        })
+        .unwrap();
         // Only one left: no "all" button.
         game.add_item(ItemId::SourBerry, 1);
         assert!(!game.sell_actions().contains(&all));

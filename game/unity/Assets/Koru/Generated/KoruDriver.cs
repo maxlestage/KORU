@@ -913,8 +913,9 @@ namespace Koru
                 {
                     if (GUI.Button(new Rect(r.x + pad, by, r.width - pad * 2, row), Plain(actions[i].label), button))
                     {
-                        // Selling keeps the bag open: one thing after another.
-                        if (!actions[i].command_json.Contains("\"type\":\"sell\"")) bagOpen = false;
+                        // Selling (or buying back) keeps the bag open: one thing after another.
+                        var json = actions[i].command_json;
+                        if (!json.Contains("\"type\":\"sell\"") && !json.Contains("\"type\":\"buy_back\"")) bagOpen = false;
                         GUI.EndScrollView();
                         Tap(actions[i].command_json);
                         return;

@@ -231,7 +231,7 @@ fn command_icon(command: &Command) -> &'static str {
         Command::Switch { .. } => "mirror",
         Command::Leave | Command::GetOff | Command::CloseShop => "down",
         Command::Ride { .. } | Command::FightOn => "speed",
-        Command::Buy { .. } | Command::Sell { .. } => "bag",
+        Command::Buy { .. } | Command::Sell { .. } | Command::BuyBack { .. } => "bag",
         _ => "pointer",
     }
 }
@@ -714,8 +714,8 @@ pub fn play(props: &str) -> Node {
                                                 .class("gmini")
                                                 .attr("type", "button")
                                                 .on_click(move |_e| {
-                                                    // Selling keeps the bag open: one thing after another.
-                                                    if !matches!(command, Command::Sell { .. }) {
+                                                    // Selling (or buying back) keeps the bag open: one thing after another.
+                                                    if !matches!(command, Command::Sell { .. } | Command::BuyBack { .. }) {
                                                         bag_open.set(false);
                                                     }
                                                     tap(command.clone());
