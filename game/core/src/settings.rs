@@ -97,7 +97,9 @@ pub struct Settings {
     /// Scanning (switch access): the buttons light up one after the other, and one big
     /// button chooses the lit one. Nothing needs aiming.
     pub scan: bool,
-    /// How long each button stays lit while scanning, in milliseconds.
+    /// How long each button stays lit while scanning, in milliseconds, or
+    /// [`SCAN_STEP`]: step by step, the light only moves on with "Next" (two switches,
+    /// no timing at all).
     pub scan_ms: u16,
     /// How much scenery the 3D world shows.
     pub detail: Detail,
@@ -120,6 +122,10 @@ pub const CHARACTERS: u8 = 250;
 
 /// How long each button stays lit while scanning (milliseconds): slow, usual, fast.
 pub const SCAN_SPEEDS: [u16; 3] = [2500, 1500, 1000];
+
+/// Scanning step by step: the light stays on a button until "Next" moves it on, and
+/// "Choose" takes it. Nothing to do in time.
+pub const SCAN_STEP: u16 = 0;
 
 impl Default for Settings {
     fn default() -> Settings {
@@ -280,8 +286,9 @@ impl Settings {
                 .iter()
                 .map(|v| with(&|s| s.scan = *v))
                 .collect(),
-            SettingKey::ScanSpeed => SCAN_SPEEDS
+            SettingKey::ScanSpeed => [SCAN_STEP]
                 .iter()
+                .chain(&SCAN_SPEEDS)
                 .map(|v| with(&|s| s.scan_ms = *v))
                 .collect(),
             SettingKey::Detail => [Detail::Light, Detail::Medium, Detail::Rich]
@@ -326,12 +333,19 @@ impl Settings {
         self.hard = mode == Mode::Hard;
     }
 
+    /// Scanning step by step: the light only moves on with "Next".
+    pub fn scan_step(&self) -> bool {
+        self.scan_ms == SCAN_STEP
+    }
+
     /// The same settings, with values kept in their range.
     pub fn sanitized(mut self) -> Settings {
         // One mode at a time.
         self.set_mode(self.mode());
         self.target_scale = self.target_scale.clamp(100, 200);
-        self.scan_ms = self.scan_ms.clamp(600, 5000);
+        if self.scan_ms != SCAN_STEP {
+            self.scan_ms = self.scan_ms.clamp(600, 5000);
+        }
         self.character = self.character.min(CHARACTERS - 1);
         self.break_min = self.break_min.min(120);
         self.repeat_ms = self.repeat_ms.min(2000);

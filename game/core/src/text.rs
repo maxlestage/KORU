@@ -332,6 +332,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "female" => ["Femelle", "Female", "Hembra"],
             "both" => ["Les deux", "Both", "Ambos"],
             "scan_choose" => ["Choisir", "Choose", "Elegir"],
+            "scan_next" => ["Suivant", "Next", "Siguiente"],
             "story_recap" => [
                 "Relire l'histoire",
                 "Read the story again",
@@ -547,6 +548,9 @@ pub fn setting_value(
             },
         )
         .into(),
+        K::ScanSpeed if s.scan_step() => {
+            pick(lang, ["Pas à pas", "Step by step", "Paso a paso"]).into()
+        }
         K::ScanSpeed => {
             let speed = match s.scan_ms {
                 0..=1200 => ["Rapide", "Fast", "Rápido"],
@@ -611,9 +615,9 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Los botones se iluminan uno tras otro: un solo botón grande elige el iluminado. Nada que apuntar.",
             ],
             K::ScanSpeed => [
-                "Combien de temps chaque bouton reste allumé.",
-                "How long each button stays lit.",
-                "Cuánto tiempo queda iluminado cada botón.",
+                "Combien de temps chaque bouton reste allumé. Pas à pas\u{a0}: la lumière avance d'un appui sur «\u{a0}Suivant\u{a0}», sans rien faire à temps.",
+                "How long each button stays lit. Step by step: the light moves on with a tap on “Next”, nothing to do in time.",
+                "Cuánto tiempo queda iluminado cada botón. Paso a paso: la luz avanza al pulsar «Siguiente», sin prisa.",
             ],
             K::Detail => [
                 "Moins de décor\u{a0}: un écran plus calme et un téléphone moins sollicité.",
@@ -688,7 +692,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 36] = [
+pub const UI_KEYS: [&str; 37] = [
     "story_recap",
     "coins",
     "badges",
@@ -712,6 +716,7 @@ pub const UI_KEYS: [&str; 36] = [
     "female",
     "both",
     "scan_choose",
+    "scan_next",
     "creatures",
     "team",
     "refuge",
@@ -1566,8 +1571,23 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         )
         .into(),
         Command::ScanMenu { open: false } => pick(lang, ["↩ Retour", "↩ Back", "↩ Volver"]).into(),
+        Command::ScanSpeed { ms: 0, .. } => pick(
+            lang,
+            [
+                "👆 Pas à pas (Suivant, puis Choisir)",
+                "👆 Step by step (Next, then Choose)",
+                "👆 Paso a paso (Siguiente, luego Elegir)",
+            ],
+        )
+        .into(),
         Command::ScanSpeed { ms, slower } => {
-            let (fr, en, es) = if *slower {
+            let (fr, en, es) = if game.settings.scan_step() {
+                (
+                    "▶ Défilement automatique",
+                    "▶ Moving on by itself",
+                    "▶ Avance automática",
+                )
+            } else if *slower {
                 ("🐢 Plus lent", "🐢 Slower", "🐢 Más lento")
             } else {
                 ("🐇 Plus rapide", "🐇 Faster", "🐇 Más rápido")

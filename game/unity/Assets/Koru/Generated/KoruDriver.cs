@@ -41,6 +41,8 @@ namespace Koru
         bool contrast;
         float lineStart;
         float scanStart;
+        // Scanning step by step: how many times "Next" moved the light on.
+        int scanSteps;
         // "Read aloud": the last thing said (to hear it again), and the lit button already
         // named while scanning (its place, in which round of scanning).
         KoruSpeakDto lastSpeech;
@@ -137,6 +139,7 @@ namespace Koru
             foreach (var e in result.events) log.Add(Plain(e.text));
             lineStart = Time.time;
             scanStart = Time.time;
+            scanSteps = 0;
             // Playing on after the break reminder: it closes, the count starts again.
             if (breakDue) { breakDue = false; playedSeconds = 0f; }
             while (log.Count > 3) log.RemoveAt(0);
@@ -489,6 +492,8 @@ namespace Koru
         int Lit(int count)
         {
             if (state.settings == null || !state.settings.scan || count == 0) return -1;
+            // Step by step: the light only moves on with "Next".
+            if (state.settings.scan_ms == 0) return scanSteps % count;
             float ms = Mathf.Max(600, state.settings.scan_ms);
             return Mathf.FloorToInt((Time.time - scanStart) * 1000f / ms) % count;
         }
@@ -711,6 +716,19 @@ namespace Koru
             {
                 // Scanning: one big button along the bottom chooses the lit one.
                 var choose = new Rect(safe.x + pad, safe.yMax - pad - u * 2.4f, safe.width - pad * 2, u * 2.4f);
+                // Step by step: "Next" beside "Choose" (on the side away from the hand), two
+                // big buttons for two switches, nothing to do in time.
+                if (state.settings.scan_ms == 0)
+                {
+                    float half = (choose.width - pad) * 0.5f;
+                    var next = new Rect(left ? choose.x + half + pad : choose.x, choose.y, half, choose.height);
+                    choose = new Rect(left ? choose.x : choose.x + half + pad, choose.y, half, choose.height);
+                    if (GUI.Button(next, "> " + labels.scan_next, button))
+                    {
+                        scanSteps++;
+                        return;
+                    }
+                }
                 if (GUI.Button(choose, labels.scan_choose, main))
                 {
                     if (lit < shownHere)
@@ -722,6 +740,7 @@ namespace Koru
                     {
                         page++;
                         scanStart = Time.time;
+                        scanSteps = 0;
                         return;
                     }
                     KoruVoice.Say(lastSpeech);
@@ -735,6 +754,7 @@ namespace Koru
                 {
                     page++;
                     scanStart = Time.time;
+                    scanSteps = 0;
                     return;
                 }
                 by -= bh + pad * 0.5f;

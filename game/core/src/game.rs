@@ -230,8 +230,8 @@ pub enum Command {
     ScanMenu {
         open: bool,
     },
-    /// While scanning: how long each button stays lit (one of `SCAN_SPEEDS`). `slower`
-    /// only says how it is shown.
+    /// While scanning: how long each button stays lit (one of `SCAN_SPEEDS`), or step by
+    /// step (`SCAN_STEP`). `slower` only says how it is shown.
     ScanSpeed {
         ms: u16,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1718,7 +1718,9 @@ impl Game {
                 return Ok(events);
             }
             Command::ScanSpeed { ms, .. } => {
-                if !self.settings.scan || !crate::settings::SCAN_SPEEDS.contains(&ms) {
+                let known =
+                    ms == crate::settings::SCAN_STEP || crate::settings::SCAN_SPEEDS.contains(&ms);
+                if !self.settings.scan || !known {
                     return Err(GameError::NotNow);
                 }
                 self.settings.scan_ms = ms;
@@ -3111,17 +3113,30 @@ impl Game {
         out
     }
 
-    /// The scanning settings: the other speeds (slower first), stopping, and back.
+    /// The scanning settings: the other speeds (slower first) and step by step, stopping,
+    /// and back. Step by step, only going on by itself again (at the usual speed).
     fn scan_actions(&self) -> Vec<Command> {
+        use crate::settings::{SCAN_SPEEDS, SCAN_STEP};
         let now = self.settings.scan_ms;
-        let mut out: Vec<Command> = crate::settings::SCAN_SPEEDS
-            .into_iter()
-            .filter(|ms| *ms != now)
-            .map(|ms| Command::ScanSpeed {
-                ms,
-                slower: ms > now,
-            })
-            .collect();
+        let mut out: Vec<Command> = if self.settings.scan_step() {
+            vec![Command::ScanSpeed {
+                ms: SCAN_SPEEDS[1],
+                slower: false,
+            }]
+        } else {
+            SCAN_SPEEDS
+                .into_iter()
+                .filter(|ms| *ms != now)
+                .map(|ms| Command::ScanSpeed {
+                    ms,
+                    slower: ms > now,
+                })
+                .chain([Command::ScanSpeed {
+                    ms: SCAN_STEP,
+                    slower: false,
+                }])
+                .collect()
+        };
         out.push(Command::ScanStop);
         out.push(Command::ScanMenu { open: false });
         out
@@ -4604,6 +4619,10 @@ mod tests {
                     ms: 1000,
                     slower: false
                 },
+                Command::ScanSpeed {
+                    ms: crate::settings::SCAN_STEP,
+                    slower: false
+                },
                 Command::ScanStop,
                 Command::ScanMenu { open: false },
             ]
@@ -4618,6 +4637,7 @@ mod tests {
             [
                 "🐢 Plus lent · 2,5\u{a0}s",
                 "🐇 Plus rapide · 1\u{a0}s",
+                "👆 Pas à pas (Suivant, puis Choisir)",
                 "⏹ Arrêter le balayage",
                 "↩ Retour",
             ]
@@ -4675,6 +4695,60 @@ mod tests {
             for command in game.scan_actions() {
                 assert!(!action(&command, &game, lang).is_empty());
             }
+        }
+    }
+
+    #[test]
+    fn scanning_step_by_step_needs_no_timing() {
+        use crate::settings::{SCAN_STEP, SettingKey};
+        use crate::text::{Lang, action, setting_value};
+        let mut game = Game::new(3);
+        game.settings.scan = true;
+        // From the scanning settings: step by step, after the other speeds.
+        game.apply(Command::ScanMenu { open: true }).unwrap();
+        let step = Command::ScanSpeed {
+            ms: SCAN_STEP,
+            slower: false,
+        };
+        assert_eq!(game.actions()[2], step);
+        assert_eq!(
+            action(&step, &game, Lang::Fr),
+            "👆 Pas à pas (Suivant, puis Choisir)"
+        );
+        assert_eq!(game.apply(step).unwrap(), [Event::SettingsChanged]);
+        assert!(game.settings.scan_step());
+        // Step by step, going on by itself again is offered (at the usual speed).
+        let auto = Command::ScanSpeed {
+            ms: 1500,
+            slower: false,
+        };
+        assert_eq!(
+            game.actions(),
+            [
+                auto.clone(),
+                Command::ScanStop,
+                Command::ScanMenu { open: false }
+            ]
+        );
+        assert_eq!(
+            action(&auto, &game, Lang::Fr),
+            "▶ Défilement automatique · 1,5\u{a0}s"
+        );
+        // Kept as it is: the settings keep step by step (no speed forced on it).
+        assert_eq!(game.settings.clone().sanitized().scan_ms, SCAN_STEP);
+        assert_eq!(
+            setting_value(SettingKey::ScanSpeed, &game.settings, Lang::Es),
+            "Paso a paso"
+        );
+        // And one of the choices of the settings screen, the first.
+        let choices = game.settings.choices(SettingKey::ScanSpeed);
+        assert_eq!(choices.len(), 4);
+        assert!(choices[0].settings.scan_step() && choices[0].selected);
+        game.apply(auto).unwrap();
+        assert_eq!(game.settings.scan_ms, 1500);
+        // The word of the "Next" button, in every language.
+        for lang in Lang::ALL {
+            assert!(!crate::text::ui("scan_next", lang).is_empty());
         }
     }
 

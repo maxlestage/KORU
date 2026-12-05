@@ -269,6 +269,8 @@ pub fn play(props: &str) -> Node {
     // Scanning: the time now, and when the buttons started lighting up in turn.
     let now = use_state(0.0f64);
     let scan_start = use_state(0.0f64);
+    // Scanning step by step: how many times "Next" moved the light on.
+    let scan_steps = use_state(0usize);
     // "Read aloud": the last thing said (to hear it again), and the lit button already
     // announced while scanning (its place, and the start of that round of scanning).
     #[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))]
@@ -280,6 +282,10 @@ pub fn play(props: &str) -> Node {
         let (scan, ms) = game.with(|g| (g.settings.scan, g.settings.scan_ms));
         if !scan || count == 0 {
             return None;
+        }
+        // Step by step: the light only moves on with "Next".
+        if ms == koru_core::settings::SCAN_STEP {
+            return Some(scan_steps.get() % count);
         }
         let steps = ((now.get() - scan_start.get()).max(0.0) / f64::from(ms)) as usize;
         Some(steps % count)
@@ -327,6 +333,7 @@ pub fn play(props: &str) -> Node {
         });
         confirm.set(false);
         scan_start.set(now.get());
+        scan_steps.set(0);
         // Playing on after the break reminder: it closes, the count starts again.
         if break_due.get() {
             break_due.set(false);
@@ -958,7 +965,17 @@ pub fn play(props: &str) -> Node {
                 return Vec::new();
             }
             let label = text::ui("scan_choose", gl);
-            vec![button()
+            // Step by step: "Next" beside "Choose", two big buttons for two switches.
+            let next = game.with(|g| g.settings.scan_step()).then(|| {
+                button()
+                    .class("gchoose gchoose--next")
+                    .attr("type", "button")
+                    .on_click(move |_e| scan_steps.update(|n| *n += 1))
+                    .child(span().attr("aria-hidden", "true").html(icon("right")))
+                    .child(span().text(text::ui("scan_next", gl)))
+                    .into()
+            });
+            let choose = button()
                 .class("gchoose")
                 .attr("type", "button")
                 .on_click(move |_e| {
@@ -971,7 +988,8 @@ pub fn play(props: &str) -> Node {
                 })
                 .child(span().attr("aria-hidden", "true").html(icon("tap")))
                 .child(span().text(label))
-                .into()]
+                .into();
+            next.into_iter().chain([choose]).collect()
         }))
         .child(
             section()
