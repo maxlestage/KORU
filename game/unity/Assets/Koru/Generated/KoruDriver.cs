@@ -860,6 +860,9 @@ namespace Koru
             // Room for each thing: its name, what it is for, then its buttons.
             float total = entries.Length == 0 ? u * 1.6f : 0f;
             if (badgeList.Length > 0) total += u * 1.0f + badgeList.Length * u * 0.9f;
+            // The adventure at a glance, last: the story, the friends, the quests…
+            var adventure = state.adventure ?? new string[0];
+            if (adventure.Length > 0) total += u * 1.0f + adventure.Length * u * 0.9f;
             // The favours asked by the people met, above: what to bring them.
             var favorList = state.favor_list ?? new string[0];
             if (favorList.Length > 0) total += u * 1.0f + favorList.Length * u * 1.5f + pad;
@@ -928,6 +931,16 @@ namespace Koru
                 {
                     // The font has no emoji: the arena name alone, after a dot.
                     GUI.Label(new Rect(pad, y, w - pad, u * 0.85f), "• " + Plain(b).Trim(), text);
+                    y += u * 0.9f;
+                }
+            }
+            if (adventure.Length > 0)
+            {
+                GUI.Label(new Rect(0, y, w, u * 0.9f), labels.adventure, title);
+                y += u * 1.0f;
+                foreach (var a in adventure)
+                {
+                    GUI.Label(new Rect(pad, y, w - pad, u * 0.85f), "• " + Plain(a).Trim(), text);
                     y += u * 0.9f;
                 }
             }

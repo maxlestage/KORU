@@ -448,6 +448,8 @@ button{font:inherit;color:inherit}
 .gbtn>span:first-child{flex:none;display:flex}
 .gbadges{display:flex;flex-wrap:wrap;gap:.4rem;margin:0;padding:0;list-style:none}
 .gbadges .gchip{overflow-wrap:anywhere}
+.gadventure{margin:0;padding:0;list-style:none;display:grid;gap:.3rem}
+.gadventure li{overflow-wrap:anywhere;line-height:1.4}
 .gbtn__emoji{display:flex;align-items:center;justify-content:center;width:1.3rem;font-size:1.15em;line-height:1}
 .gbtn__hint{display:block;margin-top:.1rem;font-size:.8em;font-weight:700;opacity:.8}
 .gbtn:active{transform:scale(.95)}

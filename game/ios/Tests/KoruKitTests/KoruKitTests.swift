@@ -18,6 +18,9 @@ final class KoruKitTests: XCTestCase {
         // Nothing to read aloud: the player has not asked for it.
         XCTAssertNil(game.speech)
         XCTAssertEqual(after.settings.readAloud, false)
+        // The adventure at a glance, the story first.
+        XCTAssertEqual(after.adventure?.count, 7)
+        XCTAssertEqual(after.adventure?.first, "📖 Histoire\u{a0}: Chapitre 1 / 11")
         // Every tap plays, until "ignore repeated taps" is on.
         var settings = after.settings
         XCTAssertEqual(settings.repeatMs, 0)
