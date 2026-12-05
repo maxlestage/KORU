@@ -423,6 +423,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   et « Le tour des arènes » (huit badges), avec où l'on en est (« 1 / 3 ») ; « 🧭 Voyager »
   mène d'un appui à l'arène la plus proche dont on n'a pas le badge. Une partie en cours
   reprend au bon endroit.
+- **Qui attend le joueur, vu dans le monde** : un petit cadeau rose à ruban blanc flotte
+  au-dessus de qui a un service à demander, des épées croisées au-dessus des duellistes et
+  des dresseurs d'arène pas encore battus ; ils disparaissent une fois le service rendu ou
+  le duel gagné. Les repères sont des modèles Rust (`model::particle("gift")`, `Director`),
+  le site et Unity dessinent les mêmes.
 - **Les services sur la carte** : la petite et la grande carte montrent un petit cadeau rose
   🎁 là où quelqu'un attend un service, et la grande carte propose « 🎁 Un service à rendre
   · 10 m au nord-est » pour y aller d'un appui, même de loin (`Mark::Favor`, dessiné par
