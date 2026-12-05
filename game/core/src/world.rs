@@ -178,6 +178,94 @@ pub fn deep_water(p: Point) -> bool {
     lake > 0.68
 }
 
+/// The stream of the east, from upstream to downstream (metres): from a spring under the
+/// cliffs, past the river's heart (never across a path), down to a pond in the south. The
+/// engines draw it; one fishes on its banks.
+pub const STREAM: [[f32; 2]; 8] = [
+    [46.0, 100.0],
+    [44.0, 86.0],
+    [39.5, 72.0],
+    [37.0, 60.0],
+    [38.0, 46.0],
+    [42.0, 32.0],
+    [46.5, 19.0],
+    [48.0, 11.0],
+];
+
+/// The stream as a smooth line through [`STREAM`] (metres, eight points between two).
+pub fn stream_line() -> &'static [[f32; 2]] {
+    static LINE: std::sync::OnceLock<Vec<[f32; 2]>> = std::sync::OnceLock::new();
+    LINE.get_or_init(|| {
+        let mut points = Vec::new();
+        let n = STREAM.len();
+        for i in 0..n - 1 {
+            let p0 = STREAM[i.saturating_sub(1)];
+            let (p1, p2) = (STREAM[i], STREAM[i + 1]);
+            let p3 = STREAM[(i + 2).min(n - 1)];
+            for k in 0..8 {
+                let t = k as f32 / 8.0;
+                let (t2, t3) = (t * t, t * t * t);
+                let f = |a: f32, b: f32, c: f32, d: f32| {
+                    0.5 * (2.0 * b
+                        + (c - a) * t
+                        + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2
+                        + (3.0 * b - a - 3.0 * c + d) * t3)
+                };
+                points.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+            }
+        }
+        points.push(STREAM[n - 1]);
+        points
+    })
+}
+
+/// How far `p` is from the middle of the stream, in metres.
+pub fn stream_distance(p: Point) -> f32 {
+    let (x, z) = (p[0] as f32 / 10.0, p[1] as f32 / 10.0);
+    stream_line()
+        .windows(2)
+        .map(|w| {
+            let (a, b) = (w[0], w[1]);
+            let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+            let len = dx * dx + dz * dz;
+            let t = if len > 0.0 {
+                (((x - a[0]) * dx + (z - a[1]) * dz) / len).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            ((x - a[0] - dx * t).powi(2) + (z - a[1] - dz * t).powi(2)).sqrt()
+        })
+        .fold(f32::MAX, f32::min)
+}
+
+/// How close to the middle of the stream one stands to fish in it (metres): on its bank.
+pub const BANK: f32 = 6.0;
+
+/// Whether one can fish at `p`: on the bank of the stream of the valley, or on the shore
+/// of a lake of the wild lands (deep water a few metres away, not underfoot).
+pub fn by_water(p: Point) -> bool {
+    if in_valley(p) {
+        return stream_distance(p) <= BANK;
+    }
+    // Only where the land is wet: no lake can be near otherwise.
+    if field(f64::from(p[0]) / 10.0, f64::from(p[1]) / 10.0)[1] < 0.5 {
+        return false;
+    }
+    if deep_water(p) {
+        return false;
+    }
+    (1..=3).any(|k| {
+        (0..8).any(|a| {
+            let (sin, cos) = (f64::from(a) * std::f64::consts::FRAC_PI_4).sin_cos();
+            let d = f64::from(30 * k);
+            deep_water([
+                p[0] + (cos * d).round() as i32,
+                p[1] + (sin * d).round() as i32,
+            ])
+        })
+    })
+}
+
 /// The biome of a point of the wild lands (none in the valley).
 pub fn biome(p: Point) -> Option<Biome> {
     if in_valley(p) {

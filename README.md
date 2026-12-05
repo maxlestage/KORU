@@ -256,6 +256,15 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   rencontrer ce qui vit sous l'eau (`Command::Dive`) ; **les combats dans un lac se
   passent sur l'eau** : les deux créatures nagent face à face et la caméra reste
   au-dessus de la surface.
+- **Pêcher** : sur la rive du ruisseau de la vallée (à moins de 6 m de son milieu) ou au
+  bord d'un lac des Terres sauvages (l'eau profonde à quelques mètres, pas sous les pieds),
+  « Pêcher » lance la ligne d'un seul appui (`Command::Fish`, `world::by_water`) : le plus
+  souvent une baie, parfois une tisane ou une vieille bourse de 5 à 20 pièces, et trois fois
+  sur dix **une créature de l'eau mord**, ce qui lance un combat (`Event::Fished`,
+  `Catch`). Les poissons d'un endroit sont farouches : pour pêcher encore, il faut marcher
+  30 m plus loin (`Game::fished_at`, `FISH_AGAIN`). Le tracé du ruisseau est dans le cœur
+  (`world::STREAM`, `stream_line`), la vue le dessine à partir de lui : on pêche là où
+  l'on voit l'eau.
 - **Cheval, vélo, moto ou quad** : le cheval est là dès le début (« 🐴 Monter à
   cheval ») ; **le vélo, la moto et le quad sont à trouver** : le vélo au bord du chemin
   de la prairie, la moto à l'entrée de Brumeval, le quad sur la route de Pierrefeu, chacun

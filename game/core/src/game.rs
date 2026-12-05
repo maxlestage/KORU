@@ -48,6 +48,21 @@ impl RestSpot {
     }
 }
 
+/// What comes out of the water when fishing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Catch {
+    /// A thing caught on the line (a berry, a tea), put in the bag.
+    Item { item: ItemId },
+    /// An old purse full of coins.
+    Coins { coins: u32 },
+    /// A creature of the water bites: a battle starts.
+    Bite,
+}
+
+/// How far to walk (decimetres) before fishing again: the fish of a spot are shy.
+pub const FISH_AGAIN: i32 = 300;
+
 /// One tap of the player.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -121,6 +136,9 @@ pub enum Command {
     BackToBattle,
     /// In the deep water of a lake: dive, and meet what lives there.
     Dive,
+    /// By the water: cast a line, and see what bites (a berry, a tea, a few coins, or a
+    /// creature of the water).
+    Fish,
     /// Get on a horse, a bike, a motorbike or a quad to go faster (or change to another
     /// one): the team waits out of sight until the player gets off.
     Ride {
@@ -336,6 +354,11 @@ pub enum Event {
     },
     /// The player dives under the surface.
     Dived,
+    /// The player fished: what came out of the water (a creature that bites is followed
+    /// by its `Encounter`).
+    Fished {
+        catch: Catch,
+    },
     /// The player gets on a mount; the team waits out of sight.
     Mounted {
         mount: crate::data::Mount,
@@ -586,6 +609,9 @@ pub struct Game {
     pub battle: Option<Battle>,
     /// A creature was petted since the last exploration.
     pub petted: bool,
+    /// Where the player last fished (to fish again, walk a little further).
+    #[serde(default)]
+    pub fished_at: Option<Point>,
     /// Where the player stands in the open world.
     #[serde(default)]
     pub position: Point,
@@ -694,6 +720,7 @@ impl Game {
             settings: Settings::default(),
             battle: None,
             petted: false,
+            fished_at: None,
             position: world::region(PlaceId::Camp).center,
             wilds: Vec::new(),
             loot: Vec::new(),
@@ -1077,11 +1104,79 @@ impl Game {
         let species = self
             .pick_species(crate::data::Element::Water, true)
             .ok_or(GameError::NotNow)?;
-        let from_home = world::distance(self.position, world::region(PlaceId::Camp).center);
-        let level =
-            (4.0 + f64::from(from_home) / 40.0).min(f64::from(crate::data::MAX_LEVEL) - 2.0) as u32;
-        let level = self.rng.range(level.saturating_sub(1).max(1), level + 2) as u16;
         events.push(Event::Dived);
+        self.water_encounter(species, 4.0, events);
+        Ok(())
+    }
+
+    /// Whether a line can be cast here: by the water, a creature fit to battle, nothing
+    /// going on, and a little way from the last spot fished.
+    pub fn can_fish(&self) -> bool {
+        self.battle.is_none()
+            && self.lead().is_some()
+            && world::by_water(self.position)
+            && self
+                .fished_at
+                .is_none_or(|at| world::distance(at, self.position) >= FISH_AGAIN)
+    }
+
+    /// Fishing: a berry or a tea (most often), a purse of coins, or a creature of the
+    /// water that bites.
+    fn fish(&mut self, events: &mut Vec<Event>) -> Result<(), GameError> {
+        if !self.can_fish() {
+            return Err(if self.lead().is_none() {
+                GameError::Tired
+            } else {
+                GameError::NotNow
+            });
+        }
+        self.fished_at = Some(self.position);
+        let roll = self.rng.unit();
+        let bite = if roll < 0.3 {
+            self.pick_species(crate::data::Element::Water, false)
+        } else {
+            None
+        };
+        if let Some(species) = bite {
+            events.push(Event::Fished { catch: Catch::Bite });
+            self.water_encounter(species, 3.0, events);
+            return Ok(());
+        }
+        let catch = if roll < 0.55 {
+            Catch::Item {
+                item: ItemId::SweetBerry,
+            }
+        } else if roll < 0.7 {
+            Catch::Item {
+                item: ItemId::SourBerry,
+            }
+        } else if roll < 0.8 {
+            Catch::Item {
+                item: ItemId::SpicyBerry,
+            }
+        } else if roll < 0.92 {
+            Catch::Coins {
+                coins: self.rng.range(5, 20),
+            }
+        } else {
+            Catch::Item { item: ItemId::Tea }
+        };
+        match catch {
+            Catch::Item { item } => self.add_item(item, 1),
+            Catch::Coins { coins } => self.coins += coins,
+            Catch::Bite => {}
+        }
+        events.push(Event::Fished { catch });
+        Ok(())
+    }
+
+    /// A creature of the water comes to meet the player (diving, or biting the line), a
+    /// little stronger far from the camp.
+    fn water_encounter(&mut self, species: SpeciesId, base: f64, events: &mut Vec<Event>) {
+        let from_home = world::distance(self.position, world::region(PlaceId::Camp).center);
+        let level = (base + f64::from(from_home) / 40.0)
+            .min(f64::from(crate::data::MAX_LEVEL) - 2.0) as u32;
+        let level = self.rng.range(level.saturating_sub(1).max(1), level + 2) as u16;
         self.petted = false;
         self.journal.explorations += 1;
         self.journal.seen.insert(species);
@@ -1102,7 +1197,6 @@ impl Game {
             duel: None,
         });
         events.push(Event::Encounter { species, level });
-        Ok(())
     }
 
     /// Whether what a chapter asks is there.
@@ -2015,6 +2109,7 @@ impl Game {
             }
             Command::Talk { id } => self.talk(id, events)?,
             Command::Dive => self.dive(events)?,
+            Command::Fish => self.fish(events)?,
             Command::Ride { mount } => {
                 if world::deep_water(self.position) || self.riding == Some(mount) {
                     return Err(GameError::NotNow);
@@ -3082,9 +3177,12 @@ impl Game {
         if !self.petted && !self.team.is_empty() {
             out.push(Command::Pet { slot: 0 });
         }
-        // In deep water: dive.
+        // In deep water: dive. By the water: fish.
         if self.lead().is_some() && world::deep_water(self.position) {
             out.push(Command::Dive);
+        }
+        if self.can_fish() {
+            out.push(Command::Fish);
         }
         // Riding: get off, or change to the next mount found; on foot, get on the last
         // one. A mount waiting right here: take it.
@@ -4390,6 +4488,88 @@ mod tests {
             )
             .contains('“')
         );
+    }
+
+    #[test]
+    fn one_can_fish_by_the_water_and_see_what_bites() {
+        // Not at the camp, nor at the lake of the valley: no water there.
+        let mut game = Game::new(3);
+        assert!(!game.actions().contains(&Command::Fish));
+        game.position = world::region(PlaceId::Lake).center;
+        assert!(!game.actions().contains(&Command::Fish));
+        // By the lake of the valley: a line is cast, once per spot.
+        let mut game = Game::new(3);
+        // On the bank of the stream of the valley, by the river: a line is cast, once per
+        // spot.
+        game.position = [400, 600];
+        assert!(world::stream_distance(game.position) <= world::BANK);
+        assert!(game.actions().contains(&Command::Fish));
+        let (bag, coins) = (game.inventory.values().sum::<u16>(), game.coins);
+        let events = game.apply(Command::Fish).unwrap();
+        match events[0] {
+            Event::Fished {
+                catch: Catch::Item { item },
+            } => {
+                assert_eq!(game.inventory.values().sum::<u16>(), bag + 1);
+                assert!(game.inventory[&item] >= 1);
+            }
+            Event::Fished {
+                catch: Catch::Coins { coins: c },
+            } => {
+                assert!((5..=20).contains(&c));
+                assert_eq!(game.coins, coins + c);
+            }
+            Event::Fished { catch: Catch::Bite } => {
+                assert!(matches!(events[1], Event::Encounter { .. }));
+                let wild = &game.battle.as_ref().unwrap().wild;
+                assert!(wild.is(crate::data::Element::Water));
+            }
+            ref other => panic!("{other:?}"),
+        }
+        for lang in crate::text::Lang::ALL {
+            assert!(crate::text::describe(&events[0], lang).starts_with("🎣 "));
+        }
+        game.battle = None;
+        assert!(!game.actions().contains(&Command::Fish));
+        assert_eq!(game.apply(Command::Fish), Err(GameError::NotNow));
+        // Further up the stream, the fish bite again.
+        game.position = [490, 1000];
+        assert!(world::distance(game.position, [400, 600]) >= FISH_AGAIN);
+        assert!(world::by_water(game.position));
+        assert!(game.actions().contains(&Command::Fish));
+        // Many casts, here and there: every catch comes out, the bites included.
+        let mut seen = [false; 3];
+        for seed in 0..60 {
+            let mut game = Game::new(seed);
+            game.position = [400, 600];
+            match game.apply(Command::Fish).unwrap()[0] {
+                Event::Fished {
+                    catch: Catch::Item { .. },
+                } => seen[0] = true,
+                Event::Fished {
+                    catch: Catch::Coins { .. },
+                } => seen[1] = true,
+                Event::Fished { catch: Catch::Bite } => seen[2] = true,
+                _ => unreachable!(),
+            }
+        }
+        assert_eq!(seen, [true; 3]);
+        // On the shore of a lake of the wild lands, but not swimming in it.
+        let shore = (0..400)
+            .flat_map(|i| (0..400).map(move |j| [-20_000 + i * 100, -20_000 + j * 100]))
+            .find(|p| world::by_water(*p) && !world::in_valley(*p))
+            .expect("a shore");
+        assert!(!world::deep_water(shore));
+        let lake = (0..400)
+            .flat_map(|i| (0..400).map(move |j| [-20_000 + i * 100, -20_000 + j * 100]))
+            .find(|p| world::deep_water(*p))
+            .unwrap();
+        assert!(!world::by_water(lake));
+        // Older saves fish too.
+        let mut old = serde_json::to_value(Game::new(1)).unwrap();
+        old.as_object_mut().unwrap().remove("fished_at");
+        let old: Game = serde_json::from_value(old).unwrap();
+        assert_eq!(old.fished_at, None);
     }
 
     #[test]

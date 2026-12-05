@@ -1351,6 +1351,7 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         ),
         Command::Leave => pick(lang, ["S'éloigner", "Walk away", "Alejarse"]).into(),
         Command::Dive => pick(lang, ["Plonger", "Dive", "Bucear"]).into(),
+        Command::Fish => pick(lang, ["Pêcher", "Fish", "Pescar"]).into(),
         Command::Ride { mount } => {
             let what: T3 = match mount {
                 crate::data::Mount::Horse => ["à cheval", "a horse", "a caballo"],
@@ -1976,6 +1977,28 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             "🌊 Tu plonges… Quelque chose bouge dans l'eau bleue\u{a0}!",
             "🌊 You dive… Something moves in the blue water!",
             "🌊 Te sumerges… ¡Algo se mueve en el agua azul!",
+        ])
+        .into(),
+        Event::Fished {
+            catch: crate::game::Catch::Item { item: i },
+        } => match lang {
+            Lang::Fr => format!("🎣 Au bout de ta ligne\u{a0}: {}\u{a0}!", one_item(*i, lang)),
+            Lang::En => format!("🎣 On the end of your line: {}!", one_item(*i, lang)),
+            Lang::Es => format!("🎣 En tu sedal: ¡{}!", one_item(*i, lang)),
+        },
+        Event::Fished {
+            catch: crate::game::Catch::Coins { coins },
+        } => match lang {
+            Lang::Fr => format!("🎣 Une vieille bourse remonte, avec {coins} pièces 🪙\u{a0}!"),
+            Lang::En => format!("🎣 An old purse comes up, with {coins} coins 🪙!"),
+            Lang::Es => format!("🎣 Sube una vieja bolsa, ¡con {coins} monedas 🪙!"),
+        },
+        Event::Fished {
+            catch: crate::game::Catch::Bite,
+        } => pick(lang, [
+            "🎣 Ça mord fort… Une créature sort de l'eau\u{a0}!",
+            "🎣 Something bites hard… A creature leaps out of the water!",
+            "🎣 Algo pica fuerte… ¡Una criatura sale del agua!",
         ])
         .into(),
         Event::Said { role, line, .. } => crate::tales::line(*role, *line, lang),
