@@ -197,7 +197,7 @@ namespace Koru
     [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; public int xp; public int xp_next; public string sex_name; public bool stowed; }
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
-    [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public KoruChoiceDto[] choices; }
+    [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public string group; public string group_name; public KoruChoiceDto[] choices; }
     [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string coins; public string badges; public string bag; public string bag_empty; public string bag_nothing_now; public string favors; public string break_time; public string break_ok; public string adventure; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
@@ -1197,10 +1197,21 @@ namespace Koru
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
             float w = view.width - u * 0.6f;
             float rowHeight = u * 4.1f;
-            settingsScroll = GUI.BeginScrollView(view, settingsScroll, new Rect(0, 0, w, rows.Length * rowHeight));
+            // A title before each section of the settings.
+            float headHeight = u * 1.3f;
+            int heads = 0;
+            for (int i = 0; i < rows.Length; i++) if (i == 0 || rows[i].group != rows[i - 1].group) heads++;
+            settingsScroll = GUI.BeginScrollView(view, settingsScroll, new Rect(0, 0, w, rows.Length * rowHeight + heads * headHeight));
             float y = 0f;
+            string lastGroup = null;
             foreach (var row in rows)
             {
+                if (row.group != lastGroup)
+                {
+                    lastGroup = row.group;
+                    GUI.Label(new Rect(0, y, w, headHeight), row.group_name, title);
+                    y += headHeight;
+                }
                 GUI.Label(new Rect(0, y, w, u * 0.8f), row.name, text);
                 GUI.Label(new Rect(0, y + u * 0.75f, w, u * 0.8f), row.help, small);
                 var choices = row.choices ?? new KoruChoiceDto[0];

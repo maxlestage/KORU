@@ -981,10 +981,21 @@ namespace Koru
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
             float w = view.width - u * 0.6f;
             float rowHeight = u * 4.1f;
-            settingsScroll = GUI.BeginScrollView(view, settingsScroll, new Rect(0, 0, w, rows.Length * rowHeight));
+            // A title before each section of the settings.
+            float headHeight = u * 1.3f;
+            int heads = 0;
+            for (int i = 0; i < rows.Length; i++) if (i == 0 || rows[i].group != rows[i - 1].group) heads++;
+            settingsScroll = GUI.BeginScrollView(view, settingsScroll, new Rect(0, 0, w, rows.Length * rowHeight + heads * headHeight));
             float y = 0f;
+            string lastGroup = null;
             foreach (var row in rows)
             {
+                if (row.group != lastGroup)
+                {
+                    lastGroup = row.group;
+                    GUI.Label(new Rect(0, y, w, headHeight), row.group_name, title);
+                    y += headHeight;
+                }
                 GUI.Label(new Rect(0, y, w, u * 0.8f), row.name, text);
                 GUI.Label(new Rect(0, y + u * 0.75f, w, u * 0.8f), row.help, small);
                 var choices = row.choices ?? new KoruChoiceDto[0];

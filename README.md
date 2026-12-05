@@ -778,8 +778,14 @@ bouton `n/7` ouvre le même écran. Les boutons viennent du cœur du jeu (`Game:
 
 ### Les réglages d'accessibilité
 
-Onze réglages d'accessibilité (et le choix du personnage), définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
-trois langues, et affichés tels quels par le prototype web et par Unity :
+Quatorze réglages d'accessibilité (et le choix du personnage), définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
+trois langues, et affichés tels quels par le prototype web et par Unity. Ils sont rangés en quatre
+sections titrées, pour qu'une longue liste se lise par morceaux sur un téléphone et qu'un lecteur
+d'écran saute d'un titre à l'autre : « Commandes » (main, balayage, taille, appuis répétés),
+« Lecture et confort » (textes, voix, pauses, vibrations), « Affichage » (animations, décor,
+contraste, repère sur le bord) et « Partie » (mode de jeu, personnage). Le cœur donne la section
+de chaque réglage et son titre (`SettingKey::group`, `text::setting_group`), la ffi les passe
+(`group`, `group_name`) :
 
 | Réglage | Choix |
 |---|---|
