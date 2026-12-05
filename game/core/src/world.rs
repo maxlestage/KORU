@@ -241,11 +241,22 @@ pub fn stream_distance(p: Point) -> f32 {
 /// How close to the middle of the stream one stands to fish in it (metres): on its bank.
 pub const BANK: f32 = 6.0;
 
-/// Whether one can fish at `p`: on the bank of the stream of the valley, or on the shore
-/// of a lake of the wild lands (deep water a few metres away, not underfoot).
+/// The pond of the lake of the valley (metres): its middle, a little north of the heart of
+/// the place, its radius, and the height of its water. The engines draw it; one fishes on
+/// its banks.
+pub const POND: ([f32; 2], f32, f32) = ([-15.0, 104.5], 6.5, 0.05);
+
+/// How far `p` is from the middle of the pond of the valley, in metres.
+pub fn pond_distance(p: Point) -> f32 {
+    let (x, z) = (p[0] as f32 / 10.0, p[1] as f32 / 10.0);
+    ((x - POND.0[0]).powi(2) + (z - POND.0[1]).powi(2)).sqrt()
+}
+
+/// Whether one can fish at `p`: on the bank of the stream or of the pond of the valley, or
+/// on the shore of a lake of the wild lands (deep water a few metres away, not underfoot).
 pub fn by_water(p: Point) -> bool {
     if in_valley(p) {
-        return stream_distance(p) <= BANK;
+        return stream_distance(p) <= BANK || pond_distance(p) <= POND.1 + 4.0;
     }
     // Only where the land is wet: no lake can be near otherwise.
     if field(f64::from(p[0]) / 10.0, f64::from(p[1]) / 10.0)[1] < 0.5 {

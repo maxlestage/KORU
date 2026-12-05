@@ -256,8 +256,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   rencontrer ce qui vit sous l'eau (`Command::Dive`) ; **les combats dans un lac se
   passent sur l'eau** : les deux créatures nagent face à face et la caméra reste
   au-dessus de la surface.
-- **Pêcher** : sur la rive du ruisseau de la vallée (à moins de 6 m de son milieu) ou au
-  bord d'un lac des Terres sauvages (l'eau profonde à quelques mètres, pas sous les pieds),
+- **Pêcher** : sur la rive du ruisseau de la vallée (à moins de 6 m de son milieu), au bord
+  de l'étang du Lac (`world::POND`, creusé dans le terrain, où nagent canards et poissons
+  et où l'on peut nager) ou au bord d'un lac des Terres sauvages (l'eau profonde à quelques mètres, pas sous les pieds),
   « Pêcher » lance la ligne d'un seul appui (`Command::Fish`, `world::by_water`) : le plus
   souvent une baie, parfois une tisane ou une vieille bourse de 5 à 20 pièces, et trois fois
   sur dix **une créature de l'eau mord**, ce qui lance un combat (`Event::Fished`,

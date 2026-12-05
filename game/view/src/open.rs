@@ -193,15 +193,29 @@ fn valley_height(x: f32, z: f32) -> f32 {
         .map(|e| ((x - e[0]).powi(2) + (z - e[1]).powi(2)).sqrt())
         .fold(f32::MAX, f32::min);
     let half = STREAM_HALF + 1.6 * (1.0 - smoothstep(1.0, 4.0, end));
-    if d > half + 3.0 {
+    let h = if d > half + 3.0 {
+        h
+    } else {
+        let bed = level - 0.5;
+        let bank = h.max(level + 0.12);
+        let t = smoothstep(half - 0.6, half + 1.2, d);
+        let shaped = bed + (bank - bed) * t;
+        // Back to the land around, softly.
+        let k = smoothstep(half + 1.5, half + 3.0, d);
+        shaped + (h - shaped) * k
+    };
+    // The pond of the lake, dug the same way: its water is drawn with the place.
+    let ([px, pz], radius, level) = koru_core::world::POND;
+    let d = ((x - px).powi(2) + (z - pz).powi(2)).sqrt();
+    if d > radius + 3.0 {
         return h;
     }
-    let bed = level - 0.5;
+    let bed = level - 0.6;
     let bank = h.max(level + 0.12);
-    let t = smoothstep(half - 0.6, half + 1.2, d);
+    let t = smoothstep(radius - 1.2, radius + 0.6, d);
     let shaped = bed + (bank - bed) * t;
-    // Back to the land around, softly.
-    let k = smoothstep(half + 1.5, half + 3.0, d);
+    // (Close enough to the heart of the place to leave it flat.)
+    let k = smoothstep(radius + 1.0, radius + 2.5, d);
     shaped + (h - shaped) * k
 }
 
@@ -246,11 +260,16 @@ pub const WATER: f32 = -0.45;
 pub fn water_surface(x: f32, z: f32) -> Option<f32> {
     let ground = ground_height(x, z);
     let level = if koru_core::world::in_valley(decimetres(x, z)) {
-        let (d, level) = stream_at(x, z);
-        if d > STREAM_HALF + 3.5 {
-            return None;
+        let ([px, pz], radius, pond) = koru_core::world::POND;
+        if ((x - px).powi(2) + (z - pz).powi(2)).sqrt() < radius + 0.5 {
+            pond
+        } else {
+            let (d, level) = stream_at(x, z);
+            if d > STREAM_HALF + 3.5 {
+                return None;
+            }
+            level
         }
-        level
     } else {
         // The lakes are drawn by chunks of land, those outside the valley.
         let size = crate::chunk::CHUNK;
@@ -1018,5 +1037,13 @@ mod tests {
             assert!(stream_at(c[0], c[1]).0 > STREAM_HALF + 3.0, "{:?}", r.place);
         }
         assert!(stream_water().positions.len() > 100);
+        // The pond of the lake: dug under its water, which the place draws there.
+        let ([px, pz], radius, level) = koru_core::world::POND;
+        let heart = metres(region(PlaceId::Lake).center);
+        assert_eq!([heart[0], heart[1] + 8.5], [px, pz]);
+        assert!(ground_height(px, pz) < level - 0.4);
+        assert_eq!(water_surface(px, pz), Some(level));
+        assert!(ground_height(px - radius - 0.5, pz) > level);
+        assert_eq!(water_surface(px - radius - 1.0, pz), None);
     }
 }

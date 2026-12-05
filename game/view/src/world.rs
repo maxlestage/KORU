@@ -221,6 +221,10 @@ pub(crate) fn shore(place: PlaceId, x: f32, z: f32) -> Option<bool> {
     }
 }
 
+/// The height of the lake's water in the scene of the place (in the open world, the pond
+/// of the valley is lowered to its own level, `koru_core::world::POND`).
+pub(crate) const LAKE_WATER: f32 = 0.45;
+
 /// Whether `(x, z)` is under the water of the place.
 fn wet(place: PlaceId, x: f32, z: f32) -> bool {
     match place {
@@ -639,7 +643,7 @@ pub(crate) fn decorate(
                         ((p[0] * 2.0 + p[2]).sin() * 0.5 + 0.5) * 0.25,
                     )
                 }),
-                Place::at([0.0, 0.45, 9.5]),
+                Place::at([0.0, LAKE_WATER, 9.5]),
             );
             parts.push(Part::moving(
                 "water",
