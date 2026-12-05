@@ -237,6 +237,9 @@ fn command_icon(command: &Command) -> &'static str {
         | Command::Sell { .. }
         | Command::BuyBack { .. }
         | Command::Refund { .. } => "bag",
+        Command::ScanMenu { open: true } => "menu",
+        Command::ScanSpeed { .. } => "speed",
+        Command::ScanStop => "pause",
         _ => "pointer",
     }
 }
@@ -891,11 +894,13 @@ pub fn play(props: &str) -> Node {
             if !game.with(|g| g.settings.read_aloud) {
                 return Vec::new();
             }
-            let here = lit(scan_count()) == Some(game.with(|g| g.actions().len()));
+            // The light moves on its own: the button itself stays (a slow tap still counts).
+            let here = move || lit(scan_count()) == Some(game.with(|g| g.actions().len()));
             vec![button()
-                .class(if here { "gtoggle is-lit" } else { "gtoggle" })
+                .class("gtoggle")
+                .class_if("is-lit", here)
                 .attr("type", "button")
-                .attr("aria-current", if here { "true" } else { "false" })
+                .attr_dyn("aria-current", move || here().to_string())
                 .on_click(move |_e| replay())
                 .child(span().attr("aria-hidden", "true").html(icon("sound")))
                 .child(span().text(text::ui("listen_again", gl)))
@@ -907,16 +912,15 @@ pub fn play(props: &str) -> Node {
                 let labels: Vec<String> = actions.iter().map(|a| text::action(a, g, gl)).collect();
                 (actions, labels)
             });
-            let lit = lit(scan_count());
             actions
                 .into_iter()
                 .zip(labels)
                 .enumerate()
                 .map(|(i, (command, label))| {
-                    let mut class = if primary(&command) { "gbtn gbtn--main" } else { "gbtn" }.to_owned();
-                    if lit == Some(i) {
-                        class.push_str(" is-lit");
-                    }
+                    let class = if primary(&command) { "gbtn gbtn--main" } else { "gbtn" };
+                    // Only the light moves while scanning: the buttons stay the same ones,
+                    // so a slow tap on one of them (pressed, then let go) still counts.
+                    let here = move || lit(scan_count()) == Some(i);
                     let ic = command_icon(&command);
                     // A label that starts with its own picture (« 🤝 Jusqu'à l'amitié ») shows
                     // it in place of the drawn icon: one picture, not two.
@@ -939,7 +943,8 @@ pub fn play(props: &str) -> Node {
                     button()
                         .class(class)
                         .attr("type", "button")
-                        .attr("aria-current", if lit == Some(i) { "true" } else { "false" })
+                        .class_if("is-lit", here)
+                        .attr_dyn("aria-current", move || here().to_string())
                         .on_click(move |_e| tap(command.clone()))
                         .child(picture)
                         .child(text)
