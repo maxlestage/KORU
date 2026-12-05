@@ -1598,6 +1598,24 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 Lang::Es => format!("{es} · {}\u{a0}s", seconds(*ms, ',')),
             }
         }
+        Command::ScanVoice { on: true } => pick(
+            lang,
+            [
+                "🔊 Nommer les boutons à voix haute",
+                "🔊 Name the buttons aloud",
+                "🔊 Nombrar los botones en voz alta",
+            ],
+        )
+        .into(),
+        Command::ScanVoice { on: false } => pick(
+            lang,
+            [
+                "🔇 Ne plus lire à voix haute",
+                "🔇 Stop reading aloud",
+                "🔇 Dejar de leer en voz alta",
+            ],
+        )
+        .into(),
         Command::ScanStop => pick(
             lang,
             [

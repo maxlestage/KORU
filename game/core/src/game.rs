@@ -239,6 +239,11 @@ pub enum Command {
     },
     /// While scanning: back to tapping the buttons themselves.
     ScanStop,
+    /// While scanning: the voice names each button as it lights up (and reads what
+    /// happens), or no longer. A switch alone reaches it, without the settings screen.
+    ScanVoice {
+        on: bool,
+    },
 }
 
 /// Which side of a battle.
@@ -1727,6 +1732,14 @@ impl Game {
                 events.push(Event::SettingsChanged);
                 return Ok(events);
             }
+            Command::ScanVoice { on } => {
+                if !self.settings.scan {
+                    return Err(GameError::NotNow);
+                }
+                self.settings.read_aloud = on;
+                events.push(Event::SettingsChanged);
+                return Ok(events);
+            }
             Command::ScanStop => {
                 if !self.settings.scan {
                     return Err(GameError::NotNow);
@@ -3137,6 +3150,9 @@ impl Game {
                 }])
                 .collect()
         };
+        out.push(Command::ScanVoice {
+            on: !self.settings.read_aloud,
+        });
         out.push(Command::ScanStop);
         out.push(Command::ScanMenu { open: false });
         out
@@ -4623,6 +4639,7 @@ mod tests {
                     ms: crate::settings::SCAN_STEP,
                     slower: false
                 },
+                Command::ScanVoice { on: true },
                 Command::ScanStop,
                 Command::ScanMenu { open: false },
             ]
@@ -4638,6 +4655,7 @@ mod tests {
                 "🐢 Plus lent · 2,5\u{a0}s",
                 "🐇 Plus rapide · 1\u{a0}s",
                 "👆 Pas à pas (Suivant, puis Choisir)",
+                "🔊 Nommer les boutons à voix haute",
                 "⏹ Arrêter le balayage",
                 "↩ Retour",
             ]
@@ -4726,10 +4744,22 @@ mod tests {
             game.actions(),
             [
                 auto.clone(),
+                Command::ScanVoice { on: true },
                 Command::ScanStop,
                 Command::ScanMenu { open: false }
             ]
         );
+        // The voice, on and off from there, a switch alone.
+        let voice = Command::ScanVoice { on: true };
+        assert_eq!(game.apply(voice).unwrap(), [Event::SettingsChanged]);
+        assert!(game.settings.read_aloud && game.scan_menu);
+        assert_eq!(game.actions()[1], Command::ScanVoice { on: false });
+        assert_eq!(
+            action(&game.actions()[1], &game, Lang::En),
+            "🔇 Stop reading aloud"
+        );
+        game.apply(Command::ScanVoice { on: false }).unwrap();
+        assert!(!game.settings.read_aloud);
         assert_eq!(
             action(&auto, &game, Lang::Fr),
             "▶ Défilement automatique · 1,5\u{a0}s"

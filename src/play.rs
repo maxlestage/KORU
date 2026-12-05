@@ -240,6 +240,7 @@ fn command_icon(command: &Command) -> &'static str {
         Command::ScanMenu { open: true } => "menu",
         Command::ScanSpeed { .. } => "speed",
         Command::ScanStop => "pause",
+        Command::ScanVoice { .. } => "sound",
         _ => "pointer",
     }
 }
