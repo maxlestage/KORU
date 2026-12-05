@@ -399,6 +399,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   mais se partagent la largeur et la hauteur de la scène (unités de conteneur `cqi`). À 200 %
   sur un téléphone de 320 px, plus rien ne déborde ni ne se chevauche, en main droite comme
   en main gauche, et aucun bouton ne passe sous 44 px.
+  Dans Unity, les quatre boutons de vue passent en grille de 2 × 2 à côté du joystick
+  quand la colonne des boutons le permet : environ 52 points de côté au lieu de 24 à la
+  taille par défaut (une colonne, plus grande, aux tailles fortes).
 - **Une langue soignée, même sur un petit écran** : les objets ont leur article (« Tu achètes
   une baie douce », “You buy a sweet berry”, «Compras una baya dulce» ; `text::one_item`), et
   en français l'espace avant « : », « ! », « ? », « ; » et à l'intérieur des guillemets est

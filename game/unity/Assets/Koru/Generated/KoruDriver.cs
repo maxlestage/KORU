@@ -665,14 +665,24 @@ namespace Koru
                 Stick(area);
                 by = area.y - pad - bh;
                 // The view, beside the joystick, for one hand: turn it, bring it closer or
-                // further.
-                float cs = (size - pad * 1.5f) / 4f;
-                float cx = left ? area.xMax + pad : area.x - pad - cs;
+                // further. Two by two when the column of the buttons leaves room (bigger
+                // buttons, easier to hit), else one above the other.
+                float stacked = (size - pad * 1.5f) / 4f;
+                float grid = Mathf.Min((size - pad * 0.5f) / 2f, (bw - size - pad * 1.5f) / 2f);
+                bool square = grid >= stacked;
+                float cs = square ? grid : stacked;
+                float gap = pad * 0.5f;
+                // The column next to the joystick, and the one further out (two by two).
+                float near = left ? area.xMax + pad : area.x - pad - cs;
+                float far = left ? near + cs + gap : near - cs - gap;
                 var views = new[] { "<", ">", "+", "-" };
                 var tips = new[] { labels.camera_left, labels.camera_right, labels.camera_closer, labels.camera_further };
                 for (int v = 0; v < 4; v++)
                 {
-                    var vr = new Rect(cx, area.y + v * (cs + pad * 0.5f), cs, cs);
+                    // Two by two: turn on the first row, zoom on the second, left to right.
+                    float vx = !square ? near : ((v % 2 == 0) == left ? near : far);
+                    float vy = square ? area.yMax - (2 - v / 2) * (cs + gap) + gap : area.y + v * (cs + gap);
+                    var vr = new Rect(vx, vy, cs, cs);
                     if (!GUI.Button(vr, new GUIContent(views[v], tips[v]), button)) continue;
                     if (v == 0) scene.Orbit(-45f);
                     else if (v == 1) scene.Orbit(45f);
