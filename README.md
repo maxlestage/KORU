@@ -390,6 +390,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   était : la confiance gagnée, la créature au repos prête à devenir amie. Faire autre chose
   d'abord (marcher, parler…) laisse la créature repartir, comme avant
   (`Command::BackToBattle`, `Game::left`).
+- **Un achat par erreur s'annule** : dans la boutique, juste après avoir acheté, « ↩ Annuler
+  l'achat · +10 🪙 » (ou « Annuler les 2 achats » après plusieurs du même objet) vient en
+  premier et rend toutes les pièces (`Command::Refund`, `Game::last_buy`). La page
+  accessibilité du site réunit ces trois filets dans une carte « Un appui raté se répare ».
 - **« Ton aventure », d'un coup d'œil** : en bas du sac, sept lignes disent où l'on en est
   (« 📖 Histoire : Chapitre 4 / 11 », « 🤝 Espèces amies : 120 / 493 », lieux de la vallée,
   quêtes, services rendus, duels gagnés, badges d'arène) : utile pour reprendre une partie

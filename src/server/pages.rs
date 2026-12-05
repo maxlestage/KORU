@@ -840,8 +840,23 @@ fn gallery(ctx: &Ctx<'_>) -> Element {
 fn access(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
     let icons = [
-        "hand", "mirror", "clock", "tap", "target", "speed", "vibrate", "save", "pointer", "play",
-        "layers", "scale", "pause", "shield", "eye", "compass",
+        "hand",
+        "mirror",
+        "clock",
+        "tap",
+        "target",
+        "speed",
+        "vibrate",
+        "save",
+        "pointer",
+        "play",
+        "layers",
+        "scale",
+        "pause",
+        "shield",
+        "eye",
+        "compass",
+        "turn-left",
     ];
     let bubbles = [
         "bubble",

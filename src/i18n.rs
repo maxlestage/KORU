@@ -134,7 +134,7 @@ pub struct Texts {
     pub access_eyebrow: S,
     pub access_title: S,
     pub access_lead: S,
-    pub access: [(S, S); 16],
+    pub access: [(S, S); 17],
     pub access_more: S,
     pub hand_left: S,
     pub hand_right: S,
@@ -398,6 +398,10 @@ pub static FR: Texts = Texts {
         (
             "Guidé en un appui",
             "«\u{a0}Voyager\u{a0}» mène d'un seul appui au village, à l'arène ou au service qui attend.",
+        ),
+        (
+            "Un appui raté se répare",
+            "Une vente, un achat ou un combat quitté par erreur\u{a0}: «\u{a0}↩\u{a0}» le rattrape d'un appui, sans rien perdre.",
         ),
     ],
     access_more: "Lire la déclaration d'accessibilité du site",
@@ -850,6 +854,10 @@ pub static EN: Texts = Texts {
             "Guided in one tap",
             "“Travel” leads in a single tap to the village, the arena or the favour that waits.",
         ),
+        (
+            "A missed tap can be undone",
+            "A sale, a purchase or a battle left by mistake: “↩” takes it back in one tap, with nothing lost.",
+        ),
     ],
     access_more: "Read the website's accessibility statement",
     hand_left: "Left hand",
@@ -1288,6 +1296,10 @@ pub static ES: Texts = Texts {
         (
             "Guiado en un toque",
             "«Viajar» lleva en un solo toque al pueblo, a la arena o al favor que espera.",
+        ),
+        (
+            "Un toque fallido se repara",
+            "Una venta, una compra o un combate dejado por error: «↩» lo deshace en un toque, sin perder nada.",
         ),
     ],
     access_more: "Leer la declaración de accesibilidad del sitio",
