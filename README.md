@@ -381,6 +381,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   s'allume, un appui de moins à chaque tour (`move_strength`).
 - **Tout vendre d'un appui** : dans le sac, près d'un marchand, « Vendre les 5 · +25 🪙 »
   à côté de « Vendre · +5 🪙 » dès qu'on a deux exemplaires ou plus (`Command::Sell { all }`).
+- **Une vente se rachète d'un appui** : un « Vendre les 5 » touché par erreur (un spasme, un
+  appui qui glisse) ne coûte rien. Tant qu'on reste près du marchand sans rien faire d'autre,
+  « ↩ Racheter les 5 · −25 🪙 » vient en premier dans le sac (l'objet y reste affiché, même
+  à zéro) et parmi les boutons, pour les mêmes pièces (`Command::BuyBack`, `Game::last_sale`).
 - **« Ton aventure », d'un coup d'œil** : en bas du sac, sept lignes disent où l'on en est
   (« 📖 Histoire : Chapitre 4 / 11 », « 🤝 Espèces amies : 120 / 493 », lieux de la vallée,
   quêtes, services rendus, duels gagnés, badges d'arène) : utile pour reprendre une partie

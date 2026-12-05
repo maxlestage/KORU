@@ -1583,6 +1583,18 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 i.resale() * u32::from(n)
             )
         }
+        Command::BuyBack { .. } => {
+            let (count, coins) = game.last_sale.map_or((1, 0), |s| (s.count, s.coins));
+            let what = if count > 1 {
+                format!(
+                    "{} {count}",
+                    pick(lang, ["Racheter les", "Buy back the", "Recomprar los"])
+                )
+            } else {
+                pick(lang, ["Racheter", "Buy back", "Recomprar"]).to_string()
+            };
+            format!("↩ {what} · −{coins} 🪙")
+        }
         Command::Stow { slot, stowed } => format!(
             "{} · {}",
             if *stowed {
@@ -1941,9 +1953,25 @@ pub fn describe(event: &Event, lang: Lang) -> String {
                 lower_first(item(*i, lang))
             };
             match lang {
-                Lang::Fr => format!("Tu vends {what} : +{coins} pièces."),
+                Lang::Fr => format!("Tu vends {what}\u{a0}: +{coins} pièces."),
                 Lang::En => format!("You sell {what}: +{coins} coins."),
                 Lang::Es => format!("Vendes {what}: +{coins} monedas."),
+            }
+        }
+        Event::BoughtBack {
+            item: i,
+            coins,
+            count,
+        } => {
+            let what = if *count > 1 {
+                format!("{count} × {}", lower_first(item(*i, lang)))
+            } else {
+                lower_first(item(*i, lang))
+            };
+            match lang {
+                Lang::Fr => format!("Tu rachètes {what}\u{a0}: −{coins} pièces."),
+                Lang::En => format!("You buy back {what}: −{coins} coins."),
+                Lang::Es => format!("Recompras {what}: −{coins} monedas."),
             }
         }
         Event::JoinedTeam { species: s, stage } => match lang {

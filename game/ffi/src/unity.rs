@@ -1129,8 +1129,9 @@ namespace Koru
                 {
                     if (GUI.Button(new Rect(r.x + pad, by, r.width - pad * 2, row), Plain(actions[i].label), button))
                     {
-                        // Selling keeps the bag open: one thing after another.
-                        if (!actions[i].command_json.Contains("\"type\":\"sell\"")) bagOpen = false;
+                        // Selling (or buying back) keeps the bag open: one thing after another.
+                        var json = actions[i].command_json;
+                        if (!json.Contains("\"type\":\"sell\"") && !json.Contains("\"type\":\"buy_back\"")) bagOpen = false;
                         GUI.EndScrollView();
                         Tap(actions[i].command_json);
                         return;
@@ -2822,6 +2823,9 @@ mod tests {
         let json = serde_json::to_string(&sell).unwrap();
         assert!(json.contains(r#""type":"sell""#), "{json}");
         assert!(DRIVER.contains(r#"Contains("\"type\":\"sell\"")"#));
+        let back = serde_json::to_string(&koru_core::Command::BuyBack { id: 3 }).unwrap();
+        assert!(back.contains(r#""type":"buy_back""#), "{back}");
+        assert!(DRIVER.contains(r#"Contains("\"type\":\"buy_back\"")"#));
         // No emoji where the font cannot draw them.
         assert!(!DRIVER.contains('🪙') && !DRIVER.contains('🏅'));
     }
