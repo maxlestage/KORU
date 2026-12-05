@@ -385,6 +385,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   appui qui glisse) ne coûte rien. Tant qu'on reste près du marchand sans rien faire d'autre,
   « ↩ Racheter les 5 · −25 🪙 » vient en premier dans le sac (l'objet y reste affiché, même
   à zéro) et parmi les boutons, pour les mêmes pièces (`Command::BuyBack`, `Game::last_sale`).
+- **Un « S'éloigner » par erreur se reprend aussi** : juste après avoir quitté un combat,
+  « ↩ Reprendre le combat » est le premier bouton, mis en avant. Le combat revient tel qu'il
+  était : la confiance gagnée, la créature au repos prête à devenir amie. Faire autre chose
+  d'abord (marcher, parler…) laisse la créature repartir, comme avant
+  (`Command::BackToBattle`, `Game::left`).
 - **« Ton aventure », d'un coup d'œil** : en bas du sac, sept lignes disent où l'on en est
   (« 📖 Histoire : Chapitre 4 / 11 », « 🤝 Espèces amies : 120 / 493 », lieux de la vallée,
   quêtes, services rendus, duels gagnés, badges d'arène) : utile pour reprendre une partie

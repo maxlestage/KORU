@@ -1583,6 +1583,15 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 i.resale() * u32::from(n)
             )
         }
+        Command::BackToBattle => pick(
+            lang,
+            [
+                "↩ Reprendre le combat",
+                "↩ Back to the battle",
+                "↩ Volver al combate",
+            ],
+        )
+        .into(),
         Command::BuyBack { .. } => {
             let (count, coins) = game.last_sale.map_or((1, 0), |s| (s.count, s.coins));
             let what = if count > 1 {
@@ -1871,6 +1880,12 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             "Vous vous éloignez tranquillement.",
             "You quietly walk away.",
             "Os alejáis tranquilamente.",
+        ])
+        .into(),
+        Event::BackToBattle => pick(lang, [
+            "Vous revenez\u{a0}: le combat reprend là où il en était.",
+            "You come back: the battle goes on where it was.",
+            "Volvéis: el combate sigue donde estaba.",
         ])
         .into(),
         Event::AllTired => pick(lang, [
