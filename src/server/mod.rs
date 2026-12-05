@@ -22,7 +22,7 @@ pub struct Site {
     /// The public address, with the base path (`SITE_URL`); `None`: taken from each
     /// request.
     pub site_url: Option<String>,
-    /// `false` for the static export (GitHub Pages).
+    /// `false` for the static export.
     pub live: bool,
     /// Short hash of the stylesheet, for `?v=` in its link.
     pub css_version: String,
