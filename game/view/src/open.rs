@@ -566,23 +566,8 @@ pub fn sky(place: PlaceId) -> Sky {
     sky_at(place, None, 0)
 }
 
-/// A shower every nine minutes of play, two minutes long (seconds).
-pub const SHOWER_EVERY: f64 = 540.0;
-pub const SHOWER_START: f64 = 360.0;
-pub const SHOWER_LENGTH: f64 = 120.0;
-/// How long the rain takes to come and to go (seconds).
-const SHOWER_EDGE: f64 = 20.0;
-
-/// How much it rains `seconds` into the play: 0 (none) to 1 (a full shower), coming and
-/// going gently. The cave stays dry (the director keeps it so).
-pub fn shower(seconds: f64) -> f32 {
-    let s = seconds.rem_euclid(SHOWER_EVERY) - SHOWER_START;
-    if s <= 0.0 || s >= SHOWER_LENGTH {
-        return 0.0;
-    }
-    let edge = (s.min(SHOWER_LENGTH - s) / SHOWER_EDGE).min(1.0) as f32;
-    edge * edge * (3.0 - 2.0 * edge)
-}
+/// How long the rain takes to come, or to go (seconds).
+pub const SHOWER_EDGE: f32 = 20.0;
 
 /// How many levels of rain the sky is drawn in.
 pub const RAIN_STEPS: u8 = 4;
@@ -797,6 +782,8 @@ pub struct OpenStage {
     /// The mounts that wait to be found (`bike`, `motorbike`, `quad`) and where, the
     /// nearer ones only.
     pub parked: Vec<(&'static str, V3)>,
+    /// It rains (the game decides, see [`Game::raining`]).
+    pub rain: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -903,6 +890,7 @@ pub fn open_stage(game: &Game) -> OpenStage {
             .filter(|(_, at)| koru_core::world::distance(*at, game.position) < 2500)
             .map(|(k, at)| (k, on_ground(at)))
             .collect(),
+        rain: game.raining(),
     }
 }
 

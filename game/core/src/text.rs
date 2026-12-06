@@ -2103,6 +2103,18 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             "🎣 Algo pica fuerte… ¡Una criatura sale del agua!",
         ])
         .into(),
+        Event::Weather { rain: true } => pick(lang, [
+            "🌧 Il se met à pleuvoir\u{a0}: les créatures de l'eau sortent, et ça mord davantage.",
+            "🌧 It starts to rain: the creatures of the water come out, and fish bite more.",
+            "🌧 Empieza a llover: salen las criaturas del agua, y pican más.",
+        ])
+        .into(),
+        Event::Weather { rain: false } => pick(lang, [
+            "🌤 La pluie s'arrête.",
+            "🌤 The rain stops.",
+            "🌤 Deja de llover.",
+        ])
+        .into(),
         Event::Said { role, line, .. } => crate::tales::line(*role, *line, lang),
         Event::StoryAdvanced { chapter } => format!(
             "📖 {} — {}",
