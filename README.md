@@ -772,7 +772,9 @@ Swift (`KoruBeast.seek`).
   geste.
 - **Le bestiaire** liste les 493 espèces : inconnue (silhouette), vue ou amie, avec sa
   description, son ou ses éléments, sa rareté (★ peu commune, ★★ rare, ★★★ légendaire)
-  et combien voyagent avec le joueur.
+  et combien voyagent avec le joueur. Sur Unity aussi, l'espèce encore inconnue montre sa
+  silhouette sombre (`silhouette:<espèce>:<stade>`, dessinée par koru-view comme sur le
+  site), et seules les lignes visibles de la liste sont dessinées.
 - **Huit éléments** : végétal, pierre, lumière, eau, feu, air, **fée** et **glace**,
   chacun fort contre certains et faible contre d'autres. **Près d'une espèce sur deux a
   deux éléments** (végétal et fée, eau et glace…) : une attaque compte contre les deux.

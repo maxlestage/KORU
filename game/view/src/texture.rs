@@ -108,8 +108,9 @@ pub const NAMES: [&str; 15] = [
     "edge_mark_contrast",
 ];
 
-/// An interface image by name, a creature's portrait (`portrait:<species>:<stage>`) or a
-/// character's (`person:<n>`). Panels and
+/// An interface image by name, a creature's portrait (`portrait:<species>:<stage>`), its
+/// silhouette before it is met (`silhouette:<species>:<stage>`, a dark shape as on the
+/// website) or a character's (`person:<n>`). Panels and
 /// buttons are drawn to be stretched in nine slices (borders of 32 px at 96 px).
 #[cfg(feature = "images")]
 pub fn image(name: &str, size: u32) -> Option<Image> {
@@ -117,6 +118,24 @@ pub fn image(name: &str, size: u32) -> Option<Image> {
     if let Some(n) = name.strip_prefix("person:") {
         let size = size.clamp(16, 512);
         return crate::render::portrait(n.parse().ok()?, size, size);
+    }
+    // A species not met yet: its shape alone, dark and see-through.
+    if let Some(rest) = name.strip_prefix("silhouette:") {
+        let mut parts = rest.split(':');
+        let species = crate::species(parts.next()?)?;
+        let stage: usize = parts.next().unwrap_or("0").parse().ok()?;
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">{}</svg>"#,
+            crate::creature_svg_body(species, stage.min(2) as u8)
+        );
+        let mut img = rasterise(&svg, size.clamp(16, 1024));
+        for p in img.rgba.chunks_mut(4) {
+            p[0] = 0;
+            p[1] = 0;
+            p[2] = 0;
+            p[3] = (u16::from(p[3]) * 150 / 255) as u8;
+        }
+        return Some(img);
     }
     let gradient = |id: &str, a: &str, b: &str| {
         format!(
@@ -191,6 +210,18 @@ mod tests {
             assert!(img.rgba.chunks(4).filter(|p| p[3] > 200).count() > 2000);
         }
         assert!(image("portrait:nobody:0", 64).is_none());
+        // Before it is met: the same shape, dark and see-through, without the halo.
+        let shadow = image("silhouette:ondo:0", 96).unwrap();
+        let shape = shadow.rgba.chunks(4).filter(|p| p[3] > 0);
+        assert!(shape.clone().count() > 1500);
+        assert!(
+            shape
+                .clone()
+                .all(|p| p[0] == 0 && p[1] == 0 && p[2] == 0 && p[3] <= 150)
+        );
+        let halo = image("portrait:ondo:0", 96).unwrap();
+        assert!(halo.rgba.chunks(4).filter(|p| p[3] > 0).count() > shape.count());
+        assert!(image("silhouette:nobody:0", 64).is_none());
         let img = image("logo", 32).unwrap();
         assert_eq!(img.flipped().flipped(), img);
     }
