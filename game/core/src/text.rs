@@ -1464,6 +1464,9 @@ pub fn quest_title(q: QuestId, lang: Lang) -> &'static str {
                 "The full journal",
                 "El diario completo",
             ],
+            QuestId::FirstCatch => ["Au bord de l'eau", "By the water", "A la orilla del agua"],
+            QuestId::GreenThumb => ["La main verte", "Green fingers", "Mano verde"],
+            QuestId::WarmCup => ["Une tisane chaude", "A warm cup", "Una infusión caliente"],
             QuestId::HelpingHand => ["Un coup de main", "A helping hand", "Echar una mano"],
             QuestId::FirstDuel => ["Premier duel", "First duel", "Primer duelo"],
             QuestId::FirstBadge => ["Le premier badge", "The first badge", "La primera insignia"],
@@ -1549,6 +1552,21 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Befriend six different species.",
                 "Hazte amigo de seis especies diferentes.",
             ],
+            QuestId::FirstCatch => [
+                "Au bord d'une rivière ou d'un lac, appuie sur «\u{a0}Pêcher\u{a0}».",
+                "By a river or a lake, tap \"Fish\".",
+                "A la orilla de un río o de un lago, toca «\u{a0}Pescar\u{a0}».",
+            ],
+            QuestId::GreenThumb => [
+                "Plante une baie au potager du campement, marche un peu, puis cueille-la.",
+                "Plant a berry in the camp garden, walk a little, then pick it.",
+                "Planta una baya en el huerto del campamento, camina un poco y recógela.",
+            ],
+            QuestId::WarmCup => [
+                "Près du feu du campement, fais infuser deux baies.",
+                "By the camp fire, steep two berries into a tea.",
+                "Junto al fuego del campamento, prepara una infusión con dos bayas.",
+            ],
             QuestId::HelpingHand => [
                 "Rends service à quelqu'un d'un village\u{a0}: parle à ses habitants.",
                 "Do a favour for someone in a village: talk to the people there.",
@@ -1633,10 +1651,29 @@ pub fn quest_progress(game: &Game, q: QuestId) -> Option<String> {
 
 /// The goal of a quest with how far the player is: "Befriend 12 different species. (8 / 12)".
 pub fn quest_goal_now(game: &Game, q: QuestId, lang: Lang) -> String {
-    match quest_progress(game, q) {
+    let mut goal = match quest_progress(game, q) {
         Some(p) => format!("{} ({p})", quest_goal(q, lang)),
         None => quest_goal(q, lang).to_owned(),
+    };
+    // The garden and the tea need berries: where to find some, when the bag has none.
+    let berries: u16 = crate::game::SEEDS.iter().map(|i| game.count(*i)).sum();
+    let short = match q {
+        QuestId::GreenThumb => berries == 0 && game.garden.is_empty(),
+        QuestId::WarmCup => berries < 2,
+        _ => false,
+    };
+    if short {
+        goal.push(' ');
+        goal.push_str(pick(
+            lang,
+            [
+                "Pas assez de baies\u{a0}? Pêche au bord de l'eau, ou achètes-en à un marchand.",
+                "Not enough berries? Fish by the water, or buy some from a merchant.",
+                "¿No tienes bayas suficientes? Pesca a la orilla del agua o cómpralas a un mercader.",
+            ],
+        ));
     }
+    goal
 }
 
 /// The label of a button.

@@ -218,8 +218,8 @@ téléchargeables depuis chaque exécution de la CI) :
 | La Clairière des fougères | campement, prairie, rivière, clairière, grotte | Pebbo, Lumi, Ondo, Braiso, Plumo |
 | Les Hauts Vents (après une évolution) | falaises, lac aux lucioles (second campement), sommet | Plumo, Pebbo, Lumi, Ondo, Braiso |
 
-Vingt et une quêtes : huit de « Premiers pas » au « Journal complet » (six espèces amies), puis
-celles des villages, « Un coup de main » (un service rendu) et « Premier duel », puis le
+Vingt-quatre quêtes : dix de « Premiers pas » au « Journal complet » (six espèces amies), puis
+celles des villages, « Un coup de main » (un service rendu), « Une tisane chaude » et « Premier duel », puis le
 carnet continue pour celles et ceux qui veulent tout découvrir : 12, 25, 50, 100, 200 et
 300 espèces, jusqu'à « Ami de toutes les créatures » (les 493), avec des graines d'éveil et
 de grandes tisanes de plus en plus nombreuses. Entre-temps, « Le bon voisin » (un service
@@ -229,6 +229,16 @@ qui comptent montrent où l'on en est (« 8 / 12 », « 2 / 3 »). Une partie co
 quêtes reprend juste après sa dernière quête finie (`Quests::list`). Le simulateur
 d'équilibre (`examples/balance.rs`) va maintenant aussi au village rendre service et
 relever les duels.
+
+Trois quêtes montrent ce qu'il y a à faire autour du campement et au bord de l'eau, une
+fois chacune : « Au bord de l'eau » (pêcher une fois, après la rivière), « La main verte »
+(planter une baie au potager du campement, marcher, la cueillir, après la première
+évolution) et « Une tisane chaude » (deux baies infusées près du feu, juste après le premier
+service rendu, quand les tisanes s'ouvrent). Quand le sac n'a plus assez de baies, la quête
+dit où en trouver (pêcher, ou un marchand). Le journal compte les pêches, les cueillettes et
+les tisanes (`Journal::fished`, `harvested`, `brewed`) ; une partie d'avant reprend juste
+après sa dernière quête finie (liste 3). Le simulateur d'équilibre pêche, jardine et infuse
+quand une de ces quêtes le demande, et dit à quelle quête chaque partie s'est arrêtée.
 
 ### Le monde ouvert
 
