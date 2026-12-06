@@ -767,6 +767,27 @@ pub fn play(props: &str) -> Node {
                 None => format!(r#"<span class="gquest__icon" aria-hidden="true">🏆</span><span><strong>{}</strong></span>"#, t.play_all_done),
             })
         }))
+        // "Read aloud": hear what to do now (the story, the quest, the favours).
+        .child(div().class("glisten glisten--goals").children_dyn(move || {
+            let Some(rate) = game.with(|g| g.settings.read_aloud.then(|| g.settings.speech_rate())) else {
+                return Vec::new();
+            };
+            let word = text::ui("listen", gl);
+            let word = word.split_once(' ').map_or(word, |(_, w)| w);
+            vec![button()
+                .class("gtoggle")
+                .attr("type", "button")
+                .on_click(move |_e| {
+                    let said = game.with(|g| text::goals_spoken(g, gl));
+                    #[cfg(target_arch = "wasm32")]
+                    crate::client::speak(&said, text::speech_lang(gl), rate);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let _ = (said, rate);
+                })
+                .child(span().attr("aria-hidden", "true").html(icon("sound")))
+                .child(span().text(word))
+                .into()]
+        }))
         // The favours asked by the people met: who, where, and what to bring them.
         .child(div().class("gquest gquest--favors").attr("aria-live", "polite").html_dyn(move || {
             game.with(|g| {

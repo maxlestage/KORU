@@ -4134,6 +4134,13 @@ mod tests {
                 .all(|c| c.is_alphanumeric() || " .,;:!?'’«»()-–—…\u{a0}".contains(c)),
             "{said}"
         );
+        // What to do now: the story, then the quest.
+        let said = crate::text::goals_spoken(&game, crate::text::Lang::Fr);
+        assert!(said.contains("Parle à Mamie Aroha"), "{said}");
+        assert!(
+            said.contains("Premiers pas. Va jusqu'à la prairie"),
+            "{said}"
+        );
         // The bag too: the name, how many, what it is for.
         let said = crate::text::item_spoken(ItemId::SweetBerry, 3, crate::text::Lang::Fr);
         assert!(said.starts_with("Baie douce, 3. "), "{said}");

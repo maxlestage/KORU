@@ -207,7 +207,7 @@ namespace Koru
     [Serializable] public class KoruItemDto { public string name; public int count; }
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; public int break_min; public int repeat_ms; public int hold_ms; public string edge_mark; }
     [Serializable] public class KoruBagEntryDto { public string spoken; public string name; public string help; public string pocket; public int count; public KoruActionDto[] actions; }
-    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool raining; public bool rainbow; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public string[] adventure; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; public string[] bearings; public KoruShelfDto[] shelves; }
+    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool raining; public bool rainbow; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public string[] adventure; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; public string[] bearings; public KoruShelfDto[] shelves; public string goals_spoken; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
     [Serializable] public class KoruSpeakDto { public string text; public string lang; public float rate; }
@@ -863,10 +863,20 @@ namespace Koru
             GUI.DrawTexture(new Rect(top.x + pad, top.y + pad, u * 1.3f, u * 1.3f), Image("logo", 96), ScaleMode.ScaleToFit);
             // The story first, while it goes on; then the quests of the journal.
             var banner = state.story != null && !string.IsNullOrEmpty(state.story.goal) && !state.story_done ? state.story : state.quest;
+            // "Read aloud": hear what to do now (story, quest, favours), at the end of the banner.
+            bool hearGoals = state.settings != null && state.settings.read_aloud && !string.IsNullOrEmpty(state.goals_spoken);
+            float gw = hearGoals ? Mathf.Min(u * 3.4f, top.width * 0.3f) : 0f;
             if (banner != null && !string.IsNullOrEmpty(banner.title))
             {
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), banner.title, title);
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), banner.goal, small);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f - gw, u * 0.8f), banner.title, title);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f - gw, u * 1.2f), banner.goal, small);
+            }
+            if (hearGoals)
+            {
+                var hearRect = new Rect(top.xMax - pad - gw, top.y + pad, gw, top.height - pad * 2);
+                if (GUI.Button(hearRect, Plain(labels.listen ?? ""), button) && Counts())
+                    KoruVoice.Say(new KoruSpeakDto { text = state.goals_spoken, lang = state.speech_lang, rate = state.speech_rate });
+                HoldFill(hearRect);
             }
             // Touching the story opens what everyone said so far.
             if (state.story != null && state.story.recap != null && state.story.recap.Length > 0

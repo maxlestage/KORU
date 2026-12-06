@@ -194,6 +194,8 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "recap": koru_core::tales::recap(game.story.chapter, g.lang),
         }),
         "story_done": game.story.done(),
+        // What to do now (story, quest, favours), for « 🔊 Écouter » by the banner.
+        "goals_spoken": text::goals_spoken(game, g.lang),
         "settings": game.settings,
         "actions": actions,
     })
@@ -402,6 +404,12 @@ mod tests {
                     .starts_with("Fernu.")
             );
             assert_eq!(state["labels"]["listen"], "🔊 Écouter");
+            assert!(
+                state["goals_spoken"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Parle à Mamie Aroha")
+            );
             // Where to find it, even unseen, and one tap to go there.
             assert_eq!(state["labels"]["seek"], "🧭 Chercher");
             assert!(

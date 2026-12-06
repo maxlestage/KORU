@@ -645,10 +645,20 @@ namespace Koru
             GUI.DrawTexture(new Rect(top.x + pad, top.y + pad, u * 1.3f, u * 1.3f), Image("logo", 96), ScaleMode.ScaleToFit);
             // The story first, while it goes on; then the quests of the journal.
             var banner = state.story != null && !string.IsNullOrEmpty(state.story.goal) && !state.story_done ? state.story : state.quest;
+            // "Read aloud": hear what to do now (story, quest, favours), at the end of the banner.
+            bool hearGoals = state.settings != null && state.settings.read_aloud && !string.IsNullOrEmpty(state.goals_spoken);
+            float gw = hearGoals ? Mathf.Min(u * 3.4f, top.width * 0.3f) : 0f;
             if (banner != null && !string.IsNullOrEmpty(banner.title))
             {
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f, u * 0.8f), banner.title, title);
-                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f, u * 1.2f), banner.goal, small);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + pad * 0.6f, top.width - u * 2.2f - gw, u * 0.8f), banner.title, title);
+                GUI.Label(new Rect(top.x + u * 1.9f, top.y + u * 0.85f, top.width - u * 2.2f - gw, u * 1.2f), banner.goal, small);
+            }
+            if (hearGoals)
+            {
+                var hearRect = new Rect(top.xMax - pad - gw, top.y + pad, gw, top.height - pad * 2);
+                if (GUI.Button(hearRect, Plain(labels.listen ?? ""), button) && Counts())
+                    KoruVoice.Say(new KoruSpeakDto { text = state.goals_spoken, lang = state.speech_lang, rate = state.speech_rate });
+                HoldFill(hearRect);
             }
             // Touching the story opens what everyone said so far.
             if (state.story != null && state.story.recap != null && state.story.recap.Length > 0

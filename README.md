@@ -783,6 +783,10 @@ Swift (`KoruBeast.seek`).
   Énergie 36 sur 36. Lien 0 sur 100. Expérience 0 sur 30. », `text::creature_spoken`). Le
   sac aussi : chaque objet dit son nom, combien il y en a et à quoi il sert (« Baie douce, 3.
   À offrir à une créature sauvage… », `text::item_spoken`) ; le sac reste ouvert.
+  Et en haut de l'écran, « 🔊 Écouter » redit ce qu'il y a à faire maintenant : le chapitre,
+  la quête et les services demandés (« Le réveil du Grand Koru, Chapitre 1 / 11. Parle à Mamie
+  Aroha, au campement… », `text::goals_spoken`, `goals_spoken` dans la ffi). La page
+  Accessibilité le dit dans la carte « Tout s'écoute ».
   Sur Unity aussi, l'espèce encore inconnue montre sa
   silhouette sombre (`silhouette:<espèce>:<stade>`, dessinée par koru-view comme sur le
   site), et seules les lignes visibles de la liste sont dessinées.
