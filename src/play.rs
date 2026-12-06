@@ -72,6 +72,13 @@ fn xp(c: &koru_core::Creature, lang: GameLang) -> String {
 /// The close button of the bag, and of the big map.
 const BAG_CLOSE: &str = ".gbagpanel:not(.gbigmap) .gbagpanel__head .gmini";
 const BIG_MAP_CLOSE: &str = ".gbigmap .gbagpanel__head .gmini";
+/// "Hold duration": a click this soon (ms) after the finger went up comes from that touch.
+#[cfg(target_arch = "wasm32")]
+const HOLD_CLICK: f64 = 500.0;
+/// "Hold duration": the buttons of the game that are held (the same as in the style).
+#[cfg(target_arch = "wasm32")]
+const HOLDABLE: &str =
+    ".gpad .gbtn, .gbagitem .gmini, .gcard__actions .gmini, .gchoose:not(.gchoose--next)";
 
 /// Gives the focus to an element at the next frame (in the browser only).
 fn focus_soon(selector: &'static str) {
@@ -399,25 +406,39 @@ pub fn play(props: &str) -> Node {
     };
 
     // A tap on a button of the game: played, unless "ignore repeated taps" is on and it
-    // comes too soon after the last one (a tremor, a stiff hand tapping twice).
-    let tap = move |command: Command| {
+    // comes too soon after the last one (a tremor, a stiff hand tapping twice). With "hold
+    // duration", a touch plays when the finger is let go on its button, held long enough
+    // (a brush, a spasm does not): the click is made then, and the browser's own click
+    // after a touch does not play (after a long press, it may not even come). Keys and
+    // switches are not touches: they always play. True when it played.
+    let tap = move |command: Command| -> bool {
         #[cfg(target_arch = "wasm32")]
         {
             let t = crate::client::now_ms();
+            let up = PRESS.with(std::cell::Cell::get).1;
+            if game.with(|g| g.settings.hold_ms > 0)
+                && !HELD.with(std::cell::Cell::get)
+                && t - up < HOLD_CLICK
+            {
+                return false;
+            }
             let since = t - LAST_TAP.with(std::cell::Cell::get);
             if !game.with(|g| g.settings.counts_tap(since)) {
-                return;
+                return false;
             }
             LAST_TAP.with(|c| c.set(t));
         }
         play(command);
+        true
     };
 
     // Scanning: play the lit button ("listen again" when it is the one lit).
     let choose_lit = move || {
         let actions = game.with(|g| g.actions());
         match lit(scan_count()) {
-            Some(i) if i < actions.len() => tap(actions[i].clone()),
+            Some(i) if i < actions.len() => {
+                tap(actions[i].clone());
+            }
             Some(_) => replay(),
             None => {}
         }
@@ -506,6 +527,11 @@ pub fn play(props: &str) -> Node {
         .style_dyn("--gscale", move || {
             game.with(|g| format!("{:.2}", f32::from(g.settings.target_scale) / 100.0))
         })
+        // "Hold duration": a bar fills along the button while the finger stays on it.
+        .attr_dyn("data-hold", move || {
+            game.with(|g| if g.settings.hold_ms > 0 { "on" } else { "" }.to_owned())
+        })
+        .style_dyn("--ghold", move || game.with(|g| format!("{}ms", g.settings.hold_ms)))
         .attr_dyn("data-hand", move || {
             game.with(|g| if g.settings.hand == Hand::Left { "left" } else { "right" }.to_owned())
         })
@@ -554,6 +580,52 @@ pub fn play(props: &str) -> Node {
                     (game.with(|g| g.settings.scan) && !focused && (space || key == "Enter")).then_some(space)
                 };
                 let window: web_sys::EventTarget = crate::client::window().into();
+                // "Hold duration": the finger down on a button of the game, then let go on
+                // the same button, held long enough: its click is made then.
+                {
+                    use wasm_bindgen::JsCast;
+                    let holdable = |el: Option<web_sys::Element>| {
+                        el.and_then(|el| el.closest(HOLDABLE).ok().flatten())
+                    };
+                    crate::client::on::<web_sys::PointerEvent>(&window, "pointerdown", true, move |e| {
+                        if e.is_primary() {
+                            PRESS.with(|p| p.set((crate::client::now_ms(), -1e12)));
+                            let on = holdable(e.target().and_then(|t| t.dyn_into().ok()));
+                            PRESSED.with(|p| *p.borrow_mut() = on);
+                        }
+                    });
+                    crate::client::on::<web_sys::PointerEvent>(&window, "pointerup", true, move |e| {
+                        if !e.is_primary() {
+                            return;
+                        }
+                        let now = crate::client::now_ms();
+                        let down = PRESS.with(|p| p.get().0);
+                        PRESS.with(|p| p.set((down, now)));
+                        let Some(pressed) = PRESSED.with(|p| p.borrow_mut().take()) else {
+                            return;
+                        };
+                        if !game.with(|g| g.settings.hold_ms > 0 && g.settings.counts_hold(now - down)) {
+                            return;
+                        }
+                        // Where the finger is now (a touch keeps its first target).
+                        let under = crate::client::document()
+                            .element_from_point(e.client_x() as f32, e.client_y() as f32);
+                        if holdable(under).is_some_and(|el| el.is_same_node(Some(&pressed)))
+                            && let Ok(button) = pressed.dyn_into::<web_sys::HtmlElement>()
+                        {
+                            HELD.with(|h| h.set(true));
+                            button.click();
+                            HELD.with(|h| h.set(false));
+                        }
+                    });
+                    // No menu nor selection on a held button.
+                    crate::client::on::<web_sys::Event>(&window, "contextmenu", false, move |e| {
+                        let on = holdable(e.target().and_then(|t| t.dyn_into().ok()));
+                        if on.is_some() && game.with(|g| g.settings.hold_ms > 0) {
+                            e.prevent_default();
+                        }
+                    });
+                }
                 // Escape closes the bag or the big map, and the focus goes back to its button.
                 crate::client::on::<web_sys::KeyboardEvent>(&window, "keydown", false, move |e| {
                     if e.key() != "Escape" {
@@ -827,10 +899,9 @@ pub fn play(props: &str) -> Node {
                                                 .attr("type", "button")
                                                 .on_click(move |_e| {
                                                     // Selling (or buying back) keeps the bag open: one thing after another.
-                                                    if !matches!(command, Command::Sell { .. } | Command::BuyBack { .. }) {
+                                                    if tap(command.clone()) && !matches!(command, Command::Sell { .. } | Command::BuyBack { .. }) {
                                                         bag_open.set(false);
                                                     }
-                                                    tap(command.clone());
                                                 })
                                                 .text(label),
                                         );
@@ -1048,7 +1119,9 @@ pub fn play(props: &str) -> Node {
                         .attr("type", "button")
                         .class_if("is-lit", here)
                         .attr_dyn("aria-current", move || here().to_string())
-                        .on_click(move |_e| tap(command.clone()))
+                        .on_click(move |_e| {
+                            tap(command.clone());
+                        })
                         .child(picture)
                         .child(text)
                         .into()
@@ -1356,7 +1429,7 @@ type SettingRow = (
 type Buttons = Vec<(Command, String)>;
 
 /// A creature of the team (`slot`) or of the refuge, with its buttons.
-fn card<F: Fn(Command) + Copy + 'static>(
+fn card<F: Fn(Command) -> bool + Copy + 'static>(
     c: &koru_core::Creature,
     slot: Option<usize>,
     buttons: Buttons,
@@ -1429,7 +1502,9 @@ fn card<F: Fn(Command) + Copy + 'static>(
                     .class("gmini")
                     .attr("type", "button")
                     .attr("aria-label", label)
-                    .on_click(move |_e| play(command.clone()))
+                    .on_click(move |_e| {
+                        play(command.clone());
+                    })
                     .child(span().attr("aria-hidden", "true").html(icon(ic)))
                     .child(span().text(short))
             })),
@@ -1537,6 +1612,11 @@ thread_local! {
     static LAST_TICK: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
     /// "Ignore repeated taps": when a button of the game last played (ms).
     static LAST_TAP: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+    /// "Hold duration": when the finger last went down and came up (ms), the button it
+    /// went down on, and whether the click now is the one made when it was let go.
+    static PRESS: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((0.0, -1e12)) };
+    static PRESSED: std::cell::RefCell<Option<web_sys::Element>> = const { std::cell::RefCell::new(None) };
+    static HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Walking on its own (the « Avancer tout seul » button).
     static CRUISE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

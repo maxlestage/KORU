@@ -31,6 +31,11 @@ namespace Koru
         bool breakDue;
         /// "Ignore repeated taps": when a button of the game last played.
         float lastTap = -100f;
+        /// "Hold duration": when the finger went down, whether it is still down, and
+        /// whether the event comes from keys (keys and switches always play).
+        float pressStart = -100f;
+        bool pressing;
+        bool byKey;
         /// The big map over the world: a bigger touch to choose where to go.
         bool bigMapOpen;
         bool bagOpen;
@@ -121,6 +126,9 @@ namespace Koru
         /// it comes too soon after the last one (a tremor, a stiff hand tapping twice).
         bool Tap(string commandJson)
         {
+            // "Hold duration": a touch let go too soon (a brush, a spasm) does not play.
+            int holdMs = state != null && state.settings != null ? state.settings.hold_ms : 0;
+            if (holdMs > 0 && !byKey && (Time.unscaledTime - pressStart) * 1000f < holdMs) return false;
             int repeatMs = state != null && state.settings != null ? state.settings.repeat_ms : 0;
             float since = Time.unscaledTime - lastTap;
             if (repeatMs > 0 && since >= 0f && since * 1000f < repeatMs) return false;
@@ -471,6 +479,17 @@ namespace Koru
             if (k > 0f) GUI.DrawTexture(new Rect(r.x, r.y, Mathf.Max(r.width * k, r.height), r.height), Image(fill, 96), ScaleMode.StretchToFill);
         }
 
+        /// "Hold duration": a bar fills along the bottom of the button held, until it plays.
+        void HoldFill(Rect r)
+        {
+            int holdMs = state.settings != null ? state.settings.hold_ms : 0;
+            var e = Event.current;
+            if (holdMs <= 0 || !pressing || e == null || e.type != EventType.Repaint || !r.Contains(e.mousePosition)) return;
+            float k = Mathf.Clamp01((Time.unscaledTime - pressStart) * 1000f / holdMs);
+            float h = Mathf.Max(4f, r.height * 0.12f);
+            GUI.DrawTexture(new Rect(r.x, r.yMax - h, r.width * k, h), Image(state.settings.high_contrast ? "edge_mark_contrast" : "bar_xp", 96), ScaleMode.StretchToFill);
+        }
+
         void Portrait(Rect r, string key, int stage)
         {
             var tex = Image("portrait:" + key + ":" + stage, 128);
@@ -505,6 +524,12 @@ namespace Koru
             if (state == null) return;
             var touch = Event.current;
             if (touch != null && (touch.type == EventType.MouseDown || touch.type == EventType.MouseDrag)) scene.Wake();
+            if (touch != null)
+            {
+                byKey = touch.type == EventType.KeyDown;
+                if (touch.type == EventType.MouseDown && touch.button == 0) { pressStart = Time.unscaledTime; pressing = true; }
+                if (touch.type == EventType.MouseUp) pressing = false;
+            }
             Rect safe = Screen.safeArea;
             safe.y = Screen.height - safe.yMax;
             float scale = state.settings != null && state.settings.target_scale > 0 ? state.settings.target_scale / 125f : 1f;
@@ -782,6 +807,7 @@ namespace Koru
                     }
                     KoruVoice.Say(lastSpeech);
                 }
+                HoldFill(choose);
                 by = choose.y - pad - bh;
             }
             if (paged)
@@ -799,11 +825,13 @@ namespace Koru
             for (int i = shownHere - 1; i >= 0; i--)
             {
                 var style = lit >= 0 ? (i == lit ? main : button) : (i == 0 && page == 0 ? main : button);
-                if (GUI.Button(new Rect(bx, by, bw, bh), Plain(actions[first + i].label), style))
+                var at = new Rect(bx, by, bw, bh);
+                if (GUI.Button(at, Plain(actions[first + i].label), style))
                 {
                     Tap(actions[first + i].command_json);
                     break;
                 }
+                HoldFill(at);
                 by -= bh + pad * 0.5f;
             }
             float tw = safe.width - bw - pad * 3;
@@ -991,11 +1019,12 @@ namespace Koru
                     {
                         // Selling (or buying back) keeps the bag open: one thing after another.
                         var json = actions[i].command_json;
-                        if (!json.Contains("\"type\":\"sell\"") && !json.Contains("\"type\":\"buy_back\"")) bagOpen = false;
+                        bool keep = json.Contains("\"type\":\"sell\"") || json.Contains("\"type\":\"buy_back\"");
                         GUI.EndScrollView();
-                        Tap(actions[i].command_json);
+                        if (Tap(json) && !keep) bagOpen = false;
                         return;
                     }
+                    HoldFill(new Rect(r.x + pad, by, r.width - pad * 2, row));
                     by += row + pad * 0.5f;
                 }
                 y += h + pad;
@@ -1127,6 +1156,7 @@ namespace Koru
                     Tap(actions[i].command_json);
                     return true;
                 }
+                HoldFill(new Rect(bx, r.y + u * 1.65f, bw, u * 1.05f));
                 bx += left ? bw + pad * 0.4f : -(bw + pad * 0.4f);
             }
             return false;

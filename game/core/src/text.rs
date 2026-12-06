@@ -455,6 +455,7 @@ pub fn setting(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
                 "Ignore repeated taps",
                 "Ignorar toques repetidos",
             ],
+            K::Hold => ["Durée d'appui", "Hold duration", "Duración de la pulsación"],
             K::EdgeMark => ["Repère sur le bord", "Edge marker", "Marca en el borde"],
             K::Stick => ["Joystick", "Joystick", "Joystick"],
         },
@@ -524,6 +525,12 @@ pub fn setting_value(
             (ms, Lang::En) => format!("For {}\u{a0}s", seconds(ms, '.')),
             (ms, Lang::Fr) => format!("Pendant {}\u{a0}s", seconds(ms, ',')),
             (ms, Lang::Es) => format!("Durante {}\u{a0}s", seconds(ms, ',')),
+        },
+        K::Hold => match (s.hold_ms, lang) {
+            (0, _) => pick(lang, ["Appui simple", "Simple tap", "Toque simple"]).to_owned(),
+            (ms, Lang::En) => format!("Hold {}\u{a0}s", seconds(ms, '.')),
+            (ms, Lang::Fr) => format!("Tenir {}\u{a0}s", seconds(ms, ',')),
+            (ms, Lang::Es) => format!("Mantener {}\u{a0}s", seconds(ms, ',')),
         },
         K::EdgeMark => {
             use crate::settings::EdgeMark;
@@ -653,6 +660,11 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
                 "Un deuxième appui trop rapide, souvent involontaire (tremblement, raideur), ne compte pas\u{a0}: seul le premier joue.",
                 "A second tap that comes too fast, often by accident (tremor, stiffness), does not count: only the first one plays.",
                 "Un segundo toque demasiado rápido, a menudo involuntario (temblor, rigidez), no cuenta: solo juega el primero.",
+            ],
+            K::Hold => [
+                "Un bouton du jeu ne joue que s'il est tenu ce temps-là\u{a0}: un effleurement involontaire (spasme, tremblement, paume qui frôle l'écran) ne compte pas. Une barre se remplit pendant l'appui.",
+                "A button of the game only plays when held this long: an accidental brush (spasm, tremor, palm touching the screen) does not count. A bar fills up while you hold.",
+                "Un botón del juego solo juega si se mantiene este tiempo: un roce involuntario (espasmo, temblor, palma que roza la pantalla) no cuenta. Una barra se llena mientras se mantiene.",
             ],
             K::EdgeMark => [
                 "Une bande de couleur vive le long d'un bord de l'écran aide à penser à regarder de ce côté, quand on a tendance à l'oublier.",

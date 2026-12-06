@@ -28,6 +28,12 @@ final class KoruKitTests: XCTestCase {
         settings.repeatMs = 500
         XCTAssertFalse(settings.countsTap(sinceMs: 10))
         XCTAssertTrue(settings.countsTap(sinceMs: 600))
+        // A simple tap plays, until "hold duration" asks for a longer touch.
+        XCTAssertEqual(settings.holdMs, 0)
+        XCTAssertTrue(settings.countsHold(heldMs: 20))
+        settings.holdMs = 300
+        XCTAssertFalse(settings.countsHold(heldMs: 120))
+        XCTAssertTrue(settings.countsHold(heldMs: 300))
         // No band along an edge until it is asked for.
         XCTAssertEqual(settings.edgeMark, "off")
         // The joystick reads the hand as it is, until "steady" or "eight" is chosen.
@@ -73,7 +79,7 @@ final class KoruKitTests: XCTestCase {
         let game = try KoruGame(seed: 7, language: "fr")
         let state = try game.state()
         let rows = try XCTUnwrap(state.settingsScreen)
-        XCTAssertEqual(rows.count, 16)
+        XCTAssertEqual(rows.count, 17)
         XCTAssertEqual(rows.first?.groupName, "Commandes")
         XCTAssertTrue(rows.allSatisfy { !$0.name.isEmpty && $0.choices.filter(\.selected).count == 1 })
         // Four sections, each once.
