@@ -83,6 +83,10 @@ final class KoruKitTests: XCTestCase {
         let state = try game.state()
         XCTAssertEqual(state.bearings?.count, 8)
         XCTAssertEqual(state.bearings?[6], "⬅️ à gauche")
+        // The shelves of the bestiary: the first friend on its own, the others to find.
+        XCTAssertEqual(state.shelves?.map(\.key), ["all", "friends", "seen", "unknown"])
+        XCTAssertGreaterThanOrEqual(state.bestiary?.filter { $0.shelf == "friends" }.count ?? 0, 1)
+        XCTAssertGreaterThan(state.bestiary?.filter { $0.shelf == "unknown" }.count ?? 0, 400)
         let east = KoruAction(label: "", spoken: nil, command: .null, hasSpot: true, east: 10, north: 0)
         XCTAssertEqual(KoruGame.bearing(of: east, turn: 0), 2)
         XCTAssertEqual(KoruGame.bearing(of: east, turn: -90), 0)

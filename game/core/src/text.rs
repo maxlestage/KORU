@@ -416,6 +416,12 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "scan_next" => ["Suivant", "Next", "Siguiente"],
             "raining" => ["🌧 Il pleut", "🌧 It's raining", "🌧 Llueve"],
             "seek" => ["🧭 Chercher", "🧭 Look for it", "🧭 Buscarla"],
+            // The shelves of the bestiary (`Shelf`).
+            "shelf_all" => ["Toutes", "All", "Todas"],
+            "shelf_friends" => ["Amies", "Friends", "Amigas"],
+            "shelf_seen" => ["Vues", "Seen", "Vistas"],
+            "shelf_unknown" => ["À trouver", "To find", "Por encontrar"],
+            "shelf_empty" => ["Aucune pour l'instant.", "None yet.", "Ninguna por ahora."],
             "rainbow" => ["🌈 Arc-en-ciel", "🌈 Rainbow", "🌈 Arcoíris"],
             "story_recap" => [
                 "Relire l'histoire",
@@ -806,7 +812,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 40] = [
+pub const UI_KEYS: [&str; 45] = [
     "story_recap",
     "coins",
     "badges",
@@ -847,6 +853,11 @@ pub const UI_KEYS: [&str; 40] = [
     "break_ok",
     "adventure",
     "seek",
+    "shelf_all",
+    "shelf_friends",
+    "shelf_seen",
+    "shelf_unknown",
+    "shelf_empty",
 ];
 
 /// The adventure so far, one line each, to see at a glance where the player is: the

@@ -711,6 +711,43 @@ pub struct BestiaryEntry {
     pub best_stage: u8,
 }
 
+/// Which species the bestiary lists, so 493 of them are not all to scroll through with
+/// one hand: all of them, the friends, those met but not friends yet, those still to
+/// find.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shelf {
+    #[default]
+    All,
+    Friends,
+    Seen,
+    Unknown,
+}
+
+impl Shelf {
+    pub const ALL: [Shelf; 4] = [Shelf::All, Shelf::Friends, Shelf::Seen, Shelf::Unknown];
+
+    /// Whether the bestiary shows this species on this shelf.
+    pub fn keeps(self, e: &BestiaryEntry) -> bool {
+        match self {
+            Shelf::All => true,
+            Shelf::Friends => e.befriended,
+            Shelf::Seen => e.seen && !e.befriended,
+            Shelf::Unknown => !e.seen,
+        }
+    }
+
+    /// Its word in the interface (`text::ui`).
+    pub fn key(self) -> &'static str {
+        match self {
+            Shelf::All => "shelf_all",
+            Shelf::Friends => "shelf_friends",
+            Shelf::Seen => "shelf_seen",
+            Shelf::Unknown => "shelf_unknown",
+        }
+    }
+}
+
 /// Where the player is in the scanning settings, past the first page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "page", rename_all = "snake_case")]
@@ -4066,6 +4103,26 @@ mod tests {
         assert_eq!(game.spot(&Command::Explore), None);
         assert_eq!(game.spot(&Command::Rest), None);
         assert_eq!(game.spot(&Command::Approach { id: u32::MAX }), None);
+    }
+
+    #[test]
+    fn the_bestiary_has_a_shelf_for_each_kind_of_species() {
+        let mut game = Game::new(7);
+        let ondo = SpeciesId::ALL[3];
+        game.journal.seen.insert(ondo);
+        let entries = game.bestiary();
+        let count = |s: Shelf| entries.iter().filter(|e| s.keeps(e)).count();
+        // Each species on exactly one of the three shelves, all of them on the first.
+        assert_eq!(count(Shelf::All), SpeciesId::ALL.len());
+        assert_eq!(
+            count(Shelf::Friends) + count(Shelf::Seen) + count(Shelf::Unknown),
+            SpeciesId::ALL.len()
+        );
+        assert!(count(Shelf::Friends) >= 1, "the first friend");
+        let seen = entries.iter().find(|e| e.species == ondo).unwrap();
+        assert!(Shelf::Seen.keeps(seen) || Shelf::Friends.keeps(seen));
+        assert!(!Shelf::Unknown.keeps(seen));
+        assert!(count(Shelf::Unknown) > 400);
     }
 
     #[test]

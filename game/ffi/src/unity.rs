@@ -196,17 +196,18 @@ namespace Koru
     [Serializable] public class KoruPlaceDto { public string label; public float east; public float north; }
     [Serializable] public class KoruPlacesDto { public KoruPlaceDto[] list; }
     [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; public int xp; public int xp_next; public string sex_name; public bool stowed; }
-    [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public string habitat; public string seek_json; public bool seen; public bool befriended; public int owned; public int stage; }
+    [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public string habitat; public string seek_json; public bool seen; public bool befriended; public int owned; public int stage; public string shelf; }
+    [Serializable] public class KoruShelfDto { public string key; public string label; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public string group; public string group_name; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string scan_next; public string raining; public string rainbow; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string coins; public string badges; public string bag; public string bag_empty; public string bag_nothing_now; public string favors; public string break_time; public string break_ok; public string adventure; public string seek; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string scan_next; public string raining; public string rainbow; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string coins; public string badges; public string bag; public string bag_empty; public string bag_nothing_now; public string favors; public string break_time; public string break_ok; public string adventure; public string seek; public string shelf_all; public string shelf_friends; public string shelf_seen; public string shelf_unknown; public string shelf_empty; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; public bool has_spot; public float east; public float north; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; public int break_min; public int repeat_ms; public int hold_ms; public string edge_mark; }
     [Serializable] public class KoruBagEntryDto { public string name; public string help; public string pocket; public int count; public KoruActionDto[] actions; }
-    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool raining; public bool rainbow; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public string[] adventure; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; public string[] bearings; }
+    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool raining; public bool rainbow; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public string[] adventure; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; public string[] bearings; public KoruShelfDto[] shelves; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
     [Serializable] public class KoruSpeakDto { public string text; public string lang; public float rate; }
@@ -241,6 +242,8 @@ namespace Koru
         bool roster;
         bool settingsOpen;
         Vector2 rosterScroll;
+        /// The shelf of the bestiary shown (`all`, `friends`, `seen`, `unknown`).
+        string rosterShelf = "all";
         Vector2 settingsScroll;
         bool storyOpen;
         /// "Break reminder": minutes played since the last break, and the reminder shown.
@@ -343,6 +346,13 @@ namespace Koru
         /// it comes too soon after the last one (a tremor, a stiff hand tapping twice).
         bool Tap(string commandJson)
         {
+            return Counts() && Play(commandJson);
+        }
+
+        /// Whether a press on a button counts, by the player's settings (also for the
+        /// buttons that change only the screen, such as the shelves of the bestiary).
+        bool Counts()
+        {
             // "Hold duration": a touch let go too soon (a brush, a spasm) does not play.
             int holdMs = state != null && state.settings != null ? state.settings.hold_ms : 0;
             if (holdMs > 0 && !byKey && (Time.unscaledTime - pressStart) * 1000f < holdMs) return false;
@@ -350,7 +360,7 @@ namespace Koru
             float since = Time.unscaledTime - lastTap;
             if (repeatMs > 0 && since >= 0f && since * 1000f < repeatMs) return false;
             lastTap = Time.unscaledTime;
-            return Play(commandJson);
+            return true;
         }
 
         /// Plays a command; false when the game refuses it.
@@ -1114,9 +1124,13 @@ namespace Koru
 
             var team = state.team ?? new KoruCreatureDto[0];
             var refuge = state.refuge ?? new KoruCreatureDto[0];
-            var beasts = state.bestiary ?? new KoruBeastDto[0];
+            var all = state.bestiary ?? new KoruBeastDto[0];
+            var shelves = state.shelves ?? new KoruShelfDto[0];
+            // Only the species of the shelf chosen: friends, met, still to find, or all.
+            var beasts = rosterShelf == "all" ? all : System.Array.FindAll(all, b => b.shelf == rosterShelf);
             float row = u * 2.9f;
-            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + beasts.Length * u * 4.6f;
+            float shelfRows = shelves.Length > 0 ? (shelves.Length + 1) / 2 * u * 1.25f + pad : 0f;
+            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + shelfRows + Mathf.Max(1, beasts.Length) * u * 4.6f;
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
             float w = view.width - u * 0.6f;
             rosterScroll = GUI.BeginScrollView(view, rosterScroll, new Rect(0, 0, w, height));
@@ -1137,9 +1151,25 @@ namespace Koru
                 y += row;
             }
             int friends = 0;
-            foreach (var b in beasts) if (b.befriended) friends++;
-            GUI.Label(new Rect(0, y, w, u), labels.bestiary + " (" + friends + "/" + beasts.Length + ")", title);
+            foreach (var b in all) if (b.befriended) friends++;
+            GUI.Label(new Rect(0, y, w, u), labels.bestiary + " (" + friends + "/" + all.Length + ")", title);
             y += u * 1.2f;
+            // The shelves, two by two, each with how many it holds; the chosen one lit.
+            float shelfW = (w - pad) / 2f;
+            for (int s = 0; s < shelves.Length; s++)
+            {
+                var sh = shelves[s];
+                int n = 0;
+                foreach (var b in all) if (sh.key == "all" || b.shelf == sh.key) n++;
+                var sr = new Rect((s % 2) * (shelfW + pad), y + (s / 2) * u * 1.25f, shelfW, u * 1.1f);
+                if (GUI.Button(sr, sh.label + " (" + n + ")", sh.key == rosterShelf ? main : button) && Counts())
+                {
+                    rosterShelf = sh.key;
+                }
+                HoldFill(sr);
+            }
+            y += shelfRows;
+            if (beasts.Length == 0) GUI.Label(new Rect(0, y, w, u), labels.shelf_empty, small);
             foreach (var b in beasts)
             {
                 // Only the rows in sight are drawn: a long list stays light.
