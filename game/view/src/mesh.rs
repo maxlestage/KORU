@@ -412,6 +412,28 @@ impl Mesh {
         m.orient()
     }
 
+    /// Half a ring standing up (the XY plane), from `inner` to `outer`, seen from both
+    /// sides: a band of a rainbow.
+    pub fn arc(inner: f32, outer: f32, color: Rgba, segments: u32) -> Mesh {
+        let mut m = Mesh::default();
+        for side in [-1.0f32, 1.0] {
+            let first = m.positions.len() as u32;
+            for s in 0..=segments {
+                let a = s as f32 / segments as f32 * std::f32::consts::PI;
+                let (c, sn) = (a.cos(), a.sin());
+                let n = [0.0, 0.0, side];
+                m.push([c * inner, sn * inner, 0.0], n, color);
+                m.push([c * outer, sn * outer, 0.0], n, color);
+            }
+            for s in 0..segments {
+                let i = first + s * 2;
+                m.tri(i, i + 1, i + 2);
+                m.tri(i + 1, i + 3, i + 2);
+            }
+        }
+        m.orient()
+    }
+
     /// A tube following `path`, `radius(t)` along it (t from 0 to 1).
     pub fn tube(
         path: &[V3],

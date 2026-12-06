@@ -96,7 +96,14 @@ fn main() {
         koru_view::render::open_image(&walker, &world, 540, 960, 1.0).to_png(),
     )
     .unwrap();
-    println!("open-camp.png\nopen-meadow.png\nopen-stream.png\nopen-rain.png");
+    // Then the rainbow, once the shower is over.
+    walker.walked = koru_core::game::RAIN_TO + 10;
+    std::fs::write(
+        dir.join("open-rainbow.png"),
+        koru_view::render::open_image(&walker, &world, 540, 960, 1.0).to_png(),
+    )
+    .unwrap();
+    println!("open-camp.png\nopen-meadow.png\nopen-stream.png\nopen-rain.png\nopen-rainbow.png");
 
     // Every creature at every stage, on a plain stage.
     let env = world::place(PlaceId::Meadow).environment.unwrap();

@@ -90,7 +90,7 @@ pub fn style(name: &str, creature: bool) -> Style {
         },
         "fire" | "crystal" | "item" => style(0.6, 1.0, 0.012, 0.0),
         "fern" | "cloud" => style(0.0, 1.0, 0.02, 0.0),
-        "dome" | "sun" | "clouds" => Style::FAR,
+        "dome" | "sun" | "clouds" | "rainbow" => Style::FAR,
         _ => Style::MATT,
     }
 }
@@ -155,6 +155,12 @@ pub fn model(key: &str) -> Option<Model> {
         };
         return Some(Model {
             parts: vec![Part::fixed(name, mesh)],
+            environment: None,
+        });
+    }
+    if key == "rainbow" {
+        return Some(Model {
+            parts: vec![Part::fixed("rainbow", crate::nature::rainbow())],
             environment: None,
         });
     }
@@ -1257,6 +1263,15 @@ impl Director {
             [0.0, tf * 0.4, 0.0],
             size / 190.0,
         );
+        // After the shower, once the sky has cleared, a rainbow over the horizon ahead.
+        if stage.rainbow && self.rain < 0.5 {
+            far(
+                "rainbow".to_owned(),
+                [eye[0], -size * 0.12, eye[2] + size * 0.75],
+                [0.0; 3],
+                size * 0.3,
+            );
+        }
         // The rain falls around the player (not in calm mode: it would only flicker).
         if self.rain > 0.25 && !self.calm {
             out.push(draw("rain".to_owned(), self.avatar.at, [0.0; 3], 1.0, tf));
@@ -1997,6 +2012,41 @@ mod tests {
         let (keys, _) = look(&d);
         assert!(!keys.iter().any(|k| k == "rain"));
         assert!(keys.iter().any(|k| k.ends_with(":r4")));
+    }
+
+    #[test]
+    fn after_the_shower_a_rainbow_stands_over_the_horizon() {
+        use koru_core::game::{RAIN_FROM, RAIN_TO};
+        let m = model("rainbow").expect("the rainbow");
+        assert_eq!(m.parts[0].name, "rainbow");
+        assert_eq!(style("rainbow", false), Style::FAR);
+        let settle = |d: &mut Director, from: f64, seconds: u32| {
+            for i in 0..seconds * 10 {
+                d.step(from + f64::from(i) * 0.1, 0.1, 0.6);
+            }
+        };
+        let bow = |d: &Director| d.draws().into_iter().find(|x| x.key == "rainbow");
+        let mut wet = Game::new(1);
+        wet.walked = RAIN_FROM + 10;
+        let mut after = wet.clone();
+        after.walked = RAIN_TO + 10;
+        assert!(after.rainbow());
+        // Under the rain, none; once the shower has cleared, far away and ahead.
+        let mut d = Director::new();
+        d.show(&wet, Vec::new(), 0.0);
+        settle(&mut d, 0.0, 2);
+        assert!(bow(&d).is_none());
+        d.show(&after, Vec::new(), 2.0);
+        settle(&mut d, 2.0, 3);
+        assert!(bow(&d).is_none(), "not while the sky is still grey");
+        settle(&mut d, 5.0, 25);
+        let b = bow(&d).expect("a rainbow");
+        assert!(b.far);
+        assert!(b.at[2] > d.camera.0[2] + 50.0, "{:?}", b.at);
+        // Over: gone.
+        d.show(&Game::new(1), Vec::new(), 30.0);
+        settle(&mut d, 30.0, 1);
+        assert!(bow(&d).is_none());
     }
 
     #[test]

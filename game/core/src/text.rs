@@ -334,6 +334,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "scan_choose" => ["Choisir", "Choose", "Elegir"],
             "scan_next" => ["Suivant", "Next", "Siguiente"],
             "raining" => ["🌧 Il pleut", "🌧 It's raining", "🌧 Llueve"],
+            "rainbow" => ["🌈 Arc-en-ciel", "🌈 Rainbow", "🌈 Arcoíris"],
             "story_recap" => [
                 "Relire l'histoire",
                 "Read the story again",
@@ -693,7 +694,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 38] = [
+pub const UI_KEYS: [&str; 39] = [
     "story_recap",
     "coins",
     "badges",
@@ -719,6 +720,7 @@ pub const UI_KEYS: [&str; 38] = [
     "scan_choose",
     "scan_next",
     "raining",
+    "rainbow",
     "creatures",
     "team",
     "refuge",
@@ -2115,6 +2117,12 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             "🌤 La pluie s'arrête.",
             "🌤 The rain stops.",
             "🌤 Deja de llover.",
+        ])
+        .into(),
+        Event::Rainbow => pick(lang, [
+            "🌈 Un arc-en-ciel\u{a0}! Tant qu'il brille, les créatures rares se montrent davantage.",
+            "🌈 A rainbow! While it shines, the rare creatures show themselves more.",
+            "🌈 ¡Un arcoíris! Mientras brilla, las criaturas raras se dejan ver más.",
         ])
         .into(),
         Event::Said { role, line, .. } => crate::tales::line(*role, *line, lang),

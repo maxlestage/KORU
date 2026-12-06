@@ -465,6 +465,14 @@ pub fn open_image(
         }
     };
     let around = [target[0], target[2] - 2.0];
+    // After the shower, a rainbow over the horizon ahead (as the director draws it).
+    if s.rainbow && !s.rain {
+        let size = 171.0;
+        owned.push((
+            crate::director::model("rainbow").expect("the rainbow"),
+            Place::at([eye[0], -size * 0.12, eye[2] + size * 0.75]).uniform(size * 0.3),
+        ));
+    }
     // The land around, by chunks, as far as the fog lets see.
     for (i, j) in crate::chunk::chunks_around(eye[0], eye[2] + 30.0, 110.0) {
         owned.push((crate::chunk::chunk(i, j), Place::at([0.0; 3])));

@@ -604,7 +604,7 @@ namespace Koru
             if (!state.in_battle && GUI.Button(bigMapRect, labels.big_map ?? "Carte", button)) { bigMapOpen = true; bigMapStale = true; }
 
             float y = top.yMax + pad;
-            GUI.Label(new Rect(safe.x + pad * 2, y, safe.width - pad * 4, u * 0.8f), state.zone_name + " · " + state.place_name + (state.raining ? " · " + labels.raining : ""), small);
+            GUI.Label(new Rect(safe.x + pad * 2, y, safe.width - pad * 4, u * 0.8f), state.zone_name + " · " + state.place_name + (state.raining ? " · " + labels.raining : "") + (state.rainbow ? " · " + labels.rainbow : ""), small);
             y += u * 0.8f;
 
             // The wild creature of a battle, under the quest.
