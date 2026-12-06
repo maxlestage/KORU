@@ -896,10 +896,22 @@ namespace Koru
             y += u * 1.2f;
             foreach (var b in beasts)
             {
+                // Only the rows in sight are drawn: a long list stays light.
+                if (y + u * 4.6f < rosterScroll.y || y > rosterScroll.y + view.height)
+                {
+                    y += u * 4.6f;
+                    continue;
+                }
                 var r = new Rect(0, y, w, u * 4.4f);
                 GUI.Box(r, GUIContent.none, panel);
                 if (b.seen) Portrait(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), b.key, b.stage);
-                else GUI.Label(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), "?", title);
+                else
+                {
+                    // Not met yet: its silhouette, as on the website.
+                    var shadow = Image("silhouette:" + b.key + ":" + b.stage, 96);
+                    if (shadow != null) GUI.DrawTexture(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), shadow, ScaleMode.ScaleToFit);
+                    else GUI.Label(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), "?", title);
+                }
                 string badge = b.befriended ? labels.friend : (b.seen ? labels.seen : "");
                 if (b.owned > 0) badge += " · " + b.owned + " " + labels.with_you;
                 GUI.Label(new Rect(r.x + u * 2.3f, r.y + pad * 0.5f, r.width - u * 2.5f, u * 0.8f), b.name + (b.seen ? "  ·  " + b.element : ""), text);
