@@ -169,6 +169,8 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
         "bag": game.bag().into_iter().map(|e| serde_json::json!({
             "item": e.item, "name": text::item(e.item, g.lang), "help": text::item_help(e.item, g.lang),
             "pocket": text::pocket(e.pocket, g.lang), "count": e.count,
+            // For « 🔊 Écouter » (`labels.listen`).
+            "spoken": text::item_spoken(e.item, e.count, g.lang),
             "actions": button_list(g, e.actions),
         })).collect::<Vec<_>>(),
         "coins": game.coins,
@@ -509,6 +511,11 @@ mod tests {
             assert_eq!(bag[0]["pocket"], "Baies");
             assert!(bag[0]["help"].as_str().unwrap().contains("confiance"));
             assert!(bag[0]["actions"].is_array());
+            let said = bag[0]["spoken"].as_str().unwrap();
+            assert!(
+                said.starts_with(bag[0]["name"].as_str().unwrap()) && said.contains("confiance"),
+                "{said}"
+            );
             for a in state["actions"].as_array().unwrap() {
                 let spoken = a["spoken"].as_str().unwrap();
                 assert!(

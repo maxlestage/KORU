@@ -903,6 +903,16 @@ pub fn creature_spoken(c: &crate::Creature, lang: Lang) -> String {
     speakable(&line)
 }
 
+/// A thing of the bag as the voice reads it (« 🔊 Écouter »): its name, how many, what
+/// it is for. « Baie douce, 3. Redonne un peu d'énergie… »
+pub fn item_spoken(item_id: ItemId, count: u16, lang: Lang) -> String {
+    speakable(&format!(
+        "{}, {count}. {}",
+        item(item_id, lang),
+        item_help(item_id, lang)
+    ))
+}
+
 /// A species of the bestiary as the voice reads it (« 🔊 Écouter »): its name, its
 /// element, what it is like and where to find it; for a silhouette, only where to look.
 pub fn beast_spoken(e: &crate::game::BestiaryEntry, lang: Lang) -> String {

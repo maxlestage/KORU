@@ -206,7 +206,7 @@ namespace Koru
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; public int break_min; public int repeat_ms; public int hold_ms; public string edge_mark; }
-    [Serializable] public class KoruBagEntryDto { public string name; public string help; public string pocket; public int count; public KoruActionDto[] actions; }
+    [Serializable] public class KoruBagEntryDto { public string spoken; public string name; public string help; public string pocket; public int count; public KoruActionDto[] actions; }
     [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool raining; public bool rainbow; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public string[] adventure; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; public string[] bearings; public KoruShelfDto[] shelves; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
@@ -1322,7 +1322,17 @@ namespace Koru
                 float h = u * 2.2f + Mathf.Max(1, actions.Length) * (row + pad * 0.5f) + pad;
                 var r = new Rect(0, y, w, h);
                 GUI.Box(r, GUIContent.none, panel);
-                GUI.Label(new Rect(r.x + pad, r.y + pad * 0.5f, r.width - pad * 2, u * 0.9f), e.name + "  × " + e.count, title);
+                // "Read aloud": its name, how many and what it is for, in the voice.
+                bool hearIt = state.settings != null && state.settings.read_aloud && !string.IsNullOrEmpty(e.spoken);
+                float hw = hearIt ? Mathf.Min(u * 3.6f, r.width * 0.4f) : 0f;
+                GUI.Label(new Rect(r.x + pad + (left && hearIt ? hw + pad : 0f), r.y + pad * 0.5f, r.width - pad * 2 - (hearIt ? hw + pad : 0f), u * 0.9f), e.name + "  × " + e.count, title);
+                if (hearIt)
+                {
+                    var hear = new Rect(left ? r.x + pad : r.xMax - pad - hw, r.y + pad * 0.5f, hw, u * 0.9f);
+                    if (GUI.Button(hear, Plain(labels.listen ?? ""), button) && Counts())
+                        KoruVoice.Say(new KoruSpeakDto { text = e.spoken, lang = state.speech_lang, rate = state.speech_rate });
+                    HoldFill(hear);
+                }
                 GUI.Label(new Rect(r.x + pad, r.y + u * 0.95f, r.width - pad * 2, u * 1.2f), e.help, small);
                 float by = r.y + u * 2.2f;
                 if (actions.Length == 0)
