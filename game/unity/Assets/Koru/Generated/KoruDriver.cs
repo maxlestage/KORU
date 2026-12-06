@@ -1255,6 +1255,15 @@ namespace Koru
                 HoldFill(new Rect(bx, r.y + u * 1.65f, bw, u * 1.05f));
                 bx += left ? bw + pad * 0.4f : -(bw + pad * 0.4f);
             }
+            // "Read aloud": its gauges in words, after its buttons when there is room.
+            bool reading = state.settings != null && state.settings.read_aloud && !string.IsNullOrEmpty(c.spoken);
+            if (reading && (left ? bx + bw <= r.xMax - pad : bx >= r.x + pad))
+            {
+                var hear = new Rect(bx, r.y + u * 1.65f, bw, u * 1.05f);
+                if (GUI.Button(hear, Plain(state.labels != null ? state.labels.listen : ""), button) && Counts())
+                    KoruVoice.Say(new KoruSpeakDto { text = c.spoken, lang = state.speech_lang, rate = state.speech_rate });
+                HoldFill(hear);
+            }
             return false;
         }
 

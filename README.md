@@ -778,7 +778,10 @@ Swift (`KoruBeast.seek`).
   espèce et la liste `shelves` ; site, Unity et iOS). Avec « Lire à voix haute », chaque espèce
   a son bouton **« 🔊 Écouter »** : la voix lit son nom, son élément, sa description et où la
   trouver (une silhouette garde son nom secret), pour qui a du mal à lire
-  (`text::beast_spoken`, `spoken` dans la ffi). Sur Unity aussi, l'espèce encore inconnue montre sa
+  (`text::beast_spoken`, `spoken` dans la ffi). Les créatures de l'équipe et du refuge ont le
+  même bouton : la voix dit ce que montrent les jauges (« Fernu, niveau 4, femelle. Végétal.
+  Énergie 36 sur 36. Lien 0 sur 100. Expérience 0 sur 30. », `text::creature_spoken`).
+  Sur Unity aussi, l'espèce encore inconnue montre sa
   silhouette sombre (`silhouette:<espèce>:<stade>`, dessinée par koru-view comme sur le
   site), et seules les lignes visibles de la liste sont dessinées.
 - **Huit éléments** : végétal, pierre, lumière, eau, feu, air, **fée** et **glace**,

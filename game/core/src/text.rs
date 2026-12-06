@@ -862,6 +862,47 @@ pub const UI_KEYS: [&str; 46] = [
     "listen",
 ];
 
+/// A creature of the team or of the refuge as the voice reads it (« 🔊 Écouter »): what
+/// the gauges show, in words. « Fernu, niveau 4, femelle. Végétal. Énergie 30 sur 30.
+/// Lien 12 sur 100. Expérience 5 sur 40. »
+pub fn creature_spoken(c: &crate::Creature, lang: Lang) -> String {
+    use crate::creature::Sex;
+    let sex = match c.sex() {
+        Sex::Male => ["mâle", "male", "macho"],
+        Sex::Female => ["femelle", "female", "hembra"],
+        Sex::Both => ["mâle et femelle", "male and female", "macho y hembra"],
+    };
+    let [level, of, energy, bond, xp] = match lang {
+        Lang::Fr => ["niveau", "sur", "Énergie", "Lien", "Expérience"],
+        Lang::En => ["level", "of", "Energy", "Bond", "Experience"],
+        Lang::Es => ["nivel", "de", "Energía", "Vínculo", "Experiencia"],
+    };
+    let mut line = format!(
+        "{}, {level} {}, {}. {}. {energy} {} {of} {}. {bond} {} {of} 100. {xp} {} {of} {}.",
+        species(c.species, c.stage),
+        c.level,
+        pick(lang, sex),
+        kind(c.species, lang).replace(" · ", ", "),
+        c.hp,
+        c.max_hp(),
+        c.bond,
+        c.xp,
+        c.xp_to_next().max(1),
+    );
+    if c.can_evolve() {
+        line.push(' ');
+        line.push_str(pick(
+            lang,
+            ["Elle peut évoluer.", "It can evolve.", "Puede evolucionar."],
+        ));
+    }
+    if c.stowed {
+        line.push(' ');
+        line.push_str(pick(lang, ["Rangée.", "Put away.", "Guardada."]));
+    }
+    speakable(&line)
+}
+
 /// A species of the bestiary as the voice reads it (« 🔊 Écouter »): its name, its
 /// element, what it is like and where to find it; for a silhouette, only where to look.
 pub fn beast_spoken(e: &crate::game::BestiaryEntry, lang: Lang) -> String {

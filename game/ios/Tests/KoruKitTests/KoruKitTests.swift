@@ -88,6 +88,7 @@ final class KoruKitTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(state.bestiary?.filter { $0.shelf == "friends" }.count ?? 0, 1)
         XCTAssertGreaterThan(state.bestiary?.filter { $0.shelf == "unknown" }.count ?? 0, 400)
         XCTAssertEqual(state.bestiary?.first?.spoken?.hasPrefix("Fernu."), true)
+        XCTAssertEqual(state.team.first?.spoken?.hasPrefix("Fernu, niveau "), true)
         let east = KoruAction(label: "", spoken: nil, command: .null, hasSpot: true, east: 10, north: 0)
         XCTAssertEqual(KoruGame.bearing(of: east, turn: 0), 2)
         XCTAssertEqual(KoruGame.bearing(of: east, turn: -90), 0)

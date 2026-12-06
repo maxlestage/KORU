@@ -93,6 +93,8 @@ fn creature(
         "xp": c.xp, "xp_next": c.xp_to_next(), "sex": c.sex(), "sex_symbol": c.sex().symbol(),
         "sex_name": sex_name(c.sex(), g.lang),
         "stowed": c.stowed,
+        // Its gauges in words, for « 🔊 Écouter » (`labels.listen`).
+        "spoken": text::creature_spoken(c, g.lang),
     })
 }
 
@@ -378,6 +380,12 @@ mod tests {
             assert_eq!(state["team_size"], 7);
             assert_eq!(state["bestiary"].as_array().unwrap().len(), 493);
             assert!(state["team"][0]["xp_next"].as_u64().unwrap() > 0);
+            assert!(
+                state["team"][0]["spoken"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("Fernu, niveau ")
+            );
             assert!(["♂", "♀", "⚥"].contains(&state["team"][0]["sex_symbol"].as_str().unwrap()));
             assert_eq!(state["bestiary"][1]["name"], "Créature inconnue");
             // The shelves: unknown, friend; and their words, « Toutes » first.
