@@ -69,6 +69,18 @@ fn xp(c: &koru_core::Creature, lang: GameLang) -> String {
     )
 }
 
+/// The close button of the bag, and of the big map.
+const BAG_CLOSE: &str = ".gbagpanel:not(.gbigmap) .gbagpanel__head .gmini";
+const BIG_MAP_CLOSE: &str = ".gbigmap .gbagpanel__head .gmini";
+
+/// Gives the focus to an element at the next frame (in the browser only).
+fn focus_soon(selector: &'static str) {
+    #[cfg(target_arch = "wasm32")]
+    crate::client::focus_soon(selector);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = selector;
+}
+
 thread_local! {
     /// The last evolution: the species, from and to which form (for its banner).
     static EVOLVED: std::cell::Cell<Option<(koru_core::SpeciesId, u8, u8)>> = const { std::cell::Cell::new(None) };
@@ -539,6 +551,19 @@ pub fn play(props: &str) -> Node {
                     (game.with(|g| g.settings.scan) && !focused && (space || key == "Enter")).then_some(space)
                 };
                 let window: web_sys::EventTarget = crate::client::window().into();
+                // Escape closes the bag or the big map, and the focus goes back to its button.
+                crate::client::on::<web_sys::KeyboardEvent>(&window, "keydown", false, move |e| {
+                    if e.key() != "Escape" {
+                        return;
+                    }
+                    if bag_open.get() {
+                        bag_open.set(false);
+                        focus_soon(".gbagbtn");
+                    } else if big_map.get() {
+                        big_map.set(false);
+                        focus_soon(".gbigmapbtn");
+                    }
+                });
                 crate::client::on::<web_sys::KeyboardEvent>(&window, "keydown", false, move |e| {
                     let Some(space) = switch_key(&e) else { return };
                     e.prevent_default();
@@ -713,7 +738,14 @@ pub fn play(props: &str) -> Node {
                         .attr("aria-label", text::ui("bag", gl))
                         .attr("title", text::ui("bag", gl))
                         .attr_dyn("aria-expanded", move || bag_open.get().to_string())
-                        .on_click(move |_e| bag_open.update(|o| *o = !*o))
+                        .on_click(move |_e| {
+                            bag_open.update(|o| *o = !*o);
+                            // A screen reader or a keyboard goes into the bag (not while
+                            // scanning: the switches keep the light).
+                            if bag_open.get() && !game.with(|g| g.settings.scan) {
+                                focus_soon(BAG_CLOSE);
+                            }
+                        })
                         .child(span().attr("aria-hidden", "true").text("🎒"))
                         .child(span().class("gbagbtn__n").text_dyn(move || {
                             bag.with(|b| b.iter().map(|e| u32::from(e.count)).sum::<u32>().to_string())
@@ -728,7 +760,7 @@ pub fn play(props: &str) -> Node {
                         .child(
                             div()
                                 .class("gbagpanel__head")
-                                .child(h3().text(format!("🎒 {}", text::ui("bag", gl))))
+                                .child(h2().text(format!("🎒 {}", text::ui("bag", gl))))
                                 .child(span().class("gcoins").attr("aria-label", text::ui("coins", gl)).text_dyn(move || {
                                     let (c, b) = coins.get();
                                     if b > 0 { format!("🪙 {c} · 🏅 {b}") } else { format!("🪙 {c}") }
@@ -737,7 +769,10 @@ pub fn play(props: &str) -> Node {
                                     button()
                                         .class("gmini")
                                         .attr("type", "button")
-                                        .on_click(move |_e| bag_open.set(false))
+                                        .on_click(move |_e| {
+                                            bag_open.set(false);
+                                            focus_soon(".gbagbtn");
+                                        })
                                         .text(text::ui("close", gl)),
                                 ),
                         )
@@ -747,7 +782,7 @@ pub fn play(props: &str) -> Node {
                             let badges = game.with(|g| text::badges(g, gl));
                             let mut out: Vec<Node> = Vec::new();
                             if !badges.is_empty() {
-                                out.push(h4().class("gbagpanel__pocket").text(text::ui("badges", gl)).into());
+                                out.push(h3().class("gbagpanel__pocket").text(text::ui("badges", gl)).into());
                                 let mut list = ul().class("gbadges");
                                 for b in badges {
                                     list = list.child(li().class("gchip").text(b));
@@ -755,7 +790,7 @@ pub fn play(props: &str) -> Node {
                                 out.push(list.into());
                             }
                             let push_adventure = |out: &mut Vec<Node>| {
-                                out.push(h4().class("gbagpanel__pocket").text(text::ui("adventure", gl)).into());
+                                out.push(h3().class("gbagpanel__pocket").text(text::ui("adventure", gl)).into());
                                 let mut list = ul().class("gadventure");
                                 for line in game.with(|g| text::adventure(g, gl)) {
                                     list = list.child(li().text(line));
@@ -773,7 +808,7 @@ pub fn play(props: &str) -> Node {
                                 if here.is_empty() {
                                     continue;
                                 }
-                                out.push(h4().class("gbagpanel__pocket").text(text::pocket(pocket, gl)).into());
+                                out.push(h3().class("gbagpanel__pocket").text(text::pocket(pocket, gl)).into());
                                 for e in here {
                                     let buttons: Vec<(Command, String)> = game.with(|g| {
                                         e.actions.iter().map(|a| (a.clone(), text::action(a, g, gl))).collect()
@@ -835,7 +870,12 @@ pub fn play(props: &str) -> Node {
                         .attr("aria-label", text::ui("big_map", gl))
                         .attr("title", text::ui("big_map", gl))
                         .attr_dyn("aria-expanded", move || big_map.get().to_string())
-                        .on_click(move |_e| big_map.update(|o| *o = !*o))
+                        .on_click(move |_e| {
+                            big_map.update(|o| *o = !*o);
+                            if big_map.get() && !game.with(|g| g.settings.scan) {
+                                focus_soon(BIG_MAP_CLOSE);
+                            }
+                        })
                         .child(span().attr("aria-hidden", "true").text("🗺️")),
                 )
                 .child(
@@ -847,12 +887,15 @@ pub fn play(props: &str) -> Node {
                         .child(
                             div()
                                 .class("gbagpanel__head")
-                                .child(h3().text(format!("🗺️ {}", text::ui("big_map", gl))))
+                                .child(h2().text(format!("🗺️ {}", text::ui("big_map", gl))))
                                 .child(
                                     button()
                                         .class("gmini")
                                         .attr("type", "button")
-                                        .on_click(move |_e| big_map.set(false))
+                                        .on_click(move |_e| {
+                                            big_map.set(false);
+                                            focus_soon(".gbigmapbtn");
+                                        })
                                         .text(text::ui("close", gl)),
                                 ),
                         )

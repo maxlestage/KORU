@@ -836,6 +836,15 @@ de chaque réglage et son titre (`SettingKey::group`, `text::setting_group`), la
 | Rappel de pause | jamais, toutes les 20 ou 40 min : un message doux propose de reposer la main et le bras et de boire un peu d'eau ; lu à voix haute et avec une vibration si ces réglages sont actifs. Un appui sur « D'accord » ou sur n'importe quelle action le ferme ; la page en veille ou l'appli en arrière-plan comptent comme une pause. Le cœur donne le réglage et les mots (`Settings::break_min`, `break_time`), le site et Unity comptent le temps |
 | Mode de jeu | doux, normal, difficile (les créatures sauvages jouent plus doucement ; ou bien des adversaires plus forts et plus de pièces) |
 
+**Au clavier, au lecteur d'écran et au bouton retour** : le sac et la grande carte
+s'ouvrent comme des fenêtres (`role="dialog"`) ; le focus y entre (sur « Fermer »), Échap
+les ferme et le focus revient au bouton qui les a ouvertes (pas pendant le balayage, où la
+lumière garde la main). Les titres se suivent sans sauter de niveau. Dans Unity, le bouton
+retour d'Android (Échap au clavier) ferme l'écran du dessus : l'équipe, les réglages, le
+sac, la grande carte ou le récit. Les pages du site et les états du jeu (sac, carte,
+combat, réglages, balayage) passent l'audit automatique axe-core sans aucune erreur, en
+français, anglais et espagnol, en thème sombre et clair.
+
 ### Le site montre le jeu en 3D
 
 La section « Le monde de KORU en 3D » de la page d'accueil affiche six images du **monde
