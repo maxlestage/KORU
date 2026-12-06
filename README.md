@@ -605,6 +605,9 @@ bouton, « Planter une baie douce » (la baie dont le joueur a le plus), puis la
 pousse pendant qu'il marche : après 200 m, « 🫐 Au potager du campement, la baie douce est
 mûre » est dit, où qu'il soit, et « Cueillir au potager » en donne trois. Une activité
 calme, sans rien viser ni rien faire à temps, qui rapporte de quoi soigner ou vendre.
+Rien à retenir : tant qu'une baie pousse, « Ton aventure » (dans le sac, sur le site, dans
+Unity et pour Swift) le dit, « 🌱 Potager : mûre dans 120 m » ou « 2 baies mûres à
+cueillir, la suivante dans 80 m » (`text::garden`).
 L'image suit (`garden:bed`, puis une pousse, un petit buisson, un buisson chargé de baies
 de la couleur de la baie), sur le site comme dans Unity ; rien ne pousse sur le carré.
 

@@ -839,7 +839,8 @@ fn gallery(ctx: &Ctx<'_>) -> Element {
 
 fn access(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
-    let icons = [
+    // As many as the cards: a card more without its icon does not build.
+    let icons: [&str; 19] = [
         "hand",
         "mirror",
         "clock",
@@ -858,6 +859,7 @@ fn access(ctx: &Ctx<'_>) -> Element {
         "compass",
         "turn-left",
         "flag",
+        "turn-right",
     ];
     let bubbles = [
         "bubble",
@@ -926,9 +928,9 @@ fn access(ctx: &Ctx<'_>) -> Element {
 
 fn systems(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
-    let icons = [
+    let icons: [&str; 14] = [
         "swords", "paw", "heart", "sparkles", "flag", "bag", "chart", "save", "access", "star",
-        "shield", "tap",
+        "shield", "tap", "globe", "leaf",
     ];
     section().class("section section--alt").id("systems").child(
         div()

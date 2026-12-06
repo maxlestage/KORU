@@ -134,7 +134,7 @@ pub struct Texts {
     pub access_eyebrow: S,
     pub access_title: S,
     pub access_lead: S,
-    pub access: [(S, S); 18],
+    pub access: [(S, S); 19],
     pub access_more: S,
     pub hand_left: S,
     pub hand_right: S,
@@ -143,7 +143,7 @@ pub struct Texts {
     pub systems_eyebrow: S,
     pub systems_title: S,
     pub systems_lead: S,
-    pub systems: [(S, S); 12],
+    pub systems: [(S, S); 14],
 
     pub tech_eyebrow: S,
     pub tech_title: S,
@@ -407,6 +407,10 @@ pub static FR: Texts = Texts {
             "Un repère sur le bord",
             "Une bande vive longe le bord gauche ou droit de l'écran, le côté qui échappe le plus au regard.",
         ),
+        (
+            "Un joystick stable",
+            "Un tremblement ne fait pas bouger le personnage, et «\u{a0}8 directions\u{a0}» le fait marcher bien droit.",
+        ),
     ],
     access_more: "Lire la déclaration d'accessibilité du site",
     hand_left: "Main gauche",
@@ -434,6 +438,14 @@ pub static FR: Texts = Texts {
         (
             "Pièces et marchands",
             "Gagner, acheter, revendre d'un appui.",
+        ),
+        (
+            "Météo",
+            "Averses et arc-en-ciel changent les créatures qu'on croise.",
+        ),
+        (
+            "Potager",
+            "Planter, marcher, cueillir\u{a0}: sans rien viser.",
         ),
     ],
 
@@ -870,6 +882,10 @@ pub static EN: Texts = Texts {
             "A marker on the edge",
             "A bright band runs along the left or right edge of the screen, the side the eye tends to miss.",
         ),
+        (
+            "A steady joystick",
+            "A tremor does not move the character, and \"8 directions\" makes it walk straight.",
+        ),
     ],
     access_more: "Read the website's accessibility statement",
     hand_left: "Left hand",
@@ -892,6 +908,11 @@ pub static EN: Texts = Texts {
         ("Rewards", "Encourage, never punish."),
         ("Arenas", "Three trainers, then a champion and a badge."),
         ("Coins and merchants", "Earn, buy, sell back in one tap."),
+        (
+            "Weather",
+            "Showers and rainbows change the creatures you meet.",
+        ),
+        ("Garden", "Plant, walk, pick: nothing to aim at."),
     ],
 
     tech_eyebrow: "Technology",
@@ -1321,6 +1342,10 @@ pub static ES: Texts = Texts {
             "Una marca en el borde",
             "Una banda viva recorre el borde izquierdo o derecho de la pantalla, el lado que más se le escapa a la mirada.",
         ),
+        (
+            "Un joystick estable",
+            "Un temblor no mueve al personaje, y «\u{a0}8 direcciones\u{a0}» lo hace caminar recto.",
+        ),
     ],
     access_more: "Leer la declaración de accesibilidad del sitio",
     hand_left: "Mano izquierda",
@@ -1355,6 +1380,11 @@ pub static ES: Texts = Texts {
             "Monedas y comerciantes",
             "Ganar, comprar y revender de un toque.",
         ),
+        (
+            "Clima",
+            "Chubascos y arcoíris cambian las criaturas que encuentras.",
+        ),
+        ("Huerto", "Plantar, caminar, recoger: sin apuntar a nada."),
     ],
 
     tech_eyebrow: "Tecnología",

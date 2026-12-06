@@ -771,7 +771,7 @@ pub fn adventure(game: &Game, lang: Lang) -> Vec<String> {
         .map(|id| game.favors_done.get(id).map_or(1, |d| usize::from(d.0)))
         .sum();
     let total_quests = crate::quest::QUESTS.len();
-    vec![
+    let mut lines = vec![
         line(
             "📖",
             ["Histoire", "Story", "Historia"],
@@ -819,7 +819,55 @@ pub fn adventure(game: &Game, lang: Lang) -> Vec<String> {
             ["Badges d'arène", "Arena badges", "Insignias de arena"],
             game.badges.len().to_string(),
         ),
-    ]
+    ];
+    // The garden, while something grows there: nothing to remember, it is written here.
+    if !game.garden.is_empty() {
+        lines.push(line(
+            "🌱",
+            ["Potager", "Garden", "Huerto"],
+            garden(game, lang),
+        ));
+    }
+    lines
+}
+
+/// What grows in the garden of the camp: how many are ripe, and how far to walk before
+/// the next one is.
+pub fn garden(game: &Game, lang: Lang) -> String {
+    let ripe = game.garden.iter().filter(|p| p.ripe(game.walked)).count();
+    let next = game
+        .garden
+        .iter()
+        .filter(|p| !p.ripe(game.walked))
+        .map(|p| {
+            (p.planted + crate::game::GROW)
+                .saturating_sub(game.walked)
+                .div_ceil(10)
+        })
+        .min();
+    let ripe = match (ripe, lang) {
+        (0, _) => None,
+        (1, Lang::Fr) => Some("1 baie mûre à cueillir".to_owned()),
+        (n, Lang::Fr) => Some(format!("{n} baies mûres à cueillir")),
+        (1, Lang::En) => Some("1 ripe berry to pick".to_owned()),
+        (n, Lang::En) => Some(format!("{n} ripe berries to pick")),
+        (1, Lang::Es) => Some("1 baya madura para recoger".to_owned()),
+        (n, Lang::Es) => Some(format!("{n} bayas maduras para recoger")),
+    };
+    match (ripe, next) {
+        (Some(r), Some(m)) => match lang {
+            Lang::Fr => format!("{r}, la suivante dans {m}\u{a0}m"),
+            Lang::En => format!("{r}, the next in {m}\u{a0}m"),
+            Lang::Es => format!("{r}, la siguiente en {m}\u{a0}m"),
+        },
+        (Some(r), None) => r,
+        (None, Some(m)) => match lang {
+            Lang::Fr => format!("mûre dans {m}\u{a0}m"),
+            Lang::En => format!("ripe in {m}\u{a0}m"),
+            Lang::Es => format!("madura en {m}\u{a0}m"),
+        },
+        (None, None) => String::new(),
+    }
 }
 
 /// The badges won, one line each: « 🏅 L'arène du Feu ».

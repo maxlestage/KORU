@@ -5241,6 +5241,12 @@ mod tests {
             crate::text::action(&plant, &game, Lang::En),
             "Plant a sweet berry"
         );
+        // Written in the adventure at a glance, nothing to remember.
+        let adventure = crate::text::adventure(&game, Lang::Fr);
+        assert_eq!(
+            adventure.last().unwrap(),
+            "🌱 Potager\u{a0}: mûre dans 200\u{a0}m"
+        );
         // Only berries, only what is held, three plots at most.
         assert_eq!(
             game.apply(Command::Plant { item: ItemId::Tea }),
@@ -5285,6 +5291,10 @@ mod tests {
         );
         let events = game.apply(Command::Walk { x, z }).unwrap();
         assert!(!events.iter().any(|e| matches!(e, Event::Ripe { .. })));
+        assert_eq!(
+            crate::text::garden(&game, Lang::En),
+            "3 ripe berries to pick"
+        );
         // Picked: three of each, the plots free again.
         assert!(game.actions().contains(&Command::Harvest));
         let events = game.apply(Command::Harvest).unwrap();
@@ -5298,6 +5308,8 @@ mod tests {
         }));
         assert_eq!(game.inventory[&ItemId::SweetBerry], 6);
         assert!(game.garden.is_empty());
+        let adventure = crate::text::adventure(&game, Lang::Fr);
+        assert!(!adventure.iter().any(|l| l.starts_with("🌱")));
         assert_eq!(
             describe(&events[0], Lang::Es),
             "🧺 Recoges 6 × baya dulce en el huerto."
