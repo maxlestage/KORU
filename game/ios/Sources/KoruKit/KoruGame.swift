@@ -286,6 +286,9 @@ public struct KoruState: Decodable, Equatable, Sendable {
     /// The shelves of the bestiary, « Toutes » first: list only the species whose `shelf`
     /// is the chosen key (all of them for "all").
     public let shelves: [KoruShelf]?
+    /// What to do now (story, quest, favours) as the voice reads it, for a button named
+    /// `label("listen")` by the story.
+    public let goalsSpoken: String?
     /// The voice of "read aloud": its language (BCP 47) and pace (1: usual).
     public let speechLang: String?
     public let speechRate: Double?

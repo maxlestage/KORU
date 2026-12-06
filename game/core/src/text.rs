@@ -903,6 +903,37 @@ pub fn creature_spoken(c: &crate::Creature, lang: Lang) -> String {
     speakable(&line)
 }
 
+/// What to do now, as the voice reads it (« 🔊 Écouter » by the story and the quest):
+/// the next step of the story, the quest of the journal, the favours asked.
+pub fn goals_spoken(game: &Game, lang: Lang) -> String {
+    let mut parts = Vec::new();
+    if !game.story.done() {
+        parts.push(format!(
+            "{}, {}. {}",
+            crate::tales::title(lang),
+            crate::tales::chapter_label(game.story.chapter, lang),
+            crate::tales::goal(game.story.chapter, lang)
+        ));
+    }
+    if let Some(q) = game.quests.active() {
+        parts.push(format!(
+            "{}. {}",
+            quest_title(q, lang),
+            quest_goal_now(game, q, lang)
+        ));
+    }
+    let favors = favors(game, lang);
+    if !favors.is_empty() {
+        parts.push(format!(
+            "{}{} {}.",
+            ui("favors", lang),
+            colon(lang),
+            favors.join(if lang == Lang::Fr { "\u{a0}; " } else { "; " })
+        ));
+    }
+    speakable(&parts.join(" "))
+}
+
 /// A thing of the bag as the voice reads it (« 🔊 Écouter »): its name, how many, what
 /// it is for. « Baie douce, 3. Redonne un peu d'énergie… »
 pub fn item_spoken(item_id: ItemId, count: u16, lang: Lang) -> String {

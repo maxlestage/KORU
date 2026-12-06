@@ -134,7 +134,7 @@ pub struct Texts {
     pub access_eyebrow: S,
     pub access_title: S,
     pub access_lead: S,
-    pub access: [(S, S); 21],
+    pub access: [(S, S); 22],
     pub access_more: S,
     pub hand_left: S,
     pub hand_right: S,
@@ -418,6 +418,10 @@ pub static FR: Texts = Texts {
         (
             "De quel côté",
             "Un bouton qui mène à une créature ou à une personne dit où elle est à l'écran («\u{a0}devant à gauche\u{a0}»), et la voix le dit aussi.",
+        ),
+        (
+            "Tout s'écoute",
+            "Avec «\u{a0}Lire à voix haute\u{a0}», un bouton «\u{a0}Écouter\u{a0}» lit ce qu'il faut faire, chaque créature, chaque espèce et chaque objet du sac.",
         ),
     ],
     access_more: "Lire la déclaration d'accessibilité du site",
@@ -902,6 +906,10 @@ pub static EN: Texts = Texts {
             "Which side",
             "A button that leads to a creature or a person says where it is on the screen (\"ahead, left\"), and the voice says it too.",
         ),
+        (
+            "Everything can be heard",
+            "With \"Read aloud\", a \"Listen\" button reads what to do next, each creature, each species and each thing in the bag.",
+        ),
     ],
     access_more: "Read the website's accessibility statement",
     hand_left: "Left hand",
@@ -1369,6 +1377,10 @@ pub static ES: Texts = Texts {
         (
             "De qué lado",
             "Un botón que lleva a una criatura o a una persona dice dónde está en la pantalla («\u{a0}delante a la izquierda\u{a0}»), y la voz también lo dice.",
+        ),
+        (
+            "Todo se puede escuchar",
+            "Con «\u{a0}Leer en voz alta\u{a0}», un botón «\u{a0}Escuchar\u{a0}» lee lo que hay que hacer, cada criatura, cada especie y cada cosa de la bolsa.",
         ),
     ],
     access_more: "Leer la declaración de accesibilidad del sitio",
