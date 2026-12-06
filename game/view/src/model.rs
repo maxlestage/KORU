@@ -915,6 +915,9 @@ pub fn particle(name: &str) -> Option<Model> {
     if name == "ripple" {
         return Some(ripple());
     }
+    if name == "rain" {
+        return Some(rain());
+    }
     let mesh = match name {
         "heart" => {
             let red = glow(hex("#ff6b8b"));
@@ -1054,6 +1057,26 @@ pub fn particle(name: &str) -> Option<Model> {
         parts: vec![Part::moving(part, [0.0; 3], mesh, Anim::Rise, 0.0, 1.0)],
         environment: None,
     })
+}
+
+/// A shower around the player: thin streaks falling out of step over about 14 m, each
+/// starting again from the top (drawn where the player stands).
+fn rain() -> Model {
+    let noise = crate::world::Noise(0x5241_494e);
+    let streak = glow(hex("#d6ebff"));
+    let parts = (0..90)
+        .map(|i| {
+            let n = |k: i32| noise.hash(i, k);
+            let at = [n(1) * 14.0 - 7.0, 5.5 + n(2) * 2.0, n(3) * 14.0 - 7.0];
+            let mut mesh = Mesh::default();
+            mesh.add(&Mesh::cone(0.014, 0.5, streak, streak, 4), Place::at(at));
+            Part::moving("rain", at, mesh, Anim::Fall, n(4), 1.0)
+        })
+        .collect();
+    Model {
+        parts,
+        environment: None,
+    }
 }
 
 /// Rings of ripples on the water around a swimmer, swelling out of step.

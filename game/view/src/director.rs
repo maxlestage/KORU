@@ -135,12 +135,18 @@ pub fn model(key: &str) -> Option<Model> {
     }
     if let Some(rest) = key.strip_prefix("sky:") {
         let (place, part) = rest.split_once(':')?;
-        // `sky:Meadow:dome:18`: at a step of the day.
-        let (part, step) = match part.split_once(':') {
-            Some((part, step)) => (part, Some(step.parse().ok()?)),
-            None => (part, None),
+        // `sky:Meadow:dome:18`: at a step of the day; `sky:Meadow:dome:18:r2` under rain.
+        let (part, step, rain) = match part.split_once(':') {
+            Some((part, step)) => {
+                let (step, rain) = match step.split_once(":r") {
+                    Some((step, rain)) => (step, rain.parse().ok()?),
+                    None => (step, 0),
+                };
+                (part, Some(step.parse().ok()?), rain)
+            }
+            None => (part, None, 0),
         };
-        let sky = crate::open::sky_at(crate::place_id(place)?, step);
+        let sky = crate::open::sky_at(crate::place_id(place)?, step, rain);
         let (name, mesh) = match part {
             "dome" => ("dome", sky.dome),
             "sun" => ("sun", sky.sun),
@@ -269,6 +275,8 @@ pub struct Director {
     env: Environment,
     /// The step of the day now (see [`crate::open::DAY_STEPS`]).
     day: u8,
+    /// How much it rains now (0 to 1, see [`crate::open::shower`]).
+    rain: f32,
     team: Vec<Actor>,
     /// The player's character, and how it looks.
     avatar: Actor,
@@ -351,6 +359,7 @@ impl Director {
             stage: None,
             env: environment(PlaceId::Camp),
             day: DAY_START,
+            rain: 0.0,
             team: Vec::new(),
             avatar: Actor::new(String::new(), [0.0; 3]),
             character: 0,
@@ -701,7 +710,16 @@ impl Director {
         // play, from late morning to a golden evening and back, never night.
         self.day = ((t / DAY_MINUTE) as u64 + u64::from(DAY_START))
             .rem_euclid(u64::from(crate::open::DAY_STEPS)) as u8;
-        let target = crate::open::environment_at(stage.place, self.day);
+        // Now and then a shower, under the sky (the cave stays dry).
+        self.rain = if stage.place == PlaceId::Cave {
+            0.0
+        } else {
+            crate::open::shower(t)
+        };
+        let target = crate::open::rainy(
+            crate::open::environment_at(stage.place, self.day),
+            self.rain,
+        );
         let k = (dt * 1.5).min(1.0);
         let blend = |a: [f32; 4], b: [f32; 4]| mix(a, b, k);
         self.env.sky_horizon = blend(self.env.sky_horizon, target.sky_horizon);
@@ -1204,7 +1222,13 @@ impl Director {
         // Inside the far clipping plane, whatever the detail.
         let size = (self.far() * 0.9).min(190.0);
         let day = self.day;
-        far(format!("sky:{place}:dome:{day}"), eye, [0.0; 3], size);
+        let rain = (self.rain * f32::from(crate::open::RAIN_STEPS)).round() as u8;
+        let dome = if rain > 0 {
+            format!("sky:{place}:dome:{day}:r{rain}")
+        } else {
+            format!("sky:{place}:dome:{day}")
+        };
+        far(dome, eye, [0.0; 3], size);
         let d = self.env.sun_direction;
         let l = normalize([-d[0], -d[1], -d[2]]);
         let l = if l[1] < 0.15 {
@@ -1229,6 +1253,10 @@ impl Director {
             [0.0, tf * 0.4, 0.0],
             size / 190.0,
         );
+        // The rain falls around the player (not in calm mode: it would only flicker).
+        if self.rain > 0.25 && !self.calm {
+            out.push(draw("rain".to_owned(), self.avatar.at, [0.0; 3], 1.0, tf));
+        }
         // The creatures. In the water they swim: their back at the surface, bobbing and
         // rocking, rings of ripples around them (they wade where it is shallow); those that
         // float hover over the land and the water alike.
@@ -1905,6 +1933,67 @@ mod tests {
             (600 / 60 + u64::from(DAY_START)) % u64::from(DAY_STEPS)
         );
         assert!(keys.contains(&now), "{keys:?}");
+    }
+
+    #[test]
+    fn now_and_then_a_shower_greys_the_sky_and_falls_around() {
+        use crate::open::{SHOWER_EVERY, SHOWER_LENGTH, SHOWER_START, shower};
+        // A shower every nine minutes, two minutes long, coming and going gently.
+        assert_eq!(shower(0.0), 0.0);
+        let middle = SHOWER_START + SHOWER_LENGTH / 2.0;
+        assert_eq!(shower(middle), 1.0);
+        assert!(shower(SHOWER_START + 5.0) > 0.0 && shower(SHOWER_START + 5.0) < 0.5);
+        assert_eq!(shower(middle + SHOWER_EVERY), 1.0);
+        let wet = (0..540).filter(|s| shower(f64::from(*s)) > 0.0).count();
+        assert!((100..=125).contains(&wet), "{wet}");
+        // The sky under the rain is a model too.
+        assert!(
+            model("sky:Meadow:dome:18:r4").is_some() && model("sky:Meadow:dome:18:rx").is_none()
+        );
+        assert_eq!(model("rain").unwrap().parts[0].anim, Anim::Fall);
+        let draws_at = |game: &Game, seconds: f64| {
+            let mut d = Director::new();
+            d.show(game, Vec::new(), 0.0);
+            d.step(seconds, 0.1, 0.6);
+            // The light settles.
+            for i in 1..40 {
+                d.step(seconds + f64::from(i) * 0.1, 0.1, 0.6);
+            }
+            let keys: Vec<String> = d.draws().into_iter().map(|x| x.key).collect();
+            (keys, d.env.sky_top)
+        };
+        let game = Game::new(1);
+        let (dry, dry_sky) = draws_at(&game, 60.0);
+        assert!(
+            !dry.iter().any(|k| k == "rain" || k.ends_with(":r4")),
+            "{dry:?}"
+        );
+        let (wet, wet_sky) = draws_at(&game, middle);
+        assert!(wet.iter().any(|k| k == "rain"), "{wet:?}");
+        assert!(
+            wet.iter()
+                .any(|k| k.starts_with("sky:") && k.ends_with(":r4")),
+            "{wet:?}"
+        );
+        let grey = |c: [f32; 4]| (c[2] - c[0]).abs();
+        assert!(grey(wet_sky) < grey(dry_sky), "{wet_sky:?} {dry_sky:?}");
+        // Calm mode: the sky greys, nothing flickers down.
+        let mut calm = Game::new(1);
+        calm.settings.reduce_motion = true;
+        let (still, _) = draws_at(&calm, middle);
+        assert!(!still.iter().any(|k| k == "rain"));
+        assert!(still.iter().any(|k| k.ends_with(":r4")));
+        // Under the ground, never.
+        let mut cave = Game::new(1);
+        cave.place = PlaceId::Cave;
+        cave.position = koru_core::world::region(PlaceId::Cave).center;
+        let (dry_cave, _) = draws_at(&cave, middle);
+        assert!(
+            !dry_cave
+                .iter()
+                .any(|k| k == "rain" || (k.starts_with("sky:") && k.contains(":r"))),
+            "{dry_cave:?}"
+        );
     }
 
     #[test]

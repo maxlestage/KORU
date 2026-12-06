@@ -41,6 +41,8 @@ pub enum Anim {
     Lunge = 15,
     /// Legs and arms swing while walking.
     Walk = 16,
+    /// Rain: falls, and starts again from the top.
+    Fall = 17,
 }
 
 impl Anim {
@@ -48,7 +50,7 @@ impl Anim {
         use Anim::*;
         [
             None, Breathe, Blink, Wag, Flap, Sway, Flicker, Float, Spin, Ripple, Shake, Hop, Pop,
-            Rise, Twinkle, Lunge, Walk,
+            Rise, Twinkle, Lunge, Walk, Fall,
         ]
         .get(n as usize)
         .copied()
@@ -66,6 +68,7 @@ impl Anim {
                 | Anim::Spin
                 | Anim::Ripple
                 | Anim::Twinkle
+                | Anim::Fall
         )
     }
 }
@@ -74,6 +77,10 @@ impl Anim {
 pub type Pose = [f32; 9];
 
 pub const REST: Pose = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+
+/// How long a drop of rain takes to fall, and how far (from the top of the rain).
+pub const FALL_SECONDS: f32 = 0.75;
+pub const FALL_METRES: f32 = 7.0;
 
 /// The pose of a part. `phase` (0 to 1) shifts it in time so that parts do not move
 /// together; `amount` scales it (negative mirrors it: the right wing, the right ear).
@@ -159,6 +166,10 @@ pub fn pose(anim: Anim, phase: f32, amount: f32, time: f32) -> Pose {
             p[1] = push * 0.12;
             p[3] = -push * 12.0;
         }
+        Anim::Fall => {
+            let k = (t / FALL_SECONDS).rem_euclid(1.0);
+            p[1] = -k * FALL_METRES * amount;
+        }
         Anim::Twinkle => {
             let s = 1.0 + (t * tau / 1.8).sin() * 0.2 * amount;
             p[6] = s;
@@ -175,7 +186,7 @@ mod tests {
 
     #[test]
     fn poses_are_finite_and_effects_end_at_rest() {
-        for n in 0..17 {
+        for n in 0..18 {
             let a = Anim::from_u32(n);
             for i in 0..100 {
                 assert!(
@@ -188,6 +199,9 @@ mod tests {
         let close = |a: Pose, b: Pose| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-3);
         assert!(close(pose(Anim::Shake, 0.0, 1.0, 2.0), REST));
         assert!(close(pose(Anim::Hop, 0.0, 1.0, 2.0), REST));
+        // Rain falls all the way, then starts again from the top.
+        assert!(pose(Anim::Fall, 0.0, 1.0, FALL_SECONDS * 0.99)[1] < -FALL_METRES * 0.95);
+        assert!(pose(Anim::Fall, 0.0, 1.0, FALL_SECONDS * 1.01)[1] > -FALL_METRES * 0.05);
         assert_eq!(pose(Anim::Rise, 0.0, 1.0, 2.0)[6], 0.0, "hearts vanish");
         assert_eq!(
             pose(Anim::Wag, 0.2, -1.0, 0.4)[5],
