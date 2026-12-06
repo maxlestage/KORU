@@ -1243,9 +1243,10 @@ pub fn play(props: &str) -> Node {
                             })
                             .collect()
                     });
+                    let hear = game.with(|g| g.settings.read_aloud.then(|| g.settings.speech_rate()));
                     cards
                         .into_iter()
-                        .map(|(i, c, buttons)| card(&c, Some(i), buttons, tap, t, gl).into())
+                        .map(|(i, c, buttons)| card(&c, Some(i), buttons, hear, tap, t, gl).into())
                         .collect()
                 }))
                 .child(h3().class("groster__sub").text_dyn(move || {
@@ -1268,9 +1269,10 @@ pub fn play(props: &str) -> Node {
                     if cards.is_empty() {
                         return vec![li().class("gempty").text(t.play_refuge_empty).into()];
                     }
+                    let hear = game.with(|g| g.settings.read_aloud.then(|| g.settings.speech_rate()));
                     cards
                         .into_iter()
-                        .map(|(c, buttons)| card(&c, None, buttons, tap, t, gl).into())
+                        .map(|(c, buttons)| card(&c, None, buttons, hear, tap, t, gl).into())
                         .collect()
                 }))
                 .child(h3().class("groster__sub").text_dyn(move || {
@@ -1557,6 +1559,8 @@ fn card<F: Fn(Command) -> bool + Copy + 'static>(
     c: &koru_core::Creature,
     slot: Option<usize>,
     buttons: Buttons,
+    // "Read aloud" on: the pace of the voice, for « 🔊 Écouter ».
+    hear: Option<f32>,
     play: F,
     t: &'static crate::i18n::Texts,
     gl: GameLang,
@@ -1631,6 +1635,25 @@ fn card<F: Fn(Command) -> bool + Copy + 'static>(
                     })
                     .child(span().attr("aria-hidden", "true").html(icon(ic)))
                     .child(span().text(short))
+            }))
+            // « 🔊 Écouter »: its gauges in words.
+            .children(hear.map(|_rate| {
+                let said = text::creature_spoken(c, gl);
+                let word = text::ui("listen", gl);
+                button()
+                    .class("gmini gcard__listen")
+                    .attr("type", "button")
+                    .attr(
+                        "aria-label",
+                        format!("{word} · {}", text::species(c.species, c.stage)),
+                    )
+                    .on_click(move |_e| {
+                        #[cfg(target_arch = "wasm32")]
+                        crate::client::speak(&said, text::speech_lang(gl), _rate);
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let _ = &said;
+                    })
+                    .child(span().text(word))
             })),
     )
 }

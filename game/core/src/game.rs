@@ -4134,6 +4134,18 @@ mod tests {
                 .all(|c| c.is_alphanumeric() || " .,;:!?'’«»()-–—…\u{a0}".contains(c)),
             "{said}"
         );
+        // The team too: its gauges in words.
+        let said = crate::text::creature_spoken(&game.team[0], crate::text::Lang::Fr);
+        assert!(said.starts_with("Fernu, niveau "), "{said}");
+        assert!(
+            said.contains("Énergie ") && said.contains(" sur 100."),
+            "{said}"
+        );
+        let said = crate::text::creature_spoken(&game.team[0], crate::text::Lang::Es);
+        assert!(
+            said.contains("Vínculo ") && said.contains(" de 100."),
+            "{said}"
+        );
         let hidden = entries.iter().find(|e| !e.seen).unwrap();
         let said = crate::text::beast_spoken(hidden, crate::text::Lang::En);
         assert!(said.starts_with("Unknown creature."), "{said}");

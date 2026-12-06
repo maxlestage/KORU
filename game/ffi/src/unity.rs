@@ -195,7 +195,7 @@ namespace Koru
     [Serializable] public class KoruTapDto { public string[] list; }
     [Serializable] public class KoruPlaceDto { public string label; public float east; public float north; }
     [Serializable] public class KoruPlacesDto { public KoruPlaceDto[] list; }
-    [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; public int xp; public int xp_next; public string sex_name; public bool stowed; }
+    [Serializable] public class KoruCreatureDto { public string spoken; public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; public int xp; public int xp_next; public string sex_name; public bool stowed; }
     [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public string habitat; public string seek_json; public bool seen; public bool befriended; public int owned; public int stage; public string shelf; public string spoken; }
     [Serializable] public class KoruShelfDto { public string key; public string label; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
@@ -1472,6 +1472,15 @@ namespace Koru
                 }
                 HoldFill(new Rect(bx, r.y + u * 1.65f, bw, u * 1.05f));
                 bx += left ? bw + pad * 0.4f : -(bw + pad * 0.4f);
+            }
+            // "Read aloud": its gauges in words, after its buttons when there is room.
+            bool reading = state.settings != null && state.settings.read_aloud && !string.IsNullOrEmpty(c.spoken);
+            if (reading && (left ? bx + bw <= r.xMax - pad : bx >= r.x + pad))
+            {
+                var hear = new Rect(bx, r.y + u * 1.65f, bw, u * 1.05f);
+                if (GUI.Button(hear, Plain(state.labels != null ? state.labels.listen : ""), button) && Counts())
+                    KoruVoice.Say(new KoruSpeakDto { text = c.spoken, lang = state.speech_lang, rate = state.speech_rate });
+                HoldFill(hear);
             }
             return false;
         }

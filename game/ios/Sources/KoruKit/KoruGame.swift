@@ -51,6 +51,8 @@ public struct KoruCreature: Decodable, Equatable, Sendable {
     public let maxHp: Int
     public let bond: Int
     public let canEvolve: Bool
+    /// Its gauges in words, as the voice reads them (a button named `label("listen")`).
+    public let spoken: String?
     /// What can be done with it: move it in the order, send it to the refuge, bring it back.
     public let actions: [KoruAction]?
 }
