@@ -1096,6 +1096,75 @@ pub fn unknown(lang: Lang) -> &'static str {
 /// Where the player is: the zone and the place in the valley, or the wild lands and
 /// their biome; then a sentence about it.
 /// The name of a land of the wild.
+/// Where something is on the screen, from the way the camera looks: ahead, then turning
+/// clockwise in eight steps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bearing {
+    Ahead,
+    AheadRight,
+    Right,
+    BehindRight,
+    Behind,
+    BehindLeft,
+    Left,
+    AheadLeft,
+}
+
+impl Bearing {
+    pub const ALL: [Bearing; 8] = [
+        Bearing::Ahead,
+        Bearing::AheadRight,
+        Bearing::Right,
+        Bearing::BehindRight,
+        Bearing::Behind,
+        Bearing::BehindLeft,
+        Bearing::Left,
+        Bearing::AheadLeft,
+    ];
+}
+
+/// The side in a few words, after an arrow: « ⬅️ à gauche ».
+pub fn bearing(s: Bearing, lang: Lang) -> &'static str {
+    match s {
+        Bearing::Ahead => pick(lang, ["⬆️ devant", "⬆️ ahead", "⬆️ delante"]),
+        Bearing::AheadRight => pick(
+            lang,
+            [
+                "↗️ devant à droite",
+                "↗️ ahead, right",
+                "↗️ delante a la derecha",
+            ],
+        ),
+        Bearing::Right => pick(lang, ["➡️ à droite", "➡️ right", "➡️ a la derecha"]),
+        Bearing::BehindRight => pick(
+            lang,
+            [
+                "↘️ derrière à droite",
+                "↘️ behind, right",
+                "↘️ detrás a la derecha",
+            ],
+        ),
+        Bearing::Behind => pick(lang, ["⬇️ derrière", "⬇️ behind", "⬇️ detrás"]),
+        Bearing::BehindLeft => pick(
+            lang,
+            [
+                "↙️ derrière à gauche",
+                "↙️ behind, left",
+                "↙️ detrás a la izquierda",
+            ],
+        ),
+        Bearing::Left => pick(lang, ["⬅️ à gauche", "⬅️ left", "⬅️ a la izquierda"]),
+        Bearing::AheadLeft => pick(
+            lang,
+            [
+                "↖️ devant à gauche",
+                "↖️ ahead, left",
+                "↖️ delante a la izquierda",
+            ],
+        ),
+    }
+}
+
 pub fn biome(b: crate::world::Biome, lang: Lang) -> &'static str {
     use crate::world::Biome;
     pick(

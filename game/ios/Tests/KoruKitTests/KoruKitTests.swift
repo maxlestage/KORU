@@ -79,6 +79,13 @@ final class KoruKitTests: XCTestCase {
         let places = game.mapPlaces()
         XCTAssertGreaterThanOrEqual(places.count, 3)
         XCTAssertTrue(places.allSatisfy { $0.label.contains(" m ") })
+        // The side of the screen each button's thing is on, in words.
+        let state = try game.state()
+        XCTAssertEqual(state.bearings?.count, 8)
+        XCTAssertEqual(state.bearings?[6], "⬅️ à gauche")
+        let east = KoruAction(label: "", spoken: nil, command: .null, hasSpot: true, east: 10, north: 0)
+        XCTAssertEqual(KoruGame.bearing(of: east, turn: 0), 2)
+        XCTAssertEqual(KoruGame.bearing(of: east, turn: -90), 0)
     }
 
     func testTheSettingsScreenSectionBySection() throws {

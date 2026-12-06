@@ -892,6 +892,16 @@ de chaque réglage et son titre (`SettingKey::group`, `text::setting_group`), la
 | Rappel de pause | jamais, toutes les 20 ou 40 min : un message doux propose de reposer la main et le bras et de boire un peu d'eau ; lu à voix haute et avec une vibration si ces réglages sont actifs. Un appui sur « D'accord » ou sur n'importe quelle action le ferme ; la page en veille ou l'appli en arrière-plan comptent comme une pause. Le cœur donne le réglage et les mots (`Settings::break_min`, `break_time`), le site et Unity comptent le temps |
 | Mode de jeu | doux, normal, difficile (les créatures sauvages jouent plus doucement ; ou bien des adversaires plus forts et plus de pièces) |
 
+**De quel côté** : un bouton qui mène à une créature, un objet, une personne, un village
+ou un camp dit sur une petite ligne de quel côté de l'écran elle se trouve (« ↖️ devant à
+gauche », « ➡️ à droite », « ⬇️ derrière », huit directions), et la ligne tourne avec la
+caméra. Pour qui a tendance à ne pas regarder un côté (héminégligence), ce qui est là n'est
+plus manqué. Le cœur dit où se trouve la chose de chaque bouton (`Game::spot`) et nomme les
+côtés en trois langues (`text::Bearing`, `text::bearing`) ; `koru_view::map::bearing` les
+calcule depuis la vue, comme le petit plan qui tourne ; le site, Unity (`koru_view_bearing`,
+les boutons de la ffi ont `has_spot`, `east`, `north` et l'état `bearings`) et iOS
+(`KoruGame.bearing(of:turn:)`) les affichent.
+
 **Au clavier, au lecteur d'écran et au bouton retour** : le sac et la grande carte
 s'ouvrent comme des fenêtres (`role="dialog"`) ; le focus y entre (sur « Fermer »), Échap
 les ferme et le focus revient au bouton qui les a ouvertes (pas pendant le balayage, où la

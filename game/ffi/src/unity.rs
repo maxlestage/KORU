@@ -101,6 +101,7 @@ namespace Koru
         [DllImport(Lib)] public static extern void koru_director_stop_heading(IntPtr director);
         [DllImport(Lib)] public static extern void koru_director_head_for(IntPtr director, float east, float north);
         [DllImport(Lib)] public static extern IntPtr koru_game_map_places(IntPtr game, float radius);
+        [DllImport(Lib)] public static extern int koru_view_bearing(float east, float north, float turn);
         [DllImport(Lib)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool koru_director_guide(IntPtr director, [Out] float[] stick);
         [DllImport(Lib)] public static extern IntPtr koru_view_model(byte[] key);
         [DllImport(Lib)] public static extern IntPtr koru_view_open_world();
@@ -200,12 +201,12 @@ namespace Koru
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public string group; public string group_name; public KoruChoiceDto[] choices; }
     [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string scan_next; public string raining; public string rainbow; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string coins; public string badges; public string bag; public string bag_empty; public string bag_nothing_now; public string favors; public string break_time; public string break_ok; public string adventure; public string seek; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
-    [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; }
+    [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; public bool has_spot; public float east; public float north; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
     [Serializable] public class KoruItemDto { public string name; public int count; }
     [Serializable] public class KoruSettingsDto { public string hand; public string text_speed; public int target_scale; public bool haptics; public bool reduce_motion; public bool high_contrast; public bool gentle; public bool hard; public bool scan; public int scan_ms; public bool read_aloud; public int break_min; public int repeat_ms; public int hold_ms; public string edge_mark; }
     [Serializable] public class KoruBagEntryDto { public string name; public string help; public string pocket; public int count; public KoruActionDto[] actions; }
-    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool raining; public bool rainbow; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public string[] adventure; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; }
+    [Serializable] public class KoruStateDto { public string place; public string place_name; public string zone_name; public bool raining; public bool rainbow; public bool in_battle; public KoruCreatureDto[] team; public KoruCreatureDto[] refuge; public int team_size; public KoruBeastDto[] bestiary; public KoruLabelsDto labels; public KoruSettingRowDto[] settings_screen; public int text_delay_ms; public string speech_lang; public float speech_rate; public KoruWildDto battle; public KoruItemDto[] inventory; public int coins; public int badges; public string[] badge_list; public string[] favor_list; public string[] adventure; public KoruBagEntryDto[] bag; public KoruQuestDto quest; public KoruQuestDto story; public bool story_done; public KoruSettingsDto settings; public KoruActionDto[] actions; public string[] bearings; }
     [Serializable] public class KoruEventDto { public string kind; public string text; }
     [Serializable] public class KoruEffectDto { public string target; public int anim; public string particles; public int count; public float delay; public float duration; public bool haptic; }
     [Serializable] public class KoruSpeakDto { public string text; public string lang; public float rate; }
@@ -516,6 +517,19 @@ namespace Koru
             var f = cam.transform.forward;
             if (f.x * f.x + f.z * f.z <= 1e-6f) return otherwise;
             return -90f - Mathf.Atan2(-f.z, f.x) * Mathf.Rad2Deg;
+        }
+
+        /// On which side of the screen the thing a button is about stands, after its label:
+        /// « · à gauche » (the arrow left out, the font has none), for a player who tends to
+        /// overlook one side. Turns with the camera.
+        string Bearing(KoruActionDto a)
+        {
+            var words = state != null ? state.bearings : null;
+            if (a == null || !a.has_spot || words == null) return "";
+            int b = KoruNative.koru_view_bearing(a.east, a.north, CameraTurn(mapTurn));
+            if (b < 0 || b >= words.Length || string.IsNullOrEmpty(words[b])) return "";
+            string w = words[b];
+            return " · " + w.Substring(w.IndexOf(' ') + 1);
         }
 
         Texture2D bigMapTexture;
@@ -1042,7 +1056,7 @@ namespace Koru
             {
                 var style = lit >= 0 ? (i == lit ? main : button) : (i == 0 && page == 0 ? main : button);
                 var at = new Rect(bx, by, bw, bh);
-                if (GUI.Button(at, Plain(actions[first + i].label), style))
+                if (GUI.Button(at, Plain(actions[first + i].label) + Bearing(actions[first + i]), style))
                 {
                     Tap(actions[first + i].command_json);
                     break;

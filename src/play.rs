@@ -294,6 +294,9 @@ pub fn play(props: &str) -> Node {
     // every step).
     let bag_open = use_state(false);
     let big_map = use_state(false);
+    // Which way the camera looks (degrees, in steps of 5, as the little map turns): the
+    // buttons say on which side of the screen their creature or person is, and turn with it.
+    let facing = use_state(0i32);
     // "Break reminder": shown after the chosen minutes of play.
     let break_due = use_state(false);
     let bag = memo(move || game.with(|g| g.bag()));
@@ -473,6 +476,13 @@ pub fn play(props: &str) -> Node {
             }
         };
         crate::client::every(1000, move || flush(false));
+        // The sides said on the buttons follow the camera.
+        crate::client::every(250, move || {
+            let turn = (crate::client::world3d::heading() / 5.0).round() as i32;
+            if facing.get() != turn {
+                facing.set(turn);
+            }
+        });
         // "Break reminder": checked every half minute.
         PLAY_SINCE.with(|c| c.set(crate::client::now_ms()));
         crate::client::every(30_000, move || {
@@ -1082,16 +1092,24 @@ pub fn play(props: &str) -> Node {
                 .into()]
         }))
         .child(div().class("gpad").children_dyn(move || {
-            let (actions, labels) = game.with(|g| {
+            let (actions, labels, spots) = game.with(|g| {
                 let actions = g.actions();
                 let labels: Vec<String> = actions.iter().map(|a| text::action(a, g, gl)).collect();
-                (actions, labels)
+                // Where the creature, the item or the person of each button stands (metres
+                // east and north of the player).
+                let me = g.position;
+                let spots: Vec<Option<[f32; 2]>> = actions
+                    .iter()
+                    .map(|a| g.spot(a).map(|p| [(p[0] - me[0]) as f32 / 10.0, (p[1] - me[1]) as f32 / 10.0]))
+                    .collect();
+                (actions, labels, spots)
             });
             actions
                 .into_iter()
                 .zip(labels)
+                .zip(spots)
                 .enumerate()
-                .map(|(i, (command, label))| {
+                .map(|(i, ((command, label), spot))| {
                     let class = if primary(&command) { "gbtn gbtn--main" } else { "gbtn" };
                     // Only the light moves while scanning: the buttons stay the same ones,
                     // so a slow tap on one of them (pressed, then let go) still counts.
@@ -1113,6 +1131,27 @@ pub fn play(props: &str) -> Node {
                         (Command::Fight { .. }, Some((name, hint))) => span()
                             .text(name.to_owned())
                             .child(span().class("gbtn__hint").text(hint.to_owned())),
+                        // On which side of the screen it is (« ⬅️ à gauche »), on its own small
+                        // line, turning with the camera: for a player who tends to overlook
+                        // one side.
+                        _ if spot.is_some() => {
+                            let side = move || {
+                                spot.and_then(|[e, n]| koru_view::map::bearing(e, n, facing.get() as f32 * 5.0))
+                                    .map_or("", |b| text::bearing(b, gl))
+                            };
+                            let part = move |first: bool| {
+                                let s = side();
+                                let (arrow, words) = s.split_once(' ').unwrap_or(("", s));
+                                if first { arrow.to_owned() } else { words.to_owned() }
+                            };
+                            span().text(label).child(
+                                span()
+                                    .class("gbtn__hint gbtn__side")
+                                    .class_if("is-none", move || side().is_empty())
+                                    .child(span().attr("aria-hidden", "true").text_dyn(move || part(true)))
+                                    .child(span().text_dyn(move || part(false))),
+                            )
+                        }
                         _ => span().text(label),
                     };
                     button()

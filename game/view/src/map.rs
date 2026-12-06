@@ -85,6 +85,20 @@ pub fn from_map(u: f32, v: f32, turn: f32, radius: f32) -> [f32; 2] {
     [cx / k, -cy / k]
 }
 
+/// On which side of the screen something `east` and `north` metres from the player is,
+/// the camera turned as the map is (`turn` degrees, the way it looks up); `None` when it
+/// is right there (under 3 m).
+pub fn bearing(east: f32, north: f32, turn: f32) -> Option<koru_core::text::Bearing> {
+    if !east.is_finite() || !north.is_finite() || east.hypot(north) < 3.0 {
+        return None;
+    }
+    let (s, c) = turn.to_radians().sin_cos();
+    let (x, y) = (east * c + north * s, east * s - north * c);
+    let clockwise = x.atan2(-y).to_degrees();
+    let step = (clockwise / 45.0).round().rem_euclid(8.0) as usize;
+    Some(koru_core::text::Bearing::ALL[step % 8])
+}
+
 /// The little map around the player now.
 pub fn minimap(game: &Game) -> MiniMap {
     map_around(game, RADIUS)
@@ -585,6 +599,31 @@ mod tests {
                 "{turn} {at:?}"
             );
         }
+        // What is drawn above the player on the map is ahead on the screen, and so on
+        // around, however the camera is turned.
+        use koru_core::text::Bearing as Side;
+        for turn in [0.0f32, 30.0, -120.0, 200.0] {
+            for (u, v, side) in [
+                (0.0, -0.5, Side::Ahead),
+                (0.4, -0.4, Side::AheadRight),
+                (0.5, 0.0, Side::Right),
+                (0.3, 0.3, Side::BehindRight),
+                (0.0, 0.5, Side::Behind),
+                (-0.3, 0.3, Side::BehindLeft),
+                (-0.5, 0.0, Side::Left),
+                (-0.4, -0.4, Side::AheadLeft),
+            ] {
+                let [east, north] = from_map(u, v, turn, RADIUS);
+                assert_eq!(
+                    super::bearing(east, north, turn),
+                    Some(side),
+                    "{turn} {u} {v}"
+                );
+            }
+        }
+        // The camera looking north (turn 0): east is on the right.
+        assert_eq!(super::bearing(10.0, 0.0, 0.0), Some(Side::Right));
+        assert_eq!(super::bearing(1.0, 1.0, 0.0), None);
         // On the big map, the same touch is further away.
         let far = from_map(0.0, -0.5, 0.0, BIG_RADIUS);
         let near = from_map(0.0, -0.5, 0.0, RADIUS);
