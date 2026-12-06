@@ -149,6 +149,8 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "seek_json": (!e.befriended).then(|| serde_json::to_string(&Command::Seek { species: e.species }).expect("commands serialize")),
             "seen": e.seen, "befriended": e.befriended, "owned": e.owned, "stage": e.best_stage,
             // Its shelf besides "all" (`friends`, `seen`, `unknown`), to list only those.
+            // What the voice reads with « 🔊 Écouter » (`labels.listen`).
+            "spoken": text::beast_spoken(&e, g.lang),
             "shelf": koru_core::Shelf::ALL[1..].iter().find(|s| s.keeps(&e)).copied().unwrap_or_default(),
         })).collect::<Vec<_>>(),
         // The shelves of the bestiary, in order: their key and their word.
@@ -383,6 +385,13 @@ mod tests {
             assert_eq!(state["bestiary"][0]["shelf"], "friends");
             assert_eq!(state["shelves"][0]["key"], "all");
             assert_eq!(state["shelves"][3]["label"], "À trouver");
+            assert!(
+                state["bestiary"][0]["spoken"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("Fernu.")
+            );
+            assert_eq!(state["labels"]["listen"], "🔊 Écouter");
             // Where to find it, even unseen, and one tap to go there.
             assert_eq!(state["labels"]["seek"], "🧭 Chercher");
             assert!(

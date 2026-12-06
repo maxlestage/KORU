@@ -421,6 +421,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "shelf_friends" => ["Amies", "Friends", "Amigas"],
             "shelf_seen" => ["Vues", "Seen", "Vistas"],
             "shelf_unknown" => ["À trouver", "To find", "Por encontrar"],
+            "listen" => ["🔊 Écouter", "🔊 Listen", "🔊 Escuchar"],
             "shelf_empty" => ["Aucune pour l'instant.", "None yet.", "Ninguna por ahora."],
             "rainbow" => ["🌈 Arc-en-ciel", "🌈 Rainbow", "🌈 Arcoíris"],
             "story_recap" => [
@@ -812,7 +813,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 45] = [
+pub const UI_KEYS: [&str; 46] = [
     "story_recap",
     "coins",
     "badges",
@@ -858,7 +859,26 @@ pub const UI_KEYS: [&str; 45] = [
     "shelf_seen",
     "shelf_unknown",
     "shelf_empty",
+    "listen",
 ];
+
+/// A species of the bestiary as the voice reads it (« 🔊 Écouter »): its name, its
+/// element, what it is like and where to find it; for a silhouette, only where to look.
+pub fn beast_spoken(e: &crate::game::BestiaryEntry, lang: Lang) -> String {
+    let habitat = habitat(e.species, lang);
+    let line = if e.seen {
+        format!(
+            "{}. {}. {} {habitat}",
+            species(e.species, e.best_stage),
+            // « Végétal, Fée », the stars left out.
+            kind(e.species, lang).replace(" · ", ", "),
+            species_story(e.species, lang)
+        )
+    } else {
+        format!("{}. {habitat}", unknown(lang))
+    };
+    speakable(&line)
+}
 
 /// The adventure so far, one line each, to see at a glance where the player is: the
 /// story, the species befriended, the places, the quests, the favours, the duels, the

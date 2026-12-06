@@ -775,7 +775,10 @@ Swift (`KoruBeast.seek`).
   et combien voyagent avec le joueur. **Quatre étagères** au-dessus de la liste, « Toutes »,
   « Amies », « Vues » et « À trouver », chacune avec son nombre, pour ne pas faire défiler
   493 espèces d'une main (`Shelf`, `Shelf::keeps` dans le cœur ; la ffi donne `shelf` à chaque
-  espèce et la liste `shelves` ; site, Unity et iOS). Sur Unity aussi, l'espèce encore inconnue montre sa
+  espèce et la liste `shelves` ; site, Unity et iOS). Avec « Lire à voix haute », chaque espèce
+  a son bouton **« 🔊 Écouter »** : la voix lit son nom, son élément, sa description et où la
+  trouver (une silhouette garde son nom secret), pour qui a du mal à lire
+  (`text::beast_spoken`, `spoken` dans la ffi). Sur Unity aussi, l'espèce encore inconnue montre sa
   silhouette sombre (`silhouette:<espèce>:<stade>`, dessinée par koru-view comme sur le
   site), et seules les lignes visibles de la liste sont dessinées.
 - **Huit éléments** : végétal, pierre, lumière, eau, feu, air, **fée** et **glace**,

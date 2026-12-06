@@ -77,7 +77,7 @@ const BIG_MAP_CLOSE: &str = ".gbigmap .gbagpanel__head .gmini";
 const HOLD_CLICK: f64 = 500.0;
 /// "Hold duration": the buttons of the game that are held (the same as in the style).
 #[cfg(target_arch = "wasm32")]
-const HOLDABLE: &str = ".gpad .gbtn, .gbagitem .gmini, .gcard__actions .gmini, .gbeast__seek, .gchoose:not(.gchoose--next)";
+const HOLDABLE: &str = ".gpad .gbtn, .gbagitem .gmini, .gcard__actions .gmini, .gbeast__seek, .gbeast__listen, .gchoose:not(.gchoose--next)";
 
 /// Gives the focus to an element at the next frame (in the browser only).
 fn focus_soon(selector: &'static str) {
@@ -527,6 +527,8 @@ pub fn play(props: &str) -> Node {
     let beasts = memo(move || game.with(|g| g.bestiary()));
     // The shelf of the bestiary shown: all, the friends, those met, those still to find.
     let shelf = use_state(koru_core::Shelf::All);
+    // "Read aloud" on: each species of the bestiary can be heard.
+    let reading = memo(move || game.with(|g| g.settings.read_aloud));
     // The settings screen changes with the settings only, not at every step.
     let settings = memo(move || game.with(|g| g.settings.clone()));
 
@@ -1299,7 +1301,7 @@ pub fn play(props: &str) -> Node {
                     ),
                 )
                 // "Look for it": one tap walks to where a species lives, then the world shows.
-                .child(ul().class("gbest").html_dyn(move || beasts.with(|b| bestiary(b, shelf.get(), t, gl))).on_click(move |_e| {
+                .child(ul().class("gbest").html_dyn(move || beasts.with(|b| bestiary(b, shelf.get(), reading.get(), t, gl))).on_click(move |_e| {
                     #[cfg(target_arch = "wasm32")]
                     {
                         let seek = _e
@@ -1310,6 +1312,21 @@ pub fn play(props: &str) -> Node {
                             .and_then(|el| el.get_attribute("data-seek"))
                             .and_then(|i| i.parse::<usize>().ok())
                             .and_then(|i| koru_core::SpeciesId::ALL.get(i).copied());
+                        // « 🔊 Écouter »: who it is and where it lives, in the voice of the game.
+                        let hear = _e
+                            .raw()
+                            .target()
+                            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                            .and_then(|el| el.closest("[data-listen]").ok().flatten())
+                            .and_then(|el| el.get_attribute("data-listen"))
+                            .and_then(|i| i.parse::<usize>().ok());
+                        if let Some(i) = hear {
+                            let said = beasts.with(|b| b.get(i).map(|e| text::beast_spoken(e, gl)));
+                            let rate = game.with(|g| g.settings.speech_rate());
+                            if let Some(said) = said {
+                                crate::client::speak(&said, text::speech_lang(gl), rate);
+                            }
+                        }
                         if let Some(species) = seek
                             && tap(Command::Seek { species })
                             && let Some(stage) = crate::client::document().query_selector(".gstage").ok().flatten()
@@ -1622,6 +1639,7 @@ fn card<F: Fn(Command) -> bool + Copy + 'static>(
 fn bestiary(
     entries: &[koru_core::game::BestiaryEntry],
     shelf: koru_core::Shelf,
+    listen: bool,
     t: &crate::i18n::Texts,
     gl: GameLang,
 ) -> String {
@@ -1671,10 +1689,21 @@ fn bestiary(
         // Where to find it, the silhouettes too: a reason to go and look, and one tap to
         // go there.
         let mut habitat = text::habitat(e.species, gl);
+        let mut buttons = String::new();
         if !e.befriended {
-            habitat = format!(
-                r#"{habitat}</p><p class="gbeast__go"><button type="button" class="gmini gbeast__seek" data-seek="{i}" aria-label="{seek} · {name}">{seek}</button>"#
-            );
+            buttons.push_str(&format!(
+                r#"<button type="button" class="gmini gbeast__seek" data-seek="{i}" aria-label="{seek} · {name}">{seek}</button>"#
+            ));
+        }
+        // "Read aloud": hear who it is and where it lives.
+        if listen {
+            let hear = text::ui("listen", gl);
+            buttons.push_str(&format!(
+                r#"<button type="button" class="gmini gbeast__listen" data-listen="{i}" aria-label="{hear} · {name}">{hear}</button>"#
+            ));
+        }
+        if !buttons.is_empty() {
+            habitat = format!(r#"{habitat}</p><p class="gbeast__go">{buttons}"#);
         }
         html.push_str(&format!(
             r#"<li class="{class}"><span class="gbeast__art" aria-hidden="true">{}</span><p class="gname"><strong>{name}</strong></p><p class="gbeast__badges">{badges}</p><p class="gbeast__story">{story}</p><p class="gbeast__where">{habitat}</p></li>"#,
