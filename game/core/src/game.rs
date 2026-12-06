@@ -60,6 +60,11 @@ pub enum Catch {
     Bite,
 }
 
+/// The showers: from `RAIN_FROM` to `RAIN_TO` of every `RAIN_EVERY` decimetres walked.
+pub const RAIN_EVERY: u32 = 15_000;
+pub const RAIN_FROM: u32 = 11_000;
+pub const RAIN_TO: u32 = 14_000;
+
 /// How far to walk (decimetres) before fishing again: the fish of a spot are shy.
 pub const FISH_AGAIN: i32 = 300;
 
@@ -428,6 +433,11 @@ pub enum Event {
         quest: QuestId,
     },
     SettingsChanged,
+    /// It starts raining (`rain`), or stops: the creatures of the water come out under
+    /// the rain.
+    Weather {
+        rain: bool,
+    },
     /// The player walked to a point of the open world (decimetres).
     Walked {
         x: i32,
@@ -676,6 +686,10 @@ pub struct Game {
     /// Coins, earned in battles and quests and by selling, spent at the merchants'.
     #[serde(default)]
     pub coins: u32,
+    /// How far the player has walked, in all (decimetres): the showers come with the
+    /// way covered (see [`Game::raining`]).
+    #[serde(default)]
+    pub walked: u32,
     /// The merchant whose shop is open (talking to them opens it): while it is, the
     /// buttons are only what they sell, and a way out. Walking away closes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -773,6 +787,7 @@ impl Game {
             spared: None,
             mount: crate::data::Mount::Horse,
             coins: 0,
+            walked: 0,
             shop: None,
             travel: false,
             around: false,
@@ -810,6 +825,21 @@ impl Game {
                 ]
             };
             let table = crate::kin::wild_table(region.place);
+            // Under the rain, those of the water come out (where there are some).
+            let wet: Vec<_> = table
+                .iter()
+                .copied()
+                .filter(|t| {
+                    let d = t.0.def();
+                    d.element == crate::data::Element::Water
+                        || d.second == Some(crate::data::Element::Water)
+                })
+                .collect();
+            let table = if self.raining() && !wet.is_empty() && self.rng.chance(0.5) {
+                wet
+            } else {
+                table.to_vec()
+            };
             let total: u32 = table.iter().map(|t| t.3).sum();
             while !table.is_empty()
                 && self
@@ -899,7 +929,12 @@ impl Game {
                 continue;
             };
             let elements = biome.elements();
-            let element = elements[usize::from(self.rng.chance(0.5))];
+            // Under the rain, the creatures of the water come out.
+            let element = if self.raining() && self.rng.chance(0.4) {
+                crate::data::Element::Water
+            } else {
+                elements[usize::from(self.rng.chance(0.5))]
+            };
             let Some(species) = self.pick_species(element, false) else {
                 continue;
             };
@@ -972,8 +1007,18 @@ impl Game {
 
     /// Moves the player, and tells when a new region is reached.
     fn walk_to(&mut self, to: Point, events: &mut Vec<Event>) {
+        let was_raining = self.raining();
+        self.walked = self
+            .walked
+            .saturating_add(world::distance(self.position, to).unsigned_abs());
         self.position = to;
         events.push(Event::Walked { x: to[0], z: to[1] });
+        // A shower comes, or goes (under the sky: the cave stays dry).
+        if self.raining() != was_raining && !self.in_cave() {
+            events.push(Event::Weather {
+                rain: self.raining(),
+            });
+        }
         // In the wild lands, the place stays the last one of the valley.
         if !world::in_valley(to) {
             self.wander();
@@ -988,6 +1033,16 @@ impl Game {
                 first_time,
             });
         }
+    }
+
+    /// Whether it rains: a shower for 300 m of every 1.5 km walked, out of the cave.
+    /// The creatures of the water come out more, and bite more at the line.
+    pub fn raining(&self) -> bool {
+        (RAIN_FROM..RAIN_TO).contains(&(self.walked % RAIN_EVERY)) && !self.in_cave()
+    }
+
+    fn in_cave(&self) -> bool {
+        world::in_valley(self.position) && self.place == PlaceId::Cave
     }
 
     /// A point on the way to `target`, `gap` decimetres before it.
@@ -1176,7 +1231,9 @@ impl Game {
         }
         self.fished_at = Some(self.position);
         let roll = self.rng.unit();
-        let bite = if roll < 0.3 {
+        // Under the rain, they bite more.
+        let bite_chance = if self.raining() { 0.45 } else { 0.3 };
+        let bite = if roll < bite_chance {
             self.pick_species(crate::data::Element::Water, false)
         } else {
             None
@@ -4932,6 +4989,61 @@ mod tests {
     }
 
     #[test]
+    fn showers_come_with_the_way_walked_and_bring_the_water_out() {
+        use crate::text::{Lang, describe, spoken};
+        let mut game = Game::new(5);
+        assert!(!game.raining());
+        // Just before a shower: one more step, and it rains (said, and read aloud).
+        game.walked = RAIN_FROM - 5;
+        let [x, z] = game.position;
+        let events = game.apply(Command::Walk { x: x + 30, z }).unwrap();
+        assert!(game.raining());
+        assert!(
+            events.contains(&Event::Weather { rain: true }),
+            "{events:?}"
+        );
+        let line = describe(&Event::Weather { rain: true }, Lang::Fr);
+        assert!(line.starts_with("🌧 Il se met à pleuvoir\u{a0}:"), "{line}");
+        assert!(spoken(&events, Lang::En).contains("It starts to rain"));
+        // Walking on under the rain: nothing more is said.
+        let events = game.apply(Command::Walk { x, z }).unwrap();
+        assert!(!events.iter().any(|e| matches!(e, Event::Weather { .. })));
+        // The end of the shower.
+        game.walked = RAIN_TO - 5;
+        let events = game.apply(Command::Walk { x: x + 30, z }).unwrap();
+        assert!(!game.raining());
+        assert!(events.contains(&Event::Weather { rain: false }));
+        // The cave stays dry.
+        game.walked = RAIN_FROM + 10;
+        game.position = world::region(PlaceId::Cave).center;
+        game.place = PlaceId::Cave;
+        assert!(!game.raining());
+        // Under the rain, the creatures of the water come out more in the wild lands.
+        let water = |rain: bool| {
+            let mut count = 0;
+            for seed in 0..30 {
+                let mut g = Game::new(seed);
+                g.walked = if rain { RAIN_FROM + 10 } else { 0 };
+                g.position = [9000, 9000];
+                g.wander();
+                count += g
+                    .wilds
+                    .iter()
+                    .filter(|w| !world::in_valley(w.at))
+                    .filter(|w| {
+                        let d = w.species.def();
+                        d.element == crate::data::Element::Water
+                            || d.second == Some(crate::data::Element::Water)
+                    })
+                    .count();
+            }
+            count
+        };
+        let (dry, wet) = (water(false), water(true));
+        assert!(wet > dry + 10, "dry {dry}, wet {wet}");
+    }
+
+    #[test]
     fn one_can_fish_by_the_water_and_see_what_bites() {
         // Not at the camp, nor in the meadow: no water there.
         let mut game = Game::new(3);
@@ -6174,10 +6286,10 @@ mod tests {
     #[test]
     fn the_wild_lands_have_no_end_and_are_full_of_life() {
         let mut game = Game::new(5);
-        // Far beyond the valley, step by step.
-        let mut z = game.position[1];
+        // Far beyond the valley, step by step (from wherever a creature on the way left
+        // the player).
         for _ in 0..40 {
-            z -= 400;
+            let z = game.position[1] - 400;
             stroll(&mut game, 0, z);
         }
         assert!(!world::in_valley(game.position));

@@ -484,6 +484,8 @@ impl Director {
             .collect();
         if self.avatar.key.is_empty() {
             self.avatar = Actor::new("avatar".to_owned(), stage.player);
+            // A game opened under the rain: it is already raining.
+            self.rain = if stage.rain { 1.0 } else { 0.0 };
         }
         // A jump far away (a saved game is loaded): everyone is there at once, the camera
         // too, and the land around is made again.
@@ -710,12 +712,14 @@ impl Director {
         // play, from late morning to a golden evening and back, never night.
         self.day = ((t / DAY_MINUTE) as u64 + u64::from(DAY_START))
             .rem_euclid(u64::from(crate::open::DAY_STEPS)) as u8;
-        // Now and then a shower, under the sky (the cave stays dry).
-        self.rain = if stage.place == PlaceId::Cave {
-            0.0
+        // A shower when the game says so: it comes and goes gently (the cave stays dry).
+        let wet = if stage.rain && stage.place != PlaceId::Cave {
+            1.0
         } else {
-            crate::open::shower(t)
+            0.0
         };
+        let edge = dt / crate::open::SHOWER_EDGE;
+        self.rain += (wet - self.rain).clamp(-edge, edge);
         let target = crate::open::rainy(
             crate::open::environment_at(stage.place, self.day),
             self.rain,
@@ -1936,64 +1940,63 @@ mod tests {
     }
 
     #[test]
-    fn now_and_then_a_shower_greys_the_sky_and_falls_around() {
-        use crate::open::{SHOWER_EVERY, SHOWER_LENGTH, SHOWER_START, shower};
-        // A shower every nine minutes, two minutes long, coming and going gently.
-        assert_eq!(shower(0.0), 0.0);
-        let middle = SHOWER_START + SHOWER_LENGTH / 2.0;
-        assert_eq!(shower(middle), 1.0);
-        assert!(shower(SHOWER_START + 5.0) > 0.0 && shower(SHOWER_START + 5.0) < 0.5);
-        assert_eq!(shower(middle + SHOWER_EVERY), 1.0);
-        let wet = (0..540).filter(|s| shower(f64::from(*s)) > 0.0).count();
-        assert!((100..=125).contains(&wet), "{wet}");
-        // The sky under the rain is a model too.
-        assert!(
-            model("sky:Meadow:dome:18:r4").is_some() && model("sky:Meadow:dome:18:rx").is_none()
-        );
+    fn under_the_rain_the_sky_greys_and_drops_fall_around() {
+        use koru_core::game::{RAIN_EVERY, RAIN_FROM};
+        // The sky under the rain is a model too, and so is the rain.
+        assert!(model("sky:Meadow:dome:18:r4").is_some());
+        assert!(model("sky:Meadow:dome:18:rx").is_none());
         assert_eq!(model("rain").unwrap().parts[0].anim, Anim::Fall);
-        let draws_at = |game: &Game, seconds: f64| {
-            let mut d = Director::new();
-            d.show(game, Vec::new(), 0.0);
-            d.step(seconds, 0.1, 0.6);
-            // The light settles.
-            for i in 1..40 {
-                d.step(seconds + f64::from(i) * 0.1, 0.1, 0.6);
-            }
+        let look = |d: &Director| {
             let keys: Vec<String> = d.draws().into_iter().map(|x| x.key).collect();
             (keys, d.env.sky_top)
         };
-        let game = Game::new(1);
-        let (dry, dry_sky) = draws_at(&game, 60.0);
+        let settle = |d: &mut Director, from: f64, seconds: u32| {
+            for i in 0..seconds * 10 {
+                d.step(from + f64::from(i) * 0.1, 0.1, 0.6);
+            }
+        };
+        let dry = Game::new(1);
+        let mut wet = dry.clone();
+        wet.walked = RAIN_FROM + 10;
+        assert!(wet.raining() && !dry.raining());
+        assert_eq!(RAIN_EVERY, 15_000);
+        // Dry: no rain, a blue sky.
+        let mut d = Director::new();
+        d.show(&dry, Vec::new(), 0.0);
+        settle(&mut d, 0.0, 3);
+        let (keys, dry_sky) = look(&d);
         assert!(
-            !dry.iter().any(|k| k == "rain" || k.ends_with(":r4")),
-            "{dry:?}"
+            !keys.iter().any(|k| k == "rain" || k.ends_with(":r4")),
+            "{keys:?}"
         );
-        let (wet, wet_sky) = draws_at(&game, middle);
-        assert!(wet.iter().any(|k| k == "rain"), "{wet:?}");
+        // The game says it rains: the shower comes over twenty seconds.
+        d.show(&wet, Vec::new(), 3.0);
+        settle(&mut d, 3.0, 5);
+        assert!(d.rain > 0.1 && d.rain < 0.5, "{}", d.rain);
+        settle(&mut d, 8.0, 25);
+        assert_eq!(d.rain, 1.0);
+        let (keys, wet_sky) = look(&d);
+        assert!(keys.iter().any(|k| k == "rain"), "{keys:?}");
         assert!(
-            wet.iter()
-                .any(|k| k.starts_with("sky:") && k.ends_with(":r4")),
-            "{wet:?}"
+            keys.iter()
+                .any(|k| k.starts_with("sky:") && k.ends_with(":r4"))
         );
         let grey = |c: [f32; 4]| (c[2] - c[0]).abs();
         assert!(grey(wet_sky) < grey(dry_sky), "{wet_sky:?} {dry_sky:?}");
+        // A game opened under the rain: it rains at once.
+        let mut d = Director::new();
+        d.show(&wet, Vec::new(), 0.0);
+        settle(&mut d, 0.0, 1);
+        assert!(look(&d).0.iter().any(|k| k == "rain"));
         // Calm mode: the sky greys, nothing flickers down.
-        let mut calm = Game::new(1);
+        let mut calm = wet.clone();
         calm.settings.reduce_motion = true;
-        let (still, _) = draws_at(&calm, middle);
-        assert!(!still.iter().any(|k| k == "rain"));
-        assert!(still.iter().any(|k| k.ends_with(":r4")));
-        // Under the ground, never.
-        let mut cave = Game::new(1);
-        cave.place = PlaceId::Cave;
-        cave.position = koru_core::world::region(PlaceId::Cave).center;
-        let (dry_cave, _) = draws_at(&cave, middle);
-        assert!(
-            !dry_cave
-                .iter()
-                .any(|k| k == "rain" || (k.starts_with("sky:") && k.contains(":r"))),
-            "{dry_cave:?}"
-        );
+        let mut d = Director::new();
+        d.show(&calm, Vec::new(), 0.0);
+        settle(&mut d, 0.0, 1);
+        let (keys, _) = look(&d);
+        assert!(!keys.iter().any(|k| k == "rain"));
+        assert!(keys.iter().any(|k| k.ends_with(":r4")));
     }
 
     #[test]
