@@ -335,6 +335,8 @@ pub struct Director {
     /// A creature of the team evolving: its place, its form before, and when it began.
     evolving: Option<(usize, String, f64)>,
     calm: bool,
+    /// How the joystick reads the hand (the player's "joystick" setting).
+    stick: koru_core::Stick,
     /// How much scenery to show (the player's "scenery detail").
     detail: koru_core::Detail,
     now: f64,
@@ -397,6 +399,7 @@ impl Director {
             evolving: None,
             camera_moving: false,
             calm: false,
+            stick: koru_core::Stick::Free,
             now: 0.0,
             grass: None,
             detail: koru_core::Detail::Rich,
@@ -469,6 +472,7 @@ impl Director {
     /// The game as it is now, and the effects of the last tap, at `now` (seconds).
     pub fn show(&mut self, game: &Game, effects: Vec<Effect>, now: f64) {
         self.calm = game.settings.reduce_motion;
+        self.stick = game.settings.stick;
         self.detail = game.settings.detail;
         let stage = open_stage(game);
         // The team: the same creatures, in the same order.
@@ -784,7 +788,8 @@ impl Director {
             let speed = (1.2 + 3.0 * push)
                 * if self.swimming { 0.6 } else { 1.0 }
                 * self.mount().map_or(1.0, |m| m.speed());
-            let k = 1.0 - (-dt * 8.0).exp();
+            // Steady: turns more slowly, so a trembling hand does not make it zigzag.
+            let k = 1.0 - (-dt * self.stick.turn_rate()).exp();
             for (v, w) in self.velocity.iter_mut().zip(dir) {
                 *v += (w * speed - *v) * k;
             }
@@ -1041,7 +1046,10 @@ impl Director {
     /// The joystick (or the arrow keys) as it is held now: `(x, y)` from −1 to 1, right
     /// and up on the screen; `(0, 0)` when let go. Engines send it whenever it changes;
     /// the character then walks every frame (and `steer` tells the game where it is).
+    /// Read as the player's "joystick" setting says: steady, small moves are ignored; on
+    /// eight directions, the nearest one.
     pub fn drive(&mut self, x: f32, y: f32) {
+        let (x, y) = self.stick.shape(x, y);
         self.drive = [x.clamp(-1.0, 1.0), y.clamp(-1.0, 1.0)];
     }
 
@@ -1716,6 +1724,7 @@ impl Director {
     /// times a second while the stick is held.
     pub fn steer(&self, x: f32, y: f32) -> Option<Command> {
         let stage = self.stage.as_ref()?;
+        let (x, y) = self.stick.shape(x, y);
         let push = (x * x + y * y).sqrt();
         if stage.battle.is_some() || push < 0.2 {
             return None;
@@ -2109,6 +2118,57 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_steady_joystick_ignores_a_trembling_hand_and_walks_straight() {
+        let walk = |stick: koru_core::Stick, push: &dyn Fn(usize) -> (f32, f32)| {
+            let mut game = Game::new(9);
+            game.settings.stick = stick;
+            let mut d = Director::new();
+            d.show(&game, Vec::new(), 0.0);
+            let mut now = 0.0;
+            for _ in 0..30 {
+                now += 0.1;
+                d.step(now, 0.1, 0.6);
+            }
+            let start = d.avatar.at;
+            let mut xs = Vec::new();
+            for i in 0..120 {
+                let (x, y) = push(i);
+                d.drive(x, y);
+                now += 1.0 / 60.0;
+                d.step(now, 1.0 / 60.0, 0.6);
+                xs.push(d.velocity[0]);
+            }
+            (sub(d.avatar.at, start), xs)
+        };
+        // A small shake around the middle: free, the character wanders; steady, it stays.
+        let shake = |i: usize| {
+            if i.is_multiple_of(2) {
+                (0.22, 0.1)
+            } else {
+                (-0.1, -0.22)
+            }
+        };
+        let (moved, _) = walk(koru_core::Stick::Free, &shake);
+        assert!(moved[0].hypot(moved[2]) > 0.05, "{moved:?}");
+        let (moved, _) = walk(koru_core::Stick::Steady, &shake);
+        assert!(moved[0].hypot(moved[2]) < 0.01, "{moved:?}");
+        // Pushed up, trembling sideways: steady sways less; on eight directions, straight.
+        let wobble = |i: usize| (if (i / 4).is_multiple_of(2) { 0.3 } else { -0.3 }, 0.9);
+        let sway = |xs: &[f32]| xs[30..].iter().fold(0f32, |m, x| m.max(x.abs()));
+        let (_, free) = walk(koru_core::Stick::Free, &wobble);
+        let (_, steady) = walk(koru_core::Stick::Steady, &wobble);
+        let (ahead, eight) = walk(koru_core::Stick::Eight, &wobble);
+        assert!(
+            sway(&steady) < sway(&free) * 0.7,
+            "{} {}",
+            sway(&steady),
+            sway(&free)
+        );
+        assert!(sway(&eight) < 0.01, "{}", sway(&eight));
+        assert!(ahead[2] > 2.0, "{ahead:?}");
     }
 
     #[test]

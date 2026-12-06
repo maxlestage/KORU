@@ -595,7 +595,7 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Le prototype jouable",
-                "Le jeu a ses réglages d'accessibilité, rangés en quatre sections titrées\u{a0}: main qui joue, balayage au contacteur (automatique ou pas à pas, à l'écran ou avec un contacteur branché qui tape Espace ou Entrée, et ses réglages toujours à portée), boutons agrandis jusqu'à 200\u{a0}%, appuis répétés ignorés, lecture à voix haute, rappel de pause, contraste élevé et repère vif sur le bord oublié de l'écran. Une vente, un achat ou un combat quitté par erreur s'annule d'un appui, et la partie s'enregistre toute seule.",
+                "Le jeu a ses réglages d'accessibilité, rangés en quatre sections titrées\u{a0}: main qui joue, balayage au contacteur (automatique ou pas à pas, à l'écran ou avec un contacteur branché qui tape Espace ou Entrée, et ses réglages toujours à portée), boutons agrandis jusqu'à 200\u{a0}%, appuis répétés ignorés, joystick stable ou sur 8 directions pour une main qui tremble, lecture à voix haute, rappel de pause, contraste élevé et repère vif sur le bord oublié de l'écran. Une vente, un achat ou un combat quitté par erreur s'annule d'un appui, et la partie s'enregistre toute seule.",
             ),
             (
                 "Nous signaler un problème",
@@ -1046,7 +1046,7 @@ pub static EN: Texts = Texts {
             ),
             (
                 "The playable prototype",
-                "The game has its own accessibility settings, sorted into four titled sections: playing hand, switch scanning (automatic or step by step, on screen or with a plugged-in switch that types Space or Enter, its settings always within reach), buttons enlarged up to 200%, repeated taps ignored, read aloud, break reminder, high contrast and a bright marker on the overlooked edge of the screen. A sale, a purchase or a battle left by mistake is undone in one tap, and the game saves itself.",
+                "The game has its own accessibility settings, sorted into four titled sections: playing hand, switch scanning (automatic or step by step, on screen or with a plugged-in switch that types Space or Enter, its settings always within reach), buttons enlarged up to 200%, repeated taps ignored, a steady or eight-direction joystick for a hand that trembles, read aloud, break reminder, high contrast and a bright marker on the overlooked edge of the screen. A sale, a purchase or a battle left by mistake is undone in one tap, and the game saves itself.",
             ),
             (
                 "Report a problem",
@@ -1512,7 +1512,7 @@ pub static ES: Texts = Texts {
             ),
             (
                 "El prototipo jugable",
-                "El juego tiene sus propios ajustes de accesibilidad, ordenados en cuatro secciones con título: mano que juega, barrido con pulsador (automático o paso a paso, en pantalla o con un pulsador conectado que teclea Espacio o Intro, y sus ajustes siempre a mano), botones ampliados hasta el 200\u{a0}%, toques repetidos ignorados, lectura en voz alta, aviso de pausa, alto contraste y una marca viva en el borde olvidado de la pantalla. Una venta, una compra o un combate dejado por error se deshace en un toque, y la partida se guarda sola.",
+                "El juego tiene sus propios ajustes de accesibilidad, ordenados en cuatro secciones con título: mano que juega, barrido con pulsador (automático o paso a paso, en pantalla o con un pulsador conectado que teclea Espacio o Intro, y sus ajustes siempre a mano), botones ampliados hasta el 200\u{a0}%, toques repetidos ignorados, joystick estable o de 8 direcciones para una mano que tiembla, lectura en voz alta, aviso de pausa, alto contraste y una marca viva en el borde olvidado de la pantalla. Una venta, una compra o un combate dejado por error se deshace en un toque, y la partida se guarda sola.",
             ),
             (
                 "Informar de un problema",

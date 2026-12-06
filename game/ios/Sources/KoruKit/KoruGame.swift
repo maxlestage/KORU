@@ -147,6 +147,23 @@ public struct KoruSettings: Codable, Equatable, Sendable {
     /// "Edge marker": a bright band along the "left" or "right" edge of the screen, the
     /// side that tends to be overlooked ("off": none).
     public var edgeMark: String?
+    /// "Joystick": "free", "steady" (small involuntary moves ignored, smoother turns) or
+    /// "eight" (steady, on eight directions only).
+    public var stick: String?
+
+    /// The joystick as the game reads it (the same rule as `Stick::shape` in Rust): x, y
+    /// from -1 to 1 (right, up); (0, 0) inside the dead zone; on eight directions, the
+    /// nearest one, keeping how far it is pushed.
+    public func shapeStick(x: Double, y: Double) -> (x: Double, y: Double) {
+        let mode = stick ?? "free"
+        let push = (x * x + y * y).squareRoot()
+        if push < (mode == "free" ? 0.15 : 0.35) { return (0, 0) }
+        guard mode == "eight" else { return (x, y) }
+        let step = Double.pi / 4
+        let angle = (atan2(y, x) / step).rounded() * step
+        let length = min(push, 1)
+        return (cos(angle) * length, sin(angle) * length)
+    }
 
     /// Whether a tap on a button of the game plays, `sinceMs` after the last one that
     /// played (the same rule as `Settings::counts_tap` in Rust).

@@ -30,6 +30,15 @@ final class KoruKitTests: XCTestCase {
         XCTAssertTrue(settings.countsTap(sinceMs: 600))
         // No band along an edge until it is asked for.
         XCTAssertEqual(settings.edgeMark, "off")
+        // The joystick reads the hand as it is, until "steady" or "eight" is chosen.
+        XCTAssertEqual(settings.stick, "free")
+        XCTAssertEqual(settings.shapeStick(x: 0.2, y: 0).x, 0.2)
+        settings.stick = "steady"
+        XCTAssertEqual(settings.shapeStick(x: 0.2, y: 0).x, 0)
+        settings.stick = "eight"
+        let diagonal = settings.shapeStick(x: 0.9, y: 0.3)
+        XCTAssertEqual(diagonal.x, 0.9, accuracy: 0.1)
+        XCTAssertEqual(diagonal.y, 0, accuracy: 0.001)
         XCTAssertEqual(after.speechLang, "fr-FR")
         XCTAssertTrue(after.actions.allSatisfy { !($0.spoken ?? "").isEmpty })
 
@@ -64,7 +73,7 @@ final class KoruKitTests: XCTestCase {
         let game = try KoruGame(seed: 7, language: "fr")
         let state = try game.state()
         let rows = try XCTUnwrap(state.settingsScreen)
-        XCTAssertEqual(rows.count, 15)
+        XCTAssertEqual(rows.count, 16)
         XCTAssertEqual(rows.first?.groupName, "Commandes")
         XCTAssertTrue(rows.allSatisfy { !$0.name.isEmpty && $0.choices.filter(\.selected).count == 1 })
         // Four sections, each once.

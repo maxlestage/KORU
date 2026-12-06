@@ -80,6 +80,56 @@ pub enum EdgeMark {
     Right,
 }
 
+/// How the joystick reads the hand: as it is, or steadier for a hand that trembles or
+/// stiffens (small moves ignored, turns smoothed), or on eight directions only (to walk
+/// straight without holding the stick exactly).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stick {
+    #[default]
+    Free,
+    Steady,
+    Eight,
+}
+
+impl Stick {
+    /// How far the joystick must be pushed before the character walks (0 to 1).
+    pub fn dead_zone(self) -> f32 {
+        match self {
+            Stick::Free => 0.15,
+            Stick::Steady | Stick::Eight => 0.35,
+        }
+    }
+
+    /// The joystick as the game reads it: `(x, y)` from −1 to 1 (right, up), `(0, 0)`
+    /// inside the dead zone; on eight directions, the nearest one, keeping how far it is
+    /// pushed.
+    pub fn shape(self, x: f32, y: f32) -> (f32, f32) {
+        let push = x.hypot(y);
+        if push < self.dead_zone() {
+            return (0.0, 0.0);
+        }
+        match self {
+            Stick::Eight => {
+                let step = std::f32::consts::FRAC_PI_4;
+                let a = (y.atan2(x) / step).round() * step;
+                let push = push.min(1.0);
+                (a.cos() * push, a.sin() * push)
+            }
+            _ => (x, y),
+        }
+    }
+
+    /// How quickly the character turns toward where the joystick points (per second):
+    /// slower when steady, so a trembling hand does not make it zigzag.
+    pub fn turn_rate(self) -> f32 {
+        match self {
+            Stick::Free => 8.0,
+            Stick::Steady | Stick::Eight => 3.0,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -115,6 +165,8 @@ pub struct Settings {
     pub repeat_ms: u16,
     /// A bright band along the left or right edge of the screen (or none).
     pub edge_mark: EdgeMark,
+    /// How the joystick reads the hand (see [`Stick`]).
+    pub stick: Stick,
 }
 
 /// How many characters there are to choose from.
@@ -146,6 +198,7 @@ impl Default for Settings {
             break_min: 0,
             repeat_ms: 0,
             edge_mark: EdgeMark::Off,
+            stick: Stick::Free,
         }
     }
 }
@@ -169,15 +222,17 @@ pub enum SettingKey {
     Breaks,
     Repeat,
     EdgeMark,
+    Stick,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 15] = [
+    pub const ALL: [SettingKey; 16] = [
         SettingKey::Hand,
         SettingKey::Scan,
         SettingKey::ScanSpeed,
         SettingKey::TargetScale,
         SettingKey::Repeat,
+        SettingKey::Stick,
         SettingKey::TextSpeed,
         SettingKey::ReadAloud,
         SettingKey::Breaks,
@@ -221,7 +276,9 @@ impl SettingKey {
     pub fn group(self) -> SettingGroup {
         use SettingKey as K;
         match self {
-            K::Hand | K::Scan | K::ScanSpeed | K::TargetScale | K::Repeat => SettingGroup::Controls,
+            K::Hand | K::Scan | K::ScanSpeed | K::TargetScale | K::Repeat | K::Stick => {
+                SettingGroup::Controls
+            }
             K::TextSpeed | K::ReadAloud | K::Breaks | K::Haptics => SettingGroup::Comfort,
             K::ReduceMotion | K::Detail | K::HighContrast | K::EdgeMark => SettingGroup::Display,
             K::Gentle | K::Character => SettingGroup::Game,
@@ -311,6 +368,10 @@ impl Settings {
                 .iter()
                 .map(|v| with(&|s| s.edge_mark = *v))
                 .collect(),
+            SettingKey::Stick => [Stick::Free, Stick::Steady, Stick::Eight]
+                .iter()
+                .map(|v| with(&|s| s.stick = *v))
+                .collect(),
             SettingKey::Character => (0..CHARACTERS)
                 .map(|v| with(&|s| s.character = v))
                 .collect(),
@@ -399,6 +460,41 @@ mod tests {
     }
 
     #[test]
+    fn the_joystick_can_be_steady_or_on_eight_directions() {
+        // Free by default, as before; old saves without it too.
+        assert_eq!(Settings::default().stick, Stick::Free);
+        let old: Settings = serde_json::from_str(r#"{"hand":"Left"}"#).unwrap();
+        assert_eq!(old.stick, Stick::Free);
+        assert_eq!(SettingKey::Stick.group(), SettingGroup::Controls);
+        let choices = Settings::default().choices(SettingKey::Stick);
+        let sticks: Vec<Stick> = choices.iter().map(|c| c.settings.stick).collect();
+        assert_eq!(sticks, [Stick::Free, Stick::Steady, Stick::Eight]);
+        let json = serde_json::to_string(&choices[2].settings).unwrap();
+        assert!(json.contains(r#""stick":"eight""#), "{json}");
+        let fr = crate::text::Lang::Fr;
+        assert_eq!(
+            crate::text::setting_value(SettingKey::Stick, &choices[1].settings, fr),
+            "Stable"
+        );
+        // Free: a small push walks. Steady: a trembling hand does not move.
+        assert_eq!(Stick::Free.shape(0.2, 0.1), (0.2, 0.1));
+        assert_eq!(Stick::Steady.shape(0.2, 0.1), (0.0, 0.0));
+        assert_eq!(Stick::Steady.shape(0.5, 0.3), (0.5, 0.3));
+        assert!(Stick::Steady.turn_rate() < Stick::Free.turn_rate());
+        // Eight directions: the nearest one, as far as it is pushed (at most 1).
+        let (x, y) = Stick::Eight.shape(0.9, 0.3);
+        assert!(
+            y.abs() < 1e-6 && (x - 0.9f32.hypot(0.3)).abs() < 1e-5,
+            "{x} {y}"
+        );
+        let (x, y) = Stick::Eight.shape(0.6, 0.5);
+        assert!((x - y).abs() < 1e-5 && x > 0.5, "a diagonal: {x} {y}");
+        let (x, y) = Stick::Eight.shape(-2.0, 0.1);
+        assert!((x + 1.0).abs() < 1e-5 && y.abs() < 1e-5, "{x} {y}");
+        assert_eq!(Stick::Eight.shape(0.1, 0.1), (0.0, 0.0));
+    }
+
+    #[test]
     fn the_settings_come_section_by_section() {
         // Each section once, in order, its settings side by side.
         let mut seen: Vec<SettingGroup> = Vec::new();
@@ -422,8 +518,8 @@ mod tests {
         let at = SettingKey::ALL
             .iter()
             .position(|k| *k == SettingKey::EdgeMark);
-        assert_eq!(at, Some(12));
-        assert_eq!(SettingKey::ALL[11], SettingKey::HighContrast);
+        assert_eq!(at, Some(13));
+        assert_eq!(SettingKey::ALL[12], SettingKey::HighContrast);
         let choices = Settings::default().choices(SettingKey::EdgeMark);
         let marks: Vec<EdgeMark> = choices.iter().map(|c| c.settings.edge_mark).collect();
         assert_eq!(marks, [EdgeMark::Off, EdgeMark::Left, EdgeMark::Right]);
