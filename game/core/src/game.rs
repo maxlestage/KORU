@@ -766,6 +766,13 @@ pub struct Journal {
     pub visited: BTreeSet<PlaceId>,
     pub calmed: u32,
     pub explorations: u32,
+    /// How many times the player fished, picked the garden, steeped a tea.
+    #[serde(default)]
+    pub fished: u32,
+    #[serde(default)]
+    pub harvested: u32,
+    #[serde(default)]
+    pub brewed: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1539,6 +1546,7 @@ impl Game {
             }
         }
         self.add_item(item, 1);
+        self.journal.brewed += 1;
         events.push(Event::Brewed { item });
         Ok(())
     }
@@ -1551,6 +1559,7 @@ impl Game {
         let (ripe, growing): (Vec<Plot>, Vec<Plot>) =
             self.garden.iter().partition(|p| p.ripe(walked));
         self.garden = growing;
+        self.journal.harvested += 1;
         for item in SEEDS {
             let count = ripe.iter().filter(|p| p.item == item).count() as u16 * HARVEST;
             if count > 0 {
@@ -1570,6 +1579,7 @@ impl Game {
             });
         }
         self.fished_at = Some(self.position);
+        self.journal.fished += 1;
         let roll = self.rng.unit();
         // Under the rain, they bite more.
         let bite_chance = if self.raining() { 0.45 } else { 0.3 };
@@ -3473,6 +3483,9 @@ impl Game {
                 Goal::Favors(n) => self.helped.len() >= n,
                 Goal::Duels(n) => self.duels_won.len() >= n,
                 Goal::Badges(n) => self.badges.len() >= n,
+                Goal::Fish => self.journal.fished > 0,
+                Goal::Harvest => self.journal.harvested > 0,
+                Goal::Brew => self.journal.brewed > 0,
             };
             if !done {
                 break;
@@ -5067,6 +5080,10 @@ mod tests {
         assert!(events.contains(&Event::QuestCompleted {
             quest: QuestId::HelpingHand
         }));
+        // Tea comes with the villages: a cup by the fire, once.
+        assert_eq!(game.quests.active(), Some(QuestId::WarmCup));
+        game.journal.brewed = 1;
+        game.apply(Command::Rest).unwrap();
         assert_eq!(game.quests.active(), Some(QuestId::FirstDuel));
         game.duels_won.insert(36);
         game.apply(Command::Rest).unwrap();
@@ -5091,7 +5108,22 @@ mod tests {
         let now = read(r#"{"done":10}"#);
         assert_eq!(read(&serde_json::to_string(&now).unwrap()), now);
         // The saves of the quests of the villages: the arenas' come in turn.
-        assert_eq!(read(r#"{"done":9,"list":2}"#).done, 9);
+        assert_eq!(read(r#"{"done":9,"list":3}"#).done, 9);
+        // The saves of the quests of the arenas: the quests of the camp and the water
+        // before their last one count as done, those after come in turn.
+        assert_eq!(
+            read(r#"{"done":3,"list":2}"#).active(),
+            Some(QuestId::FirstCatch)
+        );
+        assert_eq!(
+            read(r#"{"done":8,"list":2}"#).active(),
+            Some(QuestId::HelpingHand)
+        );
+        assert_eq!(
+            read(r#"{"done":9,"list":2}"#).active(),
+            Some(QuestId::WarmCup)
+        );
+        assert_eq!(read(r#"{"done":21,"list":2}"#).active(), None);
         assert_eq!(
             read(r#"{"done":17,"list":1}"#).active(),
             Some(QuestId::ArenaTrio)
@@ -6000,6 +6032,71 @@ mod tests {
         };
         let (plain, bright) = (rare(false), rare(true));
         assert!(bright > plain * 2, "plain {plain}, rainbow {bright}");
+    }
+
+    #[test]
+    fn the_quests_of_the_camp_and_the_water_show_fishing_the_garden_and_tea() {
+        use crate::quest::QUESTS;
+        use crate::text::{Lang, quest_goal};
+        let at = |id: QuestId| QUESTS.iter().position(|q| q.id == id).unwrap();
+        // Between the river and the first evolution: fish once.
+        assert_eq!(at(QuestId::FirstCatch), at(QuestId::RiverSong) + 1);
+        let mut game = Game::new(3);
+        game.quests.done = at(QuestId::FirstCatch);
+        assert!(quest_goal(QuestId::FirstCatch, Lang::Fr).contains("«\u{a0}Pêcher\u{a0}»"));
+        game.position = [400, 600];
+        let events = game.apply(Command::Fish).unwrap();
+        assert!(events.contains(&Event::QuestCompleted {
+            quest: QuestId::FirstCatch
+        }));
+        // Something may have bitten: back to the camp, in peace.
+        game.battle = None;
+        // Then the garden of the camp: plant, walk, pick.
+        game.quests.done = at(QuestId::GreenThumb);
+        game.position = [GARDEN[0], GARDEN[1] - 20];
+        game.garden.push(Plot {
+            item: ItemId::SweetBerry,
+            planted: game.walked,
+        });
+        game.walked += 100_000;
+        let events = game.apply(Command::Harvest).unwrap();
+        assert!(events.contains(&Event::QuestCompleted {
+            quest: QuestId::GreenThumb
+        }));
+        // With the villages, the fire of the camp: one tea.
+        assert_eq!(at(QuestId::WarmCup), at(QuestId::HelpingHand) + 1);
+        game.quests.done = at(QuestId::WarmCup);
+        game.position = FIRE;
+        // No berry left: the goal says where to find some.
+        game.inventory.clear();
+        let goal = |game: &Game| crate::text::quest_goal_now(game, QuestId::WarmCup, Lang::Fr);
+        assert!(
+            goal(&game).ends_with("achètes-en à un marchand."),
+            "{}",
+            goal(&game)
+        );
+        game.add_item(ItemId::SourBerry, 2);
+        assert_eq!(goal(&game), quest_goal(QuestId::WarmCup, Lang::Fr));
+        let tea = game
+            .actions()
+            .into_iter()
+            .find(|c| matches!(c, Command::Brew { .. }))
+            .unwrap();
+        let events = game.apply(tea).unwrap();
+        assert!(events.contains(&Event::QuestCompleted {
+            quest: QuestId::WarmCup
+        }));
+        assert_eq!(game.quests.active(), Some(QuestId::FirstDuel));
+        // Saved and read again: the counts stay.
+        let again = Game::load(&game.save()).unwrap();
+        assert_eq!(
+            (
+                again.journal.fished,
+                again.journal.harvested,
+                again.journal.brewed
+            ),
+            (1, 1, 1)
+        );
     }
 
     #[test]

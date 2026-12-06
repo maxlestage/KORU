@@ -15,6 +15,11 @@ pub enum QuestId {
     NightLights,
     WindRider,
     FullJournal,
+    /// What there is to do around the camp and by the water: fish, grow berries, steep
+    /// a tea (each shown once, in between the others).
+    FirstCatch,
+    GreenThumb,
+    WarmCup,
     /// The people of the villages: a favour, a duel, a favour in every village, a badge.
     HelpingHand,
     FirstDuel,
@@ -49,6 +54,12 @@ pub enum Goal {
     Duels(usize),
     /// Win this many arena badges.
     Badges(usize),
+    /// Fish once.
+    Fish,
+    /// Pick berries grown in the garden.
+    Harvest,
+    /// Steep a tea by the fire.
+    Brew,
 }
 
 pub struct QuestDef {
@@ -57,7 +68,7 @@ pub struct QuestDef {
     pub reward: &'static [(ItemId, u16)],
 }
 
-pub const QUESTS: [QuestDef; 21] = [
+pub const QUESTS: [QuestDef; 24] = [
     QuestDef {
         id: QuestId::FirstSteps,
         goal: Goal::Visit(PlaceId::Meadow),
@@ -74,9 +85,19 @@ pub const QUESTS: [QuestDef; 21] = [
         reward: &[(ItemId::SourBerry, 3)],
     },
     QuestDef {
+        id: QuestId::FirstCatch,
+        goal: Goal::Fish,
+        reward: &[(ItemId::SpicyBerry, 2)],
+    },
+    QuestDef {
         id: QuestId::GrowTogether,
         goal: Goal::Evolve,
         reward: &[(ItemId::GreatTea, 1)],
+    },
+    QuestDef {
+        id: QuestId::GreenThumb,
+        goal: Goal::Harvest,
+        reward: &[(ItemId::SweetBerry, 2), (ItemId::SourBerry, 2)],
     },
     QuestDef {
         id: QuestId::DeepCave,
@@ -102,6 +123,11 @@ pub const QUESTS: [QuestDef; 21] = [
         id: QuestId::HelpingHand,
         goal: Goal::Favors(1),
         reward: &[(ItemId::Tea, 3)],
+    },
+    QuestDef {
+        id: QuestId::WarmCup,
+        goal: Goal::Brew,
+        reward: &[(ItemId::GreatTea, 1), (ItemId::SpicyBerry, 2)],
     },
     QuestDef {
         id: QuestId::FirstDuel,
@@ -218,9 +244,35 @@ const VILLAGE_LIST: [QuestId; 19] = [
     QuestId::EveryFriend,
 ];
 
+/// The quests of the arenas, before those of the camp and the water: what `done`
+/// counted in the saves of list 2.
+const ARENA_LIST: [QuestId; 21] = [
+    QuestId::FirstSteps,
+    QuestId::NewFriend,
+    QuestId::RiverSong,
+    QuestId::GrowTogether,
+    QuestId::DeepCave,
+    QuestId::NightLights,
+    QuestId::WindRider,
+    QuestId::FullJournal,
+    QuestId::HelpingHand,
+    QuestId::FirstDuel,
+    QuestId::Journal12,
+    QuestId::Journal25,
+    QuestId::Journal50,
+    QuestId::GoodNeighbour,
+    QuestId::Journal100,
+    QuestId::FirstBadge,
+    QuestId::Journal200,
+    QuestId::ArenaTrio,
+    QuestId::Journal300,
+    QuestId::ArenaTour,
+    QuestId::EveryFriend,
+];
+
 /// The list of quests `done` counts in: 1 since the quests of the villages, 2 since
-/// those of the arenas.
-const LIST: u8 = 2;
+/// those of the arenas, 3 since those of the camp and the water.
+const LIST: u8 = 3;
 
 /// Where the player is in the quests.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -255,10 +307,10 @@ impl From<QuestsSave> for Quests {
         let done = if save.list >= LIST || save.done == 0 {
             save.done
         } else {
-            let old: &[QuestId] = if save.list == 0 {
-                &FIRST_LIST
-            } else {
-                &VILLAGE_LIST
+            let old: &[QuestId] = match save.list {
+                0 => &FIRST_LIST,
+                1 => &VILLAGE_LIST,
+                _ => &ARENA_LIST,
             };
             let last = old[save.done.min(old.len()) - 1];
             QUESTS

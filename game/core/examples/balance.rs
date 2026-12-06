@@ -99,6 +99,42 @@ fn choose(game: &Game, tap: usize) -> Command {
             }
         }
     }
+    // What there is to do by the water, at the garden and by the fire, as a player
+    // would once a quest shows it.
+    let quest = game.quests.active();
+    // The garden and the tea need berries: fishing brings some.
+    let berries: u16 = [ItemId::SweetBerry, ItemId::SourBerry, ItemId::SpicyBerry]
+        .map(|i| game.count(i))
+        .iter()
+        .sum();
+    let camp = matches!(quest, Some(QuestId::GreenThumb | QuestId::WarmCup));
+    for a in &actions {
+        let wanted = match a {
+            Command::Fish => quest == Some(QuestId::FirstCatch) || (camp && berries < 2),
+            Command::Harvest | Command::ToGarden | Command::Plant { .. } => {
+                quest == Some(QuestId::GreenThumb)
+            }
+            Command::Brew { .. } => quest == Some(QuestId::WarmCup),
+            _ => false,
+        };
+        if wanted {
+            return a.clone();
+        }
+    }
+    let to = match quest {
+        Some(QuestId::FirstCatch) => Some(PlaceId::River),
+        Some(QuestId::GreenThumb | QuestId::WarmCup) if berries < 2 => Some(PlaceId::River),
+        Some(QuestId::GreenThumb | QuestId::WarmCup) if game.place != PlaceId::Camp => {
+            Some(PlaceId::Camp)
+        }
+        _ => None,
+    };
+    if let Some(to) = to
+        && has(&Command::Go { to })
+        && tap.is_multiple_of(2)
+    {
+        return Command::Go { to };
+    }
     if has(&Command::Explore) && tap % 4 != 3 {
         return Command::Explore;
     }
@@ -114,6 +150,8 @@ fn main() {
     let games = 300;
     let mut kinds: std::collections::BTreeMap<String, u32> = Default::default();
     let mut places: std::collections::BTreeMap<String, u32> = Default::default();
+    // The quest each game stopped at: where players would wait longest.
+    let mut stops: std::collections::BTreeMap<String, u32> = Default::default();
     for seed in 0..games {
         let mut game = Game::new(seed);
         for tap in 0..900 {
@@ -130,12 +168,15 @@ fn main() {
             }
         }
         quests += game.quests.done;
+        *stops
+            .entry(format!("{:?}", game.quests.active()))
+            .or_default() += 1;
         friends += game.team.len() + game.refuge.len() - 1;
         levels += u32::from(game.team[0].level);
         evolved += game.team.iter().filter(|c| c.stage > 0).count();
     }
     let n = games as f64;
-    println!("{kinds:?}\n{places:?}");
+    println!("{kinds:?}\n{places:?}\nstopped at {stops:?}");
     println!("after 900 taps, on average:");
     println!(
         "  quests done      {:.1} / {}",
