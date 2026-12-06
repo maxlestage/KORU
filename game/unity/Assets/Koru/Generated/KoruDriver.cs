@@ -870,7 +870,7 @@ namespace Koru
             var refuge = state.refuge ?? new KoruCreatureDto[0];
             var beasts = state.bestiary ?? new KoruBeastDto[0];
             float row = u * 2.9f;
-            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + beasts.Length * u * 3.6f;
+            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + beasts.Length * u * 4.6f;
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
             float w = view.width - u * 0.6f;
             rosterScroll = GUI.BeginScrollView(view, rosterScroll, new Rect(0, 0, w, height));
@@ -896,7 +896,7 @@ namespace Koru
             y += u * 1.2f;
             foreach (var b in beasts)
             {
-                var r = new Rect(0, y, w, u * 3.4f);
+                var r = new Rect(0, y, w, u * 4.4f);
                 GUI.Box(r, GUIContent.none, panel);
                 if (b.seen) Portrait(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), b.key, b.stage);
                 else GUI.Label(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), "?", title);
@@ -906,8 +906,21 @@ namespace Koru
                 // What it is, then where to find it (the silhouettes too: a reason to go).
                 string about = (badge.Length > 0 ? badge + " — " : "") + b.story;
                 if (!string.IsNullOrEmpty(b.habitat)) about = about.Length > 0 ? about + "\n" + Plain(b.habitat) : Plain(b.habitat);
-                GUI.Label(new Rect(r.x + u * 2.3f, r.y + u * 0.8f, r.width - u * 2.5f, u * 2.5f), about, small);
-                y += u * 3.6f;
+                GUI.Label(new Rect(r.x + u * 2.3f, r.y + u * 0.8f, r.width - u * 2.5f, u * 2.4f), about, small);
+                // Not a friend yet: one tap walks to where it lives, back in the world.
+                if (!string.IsNullOrEmpty(b.seek_json))
+                {
+                    float sw = Mathf.Min(r.width - pad * 2, u * 4f);
+                    var seek = new Rect(left ? r.x + pad : r.xMax - pad - sw, r.y + u * 3.25f, sw, u * 1.05f);
+                    if (GUI.Button(seek, Plain(labels.seek ?? ""), button))
+                    {
+                        GUI.EndScrollView();
+                        if (Tap(b.seek_json)) roster = false;
+                        return;
+                    }
+                    HoldFill(seek);
+                }
+                y += u * 4.6f;
             }
             GUI.EndScrollView();
         }

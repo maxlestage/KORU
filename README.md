@@ -755,6 +755,13 @@ l'eau pour celles de l'eau (pêche, plongée, pluie) et sa rareté (« 🔎 Où 
 rivière, la grotte, le lac aux lucioles ; les lacs ; au bord de l'eau, et partout sous la
 pluie. »). Les rares sortent plus sous un arc-en-ciel, les légendaires très loin du camp
 ou en plongée. Sur le site, dans Unity et pour Swift (`KoruBeast.habitat`).
+Sous chaque créature qui n'est pas encore une amie, **« 🧭 Chercher »** (`Command::Seek`)
+y emmène d'un seul appui : au plus proche des lieux qui l'abritent ou des terres de son
+élément (cherchées cercle après cercle, tous les 100 m jusqu'à 4 km ; loin du camp pour
+une légendaire), puis le jeu revient au monde. « 🧭 En route vers la rivière, où l'on peut
+croiser une créature encore inconnue : ouvre l'œil ! » ; déjà sur place, il le dit. Moins
+d'exploration au joystick, pour une main qui se fatigue. Sur le site, dans Unity et pour
+Swift (`KoruBeast.seek`).
 
 ### Les créatures du joueur
 

@@ -82,6 +82,12 @@ pub const GARDEN_PLOTS: usize = 3;
 pub const GROW: u32 = 2_000;
 /// How many berries a ripe plant gives.
 pub const HARVEST: u16 = 3;
+/// How far a legendary creature lives from the camp (decimetres), in the wild lands.
+pub const LEGEND_FAR: i32 = 25_000;
+/// "Seek" looks for the lands of a species ring after ring, this far apart (decimetres),
+/// up to this far.
+pub const SEEK_STEP: i32 = 1_000;
+pub const SEEK_RANGE: i32 = 40_000;
 /// The fire of the camp, where berries steep into teas.
 pub const FIRE: Point = [18, 24];
 /// How near the fire (decimetres) the player can brew a tea.
@@ -195,6 +201,11 @@ pub enum Command {
     /// each kind for a great tea.
     Brew {
         item: ItemId,
+    },
+    /// From the bestiary: walk to the nearest spot where a species lives (see
+    /// [`habitat`]), one tap instead of a long search.
+    Seek {
+        species: SpeciesId,
     },
     /// Get on a horse, a bike, a motorbike or a quad to go faster (or change to another
     /// one): the team waits out of sight until the player gets off.
@@ -454,6 +465,14 @@ pub enum Event {
     /// Berries steeped by the fire of the camp: a tea (or a great tea) in the bag.
     Brewed {
         item: ItemId,
+    },
+    /// On the way to where a species lives: a place of the valley, or a land of the wild
+    /// (neither: the player is there already). `known`: seen before, so it is named.
+    Sought {
+        species: SpeciesId,
+        known: bool,
+        place: Option<PlaceId>,
+        biome: Option<world::Biome>,
     },
     Fished {
         catch: Catch,
@@ -1269,7 +1288,7 @@ impl Game {
     fn pick_species(&mut self, element: crate::data::Element, deep: bool) -> Option<SpeciesId> {
         // Of that element (first or second), weighted by rarity; legendary ones only deep
         // under the water, or very far from the camp.
-        let far = world::distance(self.position, world::region(PlaceId::Camp).center) > 25_000;
+        let far = world::distance(self.position, world::region(PlaceId::Camp).center) > LEGEND_FAR;
         // Under a rainbow, the rare ones three times as often.
         let rainbow = self.rainbow();
         let table: Vec<(SpeciesId, u32)> = SpeciesId::ALL
@@ -1360,6 +1379,75 @@ impl Game {
             planted: self.walked,
         });
         events.push(Event::Planted { item });
+        Ok(())
+    }
+
+    /// Walks to the nearest spot where `species` lives: a place of the valley that holds
+    /// it, or a land of its element beyond (a legendary one only far from the camp), the
+    /// nearest found ring after ring of 100 m, up to [`SEEK_RANGE`].
+    fn seek(&mut self, species: SpeciesId, events: &mut Vec<Event>) -> Result<(), GameError> {
+        if self.battle.is_some() {
+            return Err(GameError::NotNow);
+        }
+        let h = habitat(species);
+        let legendary = h.rarity == crate::data::Rarity::Legendary;
+        let camp = world::region(PlaceId::Camp).center;
+        let lives = |p: Point| {
+            if world::in_valley(p) {
+                h.places.contains(&world::region_at(p))
+            } else {
+                world::biome(p).is_some_and(|b| h.biomes.contains(&b))
+                    && (!legendary || world::distance(p, camp) > LEGEND_FAR)
+                    && crate::story::settlement_at(p).is_none()
+            }
+        };
+        let known = self.journal.seen.contains(&species);
+        let sought = |place, biome| Event::Sought {
+            species,
+            known,
+            place,
+            biome,
+        };
+        if lives(self.position) {
+            events.push(sought(None, None));
+            return Ok(());
+        }
+        // The places of the valley that hold it, a little inside each.
+        let mut best: Option<(i32, Point, Option<PlaceId>, Option<world::Biome>)> = h
+            .places
+            .iter()
+            .map(|p| {
+                let r = world::region(*p);
+                let at = self.before(r.center, r.radius / 2);
+                (world::distance(self.position, at), at, Some(*p), None)
+            })
+            .min_by_key(|c| c.0);
+        // The lands beyond, ring after ring, while nothing nearer is known.
+        for k in 1..=SEEK_RANGE / SEEK_STEP {
+            let radius = k * SEEK_STEP;
+            if best.as_ref().is_some_and(|b| b.0 <= radius) {
+                break;
+            }
+            let n = 8 * k;
+            let found = (0..n)
+                .map(|i| {
+                    let a = f64::from(i) / f64::from(n) * std::f64::consts::TAU;
+                    [
+                        self.position[0] + (a.cos() * f64::from(radius)) as i32,
+                        self.position[1] + (a.sin() * f64::from(radius)) as i32,
+                    ]
+                })
+                .find(|p| !world::in_valley(*p) && lives(*p));
+            if let Some(p) = found {
+                best = Some((radius, p, None, world::biome(p)));
+                break;
+            }
+        }
+        let Some((_, at, place, biome)) = best else {
+            return Err(GameError::NotNow);
+        };
+        events.push(sought(place, biome));
+        self.walk_to(at, events);
         Ok(())
     }
 
@@ -2490,6 +2578,7 @@ impl Game {
             Command::Plant { item } => self.plant(item, events)?,
             Command::Harvest => self.harvest(events)?,
             Command::Brew { item } => self.brew(item, events)?,
+            Command::Seek { species } => self.seek(species, events)?,
             Command::ToGarden => {
                 if !self.garden_ripe() || self.at_garden() || self.battle.is_some() {
                     return Err(GameError::NotNow);
@@ -3910,6 +3999,84 @@ pub fn habitat(species: SpeciesId) -> Habitat {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seeking_a_species_walks_to_where_it_lives() {
+        use crate::text::{Lang, action, describe};
+        // Ondo lives by the river, in the cave and at the lake: the nearest of them.
+        let mut game = Game::new(4);
+        let seek = Command::Seek {
+            species: SpeciesId::Ondo,
+        };
+        assert_eq!(action(&seek, &game, Lang::Fr), "🧭 Chercher");
+        let events = game.apply(seek.clone()).unwrap();
+        let Event::Sought {
+            place: Some(place),
+            known,
+            ..
+        } = events[0].clone()
+        else {
+            panic!("{events:?}");
+        };
+        assert!(habitat(SpeciesId::Ondo).places.contains(&place));
+        assert_eq!(world::region_at(game.position), place);
+        assert!(!known);
+        assert_eq!(
+            describe(&events[0], Lang::Fr),
+            format!(
+                "🧭 En route vers {}, où l'on peut croiser une créature encore inconnue\u{a0}: ouvre l'œil\u{a0}!",
+                crate::text::place(place, Lang::Fr).to_lowercase()
+            )
+        );
+        // There already: said, nothing walked.
+        let at = game.position;
+        let events = game.apply(seek).unwrap();
+        assert!(matches!(
+            events[..],
+            [Event::Sought {
+                place: None,
+                biome: None,
+                ..
+            }]
+        ));
+        assert_eq!(game.position, at);
+        assert!(describe(&events[0], Lang::En).starts_with("🧭 You are there already"));
+        // Fernu, of the plains and the forest: out of the valley, into one of them.
+        let mut game = Game::new(4);
+        game.journal.seen.insert(SpeciesId::Fernu);
+        let events = game
+            .apply(Command::Seek {
+                species: SpeciesId::Fernu,
+            })
+            .unwrap();
+        let biome = world::biome(game.position).expect("in the wild lands");
+        assert!(matches!(biome, world::Biome::Plains | world::Biome::Forest));
+        assert!(
+            matches!(events[0], Event::Sought { known: true, biome: Some(b), .. } if b == biome)
+        );
+        assert!(describe(&events[0], Lang::Es).contains("Fernu"));
+        assert!(
+            world::distance(world::region(PlaceId::Camp).center, game.position)
+                < SEEK_RANGE + 10_000
+        );
+        // Not in a battle.
+        let mut game = Game::new(4);
+        game.position = world::region(PlaceId::Meadow).center;
+        game.apply(Command::Explore).ok();
+        if game.battle.is_some() {
+            assert_eq!(
+                game.apply(Command::Seek {
+                    species: SpeciesId::Ondo
+                }),
+                Err(GameError::NotNow)
+            );
+        }
+        // Every species can be sought from the camp.
+        for s in SpeciesId::ALL.into_iter().step_by(7) {
+            let mut game = Game::new(4);
+            assert!(game.apply(Command::Seek { species: s }).is_ok(), "{s:?}");
+        }
+    }
 
     #[test]
     fn every_species_says_where_it_can_be_met() {

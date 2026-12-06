@@ -133,6 +133,8 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "element": if e.seen { text::kind(e.species, g.lang) } else { "?".into() },
             "story": if e.seen { text::species_story(e.species, g.lang) } else { "" },
             "habitat": text::habitat(e.species, g.lang),
+            // Not a friend yet: one tap walks to where it lives (`labels.seek`).
+            "seek_json": (!e.befriended).then(|| serde_json::to_string(&Command::Seek { species: e.species }).expect("commands serialize")),
             "seen": e.seen, "befriended": e.befriended, "owned": e.owned, "stage": e.best_stage,
         })).collect::<Vec<_>>(),
         "battle": game.battle.as_ref().map(|b| serde_json::json!({
@@ -360,7 +362,14 @@ mod tests {
             assert!(state["team"][0]["xp_next"].as_u64().unwrap() > 0);
             assert!(["♂", "♀", "⚥"].contains(&state["team"][0]["sex_symbol"].as_str().unwrap()));
             assert_eq!(state["bestiary"][1]["name"], "Créature inconnue");
-            // Where to find it, even unseen.
+            // Where to find it, even unseen, and one tap to go there.
+            assert_eq!(state["labels"]["seek"], "🧭 Chercher");
+            assert!(
+                state["bestiary"][1]["seek_json"]
+                    .as_str()
+                    .unwrap()
+                    .contains("\"seek\"")
+            );
             assert!(
                 state["bestiary"][1]["habitat"]
                     .as_str()

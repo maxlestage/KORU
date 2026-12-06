@@ -77,8 +77,7 @@ const BIG_MAP_CLOSE: &str = ".gbigmap .gbagpanel__head .gmini";
 const HOLD_CLICK: f64 = 500.0;
 /// "Hold duration": the buttons of the game that are held (the same as in the style).
 #[cfg(target_arch = "wasm32")]
-const HOLDABLE: &str =
-    ".gpad .gbtn, .gbagitem .gmini, .gcard__actions .gmini, .gchoose:not(.gchoose--next)";
+const HOLDABLE: &str = ".gpad .gbtn, .gbagitem .gmini, .gcard__actions .gmini, .gbeast__seek, .gchoose:not(.gchoose--next)";
 
 /// Gives the focus to an element at the next frame (in the browser only).
 fn focus_soon(selector: &'static str) {
@@ -1212,7 +1211,26 @@ pub fn play(props: &str) -> Node {
                         format!("{} ({known}/{})", t.play_bestiary, koru_core::SpeciesId::ALL.len())
                     })
                 }))
-                .child(ul().class("gbest").html_dyn(move || beasts.with(|b| bestiary(b, t, gl)))),
+                // "Look for it": one tap walks to where a species lives, then the world shows.
+                .child(ul().class("gbest").html_dyn(move || beasts.with(|b| bestiary(b, t, gl))).on_click(move |_e| {
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        let seek = _e
+                            .raw()
+                            .target()
+                            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                            .and_then(|el| el.closest("[data-seek]").ok().flatten())
+                            .and_then(|el| el.get_attribute("data-seek"))
+                            .and_then(|i| i.parse::<usize>().ok())
+                            .and_then(|i| koru_core::SpeciesId::ALL.get(i).copied());
+                        if let Some(species) = seek
+                            && tap(Command::Seek { species })
+                            && let Some(stage) = crate::client::document().query_selector(".gstage").ok().flatten()
+                        {
+                            stage.scroll_into_view();
+                        }
+                    }
+                })),
         )
         .child(
             section()
@@ -1520,7 +1538,8 @@ fn bestiary(
     gl: GameLang,
 ) -> String {
     let mut html = String::new();
-    for e in entries {
+    let seek = text::ui("seek", gl);
+    for (i, e) in entries.iter().enumerate() {
         let class = match (e.seen, e.befriended) {
             (_, true) => "gbeast is-friend",
             (true, false) => "gbeast is-seen",
@@ -1557,8 +1576,14 @@ fn bestiary(
         } else {
             ""
         };
-        // Where to find it, the silhouettes too: a reason to go and look.
-        let habitat = text::habitat(e.species, gl);
+        // Where to find it, the silhouettes too: a reason to go and look, and one tap to
+        // go there.
+        let mut habitat = text::habitat(e.species, gl);
+        if !e.befriended {
+            habitat = format!(
+                r#"{habitat}</p><p class="gbeast__go"><button type="button" class="gmini gbeast__seek" data-seek="{i}" aria-label="{seek} · {name}">{seek}</button>"#
+            );
+        }
         html.push_str(&format!(
             r#"<li class="{class}"><span class="gbeast__art" aria-hidden="true">{}</span><p class="gname"><strong>{name}</strong></p><p class="gbeast__badges">{badges}</p><p class="gbeast__story">{story}</p><p class="gbeast__where">{habitat}</p></li>"#,
             art(e.species, e.best_stage, "")

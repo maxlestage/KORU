@@ -48,6 +48,10 @@ final class KoruKitTests: XCTestCase {
         XCTAssertEqual(after.speechLang, "fr-FR")
         // Every species says where to find it, the unseen ones too.
         XCTAssertTrue(after.bestiary?.allSatisfy { ($0.habitat ?? "").hasPrefix("🔎 Où la trouver") } ?? false)
+        // One tap to go and look for one not befriended yet.
+        XCTAssertEqual(after.label("seek"), "🧭 Chercher")
+        let unknown = try XCTUnwrap(after.bestiary?.first { !$0.befriended })
+        XCTAssertEqual(unknown.seek?.type, "seek")
         XCTAssertTrue(after.actions.allSatisfy { !($0.spoken ?? "").isEmpty })
 
         let saved = game.save()
