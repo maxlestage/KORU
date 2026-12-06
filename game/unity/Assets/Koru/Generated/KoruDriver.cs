@@ -316,6 +316,20 @@ namespace Koru
             return between + w.Substring(w.IndexOf(' ') + 1);
         }
 
+        /// With "edge marker", a button whose thing is on the overlooked side (ahead,
+        /// beside or behind) gets the same bright band along that edge.
+        void SideMark(Rect at, KoruActionDto a)
+        {
+            string edge = state != null && state.settings != null ? state.settings.edge_mark : null;
+            if (a == null || !a.has_spot || (edge != "left" && edge != "right")) return;
+            int b = KoruNative.koru_view_bearing(a.east, a.north, CameraTurn(mapTurn));
+            bool onLeft = b >= 5 && b <= 7, onRight = b >= 1 && b <= 3;
+            if ((edge == "left" && !onLeft) || (edge == "right" && !onRight)) return;
+            var tex = Image(state.settings.high_contrast ? "edge_mark_contrast" : "edge_mark", 96);
+            float w = Mathf.Max(4f, at.height * 0.12f);
+            if (tex != null) GUI.DrawTexture(new Rect(edge == "left" ? at.x : at.xMax - w, at.y, w, at.height), tex, ScaleMode.StretchToFill);
+        }
+
         Texture2D bigMapTexture;
         KoruPlaceDto[] bigMapPlaces = new KoruPlaceDto[0];
         float bigMapTurn;
@@ -845,6 +859,7 @@ namespace Koru
                     Tap(actions[first + i].command_json);
                     break;
                 }
+                SideMark(at, actions[first + i]);
                 HoldFill(at);
                 by -= bh + pad * 0.5f;
             }

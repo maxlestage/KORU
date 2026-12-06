@@ -134,7 +134,7 @@ pub struct Texts {
     pub access_eyebrow: S,
     pub access_title: S,
     pub access_lead: S,
-    pub access: [(S, S); 20],
+    pub access: [(S, S); 21],
     pub access_more: S,
     pub hand_left: S,
     pub hand_right: S,
@@ -414,6 +414,10 @@ pub static FR: Texts = Texts {
         (
             "Tenir pour jouer",
             "Avec «\u{a0}Durée d'appui\u{a0}», un bouton ne joue que s'il est tenu un instant\u{a0}: un effleurement ou un spasme ne compte pas.",
+        ),
+        (
+            "De quel côté",
+            "Un bouton qui mène à une créature ou à une personne dit où elle est à l'écran («\u{a0}devant à gauche\u{a0}»), et la voix le dit aussi.",
         ),
     ],
     access_more: "Lire la déclaration d'accessibilité du site",
@@ -894,6 +898,10 @@ pub static EN: Texts = Texts {
             "Hold to play",
             "With \"Hold duration\", a button only plays when held for a moment: a brush or a spasm does not count.",
         ),
+        (
+            "Which side",
+            "A button that leads to a creature or a person says where it is on the screen (\"ahead, left\"), and the voice says it too.",
+        ),
     ],
     access_more: "Read the website's accessibility statement",
     hand_left: "Left hand",
@@ -1357,6 +1365,10 @@ pub static ES: Texts = Texts {
         (
             "Mantener para jugar",
             "Con «\u{a0}Duración de la pulsación\u{a0}», un botón solo juega si se mantiene un momento: un roce o un espasmo no cuenta.",
+        ),
+        (
+            "De qué lado",
+            "Un botón que lleva a una criatura o a una persona dice dónde está en la pantalla («\u{a0}delante a la izquierda\u{a0}»), y la voz también lo dice.",
         ),
     ],
     access_more: "Leer la declaración de accesibilidad del sitio",
