@@ -144,6 +144,9 @@ public struct KoruSettings: Codable, Equatable, Sendable {
     /// "Ignore repeated taps": a second tap on a button of the game sooner than this many
     /// milliseconds is not played (0: every tap plays).
     public var repeatMs: Int?
+    /// "Hold duration": a touch on a button of the game only plays when held this many
+    /// milliseconds (0: a simple tap plays), so a brush of the hand or a spasm does not.
+    public var holdMs: Int?
     /// "Edge marker": a bright band along the "left" or "right" edge of the screen, the
     /// side that tends to be overlooked ("off": none).
     public var edgeMark: String?
@@ -170,6 +173,14 @@ public struct KoruSettings: Codable, Equatable, Sendable {
     public func countsTap(sinceMs: Double) -> Bool {
         let repeatMs = Double(self.repeatMs ?? 0)
         return repeatMs == 0 || sinceMs < 0 || sinceMs >= repeatMs
+    }
+
+    /// Whether a touch on a button of the game plays, held `heldMs` from finger down to
+    /// finger up (the same rule as `Settings::counts_hold` in Rust). Keys and switches
+    /// are not touches: they always play.
+    public func countsHold(heldMs: Double) -> Bool {
+        let holdMs = Double(self.holdMs ?? 0)
+        return holdMs == 0 || heldMs >= holdMs
     }
 }
 

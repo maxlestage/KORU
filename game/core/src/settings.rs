@@ -163,6 +163,9 @@ pub struct Settings {
     /// "Ignore repeated taps": a second tap on a button of the game sooner than this
     /// (milliseconds, 0: never) is not played, for tremors or stiffness that tap twice.
     pub repeat_ms: u16,
+    /// "Hold duration": a button of the game only plays when held this long (milliseconds,
+    /// 0: a simple tap), so that a brush of the hand or a spasm does not play.
+    pub hold_ms: u16,
     /// A bright band along the left or right edge of the screen (or none).
     pub edge_mark: EdgeMark,
     /// How the joystick reads the hand (see [`Stick`]).
@@ -197,6 +200,7 @@ impl Default for Settings {
             read_aloud: false,
             break_min: 0,
             repeat_ms: 0,
+            hold_ms: 0,
             edge_mark: EdgeMark::Off,
             stick: Stick::Free,
         }
@@ -221,17 +225,19 @@ pub enum SettingKey {
     ReadAloud,
     Breaks,
     Repeat,
+    Hold,
     EdgeMark,
     Stick,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 16] = [
+    pub const ALL: [SettingKey; 17] = [
         SettingKey::Hand,
         SettingKey::Scan,
         SettingKey::ScanSpeed,
         SettingKey::TargetScale,
         SettingKey::Repeat,
+        SettingKey::Hold,
         SettingKey::Stick,
         SettingKey::TextSpeed,
         SettingKey::ReadAloud,
@@ -276,7 +282,7 @@ impl SettingKey {
     pub fn group(self) -> SettingGroup {
         use SettingKey as K;
         match self {
-            K::Hand | K::Scan | K::ScanSpeed | K::TargetScale | K::Repeat | K::Stick => {
+            K::Hand | K::Scan | K::ScanSpeed | K::TargetScale | K::Repeat | K::Hold | K::Stick => {
                 SettingGroup::Controls
             }
             K::TextSpeed | K::ReadAloud | K::Breaks | K::Haptics => SettingGroup::Comfort,
@@ -364,6 +370,10 @@ impl Settings {
                 .iter()
                 .map(|v| with(&|s| s.repeat_ms = *v))
                 .collect(),
+            SettingKey::Hold => [0u16, 300, 600]
+                .iter()
+                .map(|v| with(&|s| s.hold_ms = *v))
+                .collect(),
             SettingKey::EdgeMark => [EdgeMark::Off, EdgeMark::Left, EdgeMark::Right]
                 .iter()
                 .map(|v| with(&|s| s.edge_mark = *v))
@@ -410,6 +420,7 @@ impl Settings {
         self.character = self.character.min(CHARACTERS - 1);
         self.break_min = self.break_min.min(120);
         self.repeat_ms = self.repeat_ms.min(2000);
+        self.hold_ms = self.hold_ms.min(2000);
         self
     }
 
@@ -417,6 +428,13 @@ impl Settings {
     /// played: always, unless "ignore repeated taps" is on and it came too soon.
     pub fn counts_tap(&self, since_ms: f64) -> bool {
         self.repeat_ms == 0 || !(0.0..f64::from(self.repeat_ms)).contains(&since_ms)
+    }
+
+    /// Whether a touch on a button of the game plays, held `held_ms` from finger down to
+    /// finger up: always, unless "hold duration" is on and it was let go too soon. Keys
+    /// and switches are not touches: they always play.
+    pub fn counts_hold(&self, held_ms: f64) -> bool {
+        self.hold_ms == 0 || held_ms >= f64::from(self.hold_ms)
     }
 
     /// How fast the voice reads, when reading aloud: 1 is the voice's usual pace. It
@@ -518,8 +536,8 @@ mod tests {
         let at = SettingKey::ALL
             .iter()
             .position(|k| *k == SettingKey::EdgeMark);
-        assert_eq!(at, Some(13));
-        assert_eq!(SettingKey::ALL[12], SettingKey::HighContrast);
+        assert_eq!(at, Some(14));
+        assert_eq!(SettingKey::ALL[13], SettingKey::HighContrast);
         let choices = Settings::default().choices(SettingKey::EdgeMark);
         let marks: Vec<EdgeMark> = choices.iter().map(|c| c.settings.edge_mark).collect();
         assert_eq!(marks, [EdgeMark::Off, EdgeMark::Left, EdgeMark::Right]);
@@ -534,6 +552,46 @@ mod tests {
             crate::text::setting(SettingKey::EdgeMark, fr),
             "Repère sur le bord"
         );
+    }
+
+    #[test]
+    fn a_hold_duration_keeps_a_brush_of_the_hand_from_playing() {
+        use crate::text::{Lang, setting, setting_help, setting_value};
+        // Off: a simple tap plays, however short; older saves too.
+        let mut s = Settings::default();
+        assert!(s.counts_hold(0.0) && s.counts_hold(40.0));
+        let old: Settings = serde_json::from_str(r#"{"repeat_ms":500}"#).unwrap();
+        assert_eq!(old.hold_ms, 0);
+        // On: only a touch held long enough plays.
+        s.hold_ms = 300;
+        assert!(!s.counts_hold(0.0) && !s.counts_hold(299.0));
+        assert!(s.counts_hold(300.0) && s.counts_hold(5_000.0));
+        s.hold_ms = 60_000;
+        assert_eq!(s.sanitized().hold_ms, 2000);
+        // With the controls, right after the repeated taps.
+        assert_eq!(SettingKey::Hold.group(), SettingGroup::Controls);
+        let at = SettingKey::ALL.iter().position(|k| *k == SettingKey::Hold);
+        assert_eq!(at, Some(5));
+        assert_eq!(SettingKey::ALL[4], SettingKey::Repeat);
+        let choices = Settings::default().choices(SettingKey::Hold);
+        let holds: Vec<u16> = choices.iter().map(|c| c.settings.hold_ms).collect();
+        assert_eq!(holds, [0, 300, 600]);
+        let labels = |lang| {
+            choices
+                .iter()
+                .map(|c| setting_value(SettingKey::Hold, &c.settings, lang))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            labels(Lang::Fr),
+            ["Appui simple", "Tenir 0,3\u{a0}s", "Tenir 0,6\u{a0}s"]
+        );
+        assert_eq!(labels(Lang::En)[2], "Hold 0.6\u{a0}s");
+        assert_eq!(labels(Lang::Es)[1], "Mantener 0,3\u{a0}s");
+        assert_eq!(setting(SettingKey::Hold, Lang::Fr), "Durée d'appui");
+        assert!(setting_help(SettingKey::Hold, Lang::Fr).contains("effleurement"));
+        let json = serde_json::to_string(&choices[1].settings).unwrap();
+        assert!(json.contains(r#""hold_ms":300"#), "{json}");
     }
 
     #[test]
