@@ -46,6 +46,8 @@ final class KoruKitTests: XCTestCase {
         XCTAssertEqual(diagonal.x, 0.9, accuracy: 0.1)
         XCTAssertEqual(diagonal.y, 0, accuracy: 0.001)
         XCTAssertEqual(after.speechLang, "fr-FR")
+        // Every species says where to find it, the unseen ones too.
+        XCTAssertTrue(after.bestiary?.allSatisfy { ($0.habitat ?? "").hasPrefix("🔎 Où la trouver") } ?? false)
         XCTAssertTrue(after.actions.allSatisfy { !($0.spoken ?? "").isEmpty })
 
         let saved = game.save()

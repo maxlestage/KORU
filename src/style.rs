@@ -502,6 +502,8 @@ html:has(.gworld.is-live) .firefly{display:none}
 .gbeast__badges .gchip{font-size:.72rem;padding:.1rem .5rem}
 .gchip--friend{background:rgba(255,138,156,.2)!important;border-color:rgba(255,138,156,.5)!important}
 .gbeast__story{font-size:.8rem;color:var(--muted);line-height:1.35}
+.gbeast__story:empty,.gbeast__badges:empty{display:none}
+.gbeast__where{margin:0;font-size:.76rem;line-height:1.35;text-align:left;overflow-wrap:anywhere}
 @media (min-width:40rem){.gbest{grid-template-columns:repeat(3,minmax(0,1fr))}.groster__team,.groster__refuge{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Accessibility settings, applied to the prototype */
 .gsettings{display:grid;gap:.75rem;padding-top:.75rem;border-top:1px solid var(--line)}

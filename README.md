@@ -748,6 +748,14 @@ maisons ([`village.rs`](game/view/src/village.rs)) ont huit styles (murs, colomb
 toits, volets) ; la terre est aplanie sous les villages et rien n'y pousse ni n'y rôde.
 Les habitants sont des personnages parmi les 250, dessinés comme le joueur.
 
+**Où trouver chaque créature** (`game::habitat`, `text::habitat`) : chaque fiche du
+bestiaire, même une silhouette encore inconnue, dit où la chercher, d'après les règles
+mêmes de l'apparition des créatures : les lieux qui l'abritent, les terres de son élément,
+l'eau pour celles de l'eau (pêche, plongée, pluie) et sa rareté (« 🔎 Où la trouver : la
+rivière, la grotte, le lac aux lucioles ; les lacs ; au bord de l'eau, et partout sous la
+pluie. »). Les rares sortent plus sous un arc-en-ciel, les légendaires très loin du camp
+ou en plongée. Sur le site, dans Unity et pour Swift (`KoruBeast.habitat`).
+
 ### Les créatures du joueur
 
 - **Une équipe de 7 créatures**, dans l'ordre que le joueur veut, **à tout moment** :

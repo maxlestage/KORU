@@ -195,7 +195,7 @@ namespace Koru
     [Serializable] public class KoruPlaceDto { public string label; public float east; public float north; }
     [Serializable] public class KoruPlacesDto { public KoruPlaceDto[] list; }
     [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; public int xp; public int xp_next; public string sex_name; public bool stowed; }
-    [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public bool seen; public bool befriended; public int owned; public int stage; }
+    [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public string habitat; public bool seen; public bool befriended; public int owned; public int stage; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public string group; public string group_name; public KoruChoiceDto[] choices; }
     [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string scan_next; public string raining; public string rainbow; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string coins; public string badges; public string bag; public string bag_empty; public string bag_nothing_now; public string favors; public string break_time; public string break_ok; public string adventure; }
@@ -1086,7 +1086,7 @@ namespace Koru
             var refuge = state.refuge ?? new KoruCreatureDto[0];
             var beasts = state.bestiary ?? new KoruBeastDto[0];
             float row = u * 2.9f;
-            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + beasts.Length * u * 2.6f;
+            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + beasts.Length * u * 3.6f;
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
             float w = view.width - u * 0.6f;
             rosterScroll = GUI.BeginScrollView(view, rosterScroll, new Rect(0, 0, w, height));
@@ -1112,15 +1112,18 @@ namespace Koru
             y += u * 1.2f;
             foreach (var b in beasts)
             {
-                var r = new Rect(0, y, w, u * 2.4f);
+                var r = new Rect(0, y, w, u * 3.4f);
                 GUI.Box(r, GUIContent.none, panel);
                 if (b.seen) Portrait(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), b.key, b.stage);
                 else GUI.Label(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), "?", title);
                 string badge = b.befriended ? labels.friend : (b.seen ? labels.seen : "");
                 if (b.owned > 0) badge += " · " + b.owned + " " + labels.with_you;
                 GUI.Label(new Rect(r.x + u * 2.3f, r.y + pad * 0.5f, r.width - u * 2.5f, u * 0.8f), b.name + (b.seen ? "  ·  " + b.element : ""), text);
-                GUI.Label(new Rect(r.x + u * 2.3f, r.y + u * 0.8f, r.width - u * 2.5f, u * 1.5f), (badge.Length > 0 ? badge + " — " : "") + b.story, small);
-                y += u * 2.6f;
+                // What it is, then where to find it (the silhouettes too: a reason to go).
+                string about = (badge.Length > 0 ? badge + " — " : "") + b.story;
+                if (!string.IsNullOrEmpty(b.habitat)) about = about.Length > 0 ? about + "\n" + Plain(b.habitat) : Plain(b.habitat);
+                GUI.Label(new Rect(r.x + u * 2.3f, r.y + u * 0.8f, r.width - u * 2.5f, u * 2.5f), about, small);
+                y += u * 3.6f;
             }
             GUI.EndScrollView();
         }

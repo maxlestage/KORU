@@ -132,6 +132,7 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "name": if e.seen { text::species(e.species, e.best_stage) } else { text::unknown(g.lang) },
             "element": if e.seen { text::kind(e.species, g.lang) } else { "?".into() },
             "story": if e.seen { text::species_story(e.species, g.lang) } else { "" },
+            "habitat": text::habitat(e.species, g.lang),
             "seen": e.seen, "befriended": e.befriended, "owned": e.owned, "stage": e.best_stage,
         })).collect::<Vec<_>>(),
         "battle": game.battle.as_ref().map(|b| serde_json::json!({
@@ -359,6 +360,13 @@ mod tests {
             assert!(state["team"][0]["xp_next"].as_u64().unwrap() > 0);
             assert!(["♂", "♀", "⚥"].contains(&state["team"][0]["sex_symbol"].as_str().unwrap()));
             assert_eq!(state["bestiary"][1]["name"], "Créature inconnue");
+            // Where to find it, even unseen.
+            assert!(
+                state["bestiary"][1]["habitat"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("🔎 Où la trouver")
+            );
             // The story: its chapter, and nothing to read again yet.
             assert!(
                 state["story"]["title"]
