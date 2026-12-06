@@ -937,13 +937,13 @@ namespace Koru
             GUI.Label(new Rect(0, y, w, u), labels.bestiary + " (" + friends + "/" + all.Length + ")", title);
             y += u * 1.2f;
             // The shelves, two by two, each with how many it holds; the chosen one lit.
-            float sw = (w - pad) / 2f;
+            float shelfW = (w - pad) / 2f;
             for (int s = 0; s < shelves.Length; s++)
             {
                 var sh = shelves[s];
                 int n = 0;
                 foreach (var b in all) if (sh.key == "all" || b.shelf == sh.key) n++;
-                var sr = new Rect((s % 2) * (sw + pad), y + (s / 2) * u * 1.25f, sw, u * 1.1f);
+                var sr = new Rect((s % 2) * (shelfW + pad), y + (s / 2) * u * 1.25f, shelfW, u * 1.1f);
                 if (GUI.Button(sr, sh.label + " (" + n + ")", sh.key == rosterShelf ? main : button) && Counts())
                 {
                     rosterShelf = sh.key;
