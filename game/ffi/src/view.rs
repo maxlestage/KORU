@@ -337,6 +337,16 @@ pub unsafe extern "C" fn koru_game_map_image(
     Box::into_raw(Box::new(KoruImage(image.flipped())))
 }
 
+/// On which side of the screen something `east` and `north` metres from the player is,
+/// the camera turned by `turn` degrees (as for the map): 0 ahead, then clockwise to 7
+/// ahead on the left (the words are the state's `bearings`); −1 right by the player.
+#[unsafe(no_mangle)]
+pub extern "C" fn koru_view_bearing(east: f32, north: f32, turn: f32) -> i32 {
+    koru_view::map::bearing(east, north, turn)
+        .and_then(|b| koru_core::text::Bearing::ALL.iter().position(|x| *x == b))
+        .map_or(-1, |i| i as i32)
+}
+
 /// The nearest place of each kind on the map of `radius` metres, to go there with one
 /// press (the switch, the keyboard): JSON `[{"label", "east", "north"}]`, the label in
 /// the game's language (« 🐾 Créature sauvage · 20 m au nord-est »), metres east and
@@ -479,6 +489,31 @@ mod tests {
                         && p["east"].is_number())
             );
             assert!(koru_game_map_places(ptr::null(), 160.0).is_null());
+            // The buttons say where their thing stands; the state, the sides in words.
+            let state = crate::koru_game_state(game);
+            let json = std::ffi::CStr::from_ptr(state).to_str().unwrap().to_owned();
+            crate::koru_string_free(state);
+            let state: serde_json::Value = serde_json::from_str(&json).unwrap();
+            assert_eq!(state["bearings"][6], "⬅️ à gauche");
+            let actions = state["actions"].as_array().unwrap();
+            assert!(
+                actions
+                    .iter()
+                    .all(|a| a["has_spot"].is_boolean() && a["east"].is_number())
+            );
+            // A creature to meet stands somewhere; looking at the team does not.
+            for a in actions {
+                let meet = a["command"].get("Approach").is_some();
+                if meet || a["command"].get("Pet").is_some() {
+                    assert_eq!(a["has_spot"], meet, "{a}");
+                }
+            }
+            // Something east: on the right with the camera looking north, ahead when it
+            // looks east (−90°), behind when it looks west.
+            assert_eq!(koru_view_bearing(10.0, 0.0, 0.0), 2);
+            assert_eq!(koru_view_bearing(10.0, 0.0, -90.0), 0);
+            assert_eq!(koru_view_bearing(10.0, 0.0, 90.0), 4);
+            assert_eq!(koru_view_bearing(0.5, 0.0, 0.0), -1);
             crate::koru_game_free(game);
         }
     }

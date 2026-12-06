@@ -3249,6 +3249,35 @@ impl Game {
             .collect()
     }
 
+    /// Where the thing a button is about stands: the creature to meet, the item to pick
+    /// up, the person to talk to or to bring something to, the village or the camp it
+    /// walks to. The screen then says on which side it is (« à gauche »), for a player
+    /// who tends to overlook one side.
+    pub fn spot(&self, command: &Command) -> Option<Point> {
+        match *command {
+            Command::Approach { id } => self.wilds.iter().find(|w| w.id == id).map(|w| w.at),
+            Command::PickUp { id } => self.loot.iter().find(|l| l.id == id).map(|l| l.at),
+            Command::Talk { id } => self
+                .nearby_people()
+                .into_iter()
+                .find(|n| n.id == id)
+                .map(|n| n.at),
+            Command::Bring { id } => self
+                .favors_asked()
+                .into_iter()
+                .find(|(n, ..)| n.id == id)
+                .map(|(n, ..)| n.at),
+            Command::Head { to } => self
+                .heading()
+                .into_iter()
+                .find(|s| s.index == to)
+                .map(|s| s.at),
+            Command::Go { to } => Some(world::region(to).center),
+            Command::Shelter => self.shelter().map(|s| s.at()),
+            _ => None,
+        }
+    }
+
     /// Where the quests of the villages lead, when not there already: the nearest village
     /// with a favour or a duel left, and the nearest arena whose champion is not beaten.
     pub fn heading(&self) -> Vec<crate::story::Settlement> {
@@ -3999,6 +4028,45 @@ pub fn habitat(species: SpeciesId) -> Habitat {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_button_knows_where_its_thing_stands() {
+        let game = Game::new(7);
+        let mut seen = 0;
+        for c in game
+            .actions()
+            .into_iter()
+            .chain(game.around_actions())
+            .chain(game.go_actions())
+        {
+            match c {
+                Command::Approach { id } => {
+                    let w = game.wilds.iter().find(|w| w.id == id).unwrap();
+                    assert_eq!(game.spot(&c), Some(w.at));
+                    seen += 1;
+                }
+                Command::PickUp { id } => {
+                    let l = game.loot.iter().find(|l| l.id == id).unwrap();
+                    assert_eq!(game.spot(&c), Some(l.at));
+                    seen += 1;
+                }
+                Command::Talk { id } => {
+                    assert!(game.spot(&c).is_some(), "{id}");
+                    seen += 1;
+                }
+                Command::Go { to } => {
+                    assert_eq!(game.spot(&c), Some(world::region(to).center));
+                    seen += 1;
+                }
+                _ => {}
+            }
+        }
+        assert!(seen > 0);
+        // Not about a thing in the world: no side to say.
+        assert_eq!(game.spot(&Command::Explore), None);
+        assert_eq!(game.spot(&Command::Rest), None);
+        assert_eq!(game.spot(&Command::Approach { id: u32::MAX }), None);
+    }
 
     #[test]
     fn seeking_a_species_walks_to_where_it_lives() {

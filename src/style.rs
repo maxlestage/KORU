@@ -453,6 +453,7 @@ button{font:inherit;color:inherit}
 .gadventure li{overflow-wrap:anywhere;line-height:1.4}
 .gbtn__emoji{display:flex;align-items:center;justify-content:center;width:1.3rem;font-size:1.15em;line-height:1}
 .gbtn__hint{display:block;margin-top:.1rem;font-size:.8em;font-weight:700;opacity:.8}
+.gbtn__side{display:flex;gap:.3em;align-items:center}.gbtn__side.is-none{display:none}
 .gbtn:active{transform:scale(.95)}
 .gbtn:hover{background:rgba(255,255,255,.16)}
 .gbtn--main{min-height:4.25rem;font-size:1.05rem;background:linear-gradient(135deg,#8af0ad,var(--fern) 50%,#3cbf77);color:#06231a;border-color:transparent}

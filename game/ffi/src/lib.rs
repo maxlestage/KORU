@@ -43,8 +43,11 @@ fn error(message: &str) -> String {
     serde_json::json!({ "ok": false, "error": message }).to_string()
 }
 
-/// Buttons: the localized label and the command, also as a ready-made string.
+/// Buttons: the localized label and the command, also as a ready-made string; with
+/// `has_spot`, `east` and `north`, where the thing it is about stands (metres from the
+/// player), to say on which side of the screen it is (`koru_view_bearing`, `bearings`).
 fn button_list(g: &KoruGame, commands: Vec<Command>) -> Vec<serde_json::Value> {
+    let me = g.game.position;
     commands
         .into_iter()
         .map(|a| {
@@ -52,7 +55,14 @@ fn button_list(g: &KoruGame, commands: Vec<Command>) -> Vec<serde_json::Value> {
             let label = text::action(&a, &g.game, g.lang);
             // The label as the voice reads it (scanning with "read aloud").
             let spoken = text::speakable(&label);
-            serde_json::json!({ "label": label, "spoken": spoken, "command": a, "command_json": command_json })
+            let spot = g.game.spot(&a);
+            let [east, north] = spot.map_or([0.0, 0.0], |p| {
+                [(p[0] - me[0]) as f32 / 10.0, (p[1] - me[1]) as f32 / 10.0]
+            });
+            serde_json::json!({
+                "label": label, "spoken": spoken, "command": a, "command_json": command_json,
+                "has_spot": spot.is_some(), "east": east, "north": north,
+            })
         })
         .collect()
 }
@@ -126,6 +136,8 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
                 "choices": choices,
             })
         }).collect::<Vec<_>>(),
+        // The sides of the screen in words, in the order of `koru_view_bearing`.
+        "bearings": text::Bearing::ALL.iter().map(|b| text::bearing(*b, g.lang)).collect::<Vec<_>>(),
         "labels": text::UI_KEYS.iter().map(|k| (k.to_string(), serde_json::Value::from(text::ui(k, g.lang)))).collect::<serde_json::Map<_, _>>(),
         "bestiary": game.bestiary().into_iter().map(|e| serde_json::json!({
             "key": e.species.key(),

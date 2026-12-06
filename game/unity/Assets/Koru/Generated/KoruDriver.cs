@@ -302,6 +302,19 @@ namespace Koru
             return -90f - Mathf.Atan2(-f.z, f.x) * Mathf.Rad2Deg;
         }
 
+        /// On which side of the screen the thing a button is about stands, after its label:
+        /// « · à gauche » (the arrow left out, the font has none), for a player who tends to
+        /// overlook one side. Turns with the camera.
+        string Bearing(KoruActionDto a)
+        {
+            var words = state != null ? state.bearings : null;
+            if (a == null || !a.has_spot || words == null) return "";
+            int b = KoruNative.koru_view_bearing(a.east, a.north, CameraTurn(mapTurn));
+            if (b < 0 || b >= words.Length || string.IsNullOrEmpty(words[b])) return "";
+            string w = words[b];
+            return " · " + w.Substring(w.IndexOf(' ') + 1);
+        }
+
         Texture2D bigMapTexture;
         KoruPlaceDto[] bigMapPlaces = new KoruPlaceDto[0];
         float bigMapTurn;
@@ -826,7 +839,7 @@ namespace Koru
             {
                 var style = lit >= 0 ? (i == lit ? main : button) : (i == 0 && page == 0 ? main : button);
                 var at = new Rect(bx, by, bw, bh);
-                if (GUI.Button(at, Plain(actions[first + i].label), style))
+                if (GUI.Button(at, Plain(actions[first + i].label) + Bearing(actions[first + i]), style))
                 {
                     Tap(actions[first + i].command_json);
                     break;

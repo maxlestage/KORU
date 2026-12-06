@@ -94,6 +94,12 @@ public struct KoruAction: Decodable, Equatable, Sendable {
     /// The label as the voice names it while scanning ("read aloud"): no pictures.
     public let spoken: String?
     public let command: JSONValue
+    /// Where the thing it is about stands (the creature to meet, the person to talk to):
+    /// metres east and north of the player. With `KoruGame.bearing`, the side of the
+    /// screen to say after the label (« ⬅️ à gauche »).
+    public let hasSpot: Bool?
+    public let east: Float?
+    public let north: Float?
 }
 
 public struct KoruQuest: Decodable, Equatable, Sendable {
@@ -260,6 +266,9 @@ public struct KoruState: Decodable, Equatable, Sendable {
     /// The words of the interface in the game's language; read them with `label(_:)`.
     public let labels: [String: String]?
     public let actions: [KoruAction]
+    /// The sides of the screen in words (« ⬆️ devant » … « ↖️ devant à gauche »), in the
+    /// order of `KoruGame.bearing`.
+    public let bearings: [String]?
     /// The voice of "read aloud": its language (BCP 47) and pace (1: usual).
     public let speechLang: String?
     public let speechRate: Double?
@@ -373,6 +382,15 @@ public final class KoruGame {
     public func mapPlaces(radius: Float = KoruGame.bigMapRadius) -> [KoruMapPlace] {
         let json = Self.take(koru_game_map_places(handle, radius))
         return (try? JSONDecoder().decode([KoruMapPlace].self, from: Data(json.utf8))) ?? []
+    }
+
+    /// On which side of the screen the thing of `action` stands, the camera turned by
+    /// `turn` degrees (as for the map): the index in `KoruState.bearings`, nil when the
+    /// button is about nothing in the world or it is right by the player.
+    public static func bearing(of action: KoruAction, turn: Float) -> Int? {
+        guard action.hasSpot == true, let east = action.east, let north = action.north else { return nil }
+        let b = koru_view_bearing(east, north, turn)
+        return b >= 0 ? Int(b) : nil
     }
 
     /// How far the little map shows, and the big one, in metres.

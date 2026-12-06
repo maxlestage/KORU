@@ -81,6 +81,10 @@ KoruImage *koru_view_image(const char *name, uint32_t size);
 /* The map of `radius` metres around the player (60 little, 160 big), turned by `turn`
    degrees (the way the camera looks is up). Free it with koru_view_image_free. */
 KoruImage *koru_game_map_image(const KoruGame *game, uint32_t size, float turn, float radius);
+/* On which side of the screen something `east` and `north` metres from the player is,
+   the camera turned by `turn` degrees: 0 ahead, then clockwise to 7 (ahead on the left),
+   the words in the state's "bearings"; -1 right by the player. */
+int32_t koru_view_bearing(float east, float north, float turn);
 /* The nearest place of each kind on the map of `radius` metres, to go there with one
    press: JSON [{"label", "east", "north"}], the label in the game's language. Free with
    koru_string_free. */
