@@ -1462,6 +1462,23 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             ],
         )
         .into(),
+        Command::Brew { item } => pick(
+            lang,
+            if *item == ItemId::GreatTea {
+                [
+                    "☕ Infuser une grande tisane (3\u{a0}baies)",
+                    "☕ Brew a great tea (3 berries)",
+                    "☕ Preparar una gran infusión (3\u{a0}bayas)",
+                ]
+            } else {
+                [
+                    "☕ Infuser une tisane (2\u{a0}baies)",
+                    "☕ Brew a tea (2 berries)",
+                    "☕ Preparar una infusión (2\u{a0}bayas)",
+                ]
+            },
+        )
+        .into(),
         Command::Ride { mount } => {
             let what: T3 = match mount {
                 crate::data::Mount::Horse => ["à cheval", "a horse", "a caballo"],
@@ -2206,6 +2223,23 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("🫐 In the camp garden, {} is ripe: you can pick it.", item_the(*item, lang)),
             Lang::Es => format!("🫐 En el huerto del campamento, {} está madura: puedes recogerla.", item_the(*item, lang)),
         },
+        Event::Brewed { item } => pick(
+            lang,
+            if *item == ItemId::GreatTea {
+                [
+                    "☕ Au feu de camp, trois baies différentes infusent\u{a0}: une grande tisane rejoint le sac. Elle redonne toute l'énergie.",
+                    "☕ By the campfire, three different berries steep: a great tea goes into the bag. It gives back all the energy.",
+                    "☕ Junto a la hoguera, tres bayas distintas se infusan: una gran infusión va a la mochila. Devuelve toda la energía.",
+                ]
+            } else {
+                [
+                    "☕ Au feu de camp, deux baies infusent\u{a0}: une tisane rejoint le sac. Elle redonne 30 d'énergie.",
+                    "☕ By the campfire, two berries steep: a tea goes into the bag. It gives back 30 energy.",
+                    "☕ Junto a la hoguera, dos bayas se infusan: una infusión va a la mochila. Devuelve 30 de energía.",
+                ]
+            },
+        )
+        .into(),
         Event::Harvested { item, count } => match lang {
             Lang::Fr => format!("🧺 Tu cueilles {} au potager.", items(*count, *item, lang)),
             Lang::En => format!("🧺 You pick {} from the garden.", items(*count, *item, lang)),

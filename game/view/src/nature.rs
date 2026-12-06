@@ -515,6 +515,43 @@ pub fn campfire(noise: &mut Noise) -> (Mesh, Mesh) {
 }
 
 /// A log to sit on.
+/// A kettle over the fire of the camp, hung from a bar on two posts: where berries
+/// steep into teas.
+pub fn kettle() -> Mesh {
+    let (wood, light) = (hex("#5a3a28"), hex("#7a5a40"));
+    let mut m = Mesh::default();
+    for x in [-0.62f32, 0.62] {
+        m.add(
+            &Mesh::frustum(0.045, 0.035, 1.08, wood, light, 6),
+            Place::at([x, 0.0, 0.0]),
+        );
+    }
+    m.add(
+        &Mesh::frustum(0.035, 0.035, 1.36, wood, light, 6),
+        Place::at([-0.68, 1.03, 0.0]).rot([0.0, 0.0, -90.0]),
+    );
+    // The cord, the pot, its lid and its spout.
+    let cord = hex("#3a3030");
+    m.add(
+        &Mesh::frustum(0.012, 0.012, 0.14, cord, cord, 4),
+        Place::at([0.0, 0.9, 0.0]),
+    );
+    let iron = hex("#3b4048");
+    m.add(
+        &Mesh::ellipsoid([0.2, 0.15, 0.2], iron, 12),
+        Place::at([0.0, 0.8, 0.0]),
+    );
+    m.add(
+        &Mesh::frustum(0.15, 0.12, 0.05, hex("#4a5058"), hex("#5a6068"), 12),
+        Place::at([0.0, 0.88, 0.0]),
+    );
+    m.add(
+        &Mesh::frustum(0.035, 0.02, 0.16, iron, iron, 6),
+        Place::at([0.16, 0.8, 0.0]).rot([0.0, 0.0, -55.0]),
+    );
+    m
+}
+
 pub fn log_seat() -> Mesh {
     let mut m = Mesh::frustum(0.17, 0.16, 1.1, hex("#6b4a3a"), hex("#7a5a40"), 10).paint(|p, c| {
         if p[1] < 0.01 || p[1] > 1.09 {

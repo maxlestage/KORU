@@ -616,6 +616,14 @@ loin, `Mark::Garden`), « 🫐 Baies mûres au potager » s'ajoute aux lieux de 
 et « 🫐 Retourner au potager » (`Command::ToGarden`, parmi les destinations de « Voyager »)
 l'y ramène d'un seul appui, où « Cueillir au potager » l'attend.
 
+**Les tisanes du feu de camp** (`Command::Brew`, `Game::at_fire`) : une bouilloire pend
+au-dessus du feu du campement. Une fois les premiers pas passés (ils restent simples), un
+seul bouton y fait infuser les baies : « ☕ Infuser une tisane (2 baies) » (elle redonne
+30 d'énergie), ou, quand le sac tient une baie de chaque sorte, « ☕ Infuser une grande
+tisane (3 baies) » (toute l'énergie). Les baies du potager deviennent de quoi soigner
+l'équipe loin du camp, sans boutique ni rien à retenir ; le jeu prend les baies que le
+joueur a en plus grand nombre.
+
 | | |
 |---|---|
 | ![Le potager du campement](game/view/previews/open-garden.png) | |

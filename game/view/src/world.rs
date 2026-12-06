@@ -481,6 +481,10 @@ pub(crate) fn decorate(
             let (ring, flames) = crate::nature::campfire(noise);
             statics.add(&ring, Place::at(fire_at));
             statics.add(
+                &crate::nature::kettle(),
+                Place::at(fire_at).rot([0.0, 90.0, 0.0]),
+            );
+            statics.add(
                 &crate::nature::log_seat(),
                 Place::at([fire_at[0] + 0.95, ground(2.75, 2.6), 2.6]).rot([0.0, 70.0, 0.0]),
             );

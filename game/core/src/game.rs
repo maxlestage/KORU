@@ -82,6 +82,10 @@ pub const GARDEN_PLOTS: usize = 3;
 pub const GROW: u32 = 2_000;
 /// How many berries a ripe plant gives.
 pub const HARVEST: u16 = 3;
+/// The fire of the camp, where berries steep into teas.
+pub const FIRE: Point = [18, 24];
+/// How near the fire (decimetres) the player can brew a tea.
+pub const FIRE_REACH: i32 = 60;
 /// The berries that can be planted.
 pub const SEEDS: [ItemId; 3] = [ItemId::SweetBerry, ItemId::SourBerry, ItemId::SpicyBerry];
 
@@ -187,6 +191,11 @@ pub enum Command {
     Harvest,
     /// Walk back to the garden of the camp, where berries are ripe: one tap from anywhere.
     ToGarden,
+    /// By the fire of the camp, steep berries into a tea: two berries for a tea, one of
+    /// each kind for a great tea.
+    Brew {
+        item: ItemId,
+    },
     /// Get on a horse, a bike, a motorbike or a quad to go faster (or change to another
     /// one): the team waits out of sight until the player gets off.
     Ride {
@@ -441,6 +450,10 @@ pub enum Event {
     Harvested {
         item: ItemId,
         count: u16,
+    },
+    /// Berries steeped by the fire of the camp: a tea (or a great tea) in the bag.
+    Brewed {
+        item: ItemId,
     },
     Fished {
         catch: Catch,
@@ -1347,6 +1360,61 @@ impl Game {
             planted: self.walked,
         });
         events.push(Event::Planted { item });
+        Ok(())
+    }
+
+    /// Whether the player stands by the fire of the camp, out of a battle.
+    pub fn at_fire(&self) -> bool {
+        self.battle.is_none() && world::distance(self.position, FIRE) <= FIRE_REACH
+    }
+
+    /// Whether berries can steep into this tea now: by the fire, once the first steps
+    /// are behind (they stay simple), with one berry of each kind for a great tea, or
+    /// two berries for a tea.
+    fn can_brew(&self, item: ItemId) -> bool {
+        if !self.at_fire() || !self.quests.reached(QuestId::HelpingHand) {
+            return false;
+        }
+        let held = |i: &ItemId| self.inventory.get(i).copied().unwrap_or(0);
+        match item {
+            ItemId::GreatTea => SEEDS.iter().all(|i| held(i) > 0),
+            ItemId::Tea => SEEDS.iter().map(held).sum::<u16>() >= 2,
+            _ => false,
+        }
+    }
+
+    /// The tea to brew by the fire: the great one when every kind of berry is there.
+    fn tea_to_brew(&self) -> Option<ItemId> {
+        [ItemId::GreatTea, ItemId::Tea]
+            .into_iter()
+            .find(|t| self.can_brew(*t))
+    }
+
+    fn brew(&mut self, item: ItemId, events: &mut Vec<Event>) -> Result<(), GameError> {
+        if !self.can_brew(item) {
+            return Err(GameError::NotNow);
+        }
+        if item == ItemId::GreatTea {
+            for berry in SEEDS {
+                self.take_item(berry)?;
+            }
+        } else {
+            // Two berries, from those held most.
+            for _ in 0..2 {
+                let most = SEEDS
+                    .into_iter()
+                    .max_by_key(|i| {
+                        (
+                            self.inventory.get(i).copied().unwrap_or(0),
+                            std::cmp::Reverse(*i as u8),
+                        )
+                    })
+                    .expect("berries");
+                self.take_item(most)?;
+            }
+        }
+        self.add_item(item, 1);
+        events.push(Event::Brewed { item });
         Ok(())
     }
 
@@ -2421,6 +2489,7 @@ impl Game {
             Command::Fish => self.fish(events)?,
             Command::Plant { item } => self.plant(item, events)?,
             Command::Harvest => self.harvest(events)?,
+            Command::Brew { item } => self.brew(item, events)?,
             Command::ToGarden => {
                 if !self.garden_ripe() || self.at_garden() || self.battle.is_some() {
                     return Err(GameError::NotNow);
@@ -3574,6 +3643,10 @@ impl Game {
         }
         if let Some(item) = self.seed_to_plant() {
             out.push(Command::Plant { item });
+        }
+        // By the fire: steep berries into a tea.
+        if let Some(item) = self.tea_to_brew() {
+            out.push(Command::Brew { item });
         }
         // Riding: get off, or change to the next mount found; on foot, get on the last
         // one. A mount waiting right here: take it.
@@ -5210,6 +5283,76 @@ mod tests {
         };
         let (dry, wet) = (water(false), water(true));
         assert!(wet > dry + 10, "dry {dry}, wet {wet}");
+    }
+
+    #[test]
+    fn berries_steep_into_teas_by_the_fire_of_the_camp() {
+        use crate::quest::QUESTS;
+        use crate::text::{Lang, action, describe};
+        let mut game = Game::new(4);
+        game.position = FIRE;
+        game.inventory.clear();
+        game.add_item(ItemId::SweetBerry, 3);
+        game.add_item(ItemId::SourBerry, 1);
+        let brew = |item| Command::Brew { item };
+        // The first steps stay simple: nothing to brew yet.
+        assert!(
+            !game
+                .actions()
+                .iter()
+                .any(|c| matches!(c, Command::Brew { .. }))
+        );
+        assert_eq!(game.apply(brew(ItemId::Tea)), Err(GameError::NotNow));
+        game.quests.done = QUESTS
+            .iter()
+            .position(|q| q.id == QuestId::HelpingHand)
+            .unwrap();
+        // Two kinds only: a tea, from the berries held most.
+        assert!(game.actions().contains(&brew(ItemId::Tea)));
+        assert!(!game.actions().contains(&brew(ItemId::GreatTea)));
+        assert_eq!(
+            action(&brew(ItemId::Tea), &game, Lang::Fr),
+            "☕ Infuser une tisane (2\u{a0}baies)"
+        );
+        let events = game.apply(brew(ItemId::Tea)).unwrap();
+        assert_eq!(events, [Event::Brewed { item: ItemId::Tea }]);
+        assert_eq!(
+            describe(&events[0], Lang::Fr),
+            "☕ Au feu de camp, deux baies infusent\u{a0}: une tisane rejoint le sac. Elle redonne 30 d'énergie."
+        );
+        assert_eq!(game.inventory[&ItemId::Tea], 1);
+        assert_eq!(game.inventory[&ItemId::SweetBerry], 1);
+        assert_eq!(game.inventory[&ItemId::SourBerry], 1);
+        // One of each kind: the great tea comes first.
+        game.add_item(ItemId::SpicyBerry, 1);
+        let great = brew(ItemId::GreatTea);
+        assert!(game.actions().contains(&great));
+        assert!(!game.actions().contains(&brew(ItemId::Tea)));
+        assert_eq!(
+            action(&great, &game, Lang::En),
+            "☕ Brew a great tea (3 berries)"
+        );
+        game.apply(great.clone()).unwrap();
+        assert_eq!(game.inventory[&ItemId::GreatTea], 1);
+        assert!(SEEDS.iter().all(|b| !game.inventory.contains_key(b)));
+        assert!(game.apply(great).is_err());
+        assert!(
+            !game
+                .actions()
+                .iter()
+                .any(|c| matches!(c, Command::Brew { .. }))
+        );
+        // Away from the fire: nothing to brew.
+        game.add_item(ItemId::SweetBerry, 5);
+        assert!(game.actions().contains(&brew(ItemId::Tea)));
+        game.position = world::region(PlaceId::Meadow).center;
+        assert!(
+            !game
+                .actions()
+                .iter()
+                .any(|c| matches!(c, Command::Brew { .. }))
+        );
+        assert_eq!(game.apply(brew(ItemId::Tea)), Err(GameError::NotNow));
     }
 
     #[test]
