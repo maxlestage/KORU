@@ -674,7 +674,20 @@ pub fn play(props: &str) -> Node {
                         // Scanning with "read aloud": the voice names each button as it
                         // lights up, so nothing needs to be read on screen.
                         let (read, rate, labels) = game.with(|g| {
-                            let mut labels: Vec<String> = g.actions().iter().map(|a| text::action(a, g, gl)).collect();
+                            // With the side of the screen its thing is on, as the button
+                            // shows it: « Parler à Mamie Aroha, devant à gauche ».
+                            let turn = facing.get() as f32 * 5.0;
+                            let mut labels: Vec<String> = g
+                                .actions()
+                                .iter()
+                                .map(|a| {
+                                    let label = text::action(a, g, gl);
+                                    match bearing(g, a, turn) {
+                                        Some(b) => format!("{label}, {}", text::bearing(b, gl)),
+                                        None => label,
+                                    }
+                                })
+                                .collect();
                             // "Listen again" lights up last.
                             if g.settings.read_aloud {
                                 labels.push(text::ui("listen_again", gl).to_owned());
@@ -1641,6 +1654,19 @@ fn item_emoji(item: ItemId) -> &'static str {
         ItemId::GreatTea => "🫖",
         ItemId::AwakeningSeed => "🌱",
     }
+}
+
+/// On which side of the screen the thing of `command` is (the creature to meet, the
+/// person to talk to), the camera turned by `turn` degrees as the little map is.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn bearing(game: &Game, command: &Command, turn: f32) -> Option<text::Bearing> {
+    let p = game.spot(command)?;
+    let me = game.position;
+    koru_view::map::bearing(
+        (p[0] - me[0]) as f32 / 10.0,
+        (p[1] - me[1]) as f32 / 10.0,
+        turn,
+    )
 }
 
 /// The little map around the player, as SVG (drawn by `koru_view::map`), the way the

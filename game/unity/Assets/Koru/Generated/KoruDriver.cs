@@ -304,15 +304,16 @@ namespace Koru
 
         /// On which side of the screen the thing a button is about stands, after its label:
         /// « · à gauche » (the arrow left out, the font has none), for a player who tends to
-        /// overlook one side. Turns with the camera.
-        string Bearing(KoruActionDto a)
+        /// overlook one side. Turns with the camera. The voice says it after a comma
+        /// (`between` ", ").
+        string Bearing(KoruActionDto a, string between = " · ")
         {
             var words = state != null ? state.bearings : null;
             if (a == null || !a.has_spot || words == null) return "";
             int b = KoruNative.koru_view_bearing(a.east, a.north, CameraTurn(mapTurn));
             if (b < 0 || b >= words.Length || string.IsNullOrEmpty(words[b])) return "";
             string w = words[b];
-            return " · " + w.Substring(w.IndexOf(' ') + 1);
+            return between + w.Substring(w.IndexOf(' ') + 1);
         }
 
         Texture2D bigMapTexture;
@@ -720,7 +721,7 @@ namespace Koru
             float by = safe.yMax - pad - bh;
             // Scanning with "read aloud": the voice names each button as it lights up.
             if (lit >= 0 && reading && (lit != announcedLit || scanStart != announcedRound)
-                && KoruVoice.Announce(lit < shownHere ? actions[first + lit].spoken : lit < buttons ? more : labels.listen_again, state.speech_lang, state.speech_rate))
+                && KoruVoice.Announce(lit < shownHere ? actions[first + lit].spoken + Bearing(actions[first + lit], ", ") : lit < buttons ? more : labels.listen_again, state.speech_lang, state.speech_rate))
             {
                 announcedLit = lit;
                 announcedRound = scanStart;
