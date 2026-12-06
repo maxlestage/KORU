@@ -440,6 +440,15 @@ pub fn open_image(
     for l in &s.loot {
         owned.push((crate::open::item_model(l.item), Place::at(l.at)));
     }
+    if let Some((bed, plants)) = &s.garden {
+        owned.push((crate::open::garden_bed(), Place::at(*bed)));
+        for (at, grown, seed) in plants {
+            owned.push((
+                crate::open::garden_plant(*grown, *seed),
+                Place::at(*at).uniform(1.4),
+            ));
+        }
+    }
     let p = s.player;
     // The animals around.
     for c in crate::life::critters() {

@@ -103,7 +103,28 @@ fn main() {
         koru_view::render::open_image(&walker, &world, 540, 960, 1.0).to_png(),
     )
     .unwrap();
-    println!("open-camp.png\nopen-meadow.png\nopen-stream.png\nopen-rain.png\nopen-rainbow.png");
+    // The garden of the camp: a sprout, a young bush, and one ripe.
+    let mut gardener = Game::new(5);
+    gardener.walked = 3_000;
+    for (item, planted) in [
+        (koru_core::ItemId::SweetBerry, 3_000),
+        (koru_core::ItemId::SourBerry, 2_000),
+        (koru_core::ItemId::SpicyBerry, 0),
+    ] {
+        gardener
+            .garden
+            .push(koru_core::game::Plot { item, planted });
+    }
+    let g = koru_core::game::GARDEN;
+    gardener.position = [g[0] - 20, g[1] - 50];
+    std::fs::write(
+        dir.join("open-garden.png"),
+        koru_view::render::open_image(&gardener, &world, 540, 960, 1.0).to_png(),
+    )
+    .unwrap();
+    println!(
+        "open-camp.png\nopen-meadow.png\nopen-stream.png\nopen-rain.png\nopen-rainbow.png\nopen-garden.png"
+    );
 
     // Every creature at every stage, on a plain stage.
     let env = world::place(PlaceId::Meadow).environment.unwrap();

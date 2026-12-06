@@ -599,6 +599,19 @@ Le temps est aussi dit en mots, pas seulement montré : tant qu'il pleut, une pa
 Unity (à côté du lieu) et pour Swift (`KoruState.raining`, `label("raining")`) ; le
 lecteur d'écran la lit avec le lieu.
 
+**Le potager du campement** (`Command::Plant`, `Command::Harvest`, `Game::garden`) : à
+quelques pas du feu, près du Grand Koru, un carré de terre attend trois baies. Un seul
+bouton, « Planter une baie douce » (la baie dont le joueur a le plus), puis la baie
+pousse pendant qu'il marche : après 200 m, « 🫐 Au potager du campement, la baie douce est
+mûre » est dit, où qu'il soit, et « Cueillir au potager » en donne trois. Une activité
+calme, sans rien viser ni rien faire à temps, qui rapporte de quoi soigner ou vendre.
+L'image suit (`garden:bed`, puis une pousse, un petit buisson, un buisson chargé de baies
+de la couleur de la baie), sur le site comme dans Unity ; rien ne pousse sur le carré.
+
+| | |
+|---|---|
+| ![Le potager du campement](game/view/previews/open-garden.png) | |
+
 **L'arc-en-ciel** (`Game::rainbow`, `Event::Rainbow`) : juste après chaque averse, pendant
 80 m, un arc-en-ciel se lève au-dessus de l'horizon, une fois le ciel dégagé (le modèle
 `rainbow`, sept bandes douces, hors de la brume comme le ciel). « 🌈 Un arc-en-ciel ! Tant

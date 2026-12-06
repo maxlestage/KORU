@@ -70,6 +70,39 @@ pub const RAINBOW_TO: u32 = 14_800;
 /// How far to walk (decimetres) before fishing again: the fish of a spot are shy.
 pub const FISH_AGAIN: i32 = 300;
 
+/// The garden of the camp, a few steps north-east of the fire, by the Great Koru: a berry planted there ripens
+/// while the player walks, and gives three.
+pub const GARDEN: Point = [50, 45];
+/// How near the garden (decimetres) the player can plant and pick: the whole camp
+/// clearing, not further.
+pub const GARDEN_REACH: i32 = 80;
+/// How many berries the garden holds at once.
+pub const GARDEN_PLOTS: usize = 3;
+/// How far to walk (decimetres) before a berry planted in the garden is ripe: 200 m.
+pub const GROW: u32 = 2_000;
+/// How many berries a ripe plant gives.
+pub const HARVEST: u16 = 3;
+/// The berries that can be planted.
+pub const SEEDS: [ItemId; 3] = [ItemId::SweetBerry, ItemId::SourBerry, ItemId::SpicyBerry];
+
+/// A berry planted in the garden, and how far the player had walked then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Plot {
+    pub item: ItemId,
+    pub planted: u32,
+}
+
+impl Plot {
+    /// How far it has grown, from 0 to 100 (ripe).
+    pub fn growth(&self, walked: u32) -> u32 {
+        (walked.saturating_sub(self.planted) * 100 / GROW).min(100)
+    }
+
+    pub fn ripe(&self, walked: u32) -> bool {
+        self.growth(walked) >= 100
+    }
+}
+
 /// One tap of the player.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -146,6 +179,12 @@ pub enum Command {
     /// By the water: cast a line, and see what bites (a berry, a tea, a few coins, or a
     /// creature of the water).
     Fish,
+    /// Plant a berry in the garden of the camp: it ripens while the player walks.
+    Plant {
+        item: ItemId,
+    },
+    /// Pick the ripe berries of the garden.
+    Harvest,
     /// Get on a horse, a bike, a motorbike or a quad to go faster (or change to another
     /// one): the team waits out of sight until the player gets off.
     Ride {
@@ -388,6 +427,19 @@ pub enum Event {
     Dived,
     /// The player fished: what came out of the water (a creature that bites is followed
     /// by its `Encounter`).
+    /// A berry is planted in the garden.
+    Planted {
+        item: ItemId,
+    },
+    /// A berry of the garden is ripe (said once, wherever the player is).
+    Ripe {
+        item: ItemId,
+    },
+    /// The ripe berries of the garden are picked.
+    Harvested {
+        item: ItemId,
+        count: u16,
+    },
     Fished {
         catch: Catch,
     },
@@ -661,6 +713,9 @@ pub struct Game {
     /// Where the player last fished (to fish again, walk a little further).
     #[serde(default)]
     pub fished_at: Option<Point>,
+    /// The berries growing in the garden of the camp.
+    #[serde(default)]
+    pub garden: Vec<Plot>,
     /// Where the player stands in the open world.
     #[serde(default)]
     pub position: Point,
@@ -781,6 +836,7 @@ impl Game {
             battle: None,
             petted: false,
             fished_at: None,
+            garden: Vec::new(),
             position: world::region(PlaceId::Camp).center,
             wilds: Vec::new(),
             loot: Vec::new(),
@@ -1018,6 +1074,7 @@ impl Game {
     /// Moves the player, and tells when a new region is reached.
     fn walk_to(&mut self, to: Point, events: &mut Vec<Event>) {
         let was_raining = self.raining();
+        let walked_before = self.walked;
         let had_rainbow = self.rainbow();
         self.walked = self
             .walked
@@ -1032,6 +1089,12 @@ impl Game {
         }
         if self.rainbow() && !had_rainbow {
             events.push(Event::Rainbow);
+        }
+        // The garden: a berry that ripens on the way is said, wherever the player is.
+        for p in &self.garden {
+            if p.ripe(self.walked) && !p.ripe(walked_before) {
+                events.push(Event::Ripe { item: p.item });
+            }
         }
         // In the wild lands, the place stays the last one of the valley.
         if !world::in_valley(to) {
@@ -1251,6 +1314,53 @@ impl Game {
 
     /// Fishing: a berry or a tea (most often), a purse of coins, or a creature of the
     /// water that bites.
+    /// Whether the player stands by the garden of the camp.
+    pub fn at_garden(&self) -> bool {
+        world::in_valley(self.position) && world::distance(self.position, GARDEN) <= GARDEN_REACH
+    }
+
+    /// The berry to plant: the one the player holds most of, while a plot is free.
+    fn seed_to_plant(&self) -> Option<ItemId> {
+        if !self.at_garden() || self.garden.len() >= GARDEN_PLOTS {
+            return None;
+        }
+        SEEDS
+            .into_iter()
+            .filter(|i| self.inventory.get(i).copied().unwrap_or(0) > 0)
+            .max_by_key(|i| (self.inventory[i], std::cmp::Reverse(*i as u8)))
+    }
+
+    fn plant(&mut self, item: ItemId, events: &mut Vec<Event>) -> Result<(), GameError> {
+        if !self.at_garden() || self.garden.len() >= GARDEN_PLOTS || !SEEDS.contains(&item) {
+            return Err(GameError::NotNow);
+        }
+        self.take_item(item)?;
+        self.garden.push(Plot {
+            item,
+            planted: self.walked,
+        });
+        events.push(Event::Planted { item });
+        Ok(())
+    }
+
+    fn harvest(&mut self, events: &mut Vec<Event>) -> Result<(), GameError> {
+        let walked = self.walked;
+        if !self.at_garden() || !self.garden.iter().any(|p| p.ripe(walked)) {
+            return Err(GameError::NotNow);
+        }
+        let (ripe, growing): (Vec<Plot>, Vec<Plot>) =
+            self.garden.iter().partition(|p| p.ripe(walked));
+        self.garden = growing;
+        for item in SEEDS {
+            let count = ripe.iter().filter(|p| p.item == item).count() as u16 * HARVEST;
+            if count > 0 {
+                self.add_item(item, count);
+                events.push(Event::Harvested { item, count });
+            }
+        }
+        Ok(())
+    }
+
     fn fish(&mut self, events: &mut Vec<Event>) -> Result<(), GameError> {
         if !self.can_fish() {
             return Err(if self.lead().is_none() {
@@ -2302,6 +2412,8 @@ impl Game {
             Command::Talk { id } => self.talk(id, events)?,
             Command::Dive => self.dive(events)?,
             Command::Fish => self.fish(events)?,
+            Command::Plant { item } => self.plant(item, events)?,
+            Command::Harvest => self.harvest(events)?,
             Command::Ride { mount } => {
                 if world::deep_water(self.position) || self.riding == Some(mount) {
                     return Err(GameError::NotNow);
@@ -3440,6 +3552,13 @@ impl Game {
         if self.can_fish() {
             out.push(Command::Fish);
         }
+        // By the garden of the camp: pick what is ripe, plant a berry where there is room.
+        if self.at_garden() && self.garden.iter().any(|p| p.ripe(self.walked)) {
+            out.push(Command::Harvest);
+        }
+        if let Some(item) = self.seed_to_plant() {
+            out.push(Command::Plant { item });
+        }
         // Riding: get off, or change to the next mount found; on foot, get on the last
         // one. A mount waiting right here: take it.
         match self.riding {
@@ -4540,6 +4659,10 @@ mod tests {
                     to: PlaceId::Meadow
                 },
                 Command::Pet { slot: 0 },
+                // The garden of the camp, by the fire: a berry to plant.
+                Command::Plant {
+                    item: ItemId::SweetBerry
+                },
                 // A horse to go faster.
                 Command::Ride {
                     mount: crate::data::Mount::Horse
@@ -5071,6 +5194,124 @@ mod tests {
         };
         let (dry, wet) = (water(false), water(true));
         assert!(wet > dry + 10, "dry {dry}, wet {wet}");
+    }
+
+    #[test]
+    fn a_berry_planted_in_the_garden_ripens_on_the_way_and_gives_three() {
+        use crate::text::{Lang, describe};
+        let mut game = Game::new(4);
+        game.inventory.clear();
+        game.add_item(ItemId::SourBerry, 1);
+        game.add_item(ItemId::SweetBerry, 2);
+        // Far from the camp: nothing to plant.
+        game.position = world::region(PlaceId::Meadow).center;
+        assert!(
+            !game
+                .actions()
+                .iter()
+                .any(|c| matches!(c, Command::Plant { .. }))
+        );
+        assert_eq!(
+            game.apply(Command::Plant {
+                item: ItemId::SweetBerry
+            }),
+            Err(GameError::NotNow)
+        );
+        // By the garden: one button, for the berry held most.
+        game.position = [GARDEN[0], GARDEN[1] - 20];
+        assert!(game.at_garden());
+        let plant = Command::Plant {
+            item: ItemId::SweetBerry,
+        };
+        assert!(game.actions().contains(&plant));
+        assert!(!game.actions().contains(&Command::Harvest));
+        let events = game.apply(plant.clone()).unwrap();
+        assert_eq!(
+            events,
+            [Event::Planted {
+                item: ItemId::SweetBerry
+            }]
+        );
+        let line = describe(&events[0], Lang::Fr);
+        assert_eq!(
+            line,
+            "🌱 Tu plantes une baie douce au potager\u{a0}: elle sera mûre après 200\u{a0}m de marche."
+        );
+        assert_eq!(
+            crate::text::action(&plant, &game, Lang::En),
+            "Plant a sweet berry"
+        );
+        // Only berries, only what is held, three plots at most.
+        assert_eq!(
+            game.apply(Command::Plant { item: ItemId::Tea }),
+            Err(GameError::NotNow)
+        );
+        game.apply(Command::Plant {
+            item: ItemId::SourBerry,
+        })
+        .unwrap();
+        game.apply(Command::Plant {
+            item: ItemId::SweetBerry,
+        })
+        .unwrap();
+        assert!(
+            game.apply(Command::Plant {
+                item: ItemId::SweetBerry
+            })
+            .is_err()
+        );
+        assert_eq!(game.garden.len(), GARDEN_PLOTS);
+        assert!(
+            !game
+                .actions()
+                .iter()
+                .any(|c| matches!(c, Command::Plant { .. }))
+        );
+        // Walking: half-way, nothing yet; ripe, said once, wherever the player is.
+        let [x, z] = game.position;
+        game.walked += GROW / 2;
+        assert_eq!(game.garden[0].growth(game.walked), 50);
+        assert!(game.apply(Command::Harvest).is_err());
+        game.walked += GROW / 2 - 10;
+        let events = game.apply(Command::Walk { x: x + 30, z }).unwrap();
+        let ripe: Vec<_> = events
+            .iter()
+            .filter(|e| matches!(e, Event::Ripe { .. }))
+            .collect();
+        assert_eq!(ripe.len(), 3, "{events:?}");
+        assert_eq!(
+            describe(ripe[0], Lang::Fr),
+            "🫐 Au potager du campement, la baie douce est mûre\u{a0}: tu peux la cueillir."
+        );
+        let events = game.apply(Command::Walk { x, z }).unwrap();
+        assert!(!events.iter().any(|e| matches!(e, Event::Ripe { .. })));
+        // Picked: three of each, the plots free again.
+        assert!(game.actions().contains(&Command::Harvest));
+        let events = game.apply(Command::Harvest).unwrap();
+        assert!(events.contains(&Event::Harvested {
+            item: ItemId::SweetBerry,
+            count: 6
+        }));
+        assert!(events.contains(&Event::Harvested {
+            item: ItemId::SourBerry,
+            count: 3
+        }));
+        assert_eq!(game.inventory[&ItemId::SweetBerry], 6);
+        assert!(game.garden.is_empty());
+        assert_eq!(
+            describe(&events[0], Lang::Es),
+            "🧺 Recoges 6 × baya dulce en el huerto."
+        );
+        // Kept with the game; an old save has an empty garden.
+        game.apply(Command::Plant {
+            item: ItemId::SourBerry,
+        })
+        .unwrap();
+        let again = Game::load(&game.save()).unwrap();
+        assert_eq!(again.garden, game.garden);
+        let mut old: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
+        old["game"].as_object_mut().unwrap().remove("garden");
+        assert!(Game::load(&old.to_string()).unwrap().garden.is_empty());
     }
 
     #[test]

@@ -440,6 +440,10 @@ pub(crate) fn bare(x: f32, z: f32) -> bool {
     if near_great_koru(x, z, 2.2) {
         return true;
     }
+    // The garden of the camp: its bed, and a step around.
+    if near_garden(x, z, 0.0) {
+        return true;
+    }
     if !koru_core::world::in_valley(decimetres(x, z)) {
         return ground_height(x, z) < WATER + 0.05;
     }
@@ -448,6 +452,12 @@ pub(crate) fn bare(x: f32, z: f32) -> bool {
     // In the open world, the river's water is the stream.
     stream_at(x, z).0 < STREAM_HALF + 0.3
         || (place != PlaceId::River && crate::world::bare(place, x - c[0], z - c[1] + 1.0))
+}
+
+/// Whether `(x, z)` is on the garden of the camp or within `r` metres around its bed.
+pub(crate) fn near_garden(x: f32, z: f32, r: f32) -> bool {
+    let [gx, gz] = koru_core::game::GARDEN;
+    (x - gx as f32 / 10.0).abs() < 2.4 + r && (z - gz as f32 / 10.0).abs() < 1.4 + r
 }
 
 /// Whether `(x, z)` is within `r` metres of the Great Koru, by the camp.
@@ -786,6 +796,10 @@ pub struct OpenStage {
     pub rain: bool,
     /// A rainbow shines, after the shower ([`Game::rainbow`]).
     pub rainbow: bool,
+    /// The garden of the camp, when the player is near enough to see it: where its bed
+    /// lies, and each berry growing there (where, how far grown from 0 to 2, which berry
+    /// as its place in [`koru_core::game::SEEDS`]).
+    pub garden: Option<Garden>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -894,6 +908,115 @@ pub fn open_stage(game: &Game) -> OpenStage {
             .collect(),
         rain: game.raining(),
         rainbow: game.rainbow(),
+        garden: garden(game),
+    }
+}
+
+/// The garden of the camp as drawn: where its bed lies, and each berry growing there
+/// (where, how far grown from 0 to 2, which berry as its place in `SEEDS`).
+pub type Garden = (V3, Vec<(V3, u8, usize)>);
+
+/// The garden of the camp as it is drawn, when the player is within 60 m.
+fn garden(game: &Game) -> Option<Garden> {
+    use koru_core::game::{GARDEN, SEEDS};
+    if koru_core::world::distance(game.position, GARDEN) > 600 {
+        return None;
+    }
+    let bed = on_ground(GARDEN);
+    let plants = game
+        .garden
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let x = bed[0] + (i as f32 - 1.0) * 0.9;
+            let at = [x, ground_height(x, bed[2]), bed[2]];
+            let growth = p.growth(game.walked);
+            let stage = if growth >= 100 {
+                2
+            } else {
+                u8::from(growth >= 40)
+            };
+            let seed = SEEDS.iter().position(|s| *s == p.item).unwrap_or(0);
+            (at, stage, seed)
+        })
+        .collect();
+    Some((bed, plants))
+}
+
+/// The bed of the garden: dark soil in a frame of logs, three rows.
+pub fn garden_bed() -> Model {
+    let mut m = Mesh::default();
+    m.add(
+        &Mesh::ellipsoid([1.55, 0.09, 0.55], hex("#6b4a32"), 16),
+        Place::at([0.0, 0.0, 0.0]),
+    );
+    for row in [-0.9f32, 0.0, 0.9] {
+        m.add(
+            &Mesh::ellipsoid([0.3, 0.06, 0.32], hex("#5a3d29"), 10),
+            Place::at([row, 0.06, 0.0]),
+        );
+    }
+    for side in [-1.0f32, 1.0] {
+        m.add(
+            &Mesh::tube(
+                &[[-1.7, 0.08, side * 0.62], [1.7, 0.08, side * 0.62]],
+                |_| 0.08,
+                |_| hex("#9a6b43"),
+                8,
+            ),
+            Place::at([0.0; 3]),
+        );
+    }
+    Model {
+        parts: vec![Part::fixed("buildings", m)],
+        environment: None,
+    }
+}
+
+/// A berry growing in the garden: a sprout (0), a small bush (1), then ripe with its
+/// berries (2), in the colour of the berry (`seed`: its place in `SEEDS`).
+pub fn garden_plant(stage: u8, seed: usize) -> Model {
+    let berry = [hex("#ff6b8b"), hex("#ffd45c"), hex("#ff7a3a")][seed.min(2)];
+    let green = hex("#4fb36a");
+    let mut m = Mesh::default();
+    match stage {
+        0 => {
+            for side in [-1.0f32, 1.0] {
+                m.add(
+                    &Mesh::ellipsoid([0.09, 0.025, 0.05], green, 8),
+                    Place::at([side * 0.07, 0.14, 0.0]).rot([0.0, 0.0, side * 25.0]),
+                );
+            }
+            m.add(
+                &Mesh::frustum(0.015, 0.012, 0.14, green, green, 6),
+                Place::at([0.0; 3]),
+            );
+        }
+        _ => {
+            let size = if stage == 1 { 0.28 } else { 0.42 };
+            let mut noise = crate::world::Noise(17 + u64::from(stage));
+            m.add(
+                &crate::nature::bush(size, green, false, &mut noise),
+                Place::at([0.0; 3]),
+            );
+            if stage >= 2 {
+                for i in 0..7 {
+                    let a = i as f32 / 7.0 * std::f32::consts::TAU;
+                    m.add(
+                        &Mesh::sphere(0.05, berry, 8),
+                        Place::at([
+                            a.cos() * size * 0.6,
+                            size * (0.5 + 0.06 * (i % 3) as f32),
+                            a.sin() * size * 0.6,
+                        ]),
+                    );
+                }
+            }
+        }
+    }
+    Model {
+        parts: vec![Part::fixed("fern", m)],
+        environment: None,
     }
 }
 
