@@ -418,6 +418,7 @@ button{font:inherit;color:inherit}
 .gally__art{width:6rem;height:6rem;flex:none;transform:scaleX(-1)}
 .gplace{text-align:center}
 .gplace__name{font-size:1.5rem;font-weight:900}
+.gplace__weather{display:inline-block;margin-top:.3rem;padding:.15rem .7rem;border-radius:999px;background:rgba(8,16,24,.78);font-size:.85rem;font-weight:800;color:#fff}
 .gplace__story{color:var(--muted);max-width:28rem;margin:.25rem auto 0}
 .gscene:has(.gplace--Camp){background:linear-gradient(180deg,#2a2440,#5a3b3a 60%,#2f2a22)}
 .gscene:has(.gplace--River){background:linear-gradient(180deg,#0d3550,#1d5b7a 60%,#174a5a)}

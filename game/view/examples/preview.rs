@@ -89,7 +89,14 @@ fn main() {
         koru_view::render::open_image(&walker, &world, 540, 960, 1.0).to_png(),
     )
     .unwrap();
-    println!("open-camp.png\nopen-meadow.png\nopen-stream.png");
+    // The same stream, under a shower.
+    walker.walked = koru_core::game::RAIN_FROM + 10;
+    std::fs::write(
+        dir.join("open-rain.png"),
+        koru_view::render::open_image(&walker, &world, 540, 960, 1.0).to_png(),
+    )
+    .unwrap();
+    println!("open-camp.png\nopen-meadow.png\nopen-stream.png\nopen-rain.png");
 
     // Every creature at every stage, on a plain stage.
     let env = world::place(PlaceId::Meadow).environment.unwrap();

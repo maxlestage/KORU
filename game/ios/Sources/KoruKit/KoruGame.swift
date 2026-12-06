@@ -187,6 +187,9 @@ public struct KoruSettingRow: Decodable, Equatable, Sendable {
 public struct KoruState: Decodable, Equatable, Sendable {
     public let place: String
     public let placeName: String
+    /// It rains: the creatures of the water come out, and bite more at the line. Say it
+    /// in words too (`label("raining")`), not only with the picture.
+    public let raining: Bool?
     public let team: [KoruCreature]
     /// Up to seven creatures travel together; the others wait at the refuge.
     public let teamSize: Int?

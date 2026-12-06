@@ -333,6 +333,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "both" => ["Les deux", "Both", "Ambos"],
             "scan_choose" => ["Choisir", "Choose", "Elegir"],
             "scan_next" => ["Suivant", "Next", "Siguiente"],
+            "raining" => ["🌧 Il pleut", "🌧 It's raining", "🌧 Llueve"],
             "story_recap" => [
                 "Relire l'histoire",
                 "Read the story again",
@@ -692,7 +693,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 37] = [
+pub const UI_KEYS: [&str; 38] = [
     "story_recap",
     "coins",
     "badges",
@@ -717,6 +718,7 @@ pub const UI_KEYS: [&str; 37] = [
     "both",
     "scan_choose",
     "scan_next",
+    "raining",
     "creatures",
     "team",
     "refuge",
