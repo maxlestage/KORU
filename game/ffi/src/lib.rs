@@ -99,6 +99,7 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
         "place": game.place,
         "place_name": text::whereabouts(game, g.lang).1,
         "zone_name": text::whereabouts(game, g.lang).0,
+        "raining": game.raining(),
         "in_battle": game.battle.is_some(),
         "team": game.team.iter().enumerate().map(|(i, c)| creature(g, c, button_list(g, game.team_actions(i)))).collect::<Vec<_>>(),
         "refuge": game.refuge.iter().enumerate().map(|(i, c)| creature(g, c, button_list(g, game.refuge_actions(i)))).collect::<Vec<_>>(),
@@ -350,6 +351,7 @@ mod tests {
             );
             let state = &result["state"];
             assert_eq!(state["zone_name"], "La Clairière des fougères");
+            assert_eq!(state["raining"], false);
             assert_eq!(state["team_size"], 7);
             assert_eq!(state["bestiary"].as_array().unwrap().len(), 493);
             assert!(state["team"][0]["xp_next"].as_u64().unwrap() > 0);

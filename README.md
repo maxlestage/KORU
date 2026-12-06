@@ -594,14 +594,10 @@ soleil pâlit, la brume se rapproche sans jamais gêner la lecture, et des trait
 tombent autour du joueur (le modèle `rain`, animé par `Anim::Fall` que Rust calcule pour le
 navigateur comme pour Unity). Avec « réduire les animations », le ciel grisonne mais rien
 ne tombe.
-
-**Les averses** ([`open.rs`](game/view/src/open.rs), `shower`, `rainy`) : toutes les neuf
-minutes de jeu, deux minutes de pluie qui arrivent et repartent en vingt secondes. Le ciel
-grisonne (`sky:Meadow:dome:18:r4`, quatre niveaux), le soleil pâlit, la brume se rapproche,
-sans jamais rendre le monde difficile à lire, et des traits de pluie tombent autour du
-joueur (le modèle `rain`, animé par `Anim::Fall` que Rust calcule pour le navigateur comme
-pour Unity). Jamais dans la grotte ; avec « réduire les animations », le ciel grisonne mais
-rien ne tombe.
+Le temps est aussi dit en mots, pas seulement montré : tant qu'il pleut, une pastille
+« 🌧 Il pleut » (« It's raining », « Llueve ») reste sous le nom du lieu, sur le site, dans
+Unity (à côté du lieu) et pour Swift (`KoruState.raining`, `label("raining")`) ; le
+lecteur d'écran la lit avec le lieu.
 
 **Le rendu** ([`nature.rs`](game/view/src/nature.rs)) : relief lisse, herbe en touffes,
 fleurs, buissons à baies, arbres et pins, champignons, rochers moussus, papillons, ciel en
@@ -652,6 +648,7 @@ et, dans le navigateur, des rides et des reflets suivent le courant.
 | | |
 |---|---|
 | ![Le monde vu du ciel](game/view/previews/world-aerial.png) | ![Le long du ruisseau](game/view/previews/open-stream.png) |
+| ![Le même ruisseau sous une averse](game/view/previews/open-rain.png) | |
 
 ### L'histoire et les gens du monde
 

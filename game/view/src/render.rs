@@ -350,7 +350,9 @@ pub fn open_image(
     time: f32,
 ) -> Image {
     let s = crate::open::open_stage(game);
-    let env = crate::open::environment(s.place);
+    // Under a shower: a grey sky, a paler sun, the fog closer, and the drops falling.
+    let shower = if s.rain { 1.0 } else { 0.0 };
+    let env = crate::open::rainy(crate::open::environment(s.place), shower);
     let mut owned: Vec<(Model, Place)> = Vec::new();
     let facing = |from: crate::mesh::V3, to: crate::mesh::V3| {
         (-(to[0] - from[0])).atan2(-(to[2] - from[2])).to_degrees()
@@ -405,6 +407,11 @@ pub fn open_image(
         if let Some(m) = crate::model::avatar(character, true) {
             owned.push((m, Place::at(at).rot([0.0, 180.0, 0.0])));
         }
+    }
+    if s.rain
+        && let Some(drops) = crate::model::particle("rain")
+    {
+        owned.push((drops, Place::at(s.player)));
     }
     for (i, w) in s.team.iter().enumerate().filter(|_| s.battle.is_none()) {
         // The team walks behind the character, in a small arc.
@@ -470,7 +477,11 @@ pub fn open_image(
         environment: None,
     };
     owned.push((grass, Place::at([0.0; 3])));
-    let sky = crate::open::sky(s.place);
+    let sky = crate::open::sky_at(
+        s.place,
+        None,
+        if s.rain { crate::open::RAIN_STEPS } else { 0 },
+    );
     let sky = Model {
         parts: vec![crate::model::Part::fixed("sky", sky.dome)],
         environment: None,
@@ -536,6 +547,33 @@ mod tests {
         let sky = &img.rgba[..4];
         assert!(img.rgba.chunks(4).filter(|p| p != &sky).count() > 64 * 64 / 4);
         assert!(crate::texture::image("person:250", 64).is_none());
+    }
+
+    #[test]
+    fn under_a_shower_the_open_world_turns_grey() {
+        let world = crate::chunk::valley();
+        let mut game = Game::new(5);
+        game.position = [330, 500];
+        let dry = open_image(&game, &world, 48, 64, 1.0);
+        game.walked = koru_core::game::RAIN_FROM + 10;
+        assert!(game.raining());
+        let wet = open_image(&game, &world, 48, 64, 1.0);
+        // The top of the picture is the sky: greyer, so the colours draw closer together.
+        let spread = |img: &Image| {
+            let top = &img.rgba[..img.rgba.len() / 6];
+            let mut sum = 0u64;
+            for p in top.chunks(4) {
+                let (r, g, b) = (i32::from(p[0]), i32::from(p[1]), i32::from(p[2]));
+                sum += (r.max(g).max(b) - r.min(g).min(b)) as u64;
+            }
+            sum
+        };
+        assert!(
+            spread(&wet) < spread(&dry),
+            "{} < {}",
+            spread(&wet),
+            spread(&dry)
+        );
     }
 
     #[test]

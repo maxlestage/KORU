@@ -167,10 +167,16 @@ fn scene(game: &Game, fx: &str, n: u32, lang: GameLang, t: &crate::i18n::Texts) 
         }
     } else {
         html.push_str(&format!(
-            r#"<div class="gplace gplace--{:?}"><p class="gplace__zone">{}</p><p class="gplace__name">{}</p><p class="gplace__story">{}</p></div><ul class="gteam" aria-label="{}">"#,
+            r#"<div class="gplace gplace--{:?}"><p class="gplace__zone">{}</p><p class="gplace__name">{}</p>{}<p class="gplace__story">{}</p></div><ul class="gteam" aria-label="{}">"#,
             game.place,
             text::whereabouts(game, lang).0,
             text::whereabouts(game, lang).1,
+            // The weather in words too: the rain is not only something to see.
+            if game.raining() {
+                format!(r#"<p class="gplace__weather">{}</p>"#, text::ui("raining", lang))
+            } else {
+                String::new()
+            },
             text::whereabouts(game, lang).2,
             t.play_team
         ));
