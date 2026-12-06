@@ -4134,6 +4134,9 @@ mod tests {
                 .all(|c| c.is_alphanumeric() || " .,;:!?'’«»()-–—…\u{a0}".contains(c)),
             "{said}"
         );
+        // The bag too: the name, how many, what it is for.
+        let said = crate::text::item_spoken(ItemId::SweetBerry, 3, crate::text::Lang::Fr);
+        assert!(said.starts_with("Baie douce, 3. "), "{said}");
         // The team too: its gauges in words.
         let said = crate::text::creature_spoken(&game.team[0], crate::text::Lang::Fr);
         assert!(said.starts_with("Fernu, niveau "), "{said}");

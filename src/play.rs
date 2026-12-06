@@ -917,6 +917,24 @@ pub fn play(props: &str) -> Node {
                                         e.actions.iter().map(|a| (a.clone(), text::action(a, g, gl))).collect()
                                     });
                                     let mut actions = div().class("gbagitem__actions");
+                                    // « 🔊 Écouter »: its name, how many and what it is for.
+                                    if let Some(_rate) = game.with(|g| g.settings.read_aloud.then(|| g.settings.speech_rate())) {
+                                        let said = text::item_spoken(e.item, e.count, gl);
+                                        let word = text::ui("listen", gl);
+                                        actions = actions.child(
+                                            button()
+                                                .class("gmini gbagitem__listen")
+                                                .attr("type", "button")
+                                                .attr("aria-label", format!("{word} · {}", text::item(e.item, gl)))
+                                                .on_click(move |_e| {
+                                                    #[cfg(target_arch = "wasm32")]
+                                                    crate::client::speak(&said, text::speech_lang(gl), _rate);
+                                                    #[cfg(not(target_arch = "wasm32"))]
+                                                    let _ = &said;
+                                                })
+                                                .text(word),
+                                        );
+                                    }
                                     if buttons.is_empty() {
                                         actions = actions.child(span().class("gsmall").text(text::ui("bag_nothing_now", gl)));
                                     }

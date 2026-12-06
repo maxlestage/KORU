@@ -780,7 +780,9 @@ Swift (`KoruBeast.seek`).
   trouver (une silhouette garde son nom secret), pour qui a du mal à lire
   (`text::beast_spoken`, `spoken` dans la ffi). Les créatures de l'équipe et du refuge ont le
   même bouton : la voix dit ce que montrent les jauges (« Fernu, niveau 4, femelle. Végétal.
-  Énergie 36 sur 36. Lien 0 sur 100. Expérience 0 sur 30. », `text::creature_spoken`).
+  Énergie 36 sur 36. Lien 0 sur 100. Expérience 0 sur 30. », `text::creature_spoken`). Le
+  sac aussi : chaque objet dit son nom, combien il y en a et à quoi il sert (« Baie douce, 3.
+  À offrir à une créature sauvage… », `text::item_spoken`) ; le sac reste ouvert.
   Sur Unity aussi, l'espèce encore inconnue montre sa
   silhouette sombre (`silhouette:<espèce>:<stade>`, dessinée par koru-view comme sur le
   site), et seules les lignes visibles de la liste sont dessinées.

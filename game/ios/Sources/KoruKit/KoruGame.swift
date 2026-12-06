@@ -131,6 +131,8 @@ public struct KoruBagEntry: Decodable, Equatable, Sendable {
     public let help: String
     public let pocket: String
     public let count: Int
+    /// Its name, how many and what it is for, as the voice reads it (`label("listen")`).
+    public let spoken: String?
     public let actions: [KoruAction]
 }
 

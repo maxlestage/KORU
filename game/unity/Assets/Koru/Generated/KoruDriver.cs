@@ -1104,7 +1104,17 @@ namespace Koru
                 float h = u * 2.2f + Mathf.Max(1, actions.Length) * (row + pad * 0.5f) + pad;
                 var r = new Rect(0, y, w, h);
                 GUI.Box(r, GUIContent.none, panel);
-                GUI.Label(new Rect(r.x + pad, r.y + pad * 0.5f, r.width - pad * 2, u * 0.9f), e.name + "  × " + e.count, title);
+                // "Read aloud": its name, how many and what it is for, in the voice.
+                bool hearIt = state.settings != null && state.settings.read_aloud && !string.IsNullOrEmpty(e.spoken);
+                float hw = hearIt ? Mathf.Min(u * 3.6f, r.width * 0.4f) : 0f;
+                GUI.Label(new Rect(r.x + pad + (left && hearIt ? hw + pad : 0f), r.y + pad * 0.5f, r.width - pad * 2 - (hearIt ? hw + pad : 0f), u * 0.9f), e.name + "  × " + e.count, title);
+                if (hearIt)
+                {
+                    var hear = new Rect(left ? r.x + pad : r.xMax - pad - hw, r.y + pad * 0.5f, hw, u * 0.9f);
+                    if (GUI.Button(hear, Plain(labels.listen ?? ""), button) && Counts())
+                        KoruVoice.Say(new KoruSpeakDto { text = e.spoken, lang = state.speech_lang, rate = state.speech_rate });
+                    HoldFill(hear);
+                }
                 GUI.Label(new Rect(r.x + pad, r.y + u * 0.95f, r.width - pad * 2, u * 1.2f), e.help, small);
                 float by = r.y + u * 2.2f;
                 if (actions.Length == 0)
