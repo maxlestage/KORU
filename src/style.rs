@@ -510,7 +510,7 @@ html:has(.gworld.is-live) .firefly{display:none}
 .gchip--friend{background:rgba(255,138,156,.2)!important;border-color:rgba(255,138,156,.5)!important}
 .gbeast__story{font-size:.8rem;color:var(--muted);line-height:1.35}
 .gbeast__story:empty,.gbeast__badges:empty{display:none}
-.gbeast__go{margin:.2rem 0 0}
+.gbeast__go{margin:.2rem 0 0;display:grid;gap:.35rem}
 .gbeast__go .gmini{width:100%;justify-content:center}
 .gbeast__where{margin:0;font-size:.76rem;line-height:1.35;text-align:left;overflow-wrap:anywhere}
 @media (min-width:40rem){.gbest{grid-template-columns:repeat(3,minmax(0,1fr))}.groster__team,.groster__refuge{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -571,11 +571,11 @@ html:has(.gworld.is-live) .firefly{display:none}
 .game .gbtn.is-lit,.game .glisten .gtoggle.is-lit{outline:4px solid var(--sun);outline-offset:3px;transform:scale(1.04);box-shadow:0 0 0 8px rgba(255,207,110,.3)}
 .gscan{position:sticky;bottom:calc(var(--bar) + .5rem + env(safe-area-inset-bottom));z-index:5}
 .gchoose{display:flex;align-items:center;justify-content:center;gap:.75rem;width:100%;min-height:calc(4.5rem * var(--gscale));border:0;border-radius:1.4rem;background:linear-gradient(135deg,#ffe29b,var(--sun) 50%,#ffab4a);color:#2a1a05;font-weight:900;font-size:calc(1rem * var(--gscale));cursor:pointer;box-shadow:0 12px 30px -10px rgba(0,0,0,.6)}
-.game[data-hold=on] :is(.gpad .gbtn,.gbagitem .gmini,.gcard__actions .gmini,.gbeast__seek,.gchoose:not(.gchoose--next)){position:relative;overflow:hidden;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-.game[data-hold=on] :is(.gpad .gbtn,.gbagitem .gmini,.gcard__actions .gmini,.gbeast__seek,.gchoose:not(.gchoose--next))::after{content:"";position:absolute;left:0;right:0;bottom:0;height:.35rem;background:var(--fern);transform:scaleX(0);transform-origin:left;pointer-events:none}
+.game[data-hold=on] :is(.gpad .gbtn,.gbagitem .gmini,.gcard__actions .gmini,.gbeast__seek,.gbeast__listen,.gchoose:not(.gchoose--next)){position:relative;overflow:hidden;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.game[data-hold=on] :is(.gpad .gbtn,.gbagitem .gmini,.gcard__actions .gmini,.gbeast__seek,.gbeast__listen,.gchoose:not(.gchoose--next))::after{content:"";position:absolute;left:0;right:0;bottom:0;height:.35rem;background:var(--fern);transform:scaleX(0);transform-origin:left;pointer-events:none}
 .game[data-hold=on] .gchoose:not(.gchoose--next)::after{background:#2a1a05}
-.game.is-contrast[data-hold=on] :is(.gpad .gbtn,.gbagitem .gmini,.gcard__actions .gmini,.gbeast__seek,.gchoose:not(.gchoose--next))::after{background:#ff0;height:.45rem}
-.game[data-hold=on] :is(.gpad .gbtn,.gbagitem .gmini,.gcard__actions .gmini,.gbeast__seek,.gchoose:not(.gchoose--next)):active::after,.game.is-calm[data-hold=on] :is(.gpad .gbtn,.gbagitem .gmini,.gcard__actions .gmini,.gbeast__seek,.gchoose:not(.gchoose--next)):active::after{transform:scaleX(1);transition:transform var(--ghold) linear!important}
+.game.is-contrast[data-hold=on] :is(.gpad .gbtn,.gbagitem .gmini,.gcard__actions .gmini,.gbeast__seek,.gbeast__listen,.gchoose:not(.gchoose--next))::after{background:#ff0;height:.45rem}
+.game[data-hold=on] :is(.gpad .gbtn,.gbagitem .gmini,.gcard__actions .gmini,.gbeast__seek,.gbeast__listen,.gchoose:not(.gchoose--next)):active::after,.game.is-calm[data-hold=on] :is(.gpad .gbtn,.gbagitem .gmini,.gcard__actions .gmini,.gbeast__seek,.gbeast__listen,.gchoose:not(.gchoose--next)):active::after{transform:scaleX(1);transition:transform var(--ghold) linear!important}
 .gchoose .icon{width:calc(1.6rem * var(--gscale));height:calc(1.6rem * var(--gscale))}
 .gchoose:active{transform:scale(.97)}
 .gscan{display:flex;flex-wrap:wrap;gap:.5rem;min-width:0}

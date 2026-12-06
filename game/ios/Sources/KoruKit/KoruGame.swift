@@ -73,6 +73,9 @@ public struct KoruBeast: Decodable, Equatable, Sendable {
     public let stage: Int
     /// Its shelf besides "all": "friends", "seen" or "unknown" (see `KoruState.shelves`).
     public let shelf: String?
+    /// Who it is and where it lives, as the voice reads it (a button named
+    /// `label("listen")`, "🔊 Écouter", with "read aloud").
+    public let spoken: String?
 
     /// The command to send to go and look for it, when it is not a friend yet.
     public var seek: JSONValue? {

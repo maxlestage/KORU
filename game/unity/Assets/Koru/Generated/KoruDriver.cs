@@ -980,7 +980,8 @@ namespace Koru
                 // Not a friend yet: one tap walks to where it lives, back in the world.
                 if (!string.IsNullOrEmpty(b.seek_json))
                 {
-                    float sw = Mathf.Min(r.width - pad * 2, u * 4f);
+                    // Half the row at most: « Écouter » may sit beside it.
+                    float sw = Mathf.Min((r.width - pad * 3) / 2f, u * 4f);
                     var seek = new Rect(left ? r.x + pad : r.xMax - pad - sw, r.y + u * 3.25f, sw, u * 1.05f);
                     if (GUI.Button(seek, Plain(labels.seek ?? ""), button))
                     {
@@ -989,6 +990,15 @@ namespace Koru
                         return;
                     }
                     HoldFill(seek);
+                }
+                // "Read aloud": hear who it is and where it lives, on the other side.
+                if (state.settings != null && state.settings.read_aloud && !string.IsNullOrEmpty(b.spoken))
+                {
+                    float lw = Mathf.Min((r.width - pad * 3) / 2f, u * 4f);
+                    var hear = new Rect(left ? r.xMax - pad - lw : r.x + pad, r.y + u * 3.25f, lw, u * 1.05f);
+                    if (GUI.Button(hear, Plain(labels.listen ?? ""), button) && Counts())
+                        KoruVoice.Say(new KoruSpeakDto { text = b.spoken, lang = state.speech_lang, rate = state.speech_rate });
+                    HoldFill(hear);
                 }
                 y += u * 4.6f;
             }

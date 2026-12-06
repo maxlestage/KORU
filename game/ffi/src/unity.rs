@@ -196,11 +196,11 @@ namespace Koru
     [Serializable] public class KoruPlaceDto { public string label; public float east; public float north; }
     [Serializable] public class KoruPlacesDto { public KoruPlaceDto[] list; }
     [Serializable] public class KoruCreatureDto { public string key; public string name; public string element; public int stage; public int level; public int hp; public int max_hp; public int bond; public bool can_evolve; public KoruActionDto[] actions; public int xp; public int xp_next; public string sex_name; public bool stowed; }
-    [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public string habitat; public string seek_json; public bool seen; public bool befriended; public int owned; public int stage; public string shelf; }
+    [Serializable] public class KoruBeastDto { public string key; public string name; public string element; public string story; public string habitat; public string seek_json; public bool seen; public bool befriended; public int owned; public int stage; public string shelf; public string spoken; }
     [Serializable] public class KoruShelfDto { public string key; public string label; }
     [Serializable] public class KoruChoiceDto { public string label; public bool selected; public string command_json; }
     [Serializable] public class KoruSettingRowDto { public string key; public string name; public string help; public string group; public string group_name; public KoruChoiceDto[] choices; }
-    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string scan_next; public string raining; public string rainbow; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string coins; public string badges; public string bag; public string bag_empty; public string bag_nothing_now; public string favors; public string break_time; public string break_ok; public string adventure; public string seek; public string shelf_all; public string shelf_friends; public string shelf_seen; public string shelf_unknown; public string shelf_empty; }
+    [Serializable] public class KoruLabelsDto { public string creatures; public string team; public string refuge; public string bestiary; public string close; public string seen; public string friend; public string with_you; public string refuge_empty; public string settings; public string scan_choose; public string scan_next; public string raining; public string rainbow; public string xp; public string male; public string female; public string both; public string story_recap; public string listen_again; public string more_actions; public string camera_left; public string camera_right; public string camera_closer; public string camera_further; public string auto_walk; public string map; public string big_map; public string big_map_help; public string stowed; public string coins; public string badges; public string bag; public string bag_empty; public string bag_nothing_now; public string favors; public string break_time; public string break_ok; public string adventure; public string seek; public string shelf_all; public string shelf_friends; public string shelf_seen; public string shelf_unknown; public string shelf_empty; public string listen; }
     [Serializable] public class KoruWildDto { public string key; public string name; public int level; public int hp; public int max_hp; public int trust; public bool resting; public string sex_name; public string rival_team; }
     [Serializable] public class KoruActionDto { public string label; public string spoken; public string command_json; public bool has_spot; public float east; public float north; }
     [Serializable] public class KoruQuestDto { public string title; public string goal; public string[] recap; }
@@ -1198,7 +1198,8 @@ namespace Koru
                 // Not a friend yet: one tap walks to where it lives, back in the world.
                 if (!string.IsNullOrEmpty(b.seek_json))
                 {
-                    float sw = Mathf.Min(r.width - pad * 2, u * 4f);
+                    // Half the row at most: « Écouter » may sit beside it.
+                    float sw = Mathf.Min((r.width - pad * 3) / 2f, u * 4f);
                     var seek = new Rect(left ? r.x + pad : r.xMax - pad - sw, r.y + u * 3.25f, sw, u * 1.05f);
                     if (GUI.Button(seek, Plain(labels.seek ?? ""), button))
                     {
@@ -1207,6 +1208,15 @@ namespace Koru
                         return;
                     }
                     HoldFill(seek);
+                }
+                // "Read aloud": hear who it is and where it lives, on the other side.
+                if (state.settings != null && state.settings.read_aloud && !string.IsNullOrEmpty(b.spoken))
+                {
+                    float lw = Mathf.Min((r.width - pad * 3) / 2f, u * 4f);
+                    var hear = new Rect(left ? r.xMax - pad - lw : r.x + pad, r.y + u * 3.25f, lw, u * 1.05f);
+                    if (GUI.Button(hear, Plain(labels.listen ?? ""), button) && Counts())
+                        KoruVoice.Say(new KoruSpeakDto { text = b.spoken, lang = state.speech_lang, rate = state.speech_rate });
+                    HoldFill(hear);
                 }
                 y += u * 4.6f;
             }

@@ -4123,6 +4123,24 @@ mod tests {
         assert!(Shelf::Seen.keeps(seen) || Shelf::Friends.keeps(seen));
         assert!(!Shelf::Unknown.keeps(seen));
         assert!(count(Shelf::Unknown) > 400);
+        // « 🔊 Écouter »: who it is and where it lives, without pictures; a silhouette
+        // keeps its name to itself.
+        let fernu = entries.iter().find(|e| e.befriended).unwrap();
+        let said = crate::text::beast_spoken(fernu, crate::text::Lang::Fr);
+        assert!(said.starts_with("Fernu. Végétal."), "{said}");
+        assert!(said.contains("Où la trouver"), "{said}");
+        assert!(
+            said.chars()
+                .all(|c| c.is_alphanumeric() || " .,;:!?'’«»()-–—…\u{a0}".contains(c)),
+            "{said}"
+        );
+        let hidden = entries.iter().find(|e| !e.seen).unwrap();
+        let said = crate::text::beast_spoken(hidden, crate::text::Lang::En);
+        assert!(said.starts_with("Unknown creature."), "{said}");
+        assert!(
+            !said.contains(crate::text::species(hidden.species, 0)),
+            "{said}"
+        );
     }
 
     #[test]
