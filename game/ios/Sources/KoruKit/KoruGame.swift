@@ -71,6 +71,8 @@ public struct KoruBeast: Decodable, Equatable, Sendable {
     public let befriended: Bool
     public let owned: Int
     public let stage: Int
+    /// Its shelf besides "all": "friends", "seen" or "unknown" (see `KoruState.shelves`).
+    public let shelf: String?
 
     /// The command to send to go and look for it, when it is not a friend yet.
     public var seek: JSONValue? {
@@ -100,6 +102,11 @@ public struct KoruAction: Decodable, Equatable, Sendable {
     public let hasSpot: Bool?
     public let east: Float?
     public let north: Float?
+}
+
+public struct KoruShelf: Decodable, Equatable, Sendable {
+    public let key: String
+    public let label: String
 }
 
 public struct KoruQuest: Decodable, Equatable, Sendable {
@@ -269,6 +276,9 @@ public struct KoruState: Decodable, Equatable, Sendable {
     /// The sides of the screen in words (« ⬆️ devant » … « ↖️ devant à gauche »), in the
     /// order of `KoruGame.bearing`.
     public let bearings: [String]?
+    /// The shelves of the bestiary, « Toutes » first: list only the species whose `shelf`
+    /// is the chosen key (all of them for "all").
+    public let shelves: [KoruShelf]?
     /// The voice of "read aloud": its language (BCP 47) and pace (1: usual).
     public let speechLang: String?
     public let speechRate: Double?

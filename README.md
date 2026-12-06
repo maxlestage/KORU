@@ -772,7 +772,10 @@ Swift (`KoruBeast.seek`).
   geste.
 - **Le bestiaire** liste les 493 espèces : inconnue (silhouette), vue ou amie, avec sa
   description, son ou ses éléments, sa rareté (★ peu commune, ★★ rare, ★★★ légendaire)
-  et combien voyagent avec le joueur. Sur Unity aussi, l'espèce encore inconnue montre sa
+  et combien voyagent avec le joueur. **Quatre étagères** au-dessus de la liste, « Toutes »,
+  « Amies », « Vues » et « À trouver », chacune avec son nombre, pour ne pas faire défiler
+  493 espèces d'une main (`Shelf`, `Shelf::keeps` dans le cœur ; la ffi donne `shelf` à chaque
+  espèce et la liste `shelves` ; site, Unity et iOS). Sur Unity aussi, l'espèce encore inconnue montre sa
   silhouette sombre (`silhouette:<espèce>:<stade>`, dessinée par koru-view comme sur le
   site), et seules les lignes visibles de la liste sont dessinées.
 - **Huit éléments** : végétal, pierre, lumière, eau, feu, air, **fée** et **glace**,

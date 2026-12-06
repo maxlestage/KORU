@@ -24,6 +24,8 @@ namespace Koru
         bool roster;
         bool settingsOpen;
         Vector2 rosterScroll;
+        /// The shelf of the bestiary shown (`all`, `friends`, `seen`, `unknown`).
+        string rosterShelf = "all";
         Vector2 settingsScroll;
         bool storyOpen;
         /// "Break reminder": minutes played since the last break, and the reminder shown.
@@ -126,6 +128,13 @@ namespace Koru
         /// it comes too soon after the last one (a tremor, a stiff hand tapping twice).
         bool Tap(string commandJson)
         {
+            return Counts() && Play(commandJson);
+        }
+
+        /// Whether a press on a button counts, by the player's settings (also for the
+        /// buttons that change only the screen, such as the shelves of the bestiary).
+        bool Counts()
+        {
             // "Hold duration": a touch let go too soon (a brush, a spasm) does not play.
             int holdMs = state != null && state.settings != null ? state.settings.hold_ms : 0;
             if (holdMs > 0 && !byKey && (Time.unscaledTime - pressStart) * 1000f < holdMs) return false;
@@ -133,7 +142,7 @@ namespace Koru
             float since = Time.unscaledTime - lastTap;
             if (repeatMs > 0 && since >= 0f && since * 1000f < repeatMs) return false;
             lastTap = Time.unscaledTime;
-            return Play(commandJson);
+            return true;
         }
 
         /// Plays a command; false when the game refuses it.
@@ -897,9 +906,13 @@ namespace Koru
 
             var team = state.team ?? new KoruCreatureDto[0];
             var refuge = state.refuge ?? new KoruCreatureDto[0];
-            var beasts = state.bestiary ?? new KoruBeastDto[0];
+            var all = state.bestiary ?? new KoruBeastDto[0];
+            var shelves = state.shelves ?? new KoruShelfDto[0];
+            // Only the species of the shelf chosen: friends, met, still to find, or all.
+            var beasts = rosterShelf == "all" ? all : System.Array.FindAll(all, b => b.shelf == rosterShelf);
             float row = u * 2.9f;
-            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + beasts.Length * u * 4.6f;
+            float shelfRows = shelves.Length > 0 ? (shelves.Length + 1) / 2 * u * 1.25f + pad : 0f;
+            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + shelfRows + Mathf.Max(1, beasts.Length) * u * 4.6f;
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
             float w = view.width - u * 0.6f;
             rosterScroll = GUI.BeginScrollView(view, rosterScroll, new Rect(0, 0, w, height));
@@ -920,9 +933,25 @@ namespace Koru
                 y += row;
             }
             int friends = 0;
-            foreach (var b in beasts) if (b.befriended) friends++;
-            GUI.Label(new Rect(0, y, w, u), labels.bestiary + " (" + friends + "/" + beasts.Length + ")", title);
+            foreach (var b in all) if (b.befriended) friends++;
+            GUI.Label(new Rect(0, y, w, u), labels.bestiary + " (" + friends + "/" + all.Length + ")", title);
             y += u * 1.2f;
+            // The shelves, two by two, each with how many it holds; the chosen one lit.
+            float sw = (w - pad) / 2f;
+            for (int s = 0; s < shelves.Length; s++)
+            {
+                var sh = shelves[s];
+                int n = 0;
+                foreach (var b in all) if (sh.key == "all" || b.shelf == sh.key) n++;
+                var sr = new Rect((s % 2) * (sw + pad), y + (s / 2) * u * 1.25f, sw, u * 1.1f);
+                if (GUI.Button(sr, sh.label + " (" + n + ")", sh.key == rosterShelf ? main : button) && Counts())
+                {
+                    rosterShelf = sh.key;
+                }
+                HoldFill(sr);
+            }
+            y += shelfRows;
+            if (beasts.Length == 0) GUI.Label(new Rect(0, y, w, u), labels.shelf_empty, small);
             foreach (var b in beasts)
             {
                 // Only the rows in sight are drawn: a long list stays light.

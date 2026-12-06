@@ -525,6 +525,8 @@ pub fn play(props: &str) -> Node {
     // The bestiary changes only when a species is met or befriended: not at every step.
     // With 150 species, redrawing it at each step of the joystick would be costly.
     let beasts = memo(move || game.with(|g| g.bestiary()));
+    // The shelf of the bestiary shown: all, the friends, those met, those still to find.
+    let shelf = use_state(koru_core::Shelf::All);
     // The settings screen changes with the settings only, not at every step.
     let settings = memo(move || game.with(|g| g.settings.clone()));
 
@@ -1275,8 +1277,29 @@ pub fn play(props: &str) -> Node {
                         format!("{} ({known}/{})", t.play_bestiary, koru_core::SpeciesId::ALL.len())
                     })
                 }))
+                // The shelves: 493 species are not all to scroll through with one hand.
+                .child(
+                    div().class("gshelves").attr("role", "group").attr("aria-label", t.play_bestiary).children(
+                        koru_core::Shelf::ALL
+                            .into_iter()
+                            .map(|s| {
+                                let on = move || shelf.get() == s;
+                                button()
+                                    .class("gmini gshelf")
+                                    .attr("type", "button")
+                                    .class_if("is-on", on)
+                                    .attr_dyn("aria-pressed", move || on().to_string())
+                                    .on_click(move |_e| shelf.set(s))
+                                    .child(span().text(text::ui(s.key(), gl)))
+                                    .child(span().class("gshelf__n").text_dyn(move || {
+                                        beasts.with(|b| b.iter().filter(|e| s.keeps(e)).count().to_string())
+                                    }))
+                            })
+                            .collect::<Vec<_>>(),
+                    ),
+                )
                 // "Look for it": one tap walks to where a species lives, then the world shows.
-                .child(ul().class("gbest").html_dyn(move || beasts.with(|b| bestiary(b, t, gl))).on_click(move |_e| {
+                .child(ul().class("gbest").html_dyn(move || beasts.with(|b| bestiary(b, shelf.get(), t, gl))).on_click(move |_e| {
                     #[cfg(target_arch = "wasm32")]
                     {
                         let seek = _e
@@ -1598,12 +1621,17 @@ fn card<F: Fn(Command) -> bool + Copy + 'static>(
 /// Every species: drawn when met, a silhouette otherwise.
 fn bestiary(
     entries: &[koru_core::game::BestiaryEntry],
+    shelf: koru_core::Shelf,
     t: &crate::i18n::Texts,
     gl: GameLang,
 ) -> String {
     let mut html = String::new();
+    if !entries.iter().any(|e| shelf.keeps(e)) {
+        return format!(r#"<li class="gempty">{}</li>"#, text::ui("shelf_empty", gl));
+    }
     let seek = text::ui("seek", gl);
-    for (i, e) in entries.iter().enumerate() {
+    // The place in the whole list stays the species' number (`data-seek`).
+    for (i, e) in entries.iter().enumerate().filter(|(_, e)| shelf.keeps(e)) {
         let class = match (e.seen, e.befriended) {
             (_, true) => "gbeast is-friend",
             (true, false) => "gbeast is-seen",
