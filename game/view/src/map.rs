@@ -42,6 +42,9 @@ pub enum Mark {
     Shop,
     /// Someone whose favour is not done yet: a little gift.
     Favor,
+    /// The garden of the camp, when berries are ripe there (also at the edge, when
+    /// further away).
+    Garden,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -165,6 +168,18 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
             at,
         });
     }
+    // The garden, when berries are ripe there: at the edge of the map when further away.
+    if game.garden_ripe() {
+        let mut at = rel(koru_core::game::GARDEN);
+        let d = at[0].hypot(at[1]);
+        if d > radius * 0.92 {
+            at = [at[0] / d * radius * 0.92, at[1] / d * radius * 0.92];
+        }
+        spots.push(Spot {
+            mark: Mark::Garden,
+            at,
+        });
+    }
     // The deep water around, cell by cell.
     let mut water = Vec::new();
     let size = WATER_CELL * radius / RADIUS;
@@ -284,11 +299,20 @@ fn way(east: f32, north: f32, lang: Lang) -> &'static str {
 /// first, then a wild creature, a known one, someone, something on the ground, a ride,
 /// a house. Places closer than 3 m are left out (already there).
 pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
-    let kinds: [(Mark, &str, [&str; 3]); 10] = [
+    let kinds: [(Mark, &str, [&str; 3]); 11] = [
         (
             Mark::Story,
             "⭐",
             ["L'histoire", "The story", "La historia"],
+        ),
+        (
+            Mark::Garden,
+            "🫐",
+            [
+                "Baies mûres au potager",
+                "Ripe berries in the garden",
+                "Bayas maduras en el huerto",
+            ],
         ),
         (
             Mark::Wild,
@@ -430,7 +454,7 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
         Mark::Item => 1,
         Mark::Person | Mark::Favor => 2,
         Mark::Wild | Mark::Friend => 3,
-        Mark::Mount(_) => 4,
+        Mark::Mount(_) | Mark::Garden => 4,
         Mark::Story => 5,
     };
     let mut spots = map.spots.clone();
@@ -467,6 +491,16 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
                 r##"<rect x="{:.1}" y="{:.1}" width="6" height="6" rx="1.5" transform="rotate(45 {x:.1} {y:.1})" fill="#5fc8ff" stroke="#0b2c44" stroke-width="0.9"/>"##,
                 x - 3.0,
                 y - 3.0
+            ),
+            // Ripe berries: three violet berries and a leaf.
+            Mark::Garden => format!(
+                r##"<circle cx="{:.1}" cy="{:.1}" r="2" fill="#9b6bff" stroke="#2a1450" stroke-width="0.7"/><circle cx="{:.1}" cy="{:.1}" r="2" fill="#9b6bff" stroke="#2a1450" stroke-width="0.7"/><circle cx="{x:.1}" cy="{:.1}" r="2" fill="#9b6bff" stroke="#2a1450" stroke-width="0.7"/><path d="M{x:.1} {:.1}q2.5 -2.5 4 -0.5q-2 1.8 -4 0.5z" fill="#5fd38a" stroke="#14381f" stroke-width="0.5"/>"##,
+                x - 1.8,
+                y + 1.0,
+                x + 1.8,
+                y + 1.0,
+                y - 1.8,
+                y - 3.6
             ),
             Mark::Story => format!(
                 r##"<path d="M{x:.1} {:.1}l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="#ffd23f" stroke="#5a3a00" stroke-width="0.7"/>"##,
@@ -597,6 +631,46 @@ mod tests {
         assert!(!minimap(&game).spots.iter().any(|s| s.mark == Mark::Favor));
         game.journal.calmed += koru_core::game::FAVOR_AGAIN;
         assert!(minimap(&game).spots.iter().any(|s| s.mark == Mark::Favor));
+    }
+
+    #[test]
+    fn ripe_berries_show_on_the_map_at_the_garden() {
+        let mut game = Game::new(21);
+        game.position = [4_000, 4_000];
+        assert!(!minimap(&game).spots.iter().any(|s| s.mark == Mark::Garden));
+        game.garden.push(koru_core::game::Plot {
+            item: koru_core::ItemId::SweetBerry,
+            planted: game.walked,
+        });
+        game.walked += koru_core::game::GROW;
+        // Far away: at the edge, in its direction.
+        let map = minimap(&game);
+        let spot = map
+            .spots
+            .iter()
+            .find(|s| s.mark == Mark::Garden)
+            .expect("the garden");
+        assert!((spot.at[0].hypot(spot.at[1]) - RADIUS * 0.92).abs() < 0.01);
+        assert!(svg(&map, 0.0, Lang::Fr).contains("#9b6bff"));
+        let big = map_around(&game, BIG_RADIUS);
+        let place = places(&big, Lang::Fr)
+            .into_iter()
+            .find(|p| p.mark == Mark::Garden)
+            .expect("a button to go there");
+        assert!(
+            place.label.starts_with("🫐 Baies mûres au potager"),
+            "{}",
+            place.label
+        );
+        // Close by: where it is.
+        let g = koru_core::game::GARDEN;
+        game.position = [g[0] - 100, g[1]];
+        let spot = minimap(&game)
+            .spots
+            .into_iter()
+            .find(|s| s.mark == Mark::Garden)
+            .unwrap();
+        assert!((spot.at[0] - 10.0).abs() < 0.01 && spot.at[1].abs() < 0.01);
     }
 
     #[test]

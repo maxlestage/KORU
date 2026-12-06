@@ -185,6 +185,8 @@ pub enum Command {
     },
     /// Pick the ripe berries of the garden.
     Harvest,
+    /// Walk back to the garden of the camp, where berries are ripe: one tap from anywhere.
+    ToGarden,
     /// Get on a horse, a bike, a motorbike or a quad to go faster (or change to another
     /// one): the team waits out of sight until the player gets off.
     Ride {
@@ -1319,6 +1321,11 @@ impl Game {
         world::in_valley(self.position) && world::distance(self.position, GARDEN) <= GARDEN_REACH
     }
 
+    /// Whether a berry of the garden is ripe, waiting to be picked.
+    pub fn garden_ripe(&self) -> bool {
+        self.garden.iter().any(|p| p.ripe(self.walked))
+    }
+
     /// The berry to plant: the one the player holds most of, while a plot is free.
     fn seed_to_plant(&self) -> Option<ItemId> {
         if !self.at_garden() || self.garden.len() >= GARDEN_PLOTS {
@@ -2414,6 +2421,13 @@ impl Game {
             Command::Fish => self.fish(events)?,
             Command::Plant { item } => self.plant(item, events)?,
             Command::Harvest => self.harvest(events)?,
+            Command::ToGarden => {
+                if !self.garden_ripe() || self.at_garden() || self.battle.is_some() {
+                    return Err(GameError::NotNow);
+                }
+                let to = self.before(GARDEN, 15);
+                self.walk_to(to, events);
+            }
             Command::Ride { mount } => {
                 if world::deep_water(self.position) || self.riding == Some(mount) {
                     return Err(GameError::NotNow);
@@ -3065,6 +3079,8 @@ impl Game {
                     .into_iter()
                     .map(|s| Command::Head { to: s.index }),
             )
+            // Berries ripe in the garden, far from it: one tap back.
+            .chain((self.garden_ripe() && !self.at_garden()).then_some(Command::ToGarden))
             .chain(
                 place(self.place)
                     .neighbors
@@ -5194,6 +5210,42 @@ mod tests {
         };
         let (dry, wet) = (water(false), water(true));
         assert!(wet > dry + 10, "dry {dry}, wet {wet}");
+    }
+
+    #[test]
+    fn ripe_berries_far_away_are_one_tap_from_the_garden() {
+        use crate::text::{Lang, action};
+        let mut game = Game::new(4);
+        game.position = world::region(PlaceId::Meadow).center;
+        // Nothing planted, or not ripe yet: no button.
+        assert!(!game.go_actions().contains(&Command::ToGarden));
+        assert_eq!(game.apply(Command::ToGarden), Err(GameError::NotNow));
+        game.garden.push(Plot {
+            item: ItemId::SweetBerry,
+            planted: game.walked,
+        });
+        assert!(!game.garden_ripe());
+        assert!(!game.go_actions().contains(&Command::ToGarden));
+        // Ripe: one button brings the player back, then picking is there.
+        game.walked += GROW;
+        assert!(game.garden_ripe());
+        assert!(game.go_actions().contains(&Command::ToGarden));
+        assert_eq!(
+            action(&Command::ToGarden, &game, Lang::Fr),
+            "🫐 Retourner au potager"
+        );
+        game.apply(Command::ToGarden).unwrap();
+        assert!(game.at_garden());
+        assert!(!game.go_actions().contains(&Command::ToGarden));
+        assert!(game.actions().contains(&Command::Harvest));
+        assert_eq!(game.apply(Command::ToGarden), Err(GameError::NotNow));
+        let before = game
+            .inventory
+            .get(&ItemId::SweetBerry)
+            .copied()
+            .unwrap_or(0);
+        game.apply(Command::Harvest).unwrap();
+        assert_eq!(game.inventory[&ItemId::SweetBerry], before + HARVEST);
     }
 
     #[test]
