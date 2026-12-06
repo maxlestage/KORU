@@ -64,10 +64,18 @@ public struct KoruBeast: Decodable, Equatable, Sendable {
     /// Where it can be met, in one line ("🔎 Où la trouver : la rivière…"), even before
     /// it is seen: the places, the lands, the water, how rare.
     public let habitat: String?
+    /// Not a friend yet: the command that walks to where it lives (a button named
+    /// `label("seek")`, "🧭 Chercher").
+    public let seekJson: String?
     public let seen: Bool
     public let befriended: Bool
     public let owned: Int
     public let stage: Int
+
+    /// The command to send to go and look for it, when it is not a friend yet.
+    public var seek: JSONValue? {
+        seekJson.flatMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) }
+    }
 }
 
 public struct KoruWild: Decodable, Equatable, Sendable {

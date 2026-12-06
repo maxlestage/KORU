@@ -415,6 +415,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "scan_choose" => ["Choisir", "Choose", "Elegir"],
             "scan_next" => ["Suivant", "Next", "Siguiente"],
             "raining" => ["🌧 Il pleut", "🌧 It's raining", "🌧 Llueve"],
+            "seek" => ["🧭 Chercher", "🧭 Look for it", "🧭 Buscarla"],
             "rainbow" => ["🌈 Arc-en-ciel", "🌈 Rainbow", "🌈 Arcoíris"],
             "story_recap" => [
                 "Relire l'histoire",
@@ -805,7 +806,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 39] = [
+pub const UI_KEYS: [&str; 40] = [
     "story_recap",
     "coins",
     "badges",
@@ -845,6 +846,7 @@ pub const UI_KEYS: [&str; 39] = [
     "break_time",
     "break_ok",
     "adventure",
+    "seek",
 ];
 
 /// The adventure so far, one line each, to see at a glance where the player is: the
@@ -1549,6 +1551,7 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             ],
         )
         .into(),
+        Command::Seek { .. } => ui("seek", lang).into(),
         Command::Brew { item } => pick(
             lang,
             if *item == ItemId::GreatTea {
@@ -2310,6 +2313,45 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("🫐 In the camp garden, {} is ripe: you can pick it.", item_the(*item, lang)),
             Lang::Es => format!("🫐 En el huerto del campamento, {} está madura: puedes recogerla.", item_the(*item, lang)),
         },
+        Event::Sought {
+            species: kind,
+            known,
+            place: p,
+            biome: b,
+        } => {
+            let who = if *known {
+                species(*kind, 0).to_owned()
+            } else {
+                pick(
+                    lang,
+                    [
+                        "une créature encore inconnue",
+                        "a creature still unknown",
+                        "una criatura aún desconocida",
+                    ],
+                )
+                .to_owned()
+            };
+            let lower = |t: &str| {
+                let mut c = t.chars();
+                c.next()
+                    .map(|f| f.to_lowercase().collect::<String>() + c.as_str())
+                    .unwrap_or_default()
+            };
+            let to = match (p, b) {
+                (Some(p), _) => Some(lower(place(*p, lang))),
+                (None, Some(b)) => Some(lower(biome(*b, lang))),
+                _ => None,
+            };
+            match (to, lang) {
+                (Some(to), Lang::Fr) => format!("🧭 En route vers {to}, où l'on peut croiser {who}\u{a0}: ouvre l'œil\u{a0}!"),
+                (Some(to), Lang::En) => format!("🧭 Off to {to}, where you may come across {who}: keep your eyes open!"),
+                (Some(to), Lang::Es) => format!("🧭 Rumbo a {to}, donde puedes cruzarte con {who}: ¡abre bien los ojos!"),
+                (None, Lang::Fr) => format!("🧭 Tu y es déjà\u{a0}: on peut croiser {who} par ici. Explore les alentours\u{a0}!"),
+                (None, Lang::En) => format!("🧭 You are there already: {who} may be around here. Explore nearby!"),
+                (None, Lang::Es) => format!("🧭 Ya estás allí: {who} puede andar por aquí. ¡Explora los alrededores!"),
+            }
+        }
         Event::Brewed { item } => pick(
             lang,
             if *item == ItemId::GreatTea {
