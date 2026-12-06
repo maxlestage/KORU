@@ -599,6 +599,14 @@ Le temps est aussi dit en mots, pas seulement montré : tant qu'il pleut, une pa
 Unity (à côté du lieu) et pour Swift (`KoruState.raining`, `label("raining")`) ; le
 lecteur d'écran la lit avec le lieu.
 
+**L'arc-en-ciel** (`Game::rainbow`, `Event::Rainbow`) : juste après chaque averse, pendant
+80 m, un arc-en-ciel se lève au-dessus de l'horizon, une fois le ciel dégagé (le modèle
+`rainbow`, sept bandes douces, hors de la brume comme le ciel). « 🌈 Un arc-en-ciel ! Tant
+qu'il brille, les créatures rares se montrent davantage » est dit et lu à voix haute, et la
+pastille « 🌈 Arc-en-ciel » remplace « 🌧 Il pleut ». Sous l'arc-en-ciel, les créatures
+rares sortent trois fois plus souvent dans les terres sauvages, et, dans la vallée, une
+fois sur deux toutes les espèces du lieu ont la même chance. Jamais dans la grotte.
+
 **Le rendu** ([`nature.rs`](game/view/src/nature.rs)) : relief lisse, herbe en touffes,
 fleurs, buissons à baies, arbres et pins, champignons, rochers moussus, papillons, ciel en
 dégradé avec soleil et nuages, montagnes à l'horizon. L'éclairage est le même partout
@@ -648,7 +656,7 @@ et, dans le navigateur, des rides et des reflets suivent le courant.
 | | |
 |---|---|
 | ![Le monde vu du ciel](game/view/previews/world-aerial.png) | ![Le long du ruisseau](game/view/previews/open-stream.png) |
-| ![Le même ruisseau sous une averse](game/view/previews/open-rain.png) | |
+| ![Le même ruisseau sous une averse](game/view/previews/open-rain.png) | ![Puis l'arc-en-ciel](game/view/previews/open-rainbow.png) |
 
 ### L'histoire et les gens du monde
 

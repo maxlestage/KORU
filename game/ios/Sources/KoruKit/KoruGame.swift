@@ -190,6 +190,9 @@ public struct KoruState: Decodable, Equatable, Sendable {
     /// It rains: the creatures of the water come out, and bite more at the line. Say it
     /// in words too (`label("raining")`), not only with the picture.
     public let raining: Bool?
+    /// A rainbow, just after the shower: the rare creatures show themselves more
+    /// (`label("rainbow")`).
+    public let rainbow: Bool?
     public let team: [KoruCreature]
     /// Up to seven creatures travel together; the others wait at the refuge.
     public let teamSize: Int?

@@ -308,6 +308,24 @@ pub fn sun(color: Rgba) -> Mesh {
     m
 }
 
+/// A rainbow: seven soft bands, a half ring of radius 1 standing on the horizon.
+pub fn rainbow() -> Mesh {
+    let mut m = Mesh::default();
+    let bands = [
+        "#ff6b6b", "#ffa94d", "#ffe066", "#8ce99a", "#74c0fc", "#91a7ff", "#d0bfff",
+    ];
+    let width = 0.035;
+    for (i, c) in bands.iter().enumerate() {
+        let outer = 1.0 - i as f32 * width;
+        let color = glow(mix(hex(c), hex("#ffffff"), 0.25));
+        m.add(
+            &Mesh::arc(outer - width, outer, color, 48),
+            Place::at([0.0; 3]),
+        );
+    }
+    m
+}
+
 /// A ring of distant mountains around `centre`, `radius` away, in the colour of the haze.
 pub fn mountains(
     centre: [f32; 2],

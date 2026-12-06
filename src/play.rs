@@ -186,6 +186,8 @@ fn scene(game: &Game, fx: &str, n: u32, lang: GameLang, t: &crate::i18n::Texts) 
             // The weather in words too: the rain is not only something to see.
             if game.raining() {
                 format!(r#"<p class="gplace__weather">{}</p>"#, text::ui("raining", lang))
+            } else if game.rainbow() {
+                format!(r#"<p class="gplace__weather">{}</p>"#, text::ui("rainbow", lang))
             } else {
                 String::new()
             },

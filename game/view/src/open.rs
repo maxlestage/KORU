@@ -784,6 +784,8 @@ pub struct OpenStage {
     pub parked: Vec<(&'static str, V3)>,
     /// It rains (the game decides, see [`Game::raining`]).
     pub rain: bool,
+    /// A rainbow shines, after the shower ([`Game::rainbow`]).
+    pub rainbow: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -891,6 +893,7 @@ pub fn open_stage(game: &Game) -> OpenStage {
             .map(|(k, at)| (k, on_ground(at)))
             .collect(),
         rain: game.raining(),
+        rainbow: game.rainbow(),
     }
 }
 

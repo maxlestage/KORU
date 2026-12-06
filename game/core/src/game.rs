@@ -64,6 +64,8 @@ pub enum Catch {
 pub const RAIN_EVERY: u32 = 15_000;
 pub const RAIN_FROM: u32 = 11_000;
 pub const RAIN_TO: u32 = 14_000;
+/// After the shower, a rainbow for 80 m: the rare creatures show themselves more.
+pub const RAINBOW_TO: u32 = 14_800;
 
 /// How far to walk (decimetres) before fishing again: the fish of a spot are shy.
 pub const FISH_AGAIN: i32 = 300;
@@ -438,6 +440,8 @@ pub enum Event {
     Weather {
         rain: bool,
     },
+    /// A rainbow, just after the shower: the rare creatures show themselves more.
+    Rainbow,
     /// The player walked to a point of the open world (decimetres).
     Walked {
         x: i32,
@@ -840,6 +844,12 @@ impl Game {
             } else {
                 table.to_vec()
             };
+            // Under a rainbow, half of the time the rare ones are as likely as the others.
+            let table: Vec<_> = if self.rainbow() && self.rng.chance(0.5) {
+                table.into_iter().map(|t| (t.0, t.1, t.2, 1)).collect()
+            } else {
+                table
+            };
             let total: u32 = table.iter().map(|t| t.3).sum();
             while !table.is_empty()
                 && self
@@ -1008,6 +1018,7 @@ impl Game {
     /// Moves the player, and tells when a new region is reached.
     fn walk_to(&mut self, to: Point, events: &mut Vec<Event>) {
         let was_raining = self.raining();
+        let had_rainbow = self.rainbow();
         self.walked = self
             .walked
             .saturating_add(world::distance(self.position, to).unsigned_abs());
@@ -1018,6 +1029,9 @@ impl Game {
             events.push(Event::Weather {
                 rain: self.raining(),
             });
+        }
+        if self.rainbow() && !had_rainbow {
+            events.push(Event::Rainbow);
         }
         // In the wild lands, the place stays the last one of the valley.
         if !world::in_valley(to) {
@@ -1039,6 +1053,12 @@ impl Game {
     /// The creatures of the water come out more, and bite more at the line.
     pub fn raining(&self) -> bool {
         (RAIN_FROM..RAIN_TO).contains(&(self.walked % RAIN_EVERY)) && !self.in_cave()
+    }
+
+    /// Whether a rainbow shines: for 80 m after each shower, out of the cave. The rare
+    /// creatures show themselves more.
+    pub fn rainbow(&self) -> bool {
+        (RAIN_TO..RAINBOW_TO).contains(&(self.walked % RAIN_EVERY)) && !self.in_cave()
     }
 
     fn in_cave(&self) -> bool {
@@ -1172,10 +1192,20 @@ impl Game {
         // Of that element (first or second), weighted by rarity; legendary ones only deep
         // under the water, or very far from the camp.
         let far = world::distance(self.position, world::region(PlaceId::Camp).center) > 25_000;
+        // Under a rainbow, the rare ones three times as often.
+        let rainbow = self.rainbow();
         let table: Vec<(SpeciesId, u32)> = SpeciesId::ALL
             .into_iter()
             .filter(|s| s.def().element == element || s.def().second == Some(element))
-            .map(|s| (s, s.def().rarity.weight(deep || far)))
+            .map(|s| {
+                let r = s.def().rarity;
+                let boost = if rainbow && r == crate::data::Rarity::Rare {
+                    3
+                } else {
+                    1
+                };
+                (s, r.weight(deep || far) * boost)
+            })
             .filter(|(_, w)| *w > 0)
             .collect();
         let total: u32 = table.iter().map(|(_, w)| w).sum();
@@ -5041,6 +5071,54 @@ mod tests {
         };
         let (dry, wet) = (water(false), water(true));
         assert!(wet > dry + 10, "dry {dry}, wet {wet}");
+    }
+
+    #[test]
+    fn after_the_shower_a_rainbow_brings_the_rare_ones_out() {
+        use crate::data::Rarity;
+        use crate::text::{Lang, describe};
+        // The shower ends: the rain stops, and a rainbow shines (both said, in order).
+        let mut game = Game::new(5);
+        game.walked = RAIN_TO - 5;
+        let [x, z] = game.position;
+        let events = game.apply(Command::Walk { x: x + 30, z }).unwrap();
+        assert!(game.rainbow() && !game.raining());
+        let stop = events
+            .iter()
+            .position(|e| *e == Event::Weather { rain: false });
+        let bow = events.iter().position(|e| *e == Event::Rainbow);
+        assert!(stop.is_some() && bow > stop, "{events:?}");
+        let line = describe(&Event::Rainbow, Lang::Fr);
+        assert!(line.starts_with("🌈 Un arc-en-ciel\u{a0}!"), "{line}");
+        // Said once: walking on under it, nothing more.
+        let events = game.apply(Command::Walk { x, z }).unwrap();
+        assert!(!events.contains(&Event::Rainbow));
+        // It lasts 80 m, then the sky is plain again; never in the cave.
+        game.walked = RAINBOW_TO;
+        assert!(!game.rainbow());
+        game.walked = RAIN_TO + 10;
+        game.position = world::region(PlaceId::Cave).center;
+        game.place = PlaceId::Cave;
+        assert!(!game.rainbow());
+        // Under it, the rare ones show themselves more in the wild lands.
+        let rare = |rainbow: bool| {
+            let mut count = 0;
+            for seed in 0..60 {
+                let mut g = Game::new(seed);
+                g.walked = if rainbow { RAIN_TO + 10 } else { 0 };
+                g.position = [9000, 9000];
+                g.wander();
+                count += g
+                    .wilds
+                    .iter()
+                    .filter(|w| !world::in_valley(w.at))
+                    .filter(|w| w.species.def().rarity == Rarity::Rare)
+                    .count();
+            }
+            count
+        };
+        let (plain, bright) = (rare(false), rare(true));
+        assert!(bright > plain * 2, "plain {plain}, rainbow {bright}");
     }
 
     #[test]
