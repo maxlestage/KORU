@@ -610,6 +610,11 @@ Unity et pour Swift) le dit, « 🌱 Potager : mûre dans 120 m » ou « 2 baies
 cueillir, la suivante dans 80 m » (`text::garden`).
 L'image suit (`garden:bed`, puis une pousse, un petit buisson, un buisson chargé de baies
 de la couleur de la baie), sur le site comme dans Unity ; rien ne pousse sur le carré.
+Pas besoin de se souvenir du chemin : dès qu'une baie est mûre et que le joueur est loin,
+un violet 🫐 marque le potager sur la petite carte et la grande (au bord quand il est plus
+loin, `Mark::Garden`), « 🫐 Baies mûres au potager » s'ajoute aux lieux de la grande carte,
+et « 🫐 Retourner au potager » (`Command::ToGarden`, parmi les destinations de « Voyager »)
+l'y ramène d'un seul appui, où « Cueillir au potager » l'attend.
 
 | | |
 |---|---|

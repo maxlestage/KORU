@@ -1441,6 +1441,15 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             ],
         )
         .into(),
+        Command::ToGarden => pick(
+            lang,
+            [
+                "🫐 Retourner au potager",
+                "🫐 Back to the garden",
+                "🫐 Volver al huerto",
+            ],
+        )
+        .into(),
         Command::Ride { mount } => {
             let what: T3 = match mount {
                 crate::data::Mount::Horse => ["à cheval", "a horse", "a caballo"],
