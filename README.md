@@ -818,10 +818,10 @@ bouton `n/7` ouvre le même écran. Les boutons viennent du cœur du jeu (`Game:
 
 ### Les réglages d'accessibilité
 
-Quatorze réglages d'accessibilité (et le choix du personnage), définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
+Quinze réglages d'accessibilité (et le choix du personnage), définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
 trois langues, et affichés tels quels par le prototype web et par Unity. Ils sont rangés en quatre
 sections titrées, pour qu'une longue liste se lise par morceaux sur un téléphone et qu'un lecteur
-d'écran saute d'un titre à l'autre : « Commandes » (main, balayage, taille, appuis répétés),
+d'écran saute d'un titre à l'autre : « Commandes » (main, balayage, taille, appuis répétés, joystick),
 « Lecture et confort » (textes, voix, pauses, vibrations), « Affichage » (animations, décor,
 contraste, repère sur le bord) et « Partie » (mode de jeu, personnage). Le cœur donne la section
 de chaque réglage et son titre (`SettingKey::group`, `text::setting_group`), la ffi les passe
@@ -834,6 +834,7 @@ de chaque réglage et son titre (`SettingKey::group`, `text::setting_group`), la
 | Vitesse du balayage | pas à pas, lent 2,5 s, normal 1,5 s, rapide 1 s. **Pas à pas** (`SCAN_STEP`) : la lumière ne bouge pas toute seule, un bouton « Suivant » l'avance et « Choisir » prend celui qui brille ; deux contacteurs, rien à faire à temps. « Choisir » est du côté de la main qui joue (site et Unity), et les deux boutons passent l'un sous l'autre quand ils ne tiennent pas côte à côte |
 | Taille des boutons et du texte | 100 à 200 % : les boutons, et aussi le récit, les quêtes, le sac et les réglages sur le site (Unity agrandissait déjà tout). Sur le site, les boutons du jeu passent sur une seule colonne quand deux ne tiennent plus (petit écran, grande taille) : plus de mots coupés en deux |
 | Ignorer les appuis répétés | non, pendant 0,5 s ou 1 s : un deuxième appui trop rapide sur un bouton du jeu, souvent involontaire (tremblement, raideur), ne compte pas ; seul le premier joue. Le joystick, la carte et les appuis dans le monde 3D ne sont pas concernés. La règle est dans le cœur (`Settings::counts_tap`), le site, Unity et iOS (`KoruSettings.countsTap`) l'appliquent |
+| Joystick | libre, stable, 8 directions. **Stable** : il faut pousser plus loin (35 % au lieu de 15 %) pour que le personnage marche, donc un tremblement ou une raideur ne le fait pas bouger, et il tourne plus doucement (pas de zigzag quand la main tremble). **8 directions** : en plus, la direction se cale sur la plus proche des huit (devant, derrière, côtés, diagonales), pour marcher bien droit sans tenir le joystick exactement. La règle est dans Rust (`Stick::shape`, `Stick::turn_rate`) et le moteur commun l'applique au joystick et aux flèches, sur le site comme dans Unity ; iOS a la même (`KoruSettings.shapeStick`) |
 | Vitesse des textes | lente, normale, rapide, immédiate |
 | Lire à voix haute | oui, non : la voix du téléphone lit ce qui se passe (paroles des gens, combats, découvertes), sans les emojis, dans la langue du jeu et au rythme de la vitesse des textes ; le cœur choisit le texte (`text::spoken`), le navigateur (Web Speech), iOS (`KoruVoice`, AVSpeechSynthesizer) et Unity (TextToSpeech sur Android, `KoruSpeech.mm` sur iOS) le disent. Avec le balayage, la voix **nomme chaque bouton quand il s'allume** (balayage sonore, sans jamais couper ce qui se passe), et un bouton « Réécouter » redit les dernières phrases ; il s'allume lui aussi au balayage, après les boutons du jeu, pour être atteint au contacteur |
 | Vibrations | oui, non (le téléphone vibre aux moments importants) |

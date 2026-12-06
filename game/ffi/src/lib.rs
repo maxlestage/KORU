@@ -369,7 +369,7 @@ mod tests {
             assert_eq!(state["story"]["recap"].as_array().unwrap().len(), 0);
             assert_eq!(state["labels"]["story_recap"], "Relire l'histoire");
             let screen = state["settings_screen"].as_array().unwrap();
-            assert_eq!(screen.len(), 15);
+            assert_eq!(screen.len(), 16);
             let edge = screen.iter().find(|r| r["key"] == "edge_mark").unwrap();
             assert_eq!(edge["choices"][2]["label"], "À droite");
             // Titled section by section.
@@ -377,6 +377,10 @@ mod tests {
             assert_eq!(screen[0]["group_name"], "Commandes");
             assert_eq!(edge["group_name"], "Affichage");
             assert_eq!(state["settings"]["edge_mark"], "off");
+            let stick = screen.iter().find(|r| r["key"] == "stick").unwrap();
+            assert_eq!(stick["choices"][2]["label"], "8 directions");
+            assert_eq!(stick["group_name"], "Commandes");
+            assert_eq!(state["settings"]["stick"], "free");
             let repeat = screen.iter().find(|r| r["key"] == "repeat").unwrap();
             assert_eq!(repeat["choices"][1]["label"], "Pendant 0,5\u{a0}s");
             let breaks = screen.iter().find(|r| r["key"] == "breaks").unwrap();
