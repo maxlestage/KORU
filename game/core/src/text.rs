@@ -1379,6 +1379,20 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         Command::Leave => pick(lang, ["S'éloigner", "Walk away", "Alejarse"]).into(),
         Command::Dive => pick(lang, ["Plonger", "Dive", "Bucear"]).into(),
         Command::Fish => pick(lang, ["Pêcher", "Fish", "Pescar"]).into(),
+        Command::Plant { item } => match lang {
+            Lang::Fr => format!("Planter {}", one_item(*item, lang)),
+            Lang::En => format!("Plant {}", one_item(*item, lang)),
+            Lang::Es => format!("Plantar {}", one_item(*item, lang)),
+        },
+        Command::Harvest => pick(
+            lang,
+            [
+                "Cueillir au potager",
+                "Pick from the garden",
+                "Recoger en el huerto",
+            ],
+        )
+        .into(),
         Command::Ride { mount } => {
             let what: T3 = match mount {
                 crate::data::Mount::Horse => ["à cheval", "a horse", "a caballo"],
@@ -1853,6 +1867,16 @@ pub fn one_item(i: ItemId, lang: Lang) -> String {
     }
 }
 
+/// A thing of the bag with the definite article ("la baie douce", "the sweet berry").
+fn item_the(i: ItemId, lang: Lang) -> String {
+    let name = lower_first(item(i, lang));
+    match lang {
+        Lang::Fr => format!("la {name}"),
+        Lang::En => format!("the {name}"),
+        Lang::Es => format!("la {name}"),
+    }
+}
+
 /// Some things of the bag: one with its article, or how many.
 fn items(count: u16, i: ItemId, lang: Lang) -> String {
     if count == 1 {
@@ -2103,6 +2127,21 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             "🌊 Te sumerges… ¡Algo se mueve en el agua azul!",
         ])
         .into(),
+        Event::Planted { item } => match lang {
+            Lang::Fr => format!("🌱 Tu plantes {} au potager\u{a0}: elle sera mûre après 200\u{a0}m de marche.", one_item(*item, lang)),
+            Lang::En => format!("🌱 You plant {} in the garden: it will be ripe after a 200\u{a0}m walk.", one_item(*item, lang)),
+            Lang::Es => format!("🌱 Plantas {} en el huerto: estará madura tras 200\u{a0}m de camino.", one_item(*item, lang)),
+        },
+        Event::Ripe { item } => match lang {
+            Lang::Fr => format!("🫐 Au potager du campement, {} est mûre\u{a0}: tu peux la cueillir.", item_the(*item, lang)),
+            Lang::En => format!("🫐 In the camp garden, {} is ripe: you can pick it.", item_the(*item, lang)),
+            Lang::Es => format!("🫐 En el huerto del campamento, {} está madura: puedes recogerla.", item_the(*item, lang)),
+        },
+        Event::Harvested { item, count } => match lang {
+            Lang::Fr => format!("🧺 Tu cueilles {} au potager.", items(*count, *item, lang)),
+            Lang::En => format!("🧺 You pick {} from the garden.", items(*count, *item, lang)),
+            Lang::Es => format!("🧺 Recoges {} en el huerto.", items(*count, *item, lang)),
+        },
         Event::Fished {
             catch: crate::game::Catch::Item { item: i },
         } => match lang {

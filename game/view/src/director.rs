@@ -158,6 +158,15 @@ pub fn model(key: &str) -> Option<Model> {
             environment: None,
         });
     }
+    // `garden:bed`, or a berry growing there: `garden:2:0` (how far grown, which berry).
+    if let Some(rest) = key.strip_prefix("garden:") {
+        if rest == "bed" {
+            return Some(crate::open::garden_bed());
+        }
+        let (stage, seed) = rest.split_once(':')?;
+        let (stage, seed): (u8, usize) = (stage.parse().ok()?, seed.parse().ok()?);
+        return (stage <= 2 && seed < 3).then(|| crate::open::garden_plant(stage, seed));
+    }
     if key == "rainbow" {
         return Some(Model {
             parts: vec![Part::fixed("rainbow", crate::nature::rainbow())],
@@ -1545,6 +1554,19 @@ impl Director {
             d.creature = true;
             out.push(d);
         }
+        // The garden of the camp, and what grows there.
+        if let Some((bed, plants)) = &stage.garden {
+            out.push(draw("garden:bed".to_owned(), *bed, [0.0; 3], 1.0, tf));
+            for (at, grown, seed) in plants {
+                out.push(draw(
+                    format!("garden:{grown}:{seed}"),
+                    *at,
+                    [0.0; 3],
+                    1.4,
+                    tf,
+                ));
+            }
+        }
         // The items lying around, turning slowly.
         for l in &stage.loot {
             let item = serde_json::to_value(l.item)
@@ -2021,6 +2043,40 @@ mod tests {
         let (keys, _) = look(&d);
         assert!(!keys.iter().any(|k| k == "rain"));
         assert!(keys.iter().any(|k| k.ends_with(":r4")));
+    }
+
+    #[test]
+    fn the_garden_of_the_camp_shows_what_grows_there() {
+        use koru_core::game::{GARDEN, GROW, Plot};
+        assert!(model("garden:bed").is_some());
+        assert!(model("garden:2:1").is_some() && model("garden:3:0").is_none());
+        let mut game = Game::new(2);
+        game.walked = GROW;
+        game.garden = vec![
+            Plot {
+                item: koru_core::ItemId::SweetBerry,
+                planted: GROW,
+            },
+            Plot {
+                item: koru_core::ItemId::SpicyBerry,
+                planted: 0,
+            },
+        ];
+        game.position = [GARDEN[0], GARDEN[1] - 30];
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        let keys: Vec<String> = d.draws().into_iter().map(|x| x.key).collect();
+        assert!(keys.iter().any(|k| k == "garden:bed"));
+        assert!(keys.iter().any(|k| k == "garden:0:0"), "a sprout: {keys:?}");
+        assert!(keys.iter().any(|k| k == "garden:2:2"), "ripe spicy berries");
+        // Far away: not drawn.
+        game.position = koru_core::world::region(koru_core::PlaceId::Lake).center;
+        let mut d = Director::new();
+        d.show(&game, Vec::new(), 0.0);
+        assert!(!d.draws().iter().any(|x| x.key.starts_with("garden:")));
+        // Nothing grows over its bed.
+        let [gx, gz] = GARDEN;
+        assert!(crate::open::bare(gx as f32 / 10.0, gz as f32 / 10.0));
     }
 
     #[test]

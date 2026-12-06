@@ -490,7 +490,10 @@ pub(crate) fn decorate(
                 let at = spot(noise, ground, 4.0, 9.0);
                 let t = tree(noise.range(1.4, 2.4), hex("#3f8a5a"), noise);
                 // Room for the Great Koru (the clearing is a metre south of the centre).
-                if !crate::open::near_great_koru(at[0], at[2] - 1.0, 6.5) {
+                // And for the garden: no tree over its bed.
+                if !crate::open::near_great_koru(at[0], at[2] - 1.0, 6.5)
+                    && !crate::open::near_garden(at[0], at[2] - 1.0, 2.0)
+                {
                     statics.add(&t, Place::at(at));
                 }
             }
