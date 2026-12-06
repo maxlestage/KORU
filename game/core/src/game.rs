@@ -6466,6 +6466,24 @@ mod tests {
             favorite: true
         }));
         assert_eq!(game.count(ItemId::SpicyBerry), 0);
+        // « 🔊 Écouter » in a battle: the bars in words first, then the story.
+        let said = crate::text::goals_spoken(&game, crate::text::Lang::Fr);
+        assert!(
+            said.starts_with("Combat. Braiso, niveau 3. Énergie "),
+            "{said}"
+        );
+        assert!(said.contains(" Confiance 36 sur 100. "), "{said}");
+        let lead = &game.team[game.lead().unwrap()];
+        let name = crate::text::species(lead.species, lead.stage);
+        assert!(said.contains(&format!("{name}, niveau ")), "{said}");
+        assert!(said.contains("Chapitre"), "{said}");
+        // Against Kaï: how many creatures he has left, not the trust.
+        let battle = game.battle.as_mut().unwrap();
+        battle.rival = Some(Vec::new());
+        battle.rival_total = 3;
+        let said = crate::text::goals_spoken(&game, crate::text::Lang::En);
+        assert!(said.contains(" Kaï's team: 1 of 3. "), "{said}");
+        assert!(!said.contains("Trust"), "{said}");
     }
 
     #[test]

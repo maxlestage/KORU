@@ -785,7 +785,10 @@ Swift (`KoruBeast.seek`).
   À offrir à une créature sauvage… », `text::item_spoken`) ; le sac reste ouvert.
   Et en haut de l'écran, « 🔊 Écouter » redit ce qu'il y a à faire maintenant : le chapitre,
   la quête et les services demandés (« Le réveil du Grand Koru, Chapitre 1 / 11. Parle à Mamie
-  Aroha, au campement… », `text::goals_spoken`, `goals_spoken` dans la ffi). La page
+  Aroha, au campement… », `text::goals_spoken`, `goals_spoken` dans la ffi). En combat, il
+  dit d'abord ce que montrent les barres : « Combat. Braiso, niveau 3. Énergie 10 sur 28.
+  Confiance 20 sur 100. Fernu, niveau 4. Énergie 30 sur 36. » (contre Kaï ou en duel, combien
+  de créatures il reste en face plutôt que la confiance). La page
   Accessibilité le dit dans la carte « Tout s'écoute ».
   Sur Unity aussi, l'espèce encore inconnue montre sa
   silhouette sombre (`silhouette:<espèce>:<stade>`, dessinée par koru-view comme sur le

@@ -904,9 +904,14 @@ pub fn creature_spoken(c: &crate::Creature, lang: Lang) -> String {
 }
 
 /// What to do now, as the voice reads it (« 🔊 Écouter » by the story and the quest):
-/// the next step of the story, the quest of the journal, the favours asked.
+/// in a battle the battle first, then the next step of the story, the quest of the
+/// journal, the favours asked.
 pub fn goals_spoken(game: &Game, lang: Lang) -> String {
     let mut parts = Vec::new();
+    // In a battle, the battle comes first: what the bars and the dots show, in words.
+    if let Some(battle) = &game.battle {
+        parts.push(battle_spoken(game, battle, lang));
+    }
     if !game.story.done() {
         parts.push(format!(
             "{}, {}. {}",
@@ -932,6 +937,58 @@ pub fn goals_spoken(game: &Game, lang: Lang) -> String {
         ));
     }
     speakable(&parts.join(" "))
+}
+
+/// A battle as the voice reads it: the creature met (its energy, the trust won, or how
+/// many creatures the other side has left), then the one of the team that fights.
+/// « Combat. Lumicorne, niveau 5. Énergie 10 sur 30. Confiance 20 sur 100. Fernu, niveau
+/// 4. Énergie 20 sur 36. »
+fn battle_spoken(game: &Game, battle: &crate::game::Battle, lang: Lang) -> String {
+    let [fight, level, of, energy, trust] = match lang {
+        Lang::Fr => ["Combat", "niveau", "sur", "Énergie", "Confiance"],
+        Lang::En => ["Battle", "level", "of", "Energy", "Trust"],
+        Lang::Es => ["Combate", "nivel", "de", "Energía", "Confianza"],
+    };
+    let who = |c: &crate::Creature| {
+        format!(
+            "{}, {level} {}. {energy} {} {of} {}.",
+            species(c.species, c.stage),
+            c.level,
+            c.hp,
+            c.max_hp()
+        )
+    };
+    let wild = &battle.wild;
+    let mut line = format!("{fight}. {}", who(wild));
+    match &battle.rival {
+        Some(rest) => {
+            let left = rest.len() + usize::from(!wild.is_tired());
+            let total = usize::from(battle.rival_total).max(rest.len() + 1);
+            let team = if battle.duel.is_some() {
+                ["Équipe adverse", "Opponent's team", "Equipo rival"]
+            } else {
+                ["Équipe de Kaï", "Kaï's team", "Equipo de Kaï"]
+            };
+            line.push_str(&format!(
+                " {}{} {left} {of} {total}.",
+                pick(lang, team),
+                colon(lang)
+            ));
+        }
+        None => line.push_str(&format!(" {trust} {} {of} 100.", battle.trust)),
+    }
+    if battle.resting {
+        line.push(' ');
+        line.push_str(pick(
+            lang,
+            ["Elle se repose.", "It is resting.", "Está descansando."],
+        ));
+    }
+    if let Some(c) = game.lead().and_then(|l| game.team.get(l)) {
+        line.push(' ');
+        line.push_str(&who(c));
+    }
+    line
 }
 
 /// A thing of the bag as the voice reads it (« 🔊 Écouter »): its name, how many, what

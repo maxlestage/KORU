@@ -421,7 +421,7 @@ pub static FR: Texts = Texts {
         ),
         (
             "Tout s'écoute",
-            "Avec «\u{a0}Lire à voix haute\u{a0}», un bouton «\u{a0}Écouter\u{a0}» lit ce qu'il faut faire, chaque créature, chaque espèce et chaque objet du sac.",
+            "Avec «\u{a0}Lire à voix haute\u{a0}», un bouton «\u{a0}Écouter\u{a0}» lit ce qu'il faut faire, où en est le combat, chaque créature, chaque espèce et chaque objet du sac.",
         ),
     ],
     access_more: "Lire la déclaration d'accessibilité du site",
@@ -908,7 +908,7 @@ pub static EN: Texts = Texts {
         ),
         (
             "Everything can be heard",
-            "With \"Read aloud\", a \"Listen\" button reads what to do next, each creature, each species and each thing in the bag.",
+            "With \"Read aloud\", a \"Listen\" button reads what to do next, how the battle stands, each creature, each species and each thing in the bag.",
         ),
     ],
     access_more: "Read the website's accessibility statement",
@@ -1380,7 +1380,7 @@ pub static ES: Texts = Texts {
         ),
         (
             "Todo se puede escuchar",
-            "Con «\u{a0}Leer en voz alta\u{a0}», un botón «\u{a0}Escuchar\u{a0}» lee lo que hay que hacer, cada criatura, cada especie y cada cosa de la bolsa.",
+            "Con «\u{a0}Leer en voz alta\u{a0}», un botón «\u{a0}Escuchar\u{a0}» lee lo que hay que hacer, cómo va el combate, cada criatura, cada especie y cada cosa de la bolsa.",
         ),
     ],
     access_more: "Leer la declaración de accesibilidad del sitio",
