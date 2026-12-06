@@ -870,7 +870,7 @@ namespace Koru
             var refuge = state.refuge ?? new KoruCreatureDto[0];
             var beasts = state.bestiary ?? new KoruBeastDto[0];
             float row = u * 2.9f;
-            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + beasts.Length * u * 2.6f;
+            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + beasts.Length * u * 3.6f;
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
             float w = view.width - u * 0.6f;
             rosterScroll = GUI.BeginScrollView(view, rosterScroll, new Rect(0, 0, w, height));
@@ -896,15 +896,18 @@ namespace Koru
             y += u * 1.2f;
             foreach (var b in beasts)
             {
-                var r = new Rect(0, y, w, u * 2.4f);
+                var r = new Rect(0, y, w, u * 3.4f);
                 GUI.Box(r, GUIContent.none, panel);
                 if (b.seen) Portrait(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), b.key, b.stage);
                 else GUI.Label(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), "?", title);
                 string badge = b.befriended ? labels.friend : (b.seen ? labels.seen : "");
                 if (b.owned > 0) badge += " · " + b.owned + " " + labels.with_you;
                 GUI.Label(new Rect(r.x + u * 2.3f, r.y + pad * 0.5f, r.width - u * 2.5f, u * 0.8f), b.name + (b.seen ? "  ·  " + b.element : ""), text);
-                GUI.Label(new Rect(r.x + u * 2.3f, r.y + u * 0.8f, r.width - u * 2.5f, u * 1.5f), (badge.Length > 0 ? badge + " — " : "") + b.story, small);
-                y += u * 2.6f;
+                // What it is, then where to find it (the silhouettes too: a reason to go).
+                string about = (badge.Length > 0 ? badge + " — " : "") + b.story;
+                if (!string.IsNullOrEmpty(b.habitat)) about = about.Length > 0 ? about + "\n" + Plain(b.habitat) : Plain(b.habitat);
+                GUI.Label(new Rect(r.x + u * 2.3f, r.y + u * 0.8f, r.width - u * 2.5f, u * 2.5f), about, small);
+                y += u * 3.6f;
             }
             GUI.EndScrollView();
         }

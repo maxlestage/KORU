@@ -195,6 +195,87 @@ pub fn place(p: PlaceId, lang: Lang) -> &'static str {
     )
 }
 
+/// Where a species can be met, in one line for the bestiary (see
+/// [`crate::game::habitat`]): the places, the lands, the water, how rare.
+pub fn habitat(s: SpeciesId, lang: Lang) -> String {
+    use crate::data::Rarity;
+    let h = crate::game::habitat(s);
+    let lower = |t: &str| {
+        let mut c = t.chars();
+        c.next()
+            .map(|f| f.to_lowercase().collect::<String>() + c.as_str())
+            .unwrap_or_default()
+    };
+    let legendary = h.rarity == Rarity::Legendary;
+    let mut parts: Vec<String> = Vec::new();
+    if !h.places.is_empty() {
+        parts.push(
+            h.places
+                .iter()
+                .map(|p| lower(place(*p, lang)))
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
+    }
+    if !h.biomes.is_empty() {
+        let lands = h
+            .biomes
+            .iter()
+            .map(|b| lower(biome(*b, lang)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        parts.push(if legendary {
+            match lang {
+                Lang::Fr => format!("{lands}, très loin du camp (plus de 2,5\u{a0}km)"),
+                Lang::En => format!("{lands}, very far from the camp (over 2.5\u{a0}km)"),
+                Lang::Es => format!("{lands}, muy lejos del campamento (más de 2,5\u{a0}km)"),
+            }
+        } else {
+            lands
+        });
+    }
+    if h.water {
+        parts.push(
+            pick(
+                lang,
+                if legendary {
+                    [
+                        "en plongée dans un lac profond",
+                        "diving in a deep lake",
+                        "buceando en un lago profundo",
+                    ]
+                } else {
+                    [
+                        "au bord de l'eau, et partout sous la pluie",
+                        "by the water, and anywhere in the rain",
+                        "junto al agua, y en todas partes bajo la lluvia",
+                    ]
+                },
+            )
+            .to_owned(),
+        );
+    }
+    let (head, sep) = match lang {
+        Lang::Fr => ("🔎 Où la trouver\u{a0}: ", "\u{a0}; "),
+        Lang::En => ("🔎 Where to find it: ", "; "),
+        Lang::Es => ("🔎 Dónde encontrarla: ", "; "),
+    };
+    let rarity = match h.rarity {
+        Rarity::Common => "",
+        Rarity::Uncommon => pick(lang, [" Peu courante.", " Uncommon.", " Poco común."]),
+        Rarity::Rare => pick(
+            lang,
+            [
+                " Rare\u{a0}: plus souvent sous un arc-en-ciel.",
+                " Rare: more often under a rainbow.",
+                " Rara: más a menudo bajo un arcoíris.",
+            ],
+        ),
+        Rarity::Legendary => pick(lang, [" Légendaire.", " Legendary.", " Legendaria."]),
+    };
+    format!("{head}{}.{rarity}", parts.join(sep))
+}
+
 pub fn place_story(p: PlaceId, lang: Lang) -> &'static str {
     pick(
         lang,
@@ -1012,6 +1093,22 @@ pub fn unknown(lang: Lang) -> &'static str {
 
 /// Where the player is: the zone and the place in the valley, or the wild lands and
 /// their biome; then a sentence about it.
+/// The name of a land of the wild.
+pub fn biome(b: crate::world::Biome, lang: Lang) -> &'static str {
+    use crate::world::Biome;
+    pick(
+        lang,
+        match b {
+            Biome::Plains => ["Les plaines", "The plains", "Las llanuras"],
+            Biome::Forest => ["La forêt", "The forest", "El bosque"],
+            Biome::Hills => ["Les collines", "The hills", "Las colinas"],
+            Biome::Lakes => ["Les lacs", "The lakes", "Los lagos"],
+            Biome::Mountains => ["Les montagnes", "The mountains", "Las montañas"],
+            Biome::Snow => ["Les neiges", "The snows", "Las nieves"],
+        },
+    )
+}
+
 pub fn whereabouts(game: &Game, lang: Lang) -> (&'static str, &'static str, &'static str) {
     use crate::world::Biome;
     // In a village, a town, at a house: its name.
@@ -1044,17 +1141,7 @@ pub fn whereabouts(game: &Game, lang: Lang) -> (&'static str, &'static str, &'st
                     "Las Tierras salvajes",
                 ],
             ),
-            pick(
-                lang,
-                match b {
-                    Biome::Plains => ["Les plaines", "The plains", "Las llanuras"],
-                    Biome::Forest => ["La forêt", "The forest", "El bosque"],
-                    Biome::Hills => ["Les collines", "The hills", "Las colinas"],
-                    Biome::Lakes => ["Les lacs", "The lakes", "Los lagos"],
-                    Biome::Mountains => ["Les montagnes", "The mountains", "Las montañas"],
-                    Biome::Snow => ["Les neiges", "The snows", "Las nieves"],
-                },
-            ),
+            biome(b, lang),
             pick(
                 lang,
                 match b {

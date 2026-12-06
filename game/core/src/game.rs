@@ -3868,9 +3868,110 @@ fn choose_move(wild: &Creature, target: &Creature, healed: bool, rng: &mut Rng) 
         .expect("a creature has moves")
 }
 
+/// Where a species can be met, as the wild comes out: the places that hold it (with
+/// the creatures of their own), the lands of its element (`world::Biome::elements`), the
+/// water when it is of the water (fishing, diving, the rain), and how rare it is (rare
+/// ones come out more under a rainbow, legendary ones only very far from the camp or
+/// deep under the water).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Habitat {
+    pub places: Vec<PlaceId>,
+    pub biomes: Vec<world::Biome>,
+    pub water: bool,
+    pub rarity: crate::data::Rarity,
+}
+
+/// Where `species` lives (see [`Habitat`]).
+pub fn habitat(species: SpeciesId) -> Habitat {
+    let d = species.def();
+    let of = |e: crate::data::Element| d.element == e || d.second == Some(e);
+    let homes = match species {
+        SpeciesId::Kin(k) => crate::kin::kin(k).homes.to_vec(),
+        _ => Vec::new(),
+    };
+    let places = crate::data::PLACES
+        .iter()
+        .filter(|p| !p.wild.is_empty())
+        .filter(|p| p.wild.iter().any(|w| w.0 == species) || homes.contains(&p.id))
+        .map(|p| p.id)
+        .collect();
+    let biomes = world::Biome::ALL
+        .into_iter()
+        .filter(|b| b.elements().into_iter().any(of))
+        .collect();
+    Habitat {
+        places,
+        biomes,
+        water: of(crate::data::Element::Water),
+        rarity: d.rarity,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_species_says_where_it_can_be_met() {
+        use crate::data::Rarity;
+        use crate::text::{Lang, habitat as said};
+        for s in SpeciesId::ALL {
+            let h = habitat(s);
+            // Somewhere to meet it, always; the lands only for the elements found there.
+            assert!(
+                !h.places.is_empty() || !h.biomes.is_empty() || h.water,
+                "{s:?}"
+            );
+            for b in &h.biomes {
+                assert!(
+                    b.elements()
+                        .iter()
+                        .any(|e| s.def().element == *e || s.def().second == Some(*e))
+                );
+            }
+            // The places are where the regional tables hold it.
+            for p in &h.places {
+                assert!(
+                    crate::kin::wild_table(*p).iter().any(|t| t.0 == s),
+                    "{s:?} {p:?}"
+                );
+            }
+            for lang in [Lang::Fr, Lang::En, Lang::Es] {
+                let line = said(s, lang);
+                assert!(line.starts_with("🔎 ") && line.len() > 20, "{line}");
+            }
+        }
+        // Fernu, of the plants: the plains and the forest.
+        let fernu = habitat(SpeciesId::Fernu);
+        assert_eq!(fernu.biomes, [world::Biome::Plains, world::Biome::Forest]);
+        assert!(!fernu.water);
+        assert_eq!(
+            said(SpeciesId::Fernu, Lang::Fr),
+            "🔎 Où la trouver\u{a0}: les plaines, la forêt."
+        );
+        // Ondo, of the water: its places first, then the lakes, the water and the rain.
+        assert_eq!(
+            said(SpeciesId::Ondo, Lang::Fr),
+            "🔎 Où la trouver\u{a0}: la rivière, la grotte, le lac aux lucioles\u{a0}; les lacs\u{a0}; au bord de l'eau, et partout sous la pluie."
+        );
+        // Those of the water: by the water and in the rain.
+        let ondo = said(SpeciesId::Ondo, Lang::En);
+        assert!(
+            ondo.contains("by the water, and anywhere in the rain"),
+            "{ondo}"
+        );
+        // A rare one says the rainbow; a legendary one, how far.
+        let rare = SpeciesId::ALL
+            .into_iter()
+            .find(|s| s.def().rarity == Rarity::Rare)
+            .unwrap();
+        assert!(said(rare, Lang::Fr).contains("arc-en-ciel"));
+        let legend = SpeciesId::ALL
+            .into_iter()
+            .find(|s| s.def().rarity == Rarity::Legendary)
+            .unwrap();
+        assert!(said(legend, Lang::Es).contains("2,5\u{a0}km"));
+    }
 
     #[test]
     fn arenas_have_three_challengers_then_a_champion_and_a_badge() {

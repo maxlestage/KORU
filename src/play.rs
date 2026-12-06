@@ -1557,8 +1557,10 @@ fn bestiary(
         } else {
             ""
         };
+        // Where to find it, the silhouettes too: a reason to go and look.
+        let habitat = text::habitat(e.species, gl);
         html.push_str(&format!(
-            r#"<li class="{class}"><span class="gbeast__art" aria-hidden="true">{}</span><p class="gname"><strong>{name}</strong></p><p class="gbeast__badges">{badges}</p><p class="gbeast__story">{story}</p></li>"#,
+            r#"<li class="{class}"><span class="gbeast__art" aria-hidden="true">{}</span><p class="gname"><strong>{name}</strong></p><p class="gbeast__badges">{badges}</p><p class="gbeast__story">{story}</p><p class="gbeast__where">{habitat}</p></li>"#,
             art(e.species, e.best_stage, "")
         ));
     }

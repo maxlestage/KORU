@@ -61,6 +61,9 @@ public struct KoruBeast: Decodable, Equatable, Sendable {
     public let name: String
     public let element: String
     public let story: String
+    /// Where it can be met, in one line ("🔎 Où la trouver : la rivière…"), even before
+    /// it is seen: the places, the lands, the water, how rare.
+    public let habitat: String?
     public let seen: Bool
     public let befriended: Bool
     public let owned: Int
