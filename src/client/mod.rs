@@ -214,6 +214,17 @@ pub fn request_frame(f: impl FnMut(f64) -> bool + 'static) {
     }
 }
 
+/// Gives the focus to the first element matching `selector`, at the next frame (once
+/// what was just opened is shown).
+pub fn focus_soon(selector: &'static str) {
+    request_frame(move |_| {
+        if let Some(el) = all(selector).into_iter().next() {
+            let _ = el.focus();
+        }
+        false
+    });
+}
+
 /// Every element matching `selector`.
 pub fn all(selector: &str) -> Vec<web_sys::HtmlElement> {
     let Ok(list) = document().query_selector_all(selector) else {

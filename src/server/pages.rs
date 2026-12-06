@@ -1006,8 +1006,9 @@ fn tech(ctx: &Ctx<'_>) -> Element {
                 }),
             ))
             .child(
-                aside()
+                div()
                     .class("note")
+                    .attr("role", "note")
                     .attr("data-reveal", "")
                     .child(raw("", icon("alert")))
                     .child(

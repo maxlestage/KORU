@@ -729,6 +729,20 @@ namespace Koru
             float pad = u * 0.35f;
             bool left = state.settings != null && state.settings.hand == "Left";
             var labels = state.labels ?? new KoruLabelsDto();
+            // The back button of Android (Escape on a keyboard) closes the screen on top,
+            // in the order they are drawn: the team, the settings, the bag, the big map,
+            // the story.
+            if (touch != null && touch.type == EventType.KeyDown && touch.keyCode == KeyCode.Escape)
+            {
+                bool closed = true;
+                if (roster) roster = false;
+                else if (settingsOpen) settingsOpen = false;
+                else if (bagOpen) bagOpen = false;
+                else if (bigMapOpen) bigMapOpen = false;
+                else if (storyOpen) storyOpen = false;
+                else closed = false;
+                if (closed) touch.Use();
+            }
             // "Edge marker": a bright band along the edge that is overlooked, under all the
             // rest, on every screen.
             string edge = state.settings != null ? state.settings.edge_mark : null;
@@ -2544,7 +2558,7 @@ namespace UnityEngine
     public enum LightType { Spot, Directional, Point }
     public enum LightShadows { None, Hard, Soft }
     public enum EventType { MouseDown, MouseUp, MouseDrag, KeyDown, KeyUp, ScrollWheel, Repaint, Layout, Used }
-    public enum KeyCode { None = 0, Return = 13, Space = 32, KeypadEnter = 271 }
+    public enum KeyCode { None = 0, Return = 13, Escape = 27, Space = 32, KeypadEnter = 271 }
     public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad }
 
     [AttributeUsage(AttributeTargets.Method)]
@@ -2933,5 +2947,25 @@ mod tests {
                 .unwrap();
             assert!(NATIVE.contains(&format!(" {name}(")), "{name}");
         }
+    }
+
+    #[test]
+    fn the_back_button_closes_the_screen_on_top() {
+        // Android's back button comes as Escape: it closes the team, the settings, the
+        // bag, the big map or the story, the one drawn on top, and nothing else.
+        let at = DRIVER
+            .find("touch.keyCode == KeyCode.Escape")
+            .expect("Escape handled");
+        let block = &DRIVER[at..at + 600];
+        let order = [
+            "roster = false",
+            "settingsOpen = false",
+            "bagOpen = false",
+            "bigMapOpen = false",
+            "storyOpen = false",
+        ];
+        let places: Vec<usize> = order.iter().map(|o| block.find(o).expect(o)).collect();
+        assert!(places.windows(2).all(|w| w[0] < w[1]), "{places:?}");
+        assert!(STUBS.contains("Escape = 27"));
     }
 }

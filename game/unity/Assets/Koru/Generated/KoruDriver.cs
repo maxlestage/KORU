@@ -513,6 +513,20 @@ namespace Koru
             float pad = u * 0.35f;
             bool left = state.settings != null && state.settings.hand == "Left";
             var labels = state.labels ?? new KoruLabelsDto();
+            // The back button of Android (Escape on a keyboard) closes the screen on top,
+            // in the order they are drawn: the team, the settings, the bag, the big map,
+            // the story.
+            if (touch != null && touch.type == EventType.KeyDown && touch.keyCode == KeyCode.Escape)
+            {
+                bool closed = true;
+                if (roster) roster = false;
+                else if (settingsOpen) settingsOpen = false;
+                else if (bagOpen) bagOpen = false;
+                else if (bigMapOpen) bigMapOpen = false;
+                else if (storyOpen) storyOpen = false;
+                else closed = false;
+                if (closed) touch.Use();
+            }
             // "Edge marker": a bright band along the edge that is overlooked, under all the
             // rest, on every screen.
             string edge = state.settings != null ? state.settings.edge_mark : null;
