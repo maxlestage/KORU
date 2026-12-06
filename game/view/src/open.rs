@@ -563,7 +563,46 @@ pub struct Sky {
 }
 
 pub fn sky(place: PlaceId) -> Sky {
-    sky_at(place, None)
+    sky_at(place, None, 0)
+}
+
+/// A shower every nine minutes of play, two minutes long (seconds).
+pub const SHOWER_EVERY: f64 = 540.0;
+pub const SHOWER_START: f64 = 360.0;
+pub const SHOWER_LENGTH: f64 = 120.0;
+/// How long the rain takes to come and to go (seconds).
+const SHOWER_EDGE: f64 = 20.0;
+
+/// How much it rains `seconds` into the play: 0 (none) to 1 (a full shower), coming and
+/// going gently. The cave stays dry (the director keeps it so).
+pub fn shower(seconds: f64) -> f32 {
+    let s = seconds.rem_euclid(SHOWER_EVERY) - SHOWER_START;
+    if s <= 0.0 || s >= SHOWER_LENGTH {
+        return 0.0;
+    }
+    let edge = (s.min(SHOWER_LENGTH - s) / SHOWER_EDGE).min(1.0) as f32;
+    edge * edge * (3.0 - 2.0 * edge)
+}
+
+/// How many levels of rain the sky is drawn in.
+pub const RAIN_STEPS: u8 = 4;
+
+/// The light under the rain (0: none, 1: a full shower): a grey sky, a paler sun, a
+/// little less light, the fog closer. Everything stays easy to see.
+pub fn rainy(mut env: Environment, rain: f32) -> Environment {
+    if rain <= 0.0 {
+        return env;
+    }
+    env.sky_horizon = mix(env.sky_horizon, hex("#a9b4bc"), 0.6 * rain);
+    env.sky_top = mix(env.sky_top, hex("#7f8c98"), 0.6 * rain);
+    env.fog = mix(env.sky_horizon, env.sky_top, 0.25);
+    env.sun = mix(env.sun, hex("#b9c1c8"), 0.5 * rain);
+    let dim = 1.0 - 0.12 * rain;
+    let a = env.ambient;
+    env.ambient = [a[0] * dim, a[1] * dim, a[2] * dim, a[3]];
+    env.fog_start *= 1.0 - 0.5 * rain;
+    env.fog_end *= 1.0 - 0.3 * rain;
+    env
 }
 
 /// How many steps of the day the sky is drawn in (the light blends between them).
@@ -578,11 +617,17 @@ pub fn evening(step: u8) -> f32 {
 }
 
 /// The sky of a region at a step of the day (None: the region's own, untouched).
-pub fn sky_at(place: PlaceId, step: Option<u8>) -> Sky {
+/// The sky at a step of the day, under `rain` (0 to [`RAIN_STEPS`]).
+pub fn sky_at(place: PlaceId, step: Option<u8>, rain: u8) -> Sky {
     let l = look(place);
     let env = match step {
         Some(s) => environment_at(place, s),
         None => environment(place),
+    };
+    let env = if place == PlaceId::Cave {
+        env
+    } else {
+        rainy(env, f32::from(rain.min(RAIN_STEPS)) / f32::from(RAIN_STEPS))
     };
     let mut noise = Noise(l.seed * 31 + 7);
     let mut clouds = Mesh::default();

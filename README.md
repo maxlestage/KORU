@@ -583,6 +583,22 @@ lisible. Le ciel est dessiné en 24 étapes (`sky:Meadow:dome:18`) et la lumièr
 l'une à l'autre en douceur ; la grotte reste la même à toute heure. Le directeur Rust le
 décide : le navigateur et Unity l'affichent sans rien changer.
 
+**Les averses** ([`open.rs`](game/view/src/open.rs), `shower`, `rainy`) : toutes les neuf
+minutes de jeu, deux minutes de pluie qui arrivent et repartent en vingt secondes. Le ciel
+grisonne (`sky:Meadow:dome:18:r4`, quatre niveaux), le soleil pâlit, la brume se rapproche,
+sans jamais rendre le monde difficile à lire, et des traits de pluie tombent autour du
+joueur (le modèle `rain`, animé par `Anim::Fall` que Rust calcule pour le navigateur comme
+pour Unity). Jamais dans la grotte ; avec « réduire les animations », le ciel grisonne mais
+rien ne tombe.
+
+**Les averses** ([`open.rs`](game/view/src/open.rs), `shower`, `rainy`) : toutes les neuf
+minutes de jeu, deux minutes de pluie qui arrivent et repartent en vingt secondes. Le ciel
+grisonne (`sky:Meadow:dome:18:r4`, quatre niveaux), le soleil pâlit, la brume se rapproche,
+sans jamais rendre le monde difficile à lire, et des traits de pluie tombent autour du
+joueur (le modèle `rain`, animé par `Anim::Fall` que Rust calcule pour le navigateur comme
+pour Unity). Jamais dans la grotte ; avec « réduire les animations », le ciel grisonne mais
+rien ne tombe.
+
 **Le rendu** ([`nature.rs`](game/view/src/nature.rs)) : relief lisse, herbe en touffes,
 fleurs, buissons à baies, arbres et pins, champignons, rochers moussus, papillons, ciel en
 dégradé avec soleil et nuages, montagnes à l'horizon. L'éclairage est le même partout
