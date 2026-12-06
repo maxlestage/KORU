@@ -1157,9 +1157,21 @@ pub fn play(props: &str) -> Node {
                                 let (arrow, words) = s.split_once(' ').unwrap_or(("", s));
                                 if first { arrow.to_owned() } else { words.to_owned() }
                             };
+                            // Left or right (ahead, beside or behind): with "edge marker" on that
+                            // side, the button gets the same bright band.
+                            let lr = move || {
+                                use text::Bearing::*;
+                                match spot.and_then(|[e, n]| koru_view::map::bearing(e, n, facing.get() as f32 * 5.0)) {
+                                    Some(AheadLeft | Left | BehindLeft) => "left",
+                                    Some(AheadRight | Right | BehindRight) => "right",
+                                    _ => "",
+                                }
+                                .to_owned()
+                            };
                             span().text(label).child(
                                 span()
                                     .class("gbtn__hint gbtn__side")
+                                    .attr_dyn("data-side", lr)
                                     .class_if("is-none", move || side().is_empty())
                                     .child(span().attr("aria-hidden", "true").text_dyn(move || part(true)))
                                     .child(span().text_dyn(move || part(false))),

@@ -897,7 +897,10 @@ ou un camp dit sur une petite ligne de quel côté de l'écran elle se trouve (�
 gauche », « ➡️ à droite », « ⬇️ derrière », huit directions), et la ligne tourne avec la
 caméra. Pour qui a tendance à ne pas regarder un côté (héminégligence), ce qui est là n'est
 plus manqué. Au balayage avec « Lire à voix haute », la voix le dit aussi en nommant le
-bouton allumé (« Parler à Mamie Aroha, devant à gauche »), sur le site et dans Unity. Le cœur dit où se trouve la chose de chaque bouton (`Game::spot`) et nomme les
+bouton allumé (« Parler à Mamie Aroha, devant à gauche »), sur le site et dans Unity. Avec
+« Repère sur le bord », un bouton dont la chose est du côté oublié (devant, à côté ou
+derrière) porte la même bande vive sur ce bord (site et Unity). La page accessibilité a sa
+carte « De quel côté ». Le cœur dit où se trouve la chose de chaque bouton (`Game::spot`) et nomme les
 côtés en trois langues (`text::Bearing`, `text::bearing`) ; `koru_view::map::bearing` les
 calcule depuis la vue, comme le petit plan qui tourne ; le site, Unity (`koru_view_bearing`,
 les boutons de la ffi ont `has_spot`, `east`, `north` et l'état `bearings`) et iOS

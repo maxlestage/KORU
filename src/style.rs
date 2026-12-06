@@ -557,6 +557,10 @@ html:has(.gworld.is-live) .firefly{display:none}
 .game[data-edge=left]::after{left:0}
 .game[data-edge=right]::after{right:0}
 .game.is-contrast[data-edge]::after{background:#ffe14d}
+.game[data-edge=left] .gbtn:has(.gbtn__side[data-side=left]),.game[data-edge=right] .gbtn:has(.gbtn__side[data-side=right]){box-shadow:inset 0 0 0 2px #ffb020}
+.game[data-edge=left] .gbtn:has(.gbtn__side[data-side=left]){border-left:.4rem solid #ff7a2e}
+.game[data-edge=right] .gbtn:has(.gbtn__side[data-side=right]){border-right:.4rem solid #ff7a2e}
+.game.is-contrast[data-edge=left] .gbtn:has(.gbtn__side[data-side=left]),.game.is-contrast[data-edge=right] .gbtn:has(.gbtn__side[data-side=right]){border-color:#ffe14d;box-shadow:inset 0 0 0 2px #ffe14d}
 /* Scanning: the lit button, and the big button that chooses it */
 .game .gbtn.is-lit,.game .glisten .gtoggle.is-lit{outline:4px solid var(--sun);outline-offset:3px;transform:scale(1.04);box-shadow:0 0 0 8px rgba(255,207,110,.3)}
 .gscan{position:sticky;bottom:calc(var(--bar) + .5rem + env(safe-area-inset-bottom));z-index:5}
