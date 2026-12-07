@@ -51,6 +51,18 @@ public struct KoruCreature: Decodable, Equatable, Sendable {
     public let maxHp: Int
     public let bond: Int
     public let canEvolve: Bool
+    /// Its element(s) in words (« Plante »).
+    public let element: String?
+    /// Experience, and how much the next level needs.
+    public let xp: Int?
+    public let xpNext: Int?
+    /// "male", "female" or "both"; its sign (♂, ♀, ⚥) and its word, to say it in words
+    /// too, not only with the sign.
+    public let sex: String?
+    public let sexSymbol: String?
+    public let sexName: String?
+    /// Kept out of sight while the player rides or swims.
+    public let stowed: Bool?
     /// Its gauges in words, as the voice reads them (a button named `label("listen")`).
     public let spoken: String?
     /// What can be done with it: move it in the order, send it to the refuge, bring it back.
@@ -93,6 +105,20 @@ public struct KoruWild: Decodable, Equatable, Sendable {
     public let maxHp: Int
     public let trust: Int
     public let resting: Bool
+    /// Its sign (♂, ♀, ⚥) and its word.
+    public let sexSymbol: String?
+    public let sexName: String?
+    /// Against Kaï: his team in words (« 2 sur 3 »…), instead of the trust to win; empty
+    /// otherwise.
+    public let rivalTeam: String?
+}
+
+/// The story: its title with the chapter (« Le réveil du Grand Koru · Chapitre 1 / 11 »),
+/// what to do next, and what everyone said so far, to read again (`label("story_recap")`).
+public struct KoruStory: Decodable, Equatable, Sendable {
+    public let title: String
+    public let goal: String
+    public let recap: [String]
 }
 
 public struct KoruAction: Decodable, Equatable, Sendable {
@@ -246,6 +272,14 @@ public struct KoruSettingRow: Decodable, Equatable, Sendable {
 public struct KoruState: Decodable, Equatable, Sendable {
     public let place: String
     public let placeName: String
+    /// The land around: « La Clairière des fougères », « Les Terres sauvages »…
+    public let zoneName: String?
+    public let inBattle: Bool?
+    /// The story, chapter by chapter; `storyDone` once the last one is told.
+    public let story: KoruStory?
+    public let storyDone: Bool?
+    /// How long to wait between two lines of text, from the "text speed" setting.
+    public let textDelayMs: Int?
     /// It rains: the creatures of the water come out, and bite more at the line. Say it
     /// in words too (`label("raining")`), not only with the picture.
     public let raining: Bool?

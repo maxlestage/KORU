@@ -359,6 +359,26 @@ mod tests {
             let game = koru_game_new(7, ptr::null(), lang.as_ptr());
             let state = take(koru_game_state(game));
             assert_eq!(state["place_name"], "Le campement");
+            // What the iOS kit reads (`KoruStory`, `storyDone`, `inBattle`, `textDelayMs`).
+            assert!(
+                state["story"]["title"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("Chapitre 1 / 11")
+            );
+            assert!(
+                state["story"]["goal"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Mamie Aroha")
+            );
+            assert_eq!(state["story"]["recap"], serde_json::json!([]));
+            assert_eq!(state["story_done"], false);
+            assert_eq!(state["in_battle"], false);
+            assert_eq!(state["zone_name"], "La Clairière des fougères");
+            assert!(state["text_delay_ms"].as_u64().unwrap() > 0);
+            assert_eq!(state["team"][0]["xp"], 0);
+            assert!(!state["team"][0]["sex_name"].as_str().unwrap().is_empty());
             let go = state["actions"]
                 .as_array()
                 .unwrap()
