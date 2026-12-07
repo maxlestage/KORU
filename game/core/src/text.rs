@@ -884,7 +884,39 @@ pub fn button_spoken(label: &str, lang: Lang) -> String {
 /// A sentence as the voice reads it in `lang`: [`speakable`], with the units of the
 /// distances in words.
 pub fn speakable_in(line: &str, lang: Lang) -> String {
-    speakable(&abbreviations_in_words(&units_in_words(line, lang), lang))
+    let line = units_in_words(line, lang);
+    speakable(&counts_in_words(&abbreviations_in_words(&line, lang), lang))
+}
+
+/// How far the player is, « 8 / 12 » or « 2/3 », in words for the voice: « 8 sur 12 »
+/// (of, de), not « two thirds » nor a slash.
+fn counts_in_words(line: &str, lang: Lang) -> String {
+    let of = pick(lang, ["sur", "of", "de"]);
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::with_capacity(line.len() + 8);
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '/' {
+            // The digits around, the spaces between them left aside.
+            let before = out.trim_end_matches([' ', '\u{a0}']).len();
+            let digit_before = out[..before].ends_with(|c: char| c.is_ascii_digit());
+            let mut after = i + 1;
+            while after < chars.len() && (chars[after] == ' ' || chars[after] == '\u{a0}') {
+                after += 1;
+            }
+            if digit_before && chars.get(after).is_some_and(char::is_ascii_digit) {
+                out.truncate(before);
+                out.push(' ');
+                out.push_str(of);
+                out.push(' ');
+                i = after;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
 }
 
 /// The level written short in words, for the voice: « (niv. 4) » says « (niveau 4) »,
@@ -3386,6 +3418,18 @@ mod tests {
         );
         // Not the end of another word.
         assert_eq!(speakable_in("Ponv. 3", Lang::Es), "Ponv. 3");
+        // How far, in words: not « two thirds », nor a slash.
+        assert_eq!(
+            speakable_in("Le bon voisin. (1 / 3) Il reste\u{a0}: Brumeval.", Lang::Fr),
+            "Le bon voisin. (1 sur 3) Il reste : Brumeval."
+        );
+        assert_eq!(
+            speakable_in("Léa, in Port-Koru: 3 × sweet berry (2/3)", Lang::En),
+            "Léa, in Port-Koru: 3 sweet berry (2 of 3)"
+        );
+        assert_eq!(speakable_in("12 / 20", Lang::Es), "12 de 20");
+        // A slash between words stays.
+        assert_eq!(speakable_in("oui/non", Lang::Fr), "oui/non");
     }
 
     /// One thing of the bag is told with its article, and a colon never breaks off.
