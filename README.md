@@ -251,7 +251,9 @@ loin, et sur la grande carte un bouton « 📜 La quête · 40 m au nord-est » 
 des villages et des arènes, il marque le village le plus proche où quelqu'un attend un
 service ou un duel (ou, dans une ville, la personne à quelques maisons), puis l'arène
 dont le badge reste à gagner ; rien quand la personne ou les dresseurs sont déjà à
-portée, leurs boutons sont là.
+portée, leurs boutons sont là. Une marque qui tomberait sous une lettre de la boussole
+(N, E, S, O) est dessinée juste à côté, à la même distance du centre
+(`clear_of_compass` dans koru-view : le site, Unity et iOS reçoivent ce même dessin).
 Quand une quête demande une espèce (« Le chant de la rivière » : Ondo, « Lumières de la
 nuit » : Lumi), un bouton « 📜 Chercher Ondo » mène là où elle vit, comme « Chercher » du
 carnet ; quand elle demande un lieu et que les lieux sont rangés sous « Voyager », le
