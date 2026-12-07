@@ -454,7 +454,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   être lu comme une lettre ; partout où la voix lit (ce qui se passe, « Écouter » de la
   quête, du sac, du carnet, « Réécouter ») : « mûre après 200 mètres de marche »
   (`text::speakable_in`). Le niveau abrégé aussi : « Foneo (niv. 3) s'approche » se dit
-  « Foneo (niveau 3) s'approche » (level, nivel).
+  « Foneo (niveau 3) s'approche » (level, nivel). Et les progressions : « (1 / 3) » ou
+  « (2/3) » se disent « 1 sur 3 » (of, de), jamais « deux tiers » ni « barre oblique »,
+  « Chapitre 1 sur 11 » pour l'histoire.
 - **L'attaque la plus forte vient en premier** en combat, selon la créature en face
   (puissance, élément de l'attaquant, efficacité) : avec le balayage, c'est la première qui
   s'allume, un appui de moins à chaque tour (`move_strength`).
