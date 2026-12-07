@@ -878,7 +878,44 @@ pub fn button_spoken(label: &str, lang: Lang) -> String {
         rest = &after[" 🪙".len()..];
     }
     said.push_str(rest);
-    speakable(&said)
+    speakable(&units_in_words(&said, lang))
+}
+
+/// The units of the distances in words, for the voice: « 60 m » says « 60 mètres »,
+/// « 1,2 km » « 1,2 kilomètres » (a lone « m » can be read as a letter).
+fn units_in_words(line: &str, lang: Lang) -> String {
+    let [metres, kilometres] = match lang {
+        Lang::Fr => ["mètres", "kilomètres"],
+        Lang::En => ["metres", "kilometres"],
+        Lang::Es => ["metros", "kilómetros"],
+    };
+    let mut out = String::with_capacity(line.len() + 16);
+    let mut rest = line;
+    while let Some(c) = rest.chars().next() {
+        let after = &rest[c.len_utf8()..];
+        // A space after a number, then « km » or « m » alone.
+        let unit = if (c == ' ' || c == '\u{a0}') && out.ends_with(|l: char| l.is_ascii_digit()) {
+            [("km", kilometres), ("m", metres)]
+                .into_iter()
+                .find(|(u, _)| {
+                    after.starts_with(u) && !after[u.len()..].starts_with(char::is_alphanumeric)
+                })
+        } else {
+            None
+        };
+        match unit {
+            Some((u, word)) => {
+                out.push(' ');
+                out.push_str(word);
+                rest = &after[u.len()..];
+            }
+            None => {
+                out.push(c);
+                rest = after;
+            }
+        }
+    }
+    out
 }
 
 /// A creature of the team or of the refuge as the voice reads it (« 🔊 Écouter »): what
@@ -3259,6 +3296,32 @@ fn kin_story(i: u16, lang: Lang) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_voice_says_the_units_of_the_distances_in_words() {
+        let fr = button_spoken("🤝 Aller voir Camille (60\u{a0}m)", Lang::Fr);
+        assert_eq!(fr, "Aller voir Camille (60 mètres)");
+        assert_eq!(
+            button_spoken("🏘 Vers Port-Koru (1,2\u{a0}km)", Lang::Fr),
+            "Vers Port-Koru (1,2 kilomètres)"
+        );
+        assert_eq!(
+            button_spoken("📜 The quest · 40 m to the north-east", Lang::En),
+            "The quest 40 metres to the north-east"
+        );
+        assert_eq!(
+            button_spoken("➜ Hacia Abuela Aroha (2,5 km)", Lang::Es),
+            "Hacia Abuela Aroha (2,5 kilómetros)"
+        );
+        // Not a unit: a word after a number, a letter alone after a word.
+        assert_eq!(button_spoken("3 mangues", Lang::Fr), "3 mangues");
+        assert_eq!(button_spoken("Plan m", Lang::Fr), "Plan m");
+        // Prices keep their word too.
+        assert_eq!(
+            button_spoken("Acheter (15 🪙)", Lang::Fr),
+            "Acheter (15 pièces)"
+        );
+    }
 
     /// One thing of the bag is told with its article, and a colon never breaks off.
     #[test]
