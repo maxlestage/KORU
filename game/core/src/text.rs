@@ -1702,9 +1702,9 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Calma a 10 criaturas salvajes.",
             ],
             QuestId::NightLights => [
-                "Lie-toi d'amitié avec Lumi, au lac aux lucioles.",
-                "Befriend Lumi, at firefly lake.",
-                "Hazte amigo de Lumi, en el lago de las luciérnagas.",
+                "Lie-toi d'amitié avec Lumi, de la prairie au lac aux lucioles.",
+                "Befriend Lumi, from the meadow to firefly lake.",
+                "Hazte amigo de Lumi, de la pradera al lago de las luciérnagas.",
             ],
             QuestId::WindRider => [
                 "Grimpe jusqu'au sommet des Hauts Vents.",

@@ -7953,4 +7953,29 @@ mod tests {
                 .any(|w| w.place == PlaceId::River && w.species == SpeciesId::Lumi)
         );
     }
+
+    #[test]
+    fn the_quest_names_the_place_its_button_leads_to() {
+        // « 📜 Chercher Lumi » walks to the nearest place where it lives: the quest says
+        // that place, not only a farther one (Lumi was asked « au lac aux lucioles » while
+        // the button stopped in the meadow).
+        for q in crate::quest::QUESTS {
+            let crate::quest::Goal::Befriend(Some(species)) = q.goal else {
+                continue;
+            };
+            let mut game = Game::new(5);
+            let events = game.apply(Command::Seek { species }).unwrap();
+            let Some(Event::Sought {
+                place: Some(place), ..
+            }) = events.first()
+            else {
+                panic!("{species:?} {events:?}");
+            };
+            for lang in crate::text::Lang::ALL {
+                let goal = crate::text::quest_goal(q.id, lang).to_lowercase();
+                let name = crate::text::place(*place, lang).to_lowercase();
+                assert!(goal.contains(&name), "{goal} / {name}");
+            }
+        }
+    }
 }
