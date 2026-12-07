@@ -248,6 +248,7 @@ fn command_icon(command: &Command) -> &'static str {
         | Command::Follow
         | Command::Bring { .. }
         | Command::Head { .. }
+        | Command::Meet { .. }
         | Command::ToQuest => "right",
         Command::Explore => "compass",
         Command::Rest | Command::Shelter => "home",

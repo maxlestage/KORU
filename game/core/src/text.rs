@@ -1975,6 +1975,18 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 Lang::Es => format!("🎁 Hacia {name}, en {home} ({far})"),
             }
         }
+        Command::Meet { id } => {
+            let Some(npc) = game.to_meet().filter(|n| n.id == *id) else {
+                return "?".into();
+            };
+            let name = crate::tales::who(npc.role, lang);
+            let far = distance(game, npc.at, lang);
+            match lang {
+                Lang::Fr => format!("🤝 Aller voir {name} ({far})"),
+                Lang::En => format!("🤝 Go and see {name} ({far})"),
+                Lang::Es => format!("🤝 Ir a ver a {name} ({far})"),
+            }
+        }
         Command::Talk { id } => {
             let npc = game.nearby_people().into_iter().find(|n| n.id == *id);
             let who = npc.map_or("?", |n| crate::tales::who(n.role, lang));

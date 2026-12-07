@@ -164,6 +164,11 @@ pub enum Command {
     Bring {
         id: u32,
     },
+    /// In a village: walk to the person whose favour or duel is still to do, when they
+    /// stand out of reach (see [`Game::to_meet`]); then "Talk" is one tap away.
+    Meet {
+        id: u32,
+    },
     /// Look around: a creature to meet, or something to find.
     Explore,
     /// At the camp: the whole team is restored.
@@ -2629,6 +2634,13 @@ impl Game {
                 let to = self.before(npc.at, FOLLOW_STOP);
                 self.walk_to(to, events);
             }
+            Command::Meet { id } => {
+                let Some(npc) = self.to_meet().filter(|n| n.id == id) else {
+                    return Err(GameError::NotNow);
+                };
+                let to = self.before(npc.at, FOLLOW_STOP);
+                self.walk_to(to, events);
+            }
             Command::Talk { id } => self.talk(id, events)?,
             Command::Dive => self.dive(events)?,
             Command::Fish => self.fish(events)?,
@@ -3344,6 +3356,7 @@ impl Game {
             Command::Go { to } => Some(world::region(to).center),
             Command::Shelter => self.shelter().map(|s| s.at()),
             Command::ToQuest => self.quest_spot(),
+            Command::Meet { id } => self.to_meet().filter(|n| n.id == id).map(|n| n.at),
             _ => None,
         }
     }
@@ -3442,6 +3455,37 @@ impl Game {
                 .collect(),
         );
         village.into_iter().chain(arena).collect()
+    }
+
+    /// In the village the player stands in, for the quests of the villages: the nearest
+    /// person whose favour is still to ask (or ready to give), or whose duel is still to
+    /// win, when they stand out of reach. Arriving in a village, the one to see is often
+    /// a few houses away: one tap leads to them.
+    pub fn to_meet(&self) -> Option<crate::story::Npc> {
+        use crate::story::{SettlementKind, residents};
+        if self.battle.is_some() || !self.quests.reached(QuestId::HelpingHand) {
+            return None;
+        }
+        let here = crate::story::settlement_at(self.position)
+            .filter(|s| matches!(s.kind, SettlementKind::Town | SettlementKind::Village))?;
+        let near = self.nearby_people();
+        residents(&here)
+            .into_iter()
+            .filter(|n| !near.iter().any(|p| p.id == n.id) && self.has_a_task(n))
+            .min_by_key(|n| world::distance(self.position, n.at))
+    }
+
+    /// Whether someone has something for the player now: a favour to ask (or ready to
+    /// give, the bag holding what they asked for), a duel still to win.
+    pub fn has_a_task(&self, n: &crate::story::Npc) -> bool {
+        use crate::story::{gives_favor, is_duelist};
+        let ready = || {
+            self.favors_asked()
+                .iter()
+                .any(|(p, _, count, have)| p.id == n.id && have >= count)
+        };
+        (gives_favor(n) && self.favor_open(n.id) && (!self.asked.contains(&n.id) || ready()))
+            || (is_duelist(n) && !self.duels_won.contains(&n.id) && self.lead().is_some())
     }
 
     /// The nearest place to rest, when a creature of the team has less than half its
@@ -3873,6 +3917,11 @@ impl Game {
         if self.quest_spot().is_some() {
             out.push(Command::ToQuest);
         }
+        // Someone of this village has a favour or a duel for the player, a few houses
+        // away: one tap leads to them.
+        if let Some(n) = self.to_meet() {
+            out.push(Command::Meet { id: n.id });
+        }
         let goes = self.go_actions();
         match self.quests.active().map(|q| q.def().goal) {
             // A species to befriend: look for it where it lives.
@@ -3942,8 +3991,18 @@ impl Game {
         {
             out.push(Command::Ride { mount: m });
         }
-        // The people around: talk with them.
-        for n in self.nearby_people().into_iter().take(2) {
+        // The people around: talk with them. The people of the story and those with a
+        // favour or a duel for the player always have their button (three at most), then
+        // the nearest, two buttons at least.
+        let mut people = self.nearby_people();
+        people.sort_by_key(|n| {
+            !(matches!(n.role, crate::story::Role::Story(_)) || self.has_a_task(n))
+        });
+        let wanted = people
+            .iter()
+            .filter(|n| matches!(n.role, crate::story::Role::Story(_)) || self.has_a_task(n))
+            .count();
+        for n in people.into_iter().take(wanted.clamp(2, 3)) {
             out.push(Command::Talk { id: n.id });
         }
         // The merchant near is always offered: their shop holds what there is to buy.
@@ -5214,6 +5273,74 @@ mod tests {
         let again = Game::load(&game.save()).unwrap();
         assert_eq!(again.favors_done, game.favors_done);
         assert!(!again.favor_open(asker.id));
+    }
+
+    #[test]
+    fn the_one_with_a_favour_or_a_duel_always_has_a_button() {
+        use crate::quest::QUESTS;
+        use crate::text::Lang;
+        let fr = Lang::Fr;
+        let at = |id: QuestId| QUESTS.iter().position(|q| q.id == id).unwrap();
+        let mut game = Game::new(2);
+        game.quests.done = at(QuestId::GoodNeighbour);
+        // At the edge of Brumeval: four people in reach, the one who asks a favour (3)
+        // third by distance; their button is there all the same.
+        game.position = [-1554, -583];
+        let near: Vec<u32> = game.nearby_people().iter().map(|n| n.id).collect();
+        assert!(near.iter().position(|id| *id == 3) >= Some(2), "{near:?}");
+        let talks: Vec<Command> = game
+            .actions()
+            .into_iter()
+            .filter(|a| matches!(a, Command::Talk { .. }))
+            .collect();
+        // Tama of the story (1), the one who challenges to a duel (4) and the one who asks
+        // a favour; then the merchant (2).
+        assert_eq!(
+            talks,
+            [1, 4, 3, 2].map(|id| Command::Talk { id }),
+            "{near:?}"
+        );
+        // Nothing more to ask: the nearest instead.
+        game.helped.insert(3);
+        game.favors_done.insert(3, (1, u32::MAX));
+        assert!(!game.actions().contains(&Command::Talk { id: 3 }));
+        assert_eq!(game.to_meet(), None);
+
+        // In Port-Koru, a town: the one who asks a favour (35) far across the square,
+        // out of reach. One tap leads to them, and says to whom.
+        let mut game = Game::new(2);
+        game.quests.done = at(QuestId::GoodNeighbour);
+        // The duel of the town (36), won already.
+        game.duels_won.insert(36);
+        let asker = crate::story::residents(&crate::story::settlement(2).unwrap())
+            .into_iter()
+            .find(|n| n.id == 35)
+            .unwrap();
+        game.position = [-2800 - (asker.at[0] + 2800).signum() * 500, 2100];
+        assert!(crate::story::settlement_at(game.position).is_some());
+        assert!(!game.nearby_people().iter().any(|n| n.id == 35));
+        let meet = Command::Meet { id: 35 };
+        assert!(game.actions().contains(&meet), "{:?}", game.actions());
+        assert_eq!(game.spot(&meet), Some(asker.at));
+        let name = crate::tales::who(asker.role, fr);
+        let label = crate::text::action(&meet, &game, fr);
+        assert!(
+            label.starts_with(&format!("🤝 Aller voir {name} (")),
+            "{label}"
+        );
+        assert!(crate::text::action(&meet, &game, Lang::En).starts_with("🤝 Go and see "));
+        assert!(crate::text::action(&meet, &game, Lang::Es).starts_with("🤝 Ir a ver a "));
+        game.apply(meet.clone()).unwrap();
+        assert!(game.actions().contains(&Command::Talk { id: 35 }));
+        assert!(!game.actions().contains(&meet));
+        assert_eq!(game.apply(meet), Err(GameError::NotNow));
+        // Before the quests of the villages, and out of the villages: nothing to meet.
+        let mut game = Game::new(2);
+        game.position = [-2800 - (asker.at[0] + 2800).signum() * 500, 2100];
+        assert_eq!(game.to_meet(), None);
+        game.quests.done = at(QuestId::GoodNeighbour);
+        game.position = [0, 0];
+        assert_eq!(game.to_meet(), None);
     }
 
     #[test]
