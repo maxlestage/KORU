@@ -396,7 +396,12 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   « 🤝 Aller voir Camille (60 m) » y mène en un appui (`Command::Meet`,
   `Game::to_meet`). Le joueur de l'outil d'équilibre, qui restait bloqué à « Le bon
   voisin » dans 233 parties sur 300 faute de voir la personne à aider, finit maintenant
-  17,2 quêtes sur 24 en 900 appuis (15,3 avant).
+  17,2 quêtes sur 24 en 900 appuis (15,3 avant). Dans une arène, de même, ses trois
+  dresseurs ont chacun leur bouton « ⚔ Défier… », puis son champion une fois les trois
+  battus ; tant que son badge reste à gagner, aucune autre arène n'est proposée (avant,
+  « Vers l'arène… » renvoyait vers une arène lointaine, et le joueur de l'outil
+  d'équilibre faisait des allers-retours : bloqué à « Premier badge » dans 217 parties
+  sur 300, 25 maintenant).
 - **Des arènes, chacune avec son champion** : la première, « L'arène du Feu », est
   juste à l'est de la vallée ; d'autres attendent dans les terres sauvages, environ une
   tous les quelques kilomètres, chacune d'un élément (`SettlementKind::Arena`,

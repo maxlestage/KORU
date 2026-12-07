@@ -3448,13 +3448,19 @@ impl Game {
                 })
                 .collect(),
         );
-        let arena = nearest(
-            crate::story::settlements_near(self.position, ARENA_SEARCH)
-                .into_iter()
-                .filter(|s| s.kind == SettlementKind::Arena && !self.badges.contains(&s.index))
-                .collect(),
-        );
-        village.into_iter().chain(arena).collect()
+        // In an arena whose badge is still to win: no other arena to head for, its
+        // challengers are right here.
+        let in_arena = crate::story::settlement_at(self.position)
+            .is_some_and(|s| s.kind == SettlementKind::Arena && !self.badges.contains(&s.index));
+        let arena = (!in_arena).then(|| {
+            nearest(
+                crate::story::settlements_near(self.position, ARENA_SEARCH)
+                    .into_iter()
+                    .filter(|s| s.kind == SettlementKind::Arena && !self.badges.contains(&s.index))
+                    .collect(),
+            )
+        });
+        village.into_iter().chain(arena.flatten()).collect()
     }
 
     /// In the village the player stands in, for the quests of the villages: the nearest
@@ -3476,16 +3482,20 @@ impl Game {
     }
 
     /// Whether someone has something for the player now: a favour to ask (or ready to
-    /// give, the bag holding what they asked for), a duel still to win.
+    /// give, the bag holding what they asked for), a duel still to win, in a village or in
+    /// an arena (its champion once its three challengers are beaten).
     pub fn has_a_task(&self, n: &crate::story::Npc) -> bool {
-        use crate::story::{gives_favor, is_duelist};
+        use crate::story::{ARENA_CHAMPION, arena_rank, gives_favor, is_duelist};
         let ready = || {
             self.favors_asked()
                 .iter()
                 .any(|(p, _, count, have)| p.id == n.id && have >= count)
         };
+        let to_beat = !self.duels_won.contains(&n.id) && self.lead().is_some();
+        let arena =
+            arena_rank(n).is_some_and(|rank| rank != ARENA_CHAMPION || self.arena_left(n.id) == 0);
         (gives_favor(n) && self.favor_open(n.id) && (!self.asked.contains(&n.id) || ready()))
-            || (is_duelist(n) && !self.duels_won.contains(&n.id) && self.lead().is_some())
+            || (to_beat && (is_duelist(n) || arena))
     }
 
     /// The nearest place to rest, when a creature of the team has less than half its
@@ -5341,6 +5351,48 @@ mod tests {
         game.quests.done = at(QuestId::GoodNeighbour);
         game.position = [0, 0];
         assert_eq!(game.to_meet(), None);
+    }
+
+    #[test]
+    fn in_an_arena_its_challengers_come_first_and_no_other_arena_calls() {
+        use crate::quest::QUESTS;
+        use crate::story::SettlementKind;
+        let at = |id: QuestId| QUESTS.iter().position(|q| q.id == id).unwrap();
+        let mut game = Game::new(0);
+        game.quests.done = at(QuestId::FirstBadge);
+        // On the floor of the first arena (5): its three challengers have their button,
+        // the champion (92) waits for them, and no other arena is offered.
+        game.position = [872, 107];
+        let talks = |game: &Game| -> Vec<u32> {
+            game.actions()
+                .into_iter()
+                .filter_map(|a| match a {
+                    Command::Talk { id } => Some(id),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut first = talks(&game);
+        first.sort_unstable();
+        assert_eq!(first, [89, 90, 91]);
+        let arenas = |game: &Game| {
+            game.heading()
+                .into_iter()
+                .filter(|s| s.kind == SettlementKind::Arena)
+                .count()
+        };
+        assert_eq!(arenas(&game), 0);
+        // The three beaten: the champion's turn.
+        game.duels_won.extend([89, 90, 91]);
+        assert!(talks(&game).contains(&92));
+        // The badge won: the next arena calls again.
+        game.badges.insert(5);
+        game.duels_won.insert(92);
+        assert_eq!(arenas(&game), 1);
+        // Out of the arena, before its badge: one tap leads there.
+        let mut game = Game::new(0);
+        game.quests.done = at(QuestId::FirstBadge);
+        assert!(game.heading().iter().any(|s| s.index == 5));
     }
 
     #[test]
