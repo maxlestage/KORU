@@ -1828,6 +1828,24 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         )
         .into(),
         Command::Seek { .. } => ui("seek", lang).into(),
+        Command::ToQuest => {
+            let at = game.quest_spot().unwrap_or(game.position);
+            let goal = game.quests.active().map(|q| q.def().goal);
+            let to = match goal {
+                Some(crate::quest::Goal::Harvest) => [
+                    "📜 Vers le potager",
+                    "📜 To the garden",
+                    "📜 Hacia el huerto",
+                ],
+                Some(crate::quest::Goal::Brew) => [
+                    "📜 Vers le feu de camp",
+                    "📜 To the camp fire",
+                    "📜 Hacia el fuego del campamento",
+                ],
+                _ => ["📜 Vers l'eau", "📜 To the water", "📜 Hacia el agua"],
+            };
+            format!("{} ({})", pick(lang, to), distance(game, at, lang))
+        }
         Command::Brew { item } => pick(
             lang,
             if *item == ItemId::GreatTea {
