@@ -134,7 +134,7 @@ pub struct Texts {
     pub access_eyebrow: S,
     pub access_title: S,
     pub access_lead: S,
-    pub access: [(S, S); 22],
+    pub access: [(S, S); 23],
     pub access_more: S,
     pub hand_left: S,
     pub hand_right: S,
@@ -422,6 +422,10 @@ pub static FR: Texts = Texts {
         (
             "Tout s'écoute",
             "Avec «\u{a0}Lire à voix haute\u{a0}», un bouton «\u{a0}Écouter\u{a0}» lit ce qu'il faut faire, où en est le combat, chaque créature, chaque espèce et chaque objet du sac.",
+        ),
+        (
+            "La quête à un appui",
+            "Un bouton «\u{a0}📜\u{a0}» mène là où la quête se fait (l'eau, le potager, le feu, l'espèce à trouver), le prochain lieu du chemin reste visible, et ce qu'un service attend s'achète sans ouvrir la boutique.",
         ),
     ],
     access_more: "Lire la déclaration d'accessibilité du site",
@@ -910,6 +914,10 @@ pub static EN: Texts = Texts {
             "Everything can be heard",
             "With \"Read aloud\", a \"Listen\" button reads what to do next, how the battle stands, each creature, each species and each thing in the bag.",
         ),
+        (
+            "The quest one tap away",
+            "A \"📜\" button leads where the quest is done (the water, the garden, the fire, the species to find), the next place on the way stays in sight, and what a favour needs can be bought without opening the shop.",
+        ),
     ],
     access_more: "Read the website's accessibility statement",
     hand_left: "Left hand",
@@ -1381,6 +1389,10 @@ pub static ES: Texts = Texts {
         (
             "Todo se puede escuchar",
             "Con «\u{a0}Leer en voz alta\u{a0}», un botón «\u{a0}Escuchar\u{a0}» lee lo que hay que hacer, cómo va el combate, cada criatura, cada especie y cada cosa de la bolsa.",
+        ),
+        (
+            "La misión a un toque",
+            "Un botón «\u{a0}📜\u{a0}» lleva adonde se hace la misión (el agua, el huerto, el fuego, la especie que buscar), el siguiente lugar del camino sigue a la vista y lo que pide un favor se compra sin abrir la tienda.",
         ),
     ],
     access_more: "Leer la declaración de accesibilidad del sitio",
