@@ -429,6 +429,33 @@ pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
 /// Where the cardinal points stand on the map (before it turns): north up, east right.
 pub const COMPASS_RADIUS: f32 = 38.0;
 
+/// How far a mark stays from the middle of a cardinal point on the drawing: the round of
+/// the letter and the mark side by side.
+const COMPASS_CLEAR: f32 = 12.0;
+
+/// A mark of the drawing (in its units, north up) moved along its circle, as little as
+/// needed, out from under a cardinal point: a scroll far to the east is drawn just beside
+/// the « E », not hidden by it. Its distance from the middle stays the same.
+fn clear_of_compass(p: [f32; 2]) -> [f32; 2] {
+    let r = p[0].hypot(p[1]);
+    let c = COMPASS_RADIUS;
+    // The smallest angle between the mark and a letter at its distance from the middle.
+    let cos = (r * r + c * c - COMPASS_CLEAR * COMPASS_CLEAR) / (2.0 * r * c);
+    if r < 1e-3 || cos >= 1.0 {
+        return p;
+    }
+    let least = cos.max(-1.0).acos();
+    let angle = p[1].atan2(p[0]);
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let axis = (angle / quarter).round() * quarter;
+    let off = angle - axis;
+    if off.abs() >= least {
+        return p;
+    }
+    let angle = axis + if off < 0.0 { -least } else { least };
+    [r * angle.cos(), r * angle.sin()]
+}
+
 /// The four cardinal points, each in a little round at the edge of the map, turning
 /// with it but always upright: the letter as lines (no font needed, so that the engines
 /// draw it too), north in red. West is « O » in French and Spanish, « W » in English.
@@ -496,7 +523,7 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
         )
     };
     for s in &spots {
-        let (x, y) = (s.at[0] * k, -s.at[1] * k);
+        let [x, y] = clear_of_compass([s.at[0] * k, -s.at[1] * k]);
         let mark = match s.mark {
             Mark::Home => format!(
                 r##"<path d="M{:.1} {y:.1}l4 -4 4 4v4h-8z" fill="#e8b57a" stroke="#6b4423" stroke-width="0.8"/>"##,
@@ -559,12 +586,9 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
         } else {
             g
         };
+        let [x, y] = clear_of_compass([g[0] * k, -g[1] * k]);
         out.push_str(&format!(
-            r##"<circle cx="{:.1}" cy="{:.1}" r="4.2" fill="none" stroke="#ffffff" stroke-width="1.6"/><circle cx="{:.1}" cy="{:.1}" r="1.4" fill="#ffffff"/>"##,
-            g[0] * k,
-            -g[1] * k,
-            g[0] * k,
-            -g[1] * k
+            r##"<circle cx="{x:.1}" cy="{y:.1}" r="4.2" fill="none" stroke="#ffffff" stroke-width="1.6"/><circle cx="{x:.1}" cy="{y:.1}" r="1.4" fill="#ffffff"/>"##
         ));
     }
     out.push_str(&compass(turn, lang));
@@ -906,6 +930,41 @@ mod tests {
             }
         }
         assert!(svg(&big, 0.0, Lang::Fr).len() < 60_000);
+    }
+
+    #[test]
+    fn the_marks_at_the_edge_are_not_hidden_by_the_cardinal_points() {
+        let letters = [
+            [0.0, -COMPASS_RADIUS],
+            [COMPASS_RADIUS, 0.0],
+            [0.0, COMPASS_RADIUS],
+            [-COMPASS_RADIUS, 0.0],
+        ];
+        let gap = |p: [f32; 2]| {
+            letters
+                .iter()
+                .map(|l| (p[0] - l[0]).hypot(p[1] - l[1]))
+                .fold(f32::MAX, f32::min)
+        };
+        // Right under the « E », a little above it, under the « N », at the edge: moved
+        // beside, on the same side, as far from the middle.
+        for (p, side) in [
+            ([42.3, 0.0], 1.0),
+            ([42.0, 3.0], 1.0),
+            ([42.0, -3.0], -1.0),
+            ([-2.0, -42.3], -1.0),
+            ([0.0, 36.0], -1.0),
+        ] {
+            let q = clear_of_compass(p);
+            assert!(gap(q) >= COMPASS_CLEAR - 0.01, "{p:?} -> {q:?}");
+            assert!((q[0].hypot(q[1]) - p[0].hypot(p[1])).abs() < 0.01);
+            let turned = if p[0].abs() > p[1].abs() { q[1] } else { q[0] };
+            assert_eq!(turned.signum(), side, "{p:?} -> {q:?}");
+        }
+        // Clear of them, near the middle, between two of them: where it was.
+        for p in [[0.0, 0.0], [10.0, 5.0], [30.0, 30.0], [42.3, 20.0]] {
+            assert_eq!(clear_of_compass(p), p);
+        }
     }
 
     #[test]
