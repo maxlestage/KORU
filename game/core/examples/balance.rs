@@ -71,7 +71,7 @@ fn choose(game: &Game, tap: usize) -> Command {
                     .any(|(n, _, count, have)| n.id == *id && have >= count)
             };
             let talk = match a {
-                Command::Bring { .. } => true,
+                Command::Bring { .. } | Command::Meet { .. } => true,
                 Command::Talk { id } if id % 16 == 3 => {
                     game.favor_open(*id) && (!game.asked.contains(id) || ready(id))
                 }

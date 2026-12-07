@@ -390,6 +390,13 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   les siennes (`Side::Duel`), « Équipe adverse : ● ● » en haut. La première victoire
   rapporte 60 pièces et une grande tisane ; on peut la revoir pour une revanche
   (`story::gives_favor`, `story::is_duelist`, `Game::helped`, `Game::duels_won`).
+  Ces deux personnes, et celles de l'histoire, ont toujours leur bouton « Parler »,
+  même quand d'autres sont plus près (trois boutons au plus, `Game::has_a_task`). En
+  arrivant dans une ville, celle qui attend le joueur est souvent à quelques maisons :
+  « 🤝 Aller voir Camille (60 m) » y mène en un appui (`Command::Meet`,
+  `Game::to_meet`). Le joueur de l'outil d'équilibre, qui restait bloqué à « Le bon
+  voisin » dans 233 parties sur 300 faute de voir la personne à aider, finit maintenant
+  17,2 quêtes sur 24 en 900 appuis (15,3 avant).
 - **Des arènes, chacune avec son champion** : la première, « L'arène du Feu », est
   juste à l'est de la vallée ; d'autres attendent dans les terres sauvages, environ une
   tous les quelques kilomètres, chacune d'un élément (`SettlementKind::Arena`,
