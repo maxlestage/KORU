@@ -92,6 +92,20 @@ pub const SEEK_RANGE: i32 = 40_000;
 pub const FIRE: Point = [18, 24];
 /// How near the fire (decimetres) the player can brew a tea.
 pub const FIRE_REACH: i32 = 60;
+/// Whether `species` lives at `p`: a place of the valley that holds it, or a land of its
+/// element beyond (a legendary one only far from the camp, never in a village).
+fn lives_at(species: SpeciesId, p: Point) -> bool {
+    let h = habitat(species);
+    if world::in_valley(p) {
+        h.places.contains(&world::region_at(p))
+    } else {
+        world::biome(p).is_some_and(|b| h.biomes.contains(&b))
+            && (h.rarity != crate::data::Rarity::Legendary
+                || world::distance(p, world::region(PlaceId::Camp).center) > LEGEND_FAR)
+            && crate::story::settlement_at(p).is_none()
+    }
+}
+
 /// Where to fish when a quest asks for it: the bank of the stream by the river, the
 /// bank of the pond of the lake.
 pub const FISHING_SPOTS: [Point; 2] = [[400, 600], [-150, 970]];
@@ -1440,17 +1454,7 @@ impl Game {
             return Err(GameError::NotNow);
         }
         let h = habitat(species);
-        let legendary = h.rarity == crate::data::Rarity::Legendary;
-        let camp = world::region(PlaceId::Camp).center;
-        let lives = |p: Point| {
-            if world::in_valley(p) {
-                h.places.contains(&world::region_at(p))
-            } else {
-                world::biome(p).is_some_and(|b| h.biomes.contains(&b))
-                    && (!legendary || world::distance(p, camp) > LEGEND_FAR)
-                    && crate::story::settlement_at(p).is_none()
-            }
-        };
+        let lives = |p: Point| lives_at(species, p);
         let known = self.journal.seen.contains(&species);
         let sought = |place, biome| Event::Sought {
             species,
@@ -3827,8 +3831,23 @@ impl Game {
         if self.quest_spot().is_some() {
             out.push(Command::ToQuest);
         }
-        // Several places to walk to: behind one button.
         let goes = self.go_actions();
+        match self.quests.active().map(|q| q.def().goal) {
+            // A species to befriend: look for it where it lives.
+            Some(Goal::Befriend(Some(species)))
+                if self.lead().is_some() && !lives_at(species, self.position) =>
+            {
+                out.push(Command::Seek { species });
+            }
+            // A place to visit, while the places are behind « Voyager »: that one stays out.
+            Some(Goal::Visit(to))
+                if goes.len() >= TRAVEL_MENU && goes.contains(&Command::Go { to }) =>
+            {
+                out.push(Command::Go { to });
+            }
+            _ => {}
+        }
+        // Several places to walk to: behind one button.
         if goes.len() >= TRAVEL_MENU {
             out.push(Command::Travel { open: true });
         } else {
@@ -4230,8 +4249,17 @@ mod tests {
         let seek = Command::Seek {
             species: SpeciesId::Ondo,
         };
-        assert_eq!(action(&seek, &game, Lang::Fr), "🧭 Chercher");
+        assert_eq!(action(&seek, &game, Lang::Fr), "📜 Chercher Ondo");
+        // Only a quest puts it among the buttons: « Le chant de la rivière » asks for Ondo.
+        assert!(!game.actions().contains(&seek));
+        game.quests.done = crate::quest::QUESTS
+            .iter()
+            .position(|q| q.id == QuestId::RiverSong)
+            .unwrap();
+        assert!(game.actions().contains(&seek));
         let events = game.apply(seek.clone()).unwrap();
+        // There: no need to look further.
+        assert!(!game.actions().contains(&seek));
         let Event::Sought {
             place: Some(place),
             known,

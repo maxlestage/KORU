@@ -1827,7 +1827,12 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             ],
         )
         .into(),
-        Command::Seek { .. } => ui("seek", lang).into(),
+        // Only a quest puts it among the buttons: it names the species asked for.
+        Command::Seek { species: s } => format!(
+            "📜 {} {}",
+            pick(lang, ["Chercher", "Look for", "Buscar a"]),
+            species(*s, 0)
+        ),
         Command::ToQuest => {
             let at = game.quest_spot().unwrap_or(game.position);
             let goal = game.quests.active().map(|q| q.def().goal);
