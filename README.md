@@ -247,7 +247,11 @@ Avec lui, le simulateur ne reste presque plus bloqué au potager ni à la tisane
 Le petit plan et la grande carte montrent aussi la quête : un parchemin là où elle se
 fait (la rive, le potager, le feu, le lieu à visiter), au bord du plan quand c'est plus
 loin, et sur la grande carte un bouton « 📜 La quête · 40 m au nord-est » pour y aller
-(`Game::quest_target`, `Mark::Quest` dans koru-view : site et Unity).
+(`Game::quest_target`, `Mark::Quest` dans koru-view : site et Unity). Pour les quêtes
+des villages et des arènes, il marque le village le plus proche où quelqu'un attend un
+service ou un duel (ou, dans une ville, la personne à quelques maisons), puis l'arène
+dont le badge reste à gagner ; rien quand la personne ou les dresseurs sont déjà à
+portée, leurs boutons sont là.
 Quand une quête demande une espèce (« Le chant de la rivière » : Ondo, « Lumières de la
 nuit » : Lumi), un bouton « 📜 Chercher Ondo » mène là où elle vit, comme « Chercher » du
 carnet ; quand elle demande un lieu et que les lieux sont rangés sous « Voyager », le
