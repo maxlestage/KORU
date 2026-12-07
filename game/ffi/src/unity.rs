@@ -612,7 +612,7 @@ namespace Koru
             {
                 var place = bigMapPlaces[i];
                 var b = new Rect(area.x + pad * 2 + (i % 2) * (colW + pad), r.yMax + pad + (i / 2) * (bh + pad * 0.5f), colW, bh);
-                if (GUI.Button(b, place.label, button))
+                if (GUI.Button(b, Plain(place.label), button))
                 {
                     scene.HeadFor(place.east, place.north);
                     cruising = false;
