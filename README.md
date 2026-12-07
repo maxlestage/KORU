@@ -407,7 +407,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   battus ; tant que son badge reste à gagner, aucune autre arène n'est proposée (avant,
   « Vers l'arène… » renvoyait vers une arène lointaine, et le joueur de l'outil
   d'équilibre faisait des allers-retours : bloqué à « Premier badge » dans 217 parties
-  sur 300, 25 maintenant).
+  sur 300, 25 maintenant). Sur place, l'objectif de la quête dit ce qui reste, pour ne
+  rien avoir à retenir : « Ici : encore 2 dresseurs à battre, puis le champion. », puis
+  « Ici : plus que le champion. » (`text::quest_goal_now`, lu aussi par « Écouter »).
 - **Des arènes, chacune avec son champion** : la première, « L'arène du Feu », est
   juste à l'est de la vallée ; d'autres attendent dans les terres sauvages, environ une
   tous les quelques kilomètres, chacune d'un élément (`SettlementKind::Arena`,
