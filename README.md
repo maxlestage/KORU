@@ -260,6 +260,11 @@ carnet ; quand elle demande un lieu et que les lieux sont rangés sous « Voyage
 prochain lieu sur le chemin reste parmi les boutons (du lac, « Aller aux falaises », puis
 « Aller au sommet » ; `Game::quest_way`, de voisin en voisin). Le simulateur finit ainsi
 15 quêtes en moyenne au lieu de 9 en 900 appuis, et ne reste plus bloqué avant le sommet.
+Et l'espèce qu'une quête demande se montre souvent là où elle vit : parmi les quelque
+150 espèces de la prairie ou du lac, Lumi ne venait qu'une créature sur trente, et une
+partie sur vingt-cinq attendait encore Lumi au bout de 900 appuis ; tant que « Lumières
+de la nuit » la demande, c'est une sur quatre (`Game::populate`), et seulement dans ses
+lieux. Le simulateur n'attend plus Lumi que dans 2 parties sur 300, au lieu de 12.
 
 ### Le monde ouvert
 
