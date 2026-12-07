@@ -884,7 +884,29 @@ pub fn button_spoken(label: &str, lang: Lang) -> String {
 /// A sentence as the voice reads it in `lang`: [`speakable`], with the units of the
 /// distances in words.
 pub fn speakable_in(line: &str, lang: Lang) -> String {
-    speakable(&units_in_words(line, lang))
+    speakable(&abbreviations_in_words(&units_in_words(line, lang), lang))
+}
+
+/// The level written short in words, for the voice: « (niv. 4) » says « (niveau 4) »,
+/// « lv. » « level », « nv. » « nivel ».
+fn abbreviations_in_words(line: &str, lang: Lang) -> String {
+    let (short, word) = match lang {
+        Lang::Fr => ("niv. ", "niveau "),
+        Lang::En => ("lv. ", "level "),
+        Lang::Es => ("nv. ", "nivel "),
+    };
+    let mut out = String::with_capacity(line.len() + 8);
+    let mut rest = line;
+    while let Some(i) = rest.find(short) {
+        let (before, after) = rest.split_at(i);
+        out.push_str(before);
+        // A word of its own, not the end of another one.
+        let alone = !out.ends_with(char::is_alphanumeric);
+        out.push_str(if alone { word } else { short });
+        rest = &after[short.len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The units of the distances in words, for the voice: « 60 m » says « 60 mètres »,
@@ -3349,6 +3371,21 @@ mod tests {
             "{}",
             planted(Lang::En)
         );
+        // The level written short, in words too.
+        assert_eq!(
+            speakable_in("⚔ Kaï envoie Braiso (niv. 9)\u{a0}!", Lang::Fr),
+            "Kaï envoie Braiso (niveau 9) !"
+        );
+        assert_eq!(
+            speakable_in("Braiso (lv. 4) comes closer, curious!", Lang::En),
+            "Braiso (level 4) comes closer, curious!"
+        );
+        assert_eq!(
+            speakable_in("¡Braiso (nv. 4) se acerca, curioso!", Lang::Es),
+            "¡Braiso (nivel 4) se acerca, curioso!"
+        );
+        // Not the end of another word.
+        assert_eq!(speakable_in("Ponv. 3", Lang::Es), "Ponv. 3");
     }
 
     /// One thing of the bag is told with its article, and a colon never breaks off.

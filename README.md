@@ -453,7 +453,8 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   « 60 mètres », « 1,2 km » « 1,2 kilomètres » (metres, metros…), un « m » seul pouvant
   être lu comme une lettre ; partout où la voix lit (ce qui se passe, « Écouter » de la
   quête, du sac, du carnet, « Réécouter ») : « mûre après 200 mètres de marche »
-  (`text::speakable_in`).
+  (`text::speakable_in`). Le niveau abrégé aussi : « Foneo (niv. 3) s'approche » se dit
+  « Foneo (niveau 3) s'approche » (level, nivel).
 - **L'attaque la plus forte vient en premier** en combat, selon la créature en face
   (puissance, élément de l'attaquant, efficacité) : avec le balayage, c'est la première qui
   s'allume, un appui de moins à chaque tour (`move_strength`).
