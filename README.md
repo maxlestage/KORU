@@ -416,6 +416,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   la boutique ». Les achats n'allongent plus la liste des boutons en traversant un village,
   ce qui compte beaucoup avec le balayage. S'éloigner la ferme aussi (`Game::shop`,
   `Command::CloseShop`).
+- **Ce qu'un service attend s'achète en un appui** : près d'un marchand, sans ouvrir sa
+  boutique, un bouton « Acheter : baie épicée · 15 🪙 · pour Rei (0/2) » (avec le côté de
+  l'écran du marchand) achète ce qui manque encore pour un service, tant qu'il manque et que
+  les pièces suffisent ; « ↩ Annuler l'achat » suit. Un seul bouton par objet, rien d'autre
+  de la boutique.
 - **L'attaque la plus forte vient en premier** en combat, selon la créature en face
   (puissance, élément de l'attaquant, efficacité) : avec le balayage, c'est la première qui
   s'allume, un appui de moins à chaque tour (`move_strength`).
