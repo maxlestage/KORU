@@ -5479,13 +5479,26 @@ mod tests {
         game.duels_won.insert(36);
         game.apply(Command::Rest).unwrap();
         assert_eq!(game.quests.active(), Some(QuestId::Journal12));
-        // A favour in every village: how far the player is.
+        // A favour in every village: how far the player is, and where it is still to do.
         game.quests.done = at(QuestId::GoodNeighbour);
+        let goal =
+            |game: &Game, lang| crate::text::quest_goal_now(game, QuestId::GoodNeighbour, lang);
+        assert!(
+            goal(&game, crate::text::Lang::Fr)
+                .ends_with("(1 / 3) Il\u{a0}reste\u{a0}: Brumeval et Pierrefeu."),
+            "{}",
+            goal(&game, crate::text::Lang::Fr)
+        );
         game.helped.insert(51);
         assert_eq!(
             crate::text::quest_progress(&game, QuestId::GoodNeighbour).as_deref(),
             Some("2 / 3")
         );
+        assert!(goal(&game, crate::text::Lang::En).ends_with("(2 / 3) Still to do: Brumeval."));
+        assert!(goal(&game, crate::text::Lang::Es).ends_with("(2 / 3) Faltan: Brumeval."));
+        // Someone helped in a house alone counts too: done, nothing more said.
+        game.helped.insert(17 * 16 + 3);
+        assert!(!goal(&game, crate::text::Lang::Fr).contains("reste"));
         // The saves made before go on right after their last quest done.
         let read = |json: &str| serde_json::from_str::<Quests>(json).unwrap();
         assert_eq!(read(r#"{"done":0}"#).active(), Some(QuestId::FirstSteps));

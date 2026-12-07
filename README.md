@@ -410,6 +410,8 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   sur 300, 25 maintenant). Sur place, l'objectif de la quête dit ce qui reste, pour ne
   rien avoir à retenir : « Ici : encore 2 dresseurs à battre, puis le champion. », puis
   « Ici : plus que le champion. » (`text::quest_goal_now`, lu aussi par « Écouter »).
+  De même pour « Le bon voisin » : « (1 / 3) Il reste : Brumeval et Pierrefeu. », les
+  villages où personne n'a encore été aidé.
 - **Des arènes, chacune avec son champion** : la première, « L'arène du Feu », est
   juste à l'est de la vallée ; d'autres attendent dans les terres sauvages, environ une
   tous les quelques kilomètres, chacune d'un élément (`SettlementKind::Arena`,
