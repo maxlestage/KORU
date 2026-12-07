@@ -75,7 +75,11 @@ fn choose(game: &Game, tap: usize) -> Command {
                 Command::Talk { id } if id % 16 == 3 => {
                     game.favor_open(*id) && (!game.asked.contains(id) || ready(id))
                 }
-                Command::Talk { id } if id % 16 == 4 => !game.duels_won.contains(id),
+                // Someone of a village or of an arena with a duel still to win.
+                Command::Talk { id } if id % 16 == 4 || (9..=12).contains(&(id % 16)) => game
+                    .nearby_people()
+                    .iter()
+                    .any(|n| n.id == *id && game.has_a_task(n)),
                 _ => false,
             };
             if talk {
