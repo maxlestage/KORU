@@ -853,7 +853,11 @@ Swift (`KoruBeast.seek`).
   et combien voyagent avec le joueur. **Quatre étagères** au-dessus de la liste, « Toutes »,
   « Amies », « Vues » et « À trouver », chacune avec son nombre, pour ne pas faire défiler
   493 espèces d'une main (`Shelf`, `Shelf::keeps` dans le cœur ; la ffi donne `shelf` à chaque
-  espèce et la liste `shelves` ; site, Unity et iOS). Avec « Lire à voix haute », chaque espèce
+  espèce et la liste `shelves` ; site, Unity et iOS). Sur le site, une étagère montre
+  **24 cartes à la fois**, puis « Voir la suite (469) » en ajoute 24 (`BEAST_PAGE`) ; changer
+  d'étagère repart des 24 premières. Avant, « Toutes » posait les 493 cartes sous le jeu :
+  60 000 pixels à faire défiler avant les réglages et 25 000 éléments pour le téléphone ; la
+  page en fait maintenant 10 500 et 2 600. Avec « Lire à voix haute », chaque espèce
   a son bouton **« 🔊 Écouter »** : la voix lit son nom, son élément, sa description et où la
   trouver (une silhouette garde son nom secret), pour qui a du mal à lire
   (`text::beast_spoken`, `spoken` dans la ffi). Les créatures de l'équipe et du refuge ont le

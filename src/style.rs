@@ -491,6 +491,7 @@ button{font:inherit;color:inherit}
 .gmini .icon{width:1.1rem;height:1.1rem;color:var(--fern)}
 .gempty{color:var(--muted);font-size:.9rem;list-style:none}.gbest .gempty{grid-column:1/-1}
 .gbest{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.gmore{margin:.75rem 0 0}.gmore:empty{display:none}.gmore__btn{width:100%;justify-content:center}
 .gshelves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin:0 0 .75rem}
 @media (min-width:30rem){.gshelves{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .gshelf{display:flex;justify-content:space-between;align-items:center;gap:.4rem;min-height:2.75rem;width:100%;text-align:left}

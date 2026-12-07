@@ -21,6 +21,9 @@ pub const KEPT_KEY: &str = "koru-save-kept";
 
 /// How many lines of the story stay on screen.
 const LOG: usize = 5;
+/// The bestiary, a page at a time: 493 cards were some 60 000 pixels to scroll through
+/// with one hand before the settings, and 24 000 elements for the phone to hold.
+const BEAST_PAGE: usize = 24;
 
 fn game_lang(lang: Lang) -> GameLang {
     match lang {
@@ -77,7 +80,7 @@ const BIG_MAP_CLOSE: &str = ".gbigmap .gbagpanel__head .gmini";
 const HOLD_CLICK: f64 = 500.0;
 /// "Hold duration": the buttons of the game that are held (the same as in the style).
 #[cfg(target_arch = "wasm32")]
-const HOLDABLE: &str = ".gpad .gbtn, .gbagitem .gmini, .gcard__actions .gmini, .gbeast__seek, .gbeast__listen, .gchoose:not(.gchoose--next)";
+const HOLDABLE: &str = ".gpad .gbtn, .gbagitem .gmini, .gcard__actions .gmini, .gbeast__seek, .gbeast__listen, .gmore__btn, .gchoose:not(.gchoose--next)";
 
 /// Gives the focus to an element at the next frame (in the browser only).
 fn focus_soon(selector: &'static str) {
@@ -534,6 +537,8 @@ pub fn play(props: &str) -> Node {
     let beasts = memo(move || game.with(|g| g.bestiary()));
     // The shelf of the bestiary shown: all, the friends, those met, those still to find.
     let shelf = use_state(koru_core::Shelf::All);
+    // How many cards of that shelf are shown; « Voir la suite » adds a page.
+    let shown = use_state(BEAST_PAGE);
     // "Read aloud" on: each species of the bestiary can be heard.
     let reading = memo(move || game.with(|g| g.settings.read_aloud));
     // The settings screen changes with the settings only, not at every step.
@@ -1339,7 +1344,10 @@ pub fn play(props: &str) -> Node {
                                     .attr("type", "button")
                                     .class_if("is-on", on)
                                     .attr_dyn("aria-pressed", move || on().to_string())
-                                    .on_click(move |_e| shelf.set(s))
+                                    .on_click(move |_e| {
+                                        shelf.set(s);
+                                        shown.set(BEAST_PAGE);
+                                    })
                                     .child(span().text(text::ui(s.key(), gl)))
                                     .child(span().class("gshelf__n").text_dyn(move || {
                                         beasts.with(|b| b.iter().filter(|e| s.keeps(e)).count().to_string())
@@ -1349,7 +1357,7 @@ pub fn play(props: &str) -> Node {
                     ),
                 )
                 // "Look for it": one tap walks to where a species lives, then the world shows.
-                .child(ul().class("gbest").html_dyn(move || beasts.with(|b| bestiary(b, shelf.get(), reading.get(), t, gl))).on_click(move |_e| {
+                .child(ul().class("gbest").html_dyn(move || beasts.with(|b| bestiary(b, shelf.get(), shown.get(), reading.get(), t, gl))).on_click(move |_e| {
                     #[cfg(target_arch = "wasm32")]
                     {
                         let seek = _e
@@ -1382,7 +1390,16 @@ pub fn play(props: &str) -> Node {
                             stage.scroll_into_view();
                         }
                     }
-                })),
+                }))
+                // The next page of the shelf, while some cards are left.
+                .child(div().class("gmore").html_dyn(move || {
+                    let left = beasts.with(|b| b.iter().filter(|e| shelf.get().keeps(e)).count()).saturating_sub(shown.get());
+                    if left == 0 {
+                        String::new()
+                    } else {
+                        format!(r#"<button type="button" class="gmini gmore__btn">{} ({left})</button>"#, t.play_more)
+                    }
+                }).on_click(move |_e| shown.set(shown.get() + BEAST_PAGE))),
         )
         .child(
             section()
@@ -1708,6 +1725,7 @@ fn card<F: Fn(Command) -> bool + Copy + 'static>(
 fn bestiary(
     entries: &[koru_core::game::BestiaryEntry],
     shelf: koru_core::Shelf,
+    shown: usize,
     listen: bool,
     t: &crate::i18n::Texts,
     gl: GameLang,
@@ -1718,7 +1736,12 @@ fn bestiary(
     }
     let seek = text::ui("seek", gl);
     // The place in the whole list stays the species' number (`data-seek`).
-    for (i, e) in entries.iter().enumerate().filter(|(_, e)| shelf.keeps(e)) {
+    for (i, e) in entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| shelf.keeps(e))
+        .take(shown)
+    {
         let class = match (e.seen, e.befriended) {
             (_, true) => "gbeast is-friend",
             (true, false) => "gbeast is-seen",
@@ -2091,6 +2114,27 @@ fn escape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::lead_emoji;
+
+    #[test]
+    fn the_bestiary_shows_a_page_at_a_time() {
+        let game = koru_core::Game::new(7);
+        let entries = game.bestiary();
+        let t = crate::i18n::Lang::Fr.texts();
+        let gl = koru_core::text::Lang::Fr;
+        let cards = |shelf, shown| {
+            super::bestiary(&entries, shelf, shown, false, t, gl)
+                .matches("<li class=\"gbeast")
+                .count()
+        };
+        assert_eq!(
+            cards(koru_core::Shelf::All, super::BEAST_PAGE),
+            super::BEAST_PAGE
+        );
+        assert_eq!(cards(koru_core::Shelf::All, 2 * super::BEAST_PAGE), 48);
+        assert_eq!(cards(koru_core::Shelf::All, 1000), entries.len());
+        // The first friend alone on its shelf: no page to turn.
+        assert_eq!(cards(koru_core::Shelf::Friends, super::BEAST_PAGE), 1);
+    }
 
     #[test]
     fn a_label_s_own_picture_takes_the_place_of_the_icon() {
