@@ -524,6 +524,7 @@ html:has(.gworld.is-live) .firefly{display:none}
 .gsetting{display:grid;gap:.4rem;padding:.7rem .8rem;border-radius:1rem;background:var(--surface);border:1px solid var(--line)}
 .gsetting__name{display:grid;gap:.1rem}
 .gsetting__name span{font-size:.85rem;color:var(--muted)}
+.gsetting__listen{justify-self:end}.game[data-hand="left"] .gsetting__listen{justify-self:start}
 .gsetting .gseg{flex-wrap:wrap;border-radius:1.2rem;width:fit-content;max-width:100%}
 .gpeople{grid-template-columns:1fr}
 .gpeople__now{display:flex;gap:.9rem;align-items:center;cursor:pointer;list-style:none}

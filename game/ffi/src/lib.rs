@@ -136,6 +136,8 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
                 // The section the setting belongs to, to title it once.
                 "group": key.group(), "group_name": text::setting_group(key.group(), g.lang),
                 "choices": choices,
+                // Its name, its value and what it does, for « 🔊 Écouter » (`labels.listen`).
+                "spoken": text::setting_spoken(*key, &game.settings, g.lang),
             })
         }).collect::<Vec<_>>(),
         // The sides of the screen in words, in the order of `koru_view_bearing`.
@@ -374,6 +376,19 @@ mod tests {
             );
             assert_eq!(state["story"]["recap"], serde_json::json!([]));
             assert_eq!(state["story_done"], false);
+            // Each setting as the voice reads it (`KoruSettingRow.spoken`).
+            let edge = state["settings_screen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["key"] == "edge_mark")
+                .unwrap();
+            assert!(
+                edge["spoken"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("Repère sur le bord : Aucun. ")
+            );
             assert_eq!(state["in_battle"], false);
             assert_eq!(state["zone_name"], "La Clairière des fougères");
             assert!(state["text_delay_ms"].as_u64().unwrap() > 0);

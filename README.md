@@ -862,6 +862,15 @@ Swift (`KoruBeast.seek`).
   le bestiaire, ils demandaient un long défilement d'une main) ; en haut des réglages,
   **« Retour au jeu »** ramène au monde, le premier bouton de la main prêt (`jump_to` : un saut
   sans glissement, que les cartes du bestiaire ne décalent pas, et moins de mouvement à l'écran).
+  Avec « Lire à voix haute », **chaque réglage** a aussi son « 🔊 Écouter » : son nom, sa
+  valeur et ce qu'il fait (« Durée d'appui : Tenir 0,3 secondes. Un bouton du jeu ne joue que
+  s'il est tenu ce temps-là… », `text::setting_spoken`, `spoken` de chaque ligne de
+  `settings_screen` ; site, Unity et iOS). La voix dit les secondes, les minutes et les
+  pourcentages en toutes lettres (« 0,5 secondes », « 1 seconde », « 20 minutes », « 150 pour
+  cent »), sans toucher à « 2 s'approchent ». Et avec « Durée d'appui », un bouton qui ne fait
+  que parler (ou « Voir la suite ») ne compte plus deux fois : le clic du navigateur qui suit
+  le clic tenu est écarté comme pour les boutons du jeu (`after_a_touch`) ; avant, la voix
+  répétait la phrase.
   Avec « Lire à voix haute », chaque espèce
   a son bouton **« 🔊 Écouter »** : la voix lit son nom, son élément, sa description et où la
   trouver (une silhouette garde son nom secret), pour qui a du mal à lire

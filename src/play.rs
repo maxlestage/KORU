@@ -80,9 +80,22 @@ const BIG_MAP_CLOSE: &str = ".gbigmap .gbagpanel__head .gmini";
 const HOLD_CLICK: f64 = 500.0;
 /// "Hold duration": the buttons of the game that are held (the same as in the style).
 #[cfg(target_arch = "wasm32")]
-const HOLDABLE: &str = ".gpad .gbtn, .gbagitem .gmini, .gcard__actions .gmini, .gbeast__seek, .gbeast__listen, .gmore__btn, .gchoose:not(.gchoose--next)";
+const HOLDABLE: &str = ".gpad .gbtn, .gbagitem .gmini, .gcard__actions .gmini, .gbeast__seek, .gbeast__listen, .gmore__btn, .gsetting__listen, .gchoose:not(.gchoose--next)";
 
 /// Gives the focus to an element at the next frame (in the browser only).
+/// With "hold duration", the browser's own click just after a touch: not a choice (the
+/// click of a long enough touch was made when the finger came up; a short one does not
+/// count). The buttons that only speak or show more ask it too: they spoke twice.
+fn after_a_touch() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        !HELD.with(std::cell::Cell::get)
+            && crate::client::now_ms() - PRESS.with(std::cell::Cell::get).1 < HOLD_CLICK
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    false
+}
+
 /// Scrolls to `to` and puts the focus on `focus` (for a keyboard or a screen reader).
 fn jump_to(to: &'static str, focus: &'static str) {
     // At once, not smoothly: the bestiary's cards take their height as they pass, and
@@ -451,11 +464,7 @@ pub fn play(props: &str) -> Node {
         #[cfg(target_arch = "wasm32")]
         {
             let t = crate::client::now_ms();
-            let up = PRESS.with(std::cell::Cell::get).1;
-            if game.with(|g| g.settings.hold_ms > 0)
-                && !HELD.with(std::cell::Cell::get)
-                && t - up < HOLD_CLICK
-            {
+            if after_a_touch() {
                 return false;
             }
             let since = t - LAST_TAP.with(std::cell::Cell::get);
@@ -649,7 +658,10 @@ pub fn play(props: &str) -> Node {
                         }
                         let now = crate::client::now_ms();
                         let down = PRESS.with(|p| p.get().0);
-                        PRESS.with(|p| p.set((down, now)));
+                        // The time it came up only matters with "hold duration" (see
+                        // `after_a_touch`).
+                        let hold = game.with(|g| g.settings.hold_ms > 0);
+                        PRESS.with(|p| p.set((down, if hold { now } else { -1e12 })));
                         let Some(pressed) = PRESSED.with(|p| p.borrow_mut().take()) else {
                             return;
                         };
@@ -992,6 +1004,9 @@ pub fn play(props: &str) -> Node {
                                                 .attr("type", "button")
                                                 .attr("aria-label", format!("{word} · {}", text::item(e.item, gl)))
                                                 .on_click(move |_e| {
+                                                    if after_a_touch() {
+                                                        return;
+                                                    }
                                                     #[cfg(target_arch = "wasm32")]
                                                     crate::client::speak(&said, text::speech_lang(gl), _rate);
                                                     #[cfg(not(target_arch = "wasm32"))]
@@ -1408,7 +1423,9 @@ pub fn play(props: &str) -> Node {
                             .and_then(|el| el.closest("[data-listen]").ok().flatten())
                             .and_then(|el| el.get_attribute("data-listen"))
                             .and_then(|i| i.parse::<usize>().ok());
-                        if let Some(i) = hear {
+                        if let Some(i) = hear
+                            && !after_a_touch()
+                        {
                             let said = beasts.with(|b| b.get(i).map(|e| text::beast_spoken(e, gl)));
                             let rate = game.with(|g| g.settings.speech_rate());
                             if let Some(said) = said {
@@ -1431,7 +1448,11 @@ pub fn play(props: &str) -> Node {
                     } else {
                         format!(r#"<button type="button" class="gmini gmore__btn">{} ({left})</button>"#, t.play_more)
                     }
-                }).on_click(move |_e| shown.set(shown.get() + BEAST_PAGE))),
+                }).on_click(move |_e| {
+                    if !after_a_touch() {
+                        shown.set(shown.get() + BEAST_PAGE);
+                    }
+                })),
         )
         .child(
             section()
@@ -1470,16 +1491,37 @@ pub fn play(props: &str) -> Node {
                                 let group = key.group();
                                 let head = (last_group != Some(group)).then(|| text::setting_group(group, gl));
                                 last_group = Some(group);
-                                (head, text::setting(*key, gl).to_owned(), text::setting_help(*key, gl).to_owned(), choices)
+                                // « 🔊 Écouter »: its name, its value now and what it does.
+                                let spoken = current.read_aloud.then(|| text::setting_spoken(*key, &current, gl));
+                                (head, text::setting(*key, gl).to_owned(), text::setting_help(*key, gl).to_owned(), choices, spoken)
                             })
                             .collect()
                     };
                     std::iter::once(picker).chain(rows.into_iter()
-                        .flat_map(|(head, name, help, choices)| {
+                        .flat_map(|(head, name, help, choices, spoken)| {
+                            let rate = current.speech_rate();
+                            let hear = spoken.map(|said| {
+                                let word = text::ui("listen", gl);
+                                button()
+                                    .class("gmini gsetting__listen")
+                                    .attr("type", "button")
+                                    .attr("aria-label", format!("{word} · {name}"))
+                                    .on_click(move |_e| {
+                                        if after_a_touch() {
+                                            return;
+                                        }
+                                        #[cfg(target_arch = "wasm32")]
+                                        crate::client::speak(&said, text::speech_lang(gl), rate);
+                                        #[cfg(not(target_arch = "wasm32"))]
+                                        let _ = (&said, rate);
+                                    })
+                                    .child(span().text(word))
+                            });
                             let head = head.map(|h| -> Node { h3().class("gsettings__group").text(h).into() });
                             let row: Node = div()
                                 .class("gsetting")
                                 .child(p().class("gsetting__name").child(strong().text(name)).child(span().text(help)))
+                                .children(hear)
                                 .child(div().class("gseg").attr("role", "group").children(choices.into_iter().map(
                                     |(command, label, selected)| {
                                         button()
@@ -1649,12 +1691,14 @@ fn people<F: Fn(Command) + Copy + 'static>(
 }
 
 /// A row of the settings screen: the title of its section when it starts one, name,
-/// help, and its choices (command, label, selected).
+/// help, its choices (command, label, selected), and what the voice says of it with
+/// "read aloud".
 type SettingRow = (
     Option<&'static str>,
     String,
     String,
     Vec<(Command, String, bool)>,
+    Option<String>,
 );
 
 /// Buttons: a command and its label.
@@ -1754,6 +1798,9 @@ fn card<F: Fn(Command) -> bool + Copy + 'static>(
                         format!("{word} · {}", text::species(c.species, c.stage)),
                     )
                     .on_click(move |_e| {
+                        if after_a_touch() {
+                            return;
+                        }
                         #[cfg(target_arch = "wasm32")]
                         crate::client::speak(&said, text::speech_lang(gl), _rate);
                         #[cfg(not(target_arch = "wasm32"))]

@@ -266,6 +266,9 @@ public struct KoruSettingRow: Decodable, Equatable, Sendable {
     /// Its title in the game's language ("Commandes", "Affichage"…).
     public let groupName: String?
     public let choices: [KoruSettingChoice]
+    /// Its name, its value now and what it does, as the voice reads it (a button named
+    /// `label("listen")`, with "read aloud"): « Durée d'appui : Tenir 0,3 secondes. … »
+    public let spoken: String?
 }
 
 /// What the screen shows.
