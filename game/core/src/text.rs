@@ -780,7 +780,7 @@ pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static st
 pub fn spoken(events: &[Event], lang: Lang) -> String {
     events
         .iter()
-        .map(|e| speakable(&describe(e, lang)))
+        .map(|e| speakable_in(&describe(e, lang), lang))
         .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
@@ -878,7 +878,13 @@ pub fn button_spoken(label: &str, lang: Lang) -> String {
         rest = &after[" 🪙".len()..];
     }
     said.push_str(rest);
-    speakable(&units_in_words(&said, lang))
+    speakable_in(&said, lang)
+}
+
+/// A sentence as the voice reads it in `lang`: [`speakable`], with the units of the
+/// distances in words.
+pub fn speakable_in(line: &str, lang: Lang) -> String {
+    speakable(&units_in_words(line, lang))
 }
 
 /// The units of the distances in words, for the voice: « 60 m » says « 60 mètres »,
@@ -956,7 +962,7 @@ pub fn creature_spoken(c: &crate::Creature, lang: Lang) -> String {
         line.push(' ');
         line.push_str(pick(lang, ["Rangée.", "Put away.", "Guardada."]));
     }
-    speakable(&line)
+    speakable_in(&line, lang)
 }
 
 /// What to do now, as the voice reads it (« 🔊 Écouter » by the story and the quest):
@@ -992,7 +998,7 @@ pub fn goals_spoken(game: &Game, lang: Lang) -> String {
             favors.join(if lang == Lang::Fr { "\u{a0}; " } else { "; " })
         ));
     }
-    speakable(&parts.join(" "))
+    speakable_in(&parts.join(" "), lang)
 }
 
 /// A battle as the voice reads it: the creature met (its energy, the trust won, or how
@@ -1050,11 +1056,14 @@ fn battle_spoken(game: &Game, battle: &crate::game::Battle, lang: Lang) -> Strin
 /// A thing of the bag as the voice reads it (« 🔊 Écouter »): its name, how many, what
 /// it is for. « Baie douce, 3. Redonne un peu d'énergie… »
 pub fn item_spoken(item_id: ItemId, count: u16, lang: Lang) -> String {
-    speakable(&format!(
-        "{}, {count}. {}",
-        item(item_id, lang),
-        item_help(item_id, lang)
-    ))
+    speakable_in(
+        &format!(
+            "{}, {count}. {}",
+            item(item_id, lang),
+            item_help(item_id, lang)
+        ),
+        lang,
+    )
 }
 
 /// A species of the bestiary as the voice reads it (« 🔊 Écouter »): its name, its
@@ -1072,7 +1081,7 @@ pub fn beast_spoken(e: &crate::game::BestiaryEntry, lang: Lang) -> String {
     } else {
         format!("{}. {habitat}", unknown(lang))
     };
-    speakable(&line)
+    speakable_in(&line, lang)
 }
 
 /// The adventure so far, one line each, to see at a glance where the player is: the
@@ -3320,6 +3329,25 @@ mod tests {
         assert_eq!(
             button_spoken("Acheter (15 🪙)", Lang::Fr),
             "Acheter (15 pièces)"
+        );
+        // What happens, as the voice reads it: a berry planted ripens after a walk.
+        let planted = |lang| {
+            spoken(
+                &[Event::Planted {
+                    item: ItemId::SweetBerry,
+                }],
+                lang,
+            )
+        };
+        assert!(
+            planted(Lang::Fr).contains("après 200 mètres de marche"),
+            "{}",
+            planted(Lang::Fr)
+        );
+        assert!(
+            planted(Lang::En).contains("a 200 metres walk"),
+            "{}",
+            planted(Lang::En)
         );
     }
 

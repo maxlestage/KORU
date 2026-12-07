@@ -338,7 +338,11 @@ pub fn play(props: &str) -> Node {
             let rate = game.with(|g| g.settings.speech_rate());
             let again = said.get();
             let again = if again.is_empty() {
-                log.with(|l| l.last().map(|s| text::speakable(s)).unwrap_or_default())
+                log.with(|l| {
+                    l.last()
+                        .map(|s| text::speakable_in(s, gl))
+                        .unwrap_or_default()
+                })
             } else {
                 again
             };
