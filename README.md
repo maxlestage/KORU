@@ -265,6 +265,10 @@ Et l'espèce qu'une quête demande se montre souvent là où elle vit : parmi le
 partie sur vingt-cinq attendait encore Lumi au bout de 900 appuis ; tant que « Lumières
 de la nuit » la demande, c'est une sur quatre (`Game::populate`), et seulement dans ses
 lieux. Le simulateur n'attend plus Lumi que dans 2 parties sur 300, au lieu de 12.
+Le texte de la quête nomme le lieu où mène son bouton : « Lie-toi d'amitié avec Lumi, de
+la prairie au lac aux lucioles » (avant, il ne disait que le lac, alors que « 📜 Chercher
+Lumi » s'arrêtait dans la prairie, plus proche) ; un test le vérifie pour chaque quête
+d'espèce, dans les trois langues.
 
 ### Le monde ouvert
 
