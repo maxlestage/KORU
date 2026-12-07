@@ -5054,6 +5054,13 @@ mod tests {
             label.ends_with(&format!(" · pour Camille (0/{count})")),
             "{label}"
         );
+        // Read out while scanning: the price keeps its unit in words.
+        let said = crate::text::button_spoken(&label, fr);
+        assert!(
+            said.contains(&format!(" {} pièces ", item.price())),
+            "{said}"
+        );
+        assert!(!said.contains('🪙'), "{said}");
         for _ in 0..count {
             game.apply(buy.clone()).unwrap();
         }

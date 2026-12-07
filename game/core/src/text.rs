@@ -862,6 +862,25 @@ pub const UI_KEYS: [&str; 46] = [
     "listen",
 ];
 
+/// A button as the voice reads it (scanning with « Lire à voix haute »): the pictures
+/// left out, but a price keeps its unit in words, « 15 🪙 » saying « 15 pièces ».
+pub fn button_spoken(label: &str, lang: Lang) -> String {
+    let coins = ui("coins", lang).to_lowercase();
+    let mut said = String::with_capacity(label.len());
+    let mut rest = label;
+    while let Some(i) = rest.find(" 🪙") {
+        let (before, after) = rest.split_at(i);
+        said.push_str(before);
+        if before.ends_with(|c: char| c.is_ascii_digit()) {
+            said.push(' ');
+            said.push_str(&coins);
+        }
+        rest = &after[" 🪙".len()..];
+    }
+    said.push_str(rest);
+    speakable(&said)
+}
+
 /// A creature of the team or of the refuge as the voice reads it (« 🔊 Écouter »): what
 /// the gauges show, in words. « Fernu, niveau 4, femelle. Végétal. Énergie 30 sur 30.
 /// Lien 12 sur 100. Expérience 5 sur 40. »

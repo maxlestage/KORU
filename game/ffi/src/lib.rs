@@ -54,7 +54,7 @@ fn button_list(g: &KoruGame, commands: Vec<Command>) -> Vec<serde_json::Value> {
             let command_json = serde_json::to_string(&a).expect("commands serialize");
             let label = text::action(&a, &g.game, g.lang);
             // The label as the voice reads it (scanning with "read aloud").
-            let spoken = text::speakable(&label);
+            let spoken = text::button_spoken(&label, g.lang);
             let spot = g.game.spot(&a);
             let [east, north] = spot.map_or([0.0, 0.0], |p| {
                 [(p[0] - me[0]) as f32 / 10.0, (p[1] - me[1]) as f32 / 10.0]

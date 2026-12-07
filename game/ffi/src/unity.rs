@@ -506,10 +506,16 @@ namespace Koru
             }
         }
 
-        /// The texts without the pictograms the default font cannot draw.
+        /// The word for the coins, in the language of the game (« pièces »).
+        static string coinWord = "";
+
+        /// The texts without the pictograms the default font cannot draw. A price keeps
+        /// its unit, in words: « 15 » and the coin picture read « 15 pièces ».
         static string Plain(string s)
         {
             if (string.IsNullOrEmpty(s)) return s;
+            if (coinWord.Length > 0)
+                for (int d = 0; d <= 9; d++) s = s.Replace(d + " \U0001FA99", d + " " + coinWord);
             var b = new StringBuilder(s.Length);
             foreach (char c in s)
             {
@@ -793,6 +799,7 @@ namespace Koru
             float pad = u * 0.35f;
             bool left = state.settings != null && state.settings.hand == "Left";
             var labels = state.labels ?? new KoruLabelsDto();
+            coinWord = (labels.coins ?? "").ToLowerInvariant();
             // The back button of Android (Escape on a keyboard) closes the screen on top,
             // in the order they are drawn: the team, the settings, the bag, the big map,
             // the story.
