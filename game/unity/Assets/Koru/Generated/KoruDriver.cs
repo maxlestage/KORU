@@ -1205,7 +1205,17 @@ namespace Koru
                     GUI.Label(new Rect(0, y, w, headHeight), row.group_name, title);
                     y += headHeight;
                 }
-                GUI.Label(new Rect(0, y, w, u * 0.8f), row.name, text);
+                // "Read aloud": its name, its value now and what it does, in the voice.
+                bool hearIt = state.settings != null && state.settings.read_aloud && !string.IsNullOrEmpty(row.spoken);
+                float hw = hearIt ? Mathf.Min(u * 3.6f, w * 0.4f) : 0f;
+                GUI.Label(new Rect(left && hearIt ? hw + pad : 0f, y, w - (hearIt ? hw + pad : 0f), u * 0.8f), row.name, text);
+                if (hearIt)
+                {
+                    var hear = new Rect(left ? 0f : w - hw, y, hw, u * 0.75f);
+                    if (GUI.Button(hear, Plain(labels.listen ?? ""), button) && Counts())
+                        KoruVoice.Say(new KoruSpeakDto { text = row.spoken, lang = state.speech_lang, rate = state.speech_rate });
+                    HoldFill(hear);
+                }
                 GUI.Label(new Rect(0, y + u * 0.75f, w, u * 0.8f), row.help, small);
                 var choices = row.choices ?? new KoruChoiceDto[0];
                 if (choices.Length > 6)

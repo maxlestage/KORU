@@ -680,6 +680,25 @@ pub fn setting_value(
 }
 
 /// What a setting does, in one sentence.
+/// A setting as the voice reads it (« 🔊 Écouter » on the settings screen): its name, its
+/// value now, and what it does. « Durée d'appui : Tenir 0,3 secondes. Un bouton du jeu… »
+pub fn setting_spoken(
+    key: crate::settings::SettingKey,
+    s: &crate::settings::Settings,
+    lang: Lang,
+) -> String {
+    speakable_in(
+        &format!(
+            "{}{} {}. {}",
+            setting(key, lang),
+            pick(lang, ["\u{a0}:", ":", ":"]),
+            setting_value(key, s, lang).replace(" · ", ", "),
+            setting_help(key, lang)
+        ),
+        lang,
+    )
+}
+
 pub fn setting_help(key: crate::settings::SettingKey, lang: Lang) -> &'static str {
     use crate::settings::SettingKey as K;
     pick(
@@ -986,32 +1005,58 @@ fn abbreviations_in_words(line: &str, lang: Lang) -> String {
     out
 }
 
-/// The units of the distances in words, for the voice: « 60 m » says « 60 mètres »,
-/// « 1,2 km » « 1,2 kilomètres » (a lone « m » can be read as a letter).
+/// The units in words, for the voice: « 60 m » says « 60 mètres », « 1,2 km » « 1,2
+/// kilomètres », « 0,5 s » « 0,5 secondes », « 20 min » « 20 minutes », « 150 % » « 150
+/// pour cent », and « 1 s » « 1 seconde » (a lone « m » or « s » can be read as a letter).
 fn units_in_words(line: &str, lang: Lang) -> String {
-    let [metres, kilometres] = match lang {
-        Lang::Fr => ["mètres", "kilomètres"],
-        Lang::En => ["metres", "kilometres"],
-        Lang::Es => ["metros", "kilómetros"],
+    // (unit, plural, singular): « 1 seconde », « 0,5 secondes ».
+    let units: [(&str, &str, &str); 5] = match lang {
+        Lang::Fr => [
+            ("km", "kilomètres", "kilomètre"),
+            ("min", "minutes", "minute"),
+            ("m", "mètres", "mètre"),
+            ("s", "secondes", "seconde"),
+            ("%", "pour cent", "pour cent"),
+        ],
+        Lang::En => [
+            ("km", "kilometres", "kilometre"),
+            ("min", "minutes", "minute"),
+            ("m", "metres", "metre"),
+            ("s", "seconds", "second"),
+            ("%", "percent", "percent"),
+        ],
+        Lang::Es => [
+            ("km", "kilómetros", "kilómetro"),
+            ("min", "minutos", "minuto"),
+            ("m", "metros", "metro"),
+            ("s", "segundos", "segundo"),
+            ("%", "por ciento", "por ciento"),
+        ],
     };
     let mut out = String::with_capacity(line.len() + 16);
     let mut rest = line;
     while let Some(c) = rest.chars().next() {
         let after = &rest[c.len_utf8()..];
-        // A space after a number, then « km » or « m » alone.
+        // A space after a number, then the unit alone (not « 2 s'approchent »).
         let unit = if (c == ' ' || c == '\u{a0}') && out.ends_with(|l: char| l.is_ascii_digit()) {
-            [("km", kilometres), ("m", metres)]
-                .into_iter()
-                .find(|(u, _)| {
-                    after.starts_with(u) && !after[u.len()..].starts_with(char::is_alphanumeric)
-                })
+            units.into_iter().find(|(u, _, _)| {
+                after.starts_with(u)
+                    && !after[u.len()..]
+                        .starts_with(|n: char| n.is_alphanumeric() || n == '\'' || n == '\u{2019}')
+            })
         } else {
             None
         };
         match unit {
-            Some((u, word)) => {
+            Some((u, many, one)) => {
+                // The number just written: one alone takes the singular.
+                let number: String = out
+                    .chars()
+                    .rev()
+                    .take_while(|d| d.is_ascii_digit() || *d == ',' || *d == '.')
+                    .collect();
                 out.push(' ');
-                out.push_str(word);
+                out.push_str(if number == "1" { one } else { many });
                 rest = &after[u.len()..];
             }
             None => {
@@ -3491,6 +3536,69 @@ mod tests {
     }
 
     /// One thing of the bag is told with its article, and a colon never breaks off.
+    #[test]
+    fn the_voice_says_the_seconds_the_minutes_and_the_percents() {
+        let fr = |l: &str| speakable_in(l, Lang::Fr);
+        assert_eq!(fr("Tenir 0,3\u{a0}s"), "Tenir 0,3 secondes");
+        assert_eq!(fr("Pendant 1\u{a0}s"), "Pendant 1 seconde");
+        assert_eq!(fr("Toutes les 20\u{a0}min"), "Toutes les 20 minutes");
+        assert_eq!(fr("150 %"), "150 pour cent");
+        // A word after a number stays as it is.
+        assert_eq!(fr("2 s'approchent"), "2 s'approchent");
+        assert_eq!(fr("3 sources"), "3 sources");
+        assert_eq!(
+            speakable_in("Hold 0.6\u{a0}s", Lang::En),
+            "Hold 0.6 seconds"
+        );
+        assert_eq!(
+            speakable_in("Every 40\u{a0}min", Lang::En),
+            "Every 40 minutes"
+        );
+        assert_eq!(speakable_in("125 %", Lang::Es), "125 por ciento");
+        assert_eq!(
+            speakable_in("Durante 1\u{a0}s", Lang::Es),
+            "Durante 1 segundo"
+        );
+    }
+
+    #[test]
+    fn a_setting_says_its_name_its_value_and_what_it_does() {
+        use crate::settings::{SettingKey, Settings};
+        let mut s = Settings {
+            hold_ms: 300,
+            ..Settings::default()
+        };
+        let said = setting_spoken(SettingKey::Hold, &s, Lang::Fr);
+        assert!(
+            said.starts_with("Durée d'appui : Tenir 0,3 secondes. "),
+            "{said}"
+        );
+        assert!(
+            said.contains(
+                setting_help(SettingKey::Hold, Lang::Fr)
+                    .split(' ')
+                    .next()
+                    .unwrap()
+            )
+        );
+        s.scan_ms = 1500;
+        let said = setting_spoken(SettingKey::ScanSpeed, &s, Lang::En);
+        assert!(
+            said.starts_with("Scanning speed: Normal, 1.5 seconds. "),
+            "{said}"
+        );
+        // Every setting, in every language: words only, nothing left for the eye.
+        for lang in Lang::ALL {
+            for key in SettingKey::ALL {
+                let said = setting_spoken(key, &s, lang);
+                assert!(
+                    !said.contains('·') && !said.contains(" s ") && !said.contains(" min"),
+                    "{said}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn things_have_their_article_and_french_punctuation_holds() {
         assert_eq!(one_item(ItemId::SweetBerry, Lang::Fr), "une baie douce");

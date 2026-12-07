@@ -128,6 +128,8 @@ final class KoruKitTests: XCTestCase {
         // A choice is played as it is offered.
         let edge = try XCTUnwrap(rows.first { $0.key == "edge_mark" })
         XCTAssertEqual(edge.groupName, "Affichage")
+        // Each setting as the voice reads it: its name and its value first.
+        XCTAssertEqual(edge.spoken?.hasPrefix("Repère sur le bord : Aucun. "), true)
         let after = try game.play(edge.choices[1]).state
         XCTAssertEqual(after.settings.edgeMark, "left")
         // The words of the interface, by the game's keys.
