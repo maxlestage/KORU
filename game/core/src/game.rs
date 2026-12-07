@@ -3383,15 +3383,32 @@ impl Game {
     }
 
     /// Where the quest of the moment leads, for the maps: the spot of [`Game::quest_spot`]
-    /// (the water, the garden, the fire), or the place a quest asks to visit.
+    /// (the water, the garden, the fire), the place a quest asks to visit, the person or
+    /// the village with a favour or a duel left, the arena whose badge is still to win.
     pub fn quest_target(&self) -> Option<Point> {
         if let Some(p) = self.quest_spot() {
             return Some(p);
         }
+        use crate::story::SettlementKind;
+        let arena = |s: &crate::story::Settlement| s.kind == SettlementKind::Arena;
         match self.quests.active()?.def().goal {
             Goal::Visit(to) if self.place != to && self.is_open(to) => {
                 Some(world::region(to).center)
             }
+            // A favour or a duel of the villages: nothing while someone in reach waits
+            // (their button is there), else the one who waits a few houses away, or the
+            // nearest village with someone waiting.
+            Goal::Favors(_) | Goal::Duels(_)
+                if self.nearby_people().iter().any(|n| self.has_a_task(n)) =>
+            {
+                None
+            }
+            Goal::Favors(_) | Goal::Duels(_) => self
+                .to_meet()
+                .map(|n| n.at)
+                .or_else(|| self.heading().into_iter().find(|s| !arena(s)).map(|s| s.at)),
+            // A badge: the nearest arena not won yet.
+            Goal::Badges(_) => self.heading().into_iter().find(arena).map(|s| s.at),
             _ => None,
         }
     }
@@ -5393,6 +5410,41 @@ mod tests {
         let mut game = Game::new(0);
         game.quests.done = at(QuestId::FirstBadge);
         assert!(game.heading().iter().any(|s| s.index == 5));
+    }
+
+    #[test]
+    fn the_quests_of_the_villages_and_the_arenas_show_where_they_lead() {
+        use crate::quest::QUESTS;
+        let at = |id: QuestId| QUESTS.iter().position(|q| q.id == id).unwrap();
+        let mut game = Game::new(2);
+        // A favour in every village, from the camp: the nearest village with someone
+        // waiting.
+        game.quests.done = at(QuestId::GoodNeighbour);
+        let village = game.heading()[0];
+        assert_eq!(game.quest_target(), Some(village.at));
+        // In Brumeval, someone in reach waits: their button is there, no scroll.
+        game.position = [-1554, -583];
+        assert_eq!(game.quest_target(), None);
+        // In Port-Koru, the one who asks a favour far across the square: where they stand.
+        game.duels_won.insert(36);
+        let asker = crate::story::residents(&crate::story::settlement(2).unwrap())
+            .into_iter()
+            .find(|n| n.id == 35)
+            .unwrap();
+        game.position = [-2800 - (asker.at[0] + 2800).signum() * 500, 2100];
+        assert_eq!(game.quest_target(), Some(asker.at));
+        // A badge: the first arena, from the camp; none while standing in it.
+        let mut game = Game::new(0);
+        game.quests.done = at(QuestId::FirstBadge);
+        let arena = crate::story::settlement(5).unwrap();
+        assert_eq!(game.quest_target(), Some(arena.at));
+        game.position = [872, 107];
+        assert_eq!(game.quest_target(), None);
+        // The badge won: the next arena.
+        game.badges.insert(5);
+        game.quests.done = at(QuestId::ArenaTrio);
+        let next = game.quest_target().expect("another arena");
+        assert_ne!(next, arena.at);
     }
 
     #[test]

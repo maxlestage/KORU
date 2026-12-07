@@ -46,7 +46,8 @@ pub enum Mark {
     /// further away).
     Garden,
     /// Where the quest of the moment leads: the water, the garden, the fire, the place
-    /// to visit (also at the edge, when further away).
+    /// to visit, the village with a favour or a duel, the arena (also at the edge, when
+    /// further away).
     Quest,
 }
 
