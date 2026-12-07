@@ -884,8 +884,53 @@ pub fn button_spoken(label: &str, lang: Lang) -> String {
 /// A sentence as the voice reads it in `lang`: [`speakable`], with the units of the
 /// distances in words.
 pub fn speakable_in(line: &str, lang: Lang) -> String {
-    let line = units_in_words(line, lang);
+    let line = units_in_words(&counted_items_in_words(line, lang), lang);
     speakable(&counts_in_words(&abbreviations_in_words(&line, lang), lang))
+}
+
+/// A thing of the bag, several of it, as said aloud: « baies douces », « sweet berries »,
+/// « bayas dulces ».
+pub fn item_plural(i: ItemId, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        match i {
+            ItemId::SweetBerry => ["baies douces", "sweet berries", "bayas dulces"],
+            ItemId::SourBerry => ["baies acidulées", "sour berries", "bayas ácidas"],
+            ItemId::SpicyBerry => ["baies épicées", "spicy berries", "bayas picantes"],
+            ItemId::Tea => ["tisanes", "herbal teas", "infusiones"],
+            ItemId::GreatTea => ["grandes tisanes", "great teas", "grandes infusiones"],
+            ItemId::AwakeningSeed => [
+                "graines d'éveil",
+                "awakening seeds",
+                "semillas del despertar",
+            ],
+        },
+    )
+}
+
+/// « 3 × baie douce » as the voice says it: « 3 baies douces » (« 1 baie douce »).
+fn counted_items_in_words(line: &str, lang: Lang) -> String {
+    let mut out = line.to_owned();
+    for i in ItemId::ALL {
+        let one = format!("\u{d7} {}", lower_first(item(i, lang)));
+        let mut from = 0;
+        while let Some(at) = out[from..].find(&one).map(|k| k + from) {
+            let digits: String = out[..at]
+                .trim_end()
+                .chars()
+                .rev()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            let name = if digits == "1" {
+                lower_first(item(i, lang))
+            } else {
+                item_plural(i, lang).to_owned()
+            };
+            out.replace_range(at..at + one.len(), &name);
+            from = at + name.len();
+        }
+    }
+    out
 }
 
 /// How far the player is, « 8 / 12 » or « 2/3 », in words for the voice: « 8 sur 12 »
@@ -3425,11 +3470,24 @@ mod tests {
         );
         assert_eq!(
             speakable_in("Léa, in Port-Koru: 3 × sweet berry (2/3)", Lang::En),
-            "Léa, in Port-Koru: 3 sweet berry (2 of 3)"
+            "Léa, in Port-Koru: 3 sweet berries (2 of 3)"
         );
         assert_eq!(speakable_in("12 / 20", Lang::Es), "12 de 20");
         // A slash between words stays.
         assert_eq!(speakable_in("oui/non", Lang::Fr), "oui/non");
+        // Several of a thing: its plural.
+        assert_eq!(
+            speakable_in("🎁 Donner 2 × baie douce à Camille", Lang::Fr),
+            "Donner 2 baies douces à Camille"
+        );
+        assert_eq!(
+            speakable_in("Léa: 1 × great tea, 3 × sweet berry", Lang::En),
+            "Léa: 1 great tea, 3 sweet berries"
+        );
+        assert_eq!(
+            speakable_in("Dar 3 × gran infusión a Rei", Lang::Es),
+            "Dar 3 grandes infusiones a Rei"
+        );
     }
 
     /// One thing of the bag is told with its article, and a colon never breaks off.
