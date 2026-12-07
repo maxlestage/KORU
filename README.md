@@ -449,7 +449,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   de la boutique. La page Accessibilité réunit ces aides dans la carte « La quête à un appui ».
   Un prix garde son unité là où l'image de la pièce ne se voit ou ne s'entend pas : au
   balayage, la voix dit « 15 pièces » (`text::button_spoken`, `spoken` des boutons de la
-  ffi), et Unity l'écrit en toutes lettres.
+  ffi), et Unity l'écrit en toutes lettres. De même pour les distances : « (60 m) » se dit
+  « 60 mètres », « 1,2 km » « 1,2 kilomètres » (metres, metros…), un « m » seul pouvant
+  être lu comme une lettre.
 - **L'attaque la plus forte vient en premier** en combat, selon la créature en face
   (puissance, élément de l'attaquant, efficacité) : avec le balayage, c'est la première qui
   s'allume, un appui de moins à chaque tour (`move_strength`).

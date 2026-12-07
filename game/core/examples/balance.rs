@@ -159,6 +159,7 @@ fn choose(game: &Game, tap: usize) -> Command {
 fn main() {
     let (mut tired, mut quests, mut friends, mut levels, mut evolved) = (0, 0, 0, 0u32, 0);
     let games = 300;
+    let mut journal = 0usize;
     let mut kinds: std::collections::BTreeMap<String, u32> = Default::default();
     let mut places: std::collections::BTreeMap<String, u32> = Default::default();
     // The quest each game stopped at: where players would wait longest.
@@ -178,6 +179,7 @@ fn main() {
                 }
             }
         }
+        journal += game.journal.befriended.len();
         quests += game.quests.done;
         *stops
             .entry(format!("{:?}", game.quests.active()))
@@ -195,6 +197,7 @@ fn main() {
         koru_core::quest::QUESTS.len()
     );
     println!("  new friends      {:.1}", friends as f64 / n);
+    println!("  journal          {:.1}", journal as f64 / n);
     println!("  lead level       {:.1}", f64::from(levels) / n);
     println!("  evolved          {:.1}", evolved as f64 / n);
     println!("  whole team tired {:.2} times", tired as f64 / n);
