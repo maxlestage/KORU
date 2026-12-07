@@ -1009,6 +1009,23 @@ impl Game {
             } else {
                 table
             };
+            // The creature a quest names comes often where it lives: one wild in four.
+            let table = match self.quests.active().map(|q| q.def().goal) {
+                Some(crate::quest::Goal::Befriend(Some(sought))) => {
+                    let others: u32 = table.iter().filter(|t| t.0 != sought).map(|t| t.3).sum();
+                    table
+                        .into_iter()
+                        .map(|t| {
+                            if t.0 == sought {
+                                (t.0, t.1, t.2, (others / 3).max(t.3))
+                            } else {
+                                t
+                            }
+                        })
+                        .collect()
+                }
+                _ => table,
+            };
             let total: u32 = table.iter().map(|t| t.3).sum();
             while !table.is_empty()
                 && self
@@ -7894,5 +7911,46 @@ mod tests {
         assert_eq!(game.team[0].level, level + 2);
         assert!(!game.actions().contains(&seed));
         assert!(game.apply(seed).is_err());
+    }
+
+    #[test]
+    fn the_creature_a_quest_names_is_met_often_where_it_lives() {
+        // Among some 150 species of the lake, Lumi came once in thirty creatures: a game
+        // could wait there long. Asked by « Lumières de la nuit », one in four.
+        let lumis = |quest: Option<QuestId>| {
+            let mut found = 0;
+            for seed in 0..40 {
+                let mut game = Game::new(seed);
+                if let Some(q) = quest {
+                    game.quests.done = crate::quest::QUESTS.iter().position(|d| d.id == q).unwrap();
+                }
+                game.wilds.clear();
+                game.populate();
+                found += game
+                    .wilds
+                    .iter()
+                    .filter(|w| w.place == PlaceId::Lake && w.species == SpeciesId::Lumi)
+                    .count();
+            }
+            found
+        };
+        let (asked, not_asked) = (lumis(Some(QuestId::NightLights)), lumis(None));
+        // 40 games × 5 creatures of the lake.
+        assert!(asked >= 30, "{asked}");
+        assert!(not_asked < 20, "{not_asked}");
+        // Only where it lives: none by the river.
+        let mut game = Game::new(3);
+        game.quests.done = crate::quest::QUESTS
+            .iter()
+            .position(|d| d.id == QuestId::NightLights)
+            .unwrap();
+        game.wilds.clear();
+        game.populate();
+        assert!(
+            !game
+                .wilds
+                .iter()
+                .any(|w| w.place == PlaceId::River && w.species == SpeciesId::Lumi)
+        );
     }
 }
