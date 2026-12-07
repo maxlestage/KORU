@@ -3369,6 +3369,34 @@ impl Game {
         }
     }
 
+    /// The next place on the way to the place a quest asks to visit (open places only,
+    /// from one neighbour to the next): the summit from the lake goes by the cliffs.
+    pub fn quest_way(&self) -> Option<PlaceId> {
+        let Goal::Visit(to) = self.quests.active()?.def().goal else {
+            return None;
+        };
+        if self.battle.is_some() || self.place == to || !self.is_open(to) {
+            return None;
+        }
+        // Breadth first: each place reached remembers the first step that led to it.
+        let mut seen = BTreeMap::from([(self.place, None::<PlaceId>)]);
+        let mut queue = std::collections::VecDeque::from([self.place]);
+        while let Some(at) = queue.pop_front() {
+            for next in place(at).neighbors {
+                if seen.contains_key(next) || !self.is_open(*next) {
+                    continue;
+                }
+                let first = seen[&at].unwrap_or(*next);
+                if *next == to {
+                    return Some(first);
+                }
+                seen.insert(*next, Some(first));
+                queue.push_back(*next);
+            }
+        }
+        None
+    }
+
     /// Where the quests of the villages lead, when not there already: the nearest village
     /// with a favour or a duel left, and the nearest arena whose champion is not beaten.
     pub fn heading(&self) -> Vec<crate::story::Settlement> {
@@ -3839,13 +3867,15 @@ impl Game {
             {
                 out.push(Command::Seek { species });
             }
-            // A place to visit, while the places are behind « Voyager »: that one stays out.
-            Some(Goal::Visit(to))
-                if goes.len() >= TRAVEL_MENU && goes.contains(&Command::Go { to }) =>
-            {
-                out.push(Command::Go { to });
-            }
             _ => {}
+        }
+        // A place to visit, while the places are behind « Voyager »: the next one on the
+        // way there stays out.
+        if let Some(to) = self.quest_way()
+            && goes.len() >= TRAVEL_MENU
+            && goes.contains(&Command::Go { to })
+        {
+            out.push(Command::Go { to });
         }
         // Several places to walk to: behind one button.
         if goes.len() >= TRAVEL_MENU {
@@ -6205,6 +6235,35 @@ mod tests {
             ),
             (1, 1, 1)
         );
+    }
+
+    #[test]
+    fn a_place_to_visit_shows_the_next_place_on_the_way() {
+        let mut game = Game::new(3);
+        game.quests.done = crate::quest::QUESTS
+            .iter()
+            .position(|q| q.id == QuestId::WindRider)
+            .unwrap();
+        let way = |game: &mut Game, from: PlaceId| {
+            game.place = from;
+            game.position = world::region(from).center;
+            game.quest_way()
+        };
+        assert_eq!(way(&mut game, PlaceId::Camp), Some(PlaceId::Meadow));
+        assert_eq!(way(&mut game, PlaceId::Cliffs), Some(PlaceId::Summit));
+        assert_eq!(way(&mut game, PlaceId::Summit), None);
+        // From the lake, by the cliffs: that one stays out of « Voyager », the grove not.
+        assert_eq!(way(&mut game, PlaceId::Lake), Some(PlaceId::Cliffs));
+        let actions = game.actions();
+        assert!(actions.contains(&Command::Travel { open: true }));
+        assert!(actions.contains(&Command::Go {
+            to: PlaceId::Cliffs
+        }));
+        assert!(!actions.contains(&Command::Go { to: PlaceId::Grove }));
+        // A quest of another kind: no way shown.
+        game.quests.done = 1;
+        assert_eq!(game.quests.active(), Some(QuestId::NewFriend));
+        assert_eq!(game.quest_way(), None);
     }
 
     #[test]

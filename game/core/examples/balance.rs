@@ -117,6 +117,7 @@ fn choose(game: &Game, tap: usize) -> Command {
             Command::Brew { .. } => quest == Some(QuestId::WarmCup),
             // One tap to where the quest is done, or to where its species lives.
             Command::ToQuest | Command::Seek { .. } => true,
+            Command::Go { to } => game.quest_way() == Some(*to),
             _ => false,
         };
         if wanted {
