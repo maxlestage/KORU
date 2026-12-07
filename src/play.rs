@@ -703,7 +703,7 @@ pub fn play(props: &str) -> Node {
                         let round = scan_start.get() as u64;
                         if let (true, Some(i)) = (read, lit(labels.len()))
                             && announced.get() != Some((i, round))
-                            && crate::client::announce(&text::speakable(&labels[i]), text::speech_lang(gl), rate)
+                            && crate::client::announce(&text::button_spoken(&labels[i], gl), text::speech_lang(gl), rate)
                         {
                             announced.set(Some((i, round)));
                         }
