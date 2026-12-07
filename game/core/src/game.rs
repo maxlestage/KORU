@@ -5374,6 +5374,7 @@ mod tests {
     fn in_an_arena_its_challengers_come_first_and_no_other_arena_calls() {
         use crate::quest::QUESTS;
         use crate::story::SettlementKind;
+        use crate::text::Lang;
         let at = |id: QuestId| QUESTS.iter().position(|q| q.id == id).unwrap();
         let mut game = Game::new(0);
         game.quests.done = at(QuestId::FirstBadge);
@@ -5399,13 +5400,25 @@ mod tests {
                 .count()
         };
         assert_eq!(arenas(&game), 0);
+        // The goal says what is left here, so that there is nothing to remember.
+        let goal = |game: &Game, lang| crate::text::quest_goal_now(game, QuestId::FirstBadge, lang);
+        assert!(
+            goal(&game, Lang::Fr)
+                .ends_with("Ici\u{a0}: encore 3 dresseurs à battre, puis le champion.")
+        );
+        game.duels_won.extend([89, 90]);
+        assert!(
+            goal(&game, Lang::En).ends_with("Here: 1 more challenger to beat, then the champion.")
+        );
         // The three beaten: the champion's turn.
-        game.duels_won.extend([89, 90, 91]);
+        game.duels_won.insert(91);
+        assert!(goal(&game, Lang::Es).ends_with("Aquí: solo queda el campeón."));
         assert!(talks(&game).contains(&92));
-        // The badge won: the next arena calls again.
+        // The badge won: the next arena calls again, nothing more said about this one.
         game.badges.insert(5);
         game.duels_won.insert(92);
         assert_eq!(arenas(&game), 1);
+        assert!(!goal(&game, Lang::Fr).contains("Ici"));
         // Out of the arena, before its badge: one tap leads there.
         let mut game = Game::new(0);
         game.quests.done = at(QuestId::FirstBadge);

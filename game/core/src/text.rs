@@ -1692,7 +1692,36 @@ pub fn quest_goal_now(game: &Game, q: QuestId, lang: Lang) -> String {
             ],
         ));
     }
+    // A badge to win, standing in an arena not won yet: how many of its challengers are
+    // left before its champion, so that there is nothing to remember.
+    if matches!(q.def().goal, crate::quest::Goal::Badges(_))
+        && let Some(left) = arena_here_left(game)
+    {
+        goal.push(' ');
+        goal.push_str(&match (lang, left) {
+            (Lang::Fr, 0) => "Ici\u{a0}: plus que le champion.".to_owned(),
+            (Lang::Fr, 1) => "Ici\u{a0}: encore 1 dresseur à battre, puis le champion.".to_owned(),
+            (Lang::Fr, n) => format!("Ici\u{a0}: encore {n} dresseurs à battre, puis le champion."),
+            (Lang::En, 0) => "Here: only the champion left.".to_owned(),
+            (Lang::En, 1) => "Here: 1 more challenger to beat, then the champion.".to_owned(),
+            (Lang::En, n) => format!("Here: {n} more challengers to beat, then the champion."),
+            (Lang::Es, 0) => "Aquí: solo queda el campeón.".to_owned(),
+            (Lang::Es, 1) => "Aquí: queda 1 retador por vencer, y luego el campeón.".to_owned(),
+            (Lang::Es, n) => format!("Aquí: quedan {n} retadores por vencer, y luego el campeón."),
+        });
+    }
     goal
+}
+
+/// Standing in an arena whose badge is still to win: how many of its challengers are left.
+fn arena_here_left(game: &Game) -> Option<u8> {
+    use crate::story::{ARENA_CHAMPION, SettlementKind, arena_rank, residents};
+    let here = crate::story::settlement_at(game.position)
+        .filter(|s| s.kind == SettlementKind::Arena && !game.badges.contains(&s.index))?;
+    let champion = residents(&here)
+        .into_iter()
+        .find(|n| arena_rank(n) == Some(ARENA_CHAMPION))?;
+    Some(game.arena_left(champion.id))
 }
 
 /// The label of a button.
