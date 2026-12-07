@@ -840,7 +840,7 @@ fn gallery(ctx: &Ctx<'_>) -> Element {
 fn access(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
     // As many as the cards: a card more without its icon does not build.
-    let icons: [&str; 22] = [
+    let icons: [&str; 23] = [
         "hand",
         "mirror",
         "clock",
@@ -863,6 +863,7 @@ fn access(ctx: &Ctx<'_>) -> Element {
         "tap",
         "compass",
         "sound",
+        "right",
     ];
     let bubbles = [
         "bubble",

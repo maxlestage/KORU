@@ -420,7 +420,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   boutique, un bouton « Acheter : baie épicée · 15 🪙 · pour Rei (0/2) » (avec le côté de
   l'écran du marchand) achète ce qui manque encore pour un service, tant qu'il manque et que
   les pièces suffisent ; « ↩ Annuler l'achat » suit. Un seul bouton par objet, rien d'autre
-  de la boutique.
+  de la boutique. La page Accessibilité réunit ces aides dans la carte « La quête à un appui ».
 - **L'attaque la plus forte vient en premier** en combat, selon la créature en face
   (puissance, élément de l'attaquant, efficacité) : avec le balayage, c'est la première qui
   s'allume, un appui de moins à chaque tour (`move_strength`).
