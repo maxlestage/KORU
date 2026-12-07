@@ -3326,7 +3326,7 @@ impl Game {
         match *command {
             Command::Approach { id } => self.wilds.iter().find(|w| w.id == id).map(|w| w.at),
             Command::PickUp { id } => self.loot.iter().find(|l| l.id == id).map(|l| l.at),
-            Command::Talk { id } => self
+            Command::Talk { id } | Command::Buy { id, .. } => self
                 .nearby_people()
                 .into_iter()
                 .find(|n| n.id == id)
@@ -3937,6 +3937,24 @@ impl Game {
             && !out.contains(&Command::Talk { id: m.id })
         {
             out.push(Command::Talk { id: m.id });
+        }
+        // A favour still waits for something the merchant sells: one tap buys it, no
+        // shop to open and look through.
+        if let Some(m) = self.merchant_near() {
+            let mut needed: Vec<ItemId> = self
+                .favors_asked()
+                .into_iter()
+                .filter(|(_, it, count, have)| {
+                    have < count && ItemId::FOR_SALE.contains(it) && self.coins >= it.price()
+                })
+                .map(|(_, it, ..)| it)
+                .collect();
+            needed.dedup();
+            out.extend(
+                needed
+                    .into_iter()
+                    .map(|item| Command::Buy { id: m.id, item }),
+            );
         }
         // The creatures and things around: behind one button when there are several.
         let around = self.around_actions();
@@ -5021,11 +5039,14 @@ mod tests {
         game.asked.insert(asker.id);
         game.coins = 1000;
         game.position = merchant.at;
-        game.apply(Command::Talk { id: merchant.id }).unwrap();
         let buy = Command::Buy {
             id: merchant.id,
             item,
         };
+        // The shop closed: what the favour needs is one tap away already, by the merchant.
+        assert!(game.actions().contains(&buy));
+        assert_eq!(game.spot(&buy), Some(merchant.at));
+        game.apply(Command::Talk { id: merchant.id }).unwrap();
         assert_eq!(game.actions()[0], buy);
         let fr = crate::text::Lang::Fr;
         let label = crate::text::action(&buy, &game, fr);
@@ -5048,6 +5069,9 @@ mod tests {
             }
         );
         assert!(crate::text::favors(&game, fr)[0].ends_with("prêt à donner"));
+        // The shop closed again: nothing more to buy for it.
+        game.apply(Command::CloseShop).unwrap();
+        assert!(!game.actions().contains(&buy));
     }
 
     #[test]

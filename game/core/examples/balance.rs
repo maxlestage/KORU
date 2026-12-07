@@ -82,6 +82,10 @@ fn choose(game: &Game, tap: usize) -> Command {
                 return a.clone();
             }
         }
+        // Outside a shop, only what a favour still needs is offered: buy it right here.
+        if let Some(buy) = actions.iter().find(|a| matches!(a, Command::Buy { .. })) {
+            return buy.clone();
+        }
         // A quest of the villages: one tap to the nearest village, or arena.
         let arena = matches!(
             game.quests.active(),
