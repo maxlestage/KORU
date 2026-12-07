@@ -1692,6 +1692,21 @@ pub fn quest_goal_now(game: &Game, q: QuestId, lang: Lang) -> String {
             ],
         ));
     }
+    // A favour in every village: the villages where nobody is helped yet.
+    if let crate::quest::Goal::Favors(n) = q.def().goal
+        && n > 1
+        && game.helped.len() < n
+    {
+        let left = villages_to_help(game, lang);
+        if !left.is_empty() {
+            goal.push(' ');
+            goal.push_str(&match lang {
+                Lang::Fr => format!("Il\u{a0}reste\u{a0}: {}.", join_words(&left, "et")),
+                Lang::En => format!("Still to do: {}.", join_words(&left, "and")),
+                Lang::Es => format!("Faltan: {}.", join_words(&left, "y")),
+            });
+        }
+    }
     // A badge to win, standing in an arena not won yet: how many of its challengers are
     // left before its champion, so that there is nothing to remember.
     if matches!(q.def().goal, crate::quest::Goal::Badges(_))
@@ -1711,6 +1726,28 @@ pub fn quest_goal_now(game: &Game, q: QuestId, lang: Lang) -> String {
         });
     }
     goal
+}
+
+/// The villages and towns where nobody who asks a favour is helped yet, by their names.
+fn villages_to_help(game: &Game, lang: Lang) -> Vec<&'static str> {
+    use crate::story::{gives_favor, residents, villages};
+    villages()
+        .filter(|s| {
+            !residents(s)
+                .iter()
+                .any(|n| gives_favor(n) && game.helped.contains(&n.id))
+        })
+        .map(|s| crate::tales::settlement(s.index, s.kind, lang))
+        .collect()
+}
+
+/// Words one after the other: « A », « A et B », « A, B et C ».
+fn join_words(words: &[&str], and: &str) -> String {
+    match words {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        [rest @ .., last] => format!("{} {and} {last}", rest.join(", ")),
+    }
 }
 
 /// Standing in an arena whose badge is still to win: how many of its challengers are left.
