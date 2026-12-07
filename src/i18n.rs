@@ -227,6 +227,8 @@ pub struct Texts {
     pub play_owned: S,
     /// The bestiary, a page at a time: the button that shows the next cards.
     pub play_more: S,
+    /// From the settings, back to the game.
+    pub play_back_to_game: S,
     pub play_refuge_empty: S,
     pub play_settings: S,
     pub play_world: S,
@@ -719,6 +721,7 @@ pub static FR: Texts = Texts {
     play_friend: "Amie",
     play_owned: "avec toi",
     play_more: "Voir la suite",
+    play_back_to_game: "Retour au jeu",
     play_refuge_empty: "Le refuge est vide\u{a0}: tes nouveaux amis y viendront quand l'équipe est complète.",
     play_settings: "Réglages d'accessibilité",
     play_world: "Le monde de KORU en 3D",
@@ -1196,6 +1199,7 @@ pub static EN: Texts = Texts {
     play_friend: "Friend",
     play_owned: "with you",
     play_more: "Show more",
+    play_back_to_game: "Back to the game",
     play_refuge_empty: "The refuge is empty: new friends come here when the team is full.",
     play_settings: "Accessibility settings",
     play_world: "The world of KORU in 3D",
@@ -1688,6 +1692,7 @@ pub static ES: Texts = Texts {
     play_friend: "Amiga",
     play_owned: "contigo",
     play_more: "Ver más",
+    play_back_to_game: "Volver al juego",
     play_refuge_empty: "El refugio está vacío: tus nuevos amigos vendrán cuando el equipo esté completo.",
     play_settings: "Ajustes de accesibilidad",
     play_world: "El mundo de KORU en 3D",

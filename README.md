@@ -857,7 +857,12 @@ Swift (`KoruBeast.seek`).
   **24 cartes à la fois**, puis « Voir la suite (469) » en ajoute 24 (`BEAST_PAGE`) ; changer
   d'étagère repart des 24 premières. Avant, « Toutes » posait les 493 cartes sous le jeu :
   60 000 pixels à faire défiler avant les réglages et 25 000 éléments pour le téléphone ; la
-  page en fait maintenant 10 500 et 2 600. Avec « Lire à voix haute », chaque espèce
+  page en fait maintenant 10 500 et 2 600. Et au-dessus du jeu, à côté de « 🔊 Écouter »,
+  un bouton **« Réglages »** mène d'un appui aux réglages d'accessibilité (sous l'équipe et
+  le bestiaire, ils demandaient un long défilement d'une main) ; en haut des réglages,
+  **« Retour au jeu »** ramène au monde, le premier bouton de la main prêt (`jump_to` : un saut
+  sans glissement, que les cartes du bestiaire ne décalent pas, et moins de mouvement à l'écran).
+  Avec « Lire à voix haute », chaque espèce
   a son bouton **« 🔊 Écouter »** : la voix lit son nom, son élément, sa description et où la
   trouver (une silhouette garde son nom secret), pour qui a du mal à lire
   (`text::beast_spoken`, `spoken` dans la ffi). Les créatures de l'équipe et du refuge ont le

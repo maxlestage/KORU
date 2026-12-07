@@ -435,7 +435,8 @@ button{font:inherit;color:inherit}
 .gmate__art{width:4.5rem;height:4.5rem;display:block;margin:0 auto}
 .glog{display:grid;gap:.35rem;padding:.85rem 1rem;border-radius:var(--radius-sm);background:var(--surface);border:1px solid var(--line);min-height:6rem;font-size:.95rem}
 .glog li{color:var(--muted);line-height:1.4}
-.glisten{display:flex;justify-content:flex-end}
+.glisten{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.5rem}
+.gsettings__title:focus{outline:none}.gsettings .glisten{margin:0 0 .75rem}
 .game[data-hand="left"] .glisten{justify-content:flex-start}
 .glisten .gtoggle{display:inline-flex;align-items:center;gap:.4rem;color:var(--text)}
 .glisten .icon{width:1.2rem;height:1.2rem}

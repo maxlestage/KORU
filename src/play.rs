@@ -83,6 +83,28 @@ const HOLD_CLICK: f64 = 500.0;
 const HOLDABLE: &str = ".gpad .gbtn, .gbagitem .gmini, .gcard__actions .gmini, .gbeast__seek, .gbeast__listen, .gmore__btn, .gchoose:not(.gchoose--next)";
 
 /// Gives the focus to an element at the next frame (in the browser only).
+/// Scrolls to `to` and puts the focus on `focus` (for a keyboard or a screen reader).
+fn jump_to(to: &'static str, focus: &'static str) {
+    // At once, not smoothly: the bestiary's cards take their height as they pass, and
+    // moved the end of a smooth scroll (a long one, too, for those who feel motion).
+    #[cfg(target_arch = "wasm32")]
+    if let Some(el) = crate::client::document().query_selector(to).ok().flatten() {
+        let root = crate::client::document()
+            .document_element()
+            .and_then(|r| r.dyn_into::<web_sys::HtmlElement>().ok());
+        if let Some(r) = &root {
+            let _ = r.style().set_property("scroll-behavior", "auto");
+        }
+        el.scroll_into_view();
+        if let Some(r) = &root {
+            let _ = r.style().remove_property("scroll-behavior");
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = to;
+    focus_soon(focus);
+}
+
 fn focus_soon(selector: &'static str) {
     #[cfg(target_arch = "wasm32")]
     crate::client::focus_soon(selector);
@@ -781,12 +803,22 @@ pub fn play(props: &str) -> Node {
         }))
         // "Read aloud": hear what to do now (the story, the quest, the favours).
         .child(div().class("glisten glisten--goals").children_dyn(move || {
+            // The settings, one tap away: below the team and the bestiary, they were a long
+            // scroll for one hand.
+            let jump: Node = button()
+                .class("gtoggle gjump")
+                .attr("type", "button")
+                .attr("aria-label", t.play_settings)
+                .on_click(move |_e| jump_to(".gsettings", ".gsettings__title"))
+                .child(span().attr("aria-hidden", "true").html(icon("access")))
+                .child(span().text(text::ui("settings", gl)))
+                .into();
             let Some(rate) = game.with(|g| g.settings.read_aloud.then(|| g.settings.speech_rate())) else {
-                return Vec::new();
+                return vec![jump];
             };
             let word = text::ui("listen", gl);
             let word = word.split_once(' ').map_or(word, |(_, w)| w);
-            vec![button()
+            vec![jump, button()
                 .class("gtoggle")
                 .attr("type", "button")
                 .on_click(move |_e| {
@@ -1405,7 +1437,18 @@ pub fn play(props: &str) -> Node {
             section()
                 .class("gsettings")
                 .attr("aria-label", t.play_settings)
-                .child(h2().class("groster__title").text(t.play_settings))
+                .child(h2().class("groster__title gsettings__title").attr("tabindex", "-1").text(t.play_settings))
+                // Back to the world in one tap, the hand's first button in focus.
+                .child(
+                    div().class("glisten").child(
+                        button()
+                            .class("gtoggle gjump")
+                            .attr("type", "button")
+                            .on_click(move |_e| jump_to(".gstage", ".gpad .gbtn"))
+                            .child(span().attr("aria-hidden", "true").html(icon("up")))
+                            .child(span().text(t.play_back_to_game)),
+                    ),
+                )
                 .child(div().class("gsettings__list").children_dyn(move || {
                     let current = settings.get();
                     let picker = people(&current, play, gl);
