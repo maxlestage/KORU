@@ -3369,6 +3369,20 @@ impl Game {
         }
     }
 
+    /// Where the quest of the moment leads, for the maps: the spot of [`Game::quest_spot`]
+    /// (the water, the garden, the fire), or the place a quest asks to visit.
+    pub fn quest_target(&self) -> Option<Point> {
+        if let Some(p) = self.quest_spot() {
+            return Some(p);
+        }
+        match self.quests.active()?.def().goal {
+            Goal::Visit(to) if self.place != to && self.is_open(to) => {
+                Some(world::region(to).center)
+            }
+            _ => None,
+        }
+    }
+
     /// The next place on the way to the place a quest asks to visit (open places only,
     /// from one neighbour to the next): the summit from the lake goes by the cliffs.
     pub fn quest_way(&self) -> Option<PlaceId> {

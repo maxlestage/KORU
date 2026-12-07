@@ -45,6 +45,9 @@ pub enum Mark {
     /// The garden of the camp, when berries are ripe there (also at the edge, when
     /// further away).
     Garden,
+    /// Where the quest of the moment leads: the water, the garden, the fire, the place
+    /// to visit (also at the edge, when further away).
+    Quest,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -182,6 +185,18 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
             at,
         });
     }
+    // The quest: where it is done, at the edge of the map when further away.
+    if let Some(p) = game.quest_target() {
+        let mut at = rel(p);
+        let d = at[0].hypot(at[1]);
+        if d > radius * 0.92 {
+            at = [at[0] / d * radius * 0.92, at[1] / d * radius * 0.92];
+        }
+        spots.push(Spot {
+            mark: Mark::Quest,
+            at,
+        });
+    }
     // The garden, when berries are ripe there: at the edge of the map when further away.
     if game.garden_ripe() {
         let mut at = rel(koru_core::game::GARDEN);
@@ -313,12 +328,13 @@ fn way(east: f32, north: f32, lang: Lang) -> &'static str {
 /// first, then a wild creature, a known one, someone, something on the ground, a ride,
 /// a house. Places closer than 3 m are left out (already there).
 pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
-    let kinds: [(Mark, &str, [&str; 3]); 11] = [
+    let kinds: [(Mark, &str, [&str; 3]); 12] = [
         (
             Mark::Story,
             "⭐",
             ["L'histoire", "The story", "La historia"],
         ),
+        (Mark::Quest, "📜", ["La quête", "The quest", "La misión"]),
         (
             Mark::Garden,
             "🫐",
@@ -469,7 +485,7 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
         Mark::Person | Mark::Favor => 2,
         Mark::Wild | Mark::Friend => 3,
         Mark::Mount(_) | Mark::Garden => 4,
-        Mark::Story => 5,
+        Mark::Story | Mark::Quest => 5,
     };
     let mut spots = map.spots.clone();
     spots.sort_by_key(|s| order(&s.mark));
@@ -515,6 +531,18 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
                 y + 1.0,
                 y - 1.8,
                 y - 3.6
+            ),
+            // A scroll: the sheet and its two rolls, two lines of writing.
+            Mark::Quest => format!(
+                r##"<rect x="{:.1}" y="{:.1}" width="6.4" height="6" rx="0.8" fill="#f3e2b3" stroke="#6b4423" stroke-width="0.8"/><circle cx="{:.1}" cy="{y:.1}" r="1.5" fill="#e2c88a" stroke="#6b4423" stroke-width="0.7"/><circle cx="{:.1}" cy="{y:.1}" r="1.5" fill="#e2c88a" stroke="#6b4423" stroke-width="0.7"/><path d="M{:.1} {:.1}h3M{:.1} {:.1}h3" stroke="#6b4423" stroke-width="0.6"/>"##,
+                x - 3.2,
+                y - 3.0,
+                x - 3.6,
+                x + 3.6,
+                x - 1.5,
+                y - 0.9,
+                x - 1.5,
+                y + 1.1
             ),
             Mark::Story => format!(
                 r##"<path d="M{x:.1} {:.1}l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="#ffd23f" stroke="#5a3a00" stroke-width="0.7"/>"##,
@@ -670,6 +698,52 @@ mod tests {
         assert!(!minimap(&game).spots.iter().any(|s| s.mark == Mark::Favor));
         game.journal.calmed += koru_core::game::FAVOR_AGAIN;
         assert!(minimap(&game).spots.iter().any(|s| s.mark == Mark::Favor));
+    }
+
+    #[test]
+    fn the_quest_shows_on_the_map_where_it_is_done() {
+        use koru_core::quest::{QUESTS, QuestId};
+        let mut game = Game::new(21);
+        // The first steps: the meadow to visit, north of the camp.
+        let spot = |game: &Game| {
+            minimap(game)
+                .spots
+                .into_iter()
+                .find(|s| s.mark == Mark::Quest)
+        };
+        let meadow = spot(&game).expect("the meadow");
+        assert!(meadow.at[1] > 0.0, "{meadow:?}");
+        // Fishing: the nearest bank, a scroll on the map and a button on the big one.
+        game.quests.done = QUESTS
+            .iter()
+            .position(|q| q.id == QuestId::FirstCatch)
+            .unwrap();
+        let bank = koru_core::game::FISHING_SPOTS[0];
+        let water = spot(&game).expect("the water");
+        let want = [
+            (bank[0] - game.position[0]) as f32 / 10.0,
+            (bank[1] - game.position[1]) as f32 / 10.0,
+        ];
+        let d = want[0].hypot(want[1]);
+        let want = if d > RADIUS * 0.92 {
+            [want[0] / d * RADIUS * 0.92, want[1] / d * RADIUS * 0.92]
+        } else {
+            want
+        };
+        assert!((water.at[0] - want[0]).abs() < 0.01 && (water.at[1] - want[1]).abs() < 0.01);
+        assert!(svg(&minimap(&game), 0.0, Lang::Fr).contains("#f3e2b3"));
+        let place = places(&map_around(&game, BIG_RADIUS), Lang::Es)
+            .into_iter()
+            .find(|p| p.mark == Mark::Quest)
+            .expect("a button to go there");
+        assert!(
+            place.label.starts_with("📜 La misión · "),
+            "{}",
+            place.label
+        );
+        // A quest of another kind: no scroll.
+        game.quests.done = 1;
+        assert!(spot(&game).is_none());
     }
 
     #[test]
