@@ -244,6 +244,11 @@ le feu de camp » (avec la distance et le côté de l'écran) y mène en un appu
 plus proche (rivière ou étang du lac, s'il est ouvert), le potager quand il y a une baie à
 planter, le feu quand il y a deux baies à infuser (`Command::ToQuest`, `Game::quest_spot`).
 Avec lui, le simulateur ne reste presque plus bloqué au potager ni à la tisane.
+Quand une quête demande une espèce (« Le chant de la rivière » : Ondo, « Lumières de la
+nuit » : Lumi), un bouton « 📜 Chercher Ondo » mène là où elle vit, comme « Chercher » du
+carnet ; quand elle demande un lieu et que les lieux sont rangés sous « Voyager », ce
+lieu-là reste parmi les boutons. Le simulateur finit ainsi 12 quêtes en moyenne au lieu
+de 9 en 900 appuis.
 
 ### Le monde ouvert
 
