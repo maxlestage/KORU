@@ -11,6 +11,18 @@ final class KoruKitTests: XCTestCase {
         XCTAssertEqual(state.bestiary?.count, 493)
         XCTAssertTrue(state.bestiary?.allSatisfy { !$0.key.isEmpty } ?? false)
         XCTAssertEqual(state.refuge?.count, 0)
+        // The story: its chapter, what to do, nothing to read again yet.
+        let story = try XCTUnwrap(state.story)
+        XCTAssertTrue(story.title.hasSuffix("Chapitre 1 / 11"))
+        XCTAssertTrue(story.goal.contains("Mamie Aroha"))
+        XCTAssertEqual(story.recap, [])
+        XCTAssertEqual(state.storyDone, false)
+        XCTAssertEqual(state.inBattle, false)
+        XCTAssertEqual(state.zoneName, "La Clairière des fougères")
+        XCTAssertGreaterThan(state.textDelayMs ?? 0, 0)
+        // The first friend: its sign and its word.
+        XCTAssertFalse(state.team.first?.sexName?.isEmpty ?? true)
+        XCTAssertEqual(state.team.first?.xp, 0)
         let go = try XCTUnwrap(state.actions.first { $0.command.type == "go" })
         let (events, after) = try game.play(go.command)
         XCTAssertEqual(after.place, "Meadow")
@@ -53,6 +65,13 @@ final class KoruKitTests: XCTestCase {
         let unknown = try XCTUnwrap(after.bestiary?.first { !$0.befriended })
         XCTAssertEqual(unknown.seek?.type, "seek")
         XCTAssertTrue(after.actions.allSatisfy { !($0.spoken ?? "").isEmpty })
+        // A wild creature met: in battle, its sign and its word; no rival's team.
+        let explore = try XCTUnwrap(after.actions.first { $0.command.type == "explore" })
+        let met = try game.play(explore.command).state
+        XCTAssertEqual(met.inBattle, true)
+        let wild = try XCTUnwrap(met.battle)
+        XCTAssertFalse(wild.sexName?.isEmpty ?? true)
+        XCTAssertEqual(wild.rivalTeam, "")
 
         let saved = game.save()
         let again = try KoruGame(save: saved, language: "es")

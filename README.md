@@ -147,6 +147,11 @@ voix, **la petite carte** en image (`mapImage(size:turn:)`, RGBA, lignes du haut
 **l'écran des réglages** tel que le jeu le formule (`settingsScreen` : nom, aide, choix et
 section de chaque réglage ; `play(choice)` joue un choix) avec les mots de l'interface
 (`label("break_time")`), pour qu'une app iOS n'ait aucun texte ni réglage à recopier.
+**L'histoire** aussi (`KoruState.story` : titre et chapitre, ce qu'il faut faire, et tout
+ce qui a été dit, pour « Relire l'histoire » ; `storyDone`), la contrée (`zoneName`), le
+rythme du texte (`textDelayMs`) et, pour chaque créature, son sexe en signe et en mot
+(`sexSymbol`, `sexName`), son expérience et, contre Kaï, son équipe en mots (`rivalTeam`) :
+le pont les envoyait déjà, `KoruKit` ne les lisait pas.
 Ses tests tournent aussi sous Linux contre la bibliothèque Rust compilée pour la machine.
 
 ### Unity (`game/unity`)
