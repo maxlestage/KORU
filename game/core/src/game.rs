@@ -92,6 +92,9 @@ pub const SEEK_RANGE: i32 = 40_000;
 pub const FIRE: Point = [18, 24];
 /// How near the fire (decimetres) the player can brew a tea.
 pub const FIRE_REACH: i32 = 60;
+/// Where to fish when a quest asks for it: the bank of the stream by the river, the
+/// bank of the pond of the lake.
+pub const FISHING_SPOTS: [Point; 2] = [[400, 600], [-150, 970]];
 /// The berries that can be planted.
 pub const SEEDS: [ItemId; 3] = [ItemId::SweetBerry, ItemId::SourBerry, ItemId::SpicyBerry];
 
@@ -197,6 +200,9 @@ pub enum Command {
     Harvest,
     /// Walk back to the garden of the camp, where berries are ripe: one tap from anywhere.
     ToGarden,
+    /// Walk to where the quest of the moment is done (the water, the garden, the fire):
+    /// one tap, see [`Game::quest_spot`].
+    ToQuest,
     /// By the fire of the camp, steep berries into a tea: two berries for a tea, one of
     /// each kind for a great tea.
     Brew {
@@ -2633,6 +2639,18 @@ impl Game {
                 let to = self.before(GARDEN, 15);
                 self.walk_to(to, events);
             }
+            Command::ToQuest => {
+                let Some(to) = self.quest_spot() else {
+                    return Err(GameError::NotNow);
+                };
+                // Right on the bank; a step before the garden and the fire.
+                let to = if FISHING_SPOTS.contains(&to) {
+                    to
+                } else {
+                    self.before(to, 15)
+                };
+                self.walk_to(to, events);
+            }
             Command::Ride { mount } => {
                 if world::deep_water(self.position) || self.riding == Some(mount) {
                     return Err(GameError::NotNow);
@@ -3321,6 +3339,28 @@ impl Game {
                 .map(|s| s.at),
             Command::Go { to } => Some(world::region(to).center),
             Command::Shelter => self.shelter().map(|s| s.at()),
+            Command::ToQuest => self.quest_spot(),
+            _ => None,
+        }
+    }
+
+    /// Where the quest of the moment is done, for the quests of the camp and the water,
+    /// while the player is not there yet: the nearest bank open (to fish), the garden
+    /// (to plant, with a berry in the bag), the fire (to steep two berries).
+    pub fn quest_spot(&self) -> Option<Point> {
+        if self.battle.is_some() {
+            return None;
+        }
+        let berries: u16 = SEEDS.iter().map(|i| self.count(*i)).sum();
+        match self.quests.active()?.def().goal {
+            Goal::Fish if self.lead().is_some() && !world::by_water(self.position) => FISHING_SPOTS
+                .into_iter()
+                .filter(|p| self.is_open(world::region_at(*p)))
+                .min_by_key(|p| world::distance(self.position, *p)),
+            Goal::Harvest if self.garden.is_empty() && berries > 0 && !self.at_garden() => {
+                Some(GARDEN)
+            }
+            Goal::Brew if berries >= 2 && !self.at_fire() => Some(FIRE),
             _ => None,
         }
     }
@@ -3782,6 +3822,10 @@ impl Game {
             && world::distance(self.position, target) > world::REACH
         {
             out.push(Command::Follow);
+        }
+        // The quest of the moment is done somewhere else: one tap leads there.
+        if self.quest_spot().is_some() {
+            out.push(Command::ToQuest);
         }
         // Several places to walk to: behind one button.
         let goes = self.go_actions();
@@ -6044,7 +6088,17 @@ mod tests {
         let mut game = Game::new(3);
         game.quests.done = at(QuestId::FirstCatch);
         assert!(quest_goal(QuestId::FirstCatch, Lang::Fr).contains("«\u{a0}Pêcher\u{a0}»"));
-        game.position = [400, 600];
+        // Both banks are banks.
+        assert!(FISHING_SPOTS.iter().all(|p| world::by_water(*p)));
+        // From the meadow, one tap leads to the water, on the side the button says.
+        game.position = world::region(PlaceId::Meadow).center;
+        assert!(game.actions().contains(&Command::ToQuest));
+        assert!(game.spot(&Command::ToQuest).is_some());
+        let label = crate::text::action(&Command::ToQuest, &game, Lang::Fr);
+        assert!(label.starts_with("📜 Vers l'eau ("), "{label}");
+        game.apply(Command::ToQuest).unwrap();
+        assert!(game.can_fish());
+        assert!(!game.actions().contains(&Command::ToQuest));
         let events = game.apply(Command::Fish).unwrap();
         assert!(events.contains(&Event::QuestCompleted {
             quest: QuestId::FirstCatch
@@ -6053,6 +6107,22 @@ mod tests {
         game.battle = None;
         // Then the garden of the camp: plant, walk, pick.
         game.quests.done = at(QuestId::GreenThumb);
+        // With a berry in the bag, one tap to the garden; there, one to plant it.
+        game.position = world::region(PlaceId::Meadow).center;
+        game.add_item(ItemId::SweetBerry, 1);
+        assert_eq!(
+            crate::text::action(&Command::ToQuest, &game, Lang::En)
+                .split(" (")
+                .next(),
+            Some("📜 To the garden")
+        );
+        game.apply(Command::ToQuest).unwrap();
+        assert!(game.at_garden());
+        assert!(
+            game.actions()
+                .iter()
+                .any(|c| matches!(c, Command::Plant { .. }))
+        );
         game.position = [GARDEN[0], GARDEN[1] - 20];
         game.garden.push(Plot {
             item: ItemId::SweetBerry,
@@ -6066,6 +6136,16 @@ mod tests {
         // With the villages, the fire of the camp: one tea.
         assert_eq!(at(QuestId::WarmCup), at(QuestId::HelpingHand) + 1);
         game.quests.done = at(QuestId::WarmCup);
+        game.position = world::region(PlaceId::Meadow).center;
+        game.add_item(ItemId::SourBerry, 2);
+        assert_eq!(
+            crate::text::action(&Command::ToQuest, &game, Lang::Es)
+                .split(" (")
+                .next(),
+            Some("📜 Hacia el fuego del campamento")
+        );
+        game.apply(Command::ToQuest).unwrap();
+        assert!(game.at_fire());
         game.position = FIRE;
         // No berry left: the goal says where to find some.
         game.inventory.clear();

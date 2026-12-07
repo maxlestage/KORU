@@ -239,6 +239,11 @@ dit où en trouver (pêcher, ou un marchand). Le journal compte les pêches, les
 les tisanes (`Journal::fished`, `harvested`, `brewed`) ; une partie d'avant reprend juste
 après sa dernière quête finie (liste 3). Le simulateur d'équilibre pêche, jardine et infuse
 quand une de ces quêtes le demande, et dit à quelle quête chaque partie s'est arrêtée.
+Pendant ces trois quêtes, un bouton « 📜 Vers l'eau », « 📜 Vers le potager » ou « 📜 Vers
+le feu de camp » (avec la distance et le côté de l'écran) y mène en un appui : la rive la
+plus proche (rivière ou étang du lac, s'il est ouvert), le potager quand il y a une baie à
+planter, le feu quand il y a deux baies à infuser (`Command::ToQuest`, `Game::quest_spot`).
+Avec lui, le simulateur ne reste presque plus bloqué au potager ni à la tisane.
 
 ### Le monde ouvert
 
