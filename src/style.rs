@@ -55,7 +55,7 @@ button{font:inherit;color:inherit}
 .top .soon{display:none}
 
 /* ---------- Bottom bar (one thumb) ---------- */
-.bar{position:fixed;left:0;right:0;bottom:0;z-index:55;display:grid;grid-template-columns:repeat(4,1fr);gap:.25rem;padding:.4rem .5rem calc(.4rem + env(safe-area-inset-bottom));background:rgba(8,30,29,.9);backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);border-top:1px solid var(--line)}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:55;display:grid;grid-template-columns:repeat(4,minmax(min-content,1fr));gap:.25rem;padding:.4rem .5rem calc(.4rem + env(safe-area-inset-bottom));background:rgba(8,30,29,.9);backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);border-top:1px solid var(--line)}
 .bar a,.bar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;min-height:3.6rem;min-width:0;padding:.25rem;border:0;border-radius:1rem;background:none;text-decoration:none;font-size:.72rem;font-weight:700;color:var(--muted);cursor:pointer;transition:background .2s,color .2s,transform .25s var(--spring)}
 .bar span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar a:active,.bar button:active{transform:scale(.92)}
