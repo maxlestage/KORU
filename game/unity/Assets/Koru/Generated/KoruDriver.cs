@@ -362,12 +362,45 @@ namespace Koru
             GUI.Label(new Rect(left ? close.xMax + pad : area.x + pad * 2, area.y + pad, area.width - bw - pad * 4, u * 1.4f), labels.big_map, title);
             GUI.Label(new Rect(area.x + pad * 2, close.yMax + pad, area.width - pad * 4, u * 1.2f), labels.big_map_help, small);
             float top = close.yMax + pad * 2 + u * 1.2f;
-            // Under the map, a button for each place to go: one press (the switch too).
-            int rows = (bigMapPlaces.Length + 1) / 2;
+            // Under the map, a button for each place to go: one press (the switch too). On
+            // a wide screen (a phone on its side), the map on one side and the places on
+            // the side of the hand, in as many columns as their height needs, each button
+            // five units wide at least. Upright, two columns, or three when the map would be
+            // too small and the buttons stay four units wide: whichever gives the bigger map.
             float bh = u * 1.4f;
-            float below = rows * (bh + pad * 0.5f);
-            float side = Mathf.Min(area.width - pad * 4, area.yMax - top - pad * 3 - below);
-            var r = new Rect(area.center.x - side * 0.5f, top, side, side);
+            float gap = pad * 0.5f;
+            int n = bigMapPlaces.Length;
+            float room = area.yMax - top - pad * 2;
+            int stackedCols = 2;
+            float stackedSide = Mathf.Min(area.width - pad * 4, room - pad - (n + 1) / 2 * (bh + gap));
+            float threeSide = Mathf.Min(area.width - pad * 4, room - pad - (n + 2) / 3 * (bh + gap));
+            if (stackedSide < u * 4f && threeSide > stackedSide && (area.width - pad * 6) / 3f >= u * 4f)
+            {
+                stackedCols = 3;
+                stackedSide = threeSide;
+            }
+            int maxRows = Mathf.Max(1, Mathf.FloorToInt((room + gap) / (bh + gap)));
+            int cols = Mathf.Max(1, (n + maxRows - 1) / maxRows);
+            float wideSide = Mathf.Min(room, area.width - pad * 6 - cols * u * 5f - (cols - 1) * pad);
+            bool wide = area.width > area.height && wideSide > stackedSide;
+            float side = wide ? wideSide : stackedSide;
+            Rect r;
+            float listX, listY, colW;
+            if (wide)
+            {
+                r = new Rect(left ? area.xMax - pad * 2 - side : area.x + pad * 2, top, side, side);
+                listX = left ? area.x + pad * 2 : r.xMax + pad * 2;
+                listY = top;
+                colW = (area.width - side - pad * 6 - (cols - 1) * pad) / cols;
+            }
+            else
+            {
+                cols = stackedCols;
+                r = new Rect(area.center.x - side * 0.5f, top, side, side);
+                listX = area.x + pad * 2;
+                listY = r.yMax + pad;
+                colW = (area.width - pad * 4 - (cols - 1) * pad) / cols;
+            }
             var e = Event.current;
             if (e != null && e.type == EventType.Repaint && (bigMapStale || bigMapTexture == null))
             {
@@ -389,11 +422,14 @@ namespace Koru
                 bigMapStale = false;
             }
             if (bigMapTexture != null) GUI.DrawTexture(r, bigMapTexture, ScaleMode.ScaleToFit);
-            float colW = (area.width - pad * 5) * 0.5f;
+            int perCol = (bigMapPlaces.Length + cols - 1) / Mathf.Max(1, cols);
             for (int i = 0; i < bigMapPlaces.Length; i++)
             {
                 var place = bigMapPlaces[i];
-                var b = new Rect(area.x + pad * 2 + (i % 2) * (colW + pad), r.yMax + pad + (i / 2) * (bh + pad * 0.5f), colW, bh);
+                // Upright, row by row in reading order; wide, down each column in turn.
+                int col = wide ? i / Mathf.Max(1, perCol) : i % cols;
+                int row = wide ? i % Mathf.Max(1, perCol) : i / cols;
+                var b = new Rect(listX + col * (colW + pad), listY + row * (bh + gap), colW, bh);
                 if (GUI.Button(b, Plain(place.label), button))
                 {
                     scene.HeadFor(place.east, place.north);

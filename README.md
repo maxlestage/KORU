@@ -607,6 +607,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   nord-est ») : un seul appui, au clavier ou avec un lecteur d'écran, sans viser. Fait
   en Rust (`map::places`), donné à Unity et à iOS par `koru_game_map_places`
   (`mapPlaces(radius:)`), le personnage y va par `koru_director_head_for`.
+  Téléphone couché, Unity met la carte d'un côté et les endroits du côté de la main, en
+  autant de colonnes que leur hauteur le demande (chaque bouton large de cinq unités au
+  moins) ; debout, deux colonnes sous la carte, trois quand la carte deviendrait trop
+  petite. Il garde la disposition qui donne la plus grande carte : couché, elle passait
+  de 10 px à 716 px de côté sur un écran de 2340 × 1080.
 - **Moins de batterie, moins de chaleur** : le monde 3D ne se redessine qu'à 30 images
   par seconde quand quelque chose bouge (marche, combat, caméra, un doigt sur l'écran),
   15 juste après, 10 quand tout est immobile depuis quelques secondes, et plus du tout
