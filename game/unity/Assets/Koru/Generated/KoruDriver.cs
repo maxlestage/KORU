@@ -742,7 +742,7 @@ namespace Koru
             // the team below (one at least).
             bool reading = state.settings != null && state.settings.read_aloud;
             bool scanning = state.settings != null && state.settings.scan;
-            Rect again = Rect.zero;
+            Rect again = new Rect(0, 0, 0, 0);
             if (log.Count > 0)
             {
                 float teamTop = (scanning && !wide ? safe.yMax - pad * 2 - u * 2.4f : safe.yMax - pad) - u * 1.95f;
