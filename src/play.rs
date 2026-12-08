@@ -1838,9 +1838,9 @@ fn bestiary(
             _ => "gbeast is-unknown",
         };
         let name = if e.seen {
-            text::species(e.species, e.best_stage)
+            text::species(e.species, e.best_stage).to_owned()
         } else {
-            text::unknown(gl)
+            text::unknown_numbered(e.species, gl)
         };
         let mut badges = String::new();
         if e.seen {

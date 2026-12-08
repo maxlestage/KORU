@@ -400,6 +400,17 @@ impl SpeciesId {
         all
     };
 
+    /// Its number in the bestiary, from 1: the ten drawn by hand, then the others.
+    pub fn number(self) -> u16 {
+        match self {
+            SpeciesId::Kin(k) => 11 + k,
+            named => SpeciesId::ALL[..10]
+                .iter()
+                .position(|s| *s == named)
+                .map_or(0, |i| i as u16 + 1),
+        }
+    }
+
     pub fn def(self) -> &'static Species {
         match self {
             SpeciesId::Kin(i) => &crate::kin::kin(i).species,

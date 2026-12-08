@@ -986,6 +986,14 @@ fn counts_in_words(line: &str, lang: Lang) -> String {
 /// The level written short in words, for the voice: « (niv. 4) » says « (niveau 4) »,
 /// « lv. » « level », « nv. » « nivel ».
 fn abbreviations_in_words(line: &str, lang: Lang) -> String {
+    // « n° 12 » says « numéro 12 », not « n degré 12 ».
+    let (sign, number) = match lang {
+        Lang::Fr => ("n°\u{a0}", "numéro "),
+        Lang::En => ("No.\u{a0}", "number "),
+        Lang::Es => ("n.º\u{a0}", "número "),
+    };
+    let line = line.replace(sign, number);
+    let line = line.as_str();
     let (short, word) = match lang {
         Lang::Fr => ("niv. ", "niveau "),
         Lang::En => ("lv. ", "level "),
@@ -1223,7 +1231,7 @@ pub fn beast_spoken(e: &crate::game::BestiaryEntry, lang: Lang) -> String {
             species_story(e.species, lang)
         )
     } else {
-        format!("{}. {habitat}", unknown(lang))
+        format!("{}. {habitat}", unknown_numbered(e.species, lang))
     };
     speakable_in(&line, lang)
 }
@@ -1470,6 +1478,17 @@ pub fn unknown(lang: Lang) -> &'static str {
             "Criatura desconocida",
         ],
     )
+}
+
+/// A species not met yet, with its number so the silhouettes of the bestiary are told
+/// apart, by eye and by a screen reader: « Créature inconnue n° 12 ».
+pub fn unknown_numbered(s: SpeciesId, lang: Lang) -> String {
+    let n = s.number();
+    match lang {
+        Lang::Fr => format!("Créature inconnue n°\u{a0}{n}"),
+        Lang::En => format!("Unknown creature No.\u{a0}{n}"),
+        Lang::Es => format!("Criatura desconocida n.º\u{a0}{n}"),
+    }
 }
 
 /// Where the player is: the zone and the place in the valley, or the wild lands and
@@ -3559,6 +3578,29 @@ mod tests {
             speakable_in("Durante 1\u{a0}s", Lang::Es),
             "Durante 1 segundo"
         );
+    }
+
+    #[test]
+    fn a_silhouette_of_the_bestiary_has_its_number_and_says_it() {
+        let e = crate::game::BestiaryEntry {
+            species: SpeciesId::Kin(1),
+            seen: false,
+            befriended: false,
+            owned: 0,
+            best_stage: 0,
+        };
+        assert_eq!(SpeciesId::Fernu.number(), 1);
+        assert_eq!(SpeciesId::Ventou.number(), 10);
+        for (i, s) in SpeciesId::ALL.into_iter().enumerate() {
+            assert_eq!(usize::from(s.number()), i + 1);
+        }
+        assert_eq!(
+            unknown_numbered(SpeciesId::Kin(1), Lang::Fr),
+            "Créature inconnue n°\u{a0}12"
+        );
+        assert!(beast_spoken(&e, Lang::Fr).starts_with("Créature inconnue numéro 12. "));
+        assert!(beast_spoken(&e, Lang::En).starts_with("Unknown creature number 12. "));
+        assert!(beast_spoken(&e, Lang::Es).starts_with("Criatura desconocida número 12. "));
     }
 
     #[test]

@@ -848,7 +848,10 @@ Swift (`KoruBeast.seek`).
   remplacement (la créature sauvage joue son tour), déplacer les autres est libre.
 - **Le refuge** accueille les autres ; hors combat, une créature y va ou en revient d'un
   geste.
-- **Le bestiaire** liste les 493 espèces : inconnue (silhouette), vue ou amie, avec sa
+- **Le bestiaire** liste les 493 espèces : inconnue (silhouette, avec son numéro :
+  « Créature inconnue n° 12 », pour que les boutons « Chercher » et « Écouter » de chacune
+  aient un nom différent au lecteur d'écran, et la voix dit « numéro 12 » ;
+  `SpeciesId::number`, `text::unknown_numbered`), vue ou amie, avec sa
   description, son ou ses éléments, sa rareté (★ peu commune, ★★ rare, ★★★ légendaire)
   et combien voyagent avec le joueur. **Quatre étagères** au-dessus de la liste, « Toutes »,
   « Amies », « Vues » et « À trouver », chacune avec son nombre, pour ne pas faire défiler
