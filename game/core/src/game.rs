@@ -645,6 +645,9 @@ impl std::error::Error for GameError {}
 
 /// How many levels higher the opponents are in hard mode.
 pub const HARD_LEVELS: u16 = 3;
+/// How many levels below Kaï's strongest creature the one in front can be for his duel
+/// to come first (see [`Game::actions`]).
+pub const DUEL_MARGIN: u16 = 3;
 /// From this many places to walk to, they wait behind one "Travel" button.
 pub const TRAVEL_MENU: usize = 2;
 /// At most this many turns for one "to the end" tap.
@@ -1907,7 +1910,15 @@ impl Game {
         duel: Option<u32>,
         events: &mut Vec<Event>,
     ) {
-        let mut rest: Vec<Creature> = rest.into_iter().map(|c| self.toughen(c)).collect();
+        // Kaï's first battle is there to be won, in every mode: as he picks it, not a few
+        // levels higher (in hard mode, a starting creature could never beat it, and the
+        // story stopped at its second chapter).
+        let first_lesson = duel.is_none()
+            && self.story.current().map(|c| c.need) == Some(crate::story::Need::Rival(0));
+        let mut rest: Vec<Creature> = rest
+            .into_iter()
+            .map(|c| if first_lesson { c } else { self.toughen(c) })
+            .collect();
         // His creature comes out in front of him, the player faces it: never on the same
         // spot, so the battle can be framed.
         let d = world::distance(self.position, kai);
@@ -3752,6 +3763,10 @@ impl Game {
         if slot >= self.team.len() {
             return out;
         }
+        // Ready to evolve: on its card (the bar offers one creature at a time).
+        if self.battle.is_none() && self.team[slot].can_evolve() {
+            out.push(Command::Evolve { slot });
+        }
         if slot >= 2 {
             out.push(Command::Reorder { from: slot, to: 0 });
         }
@@ -4004,11 +4019,17 @@ impl Game {
                 Need::Rival(n) => self.lead().is_some_and(|lead| {
                     let c = &self.team[lead];
                     let his = crate::story::rival_team(n, c.element())
-                        .iter()
-                        .map(|r| r.level)
+                        .into_iter()
+                        .map(|r| {
+                            if n == 0 {
+                                r.level
+                            } else {
+                                self.toughen(r).level
+                            }
+                        })
                         .max()
                         .unwrap_or(0);
-                    c.level + 3 >= his
+                    c.level + DUEL_MARGIN >= his
                 }),
                 need => self.need_met(need),
             }
@@ -4070,10 +4091,10 @@ impl Game {
         } else {
             out.extend(goes);
         }
-        for (slot, c) in self.team.iter().enumerate() {
-            if c.can_evolve() {
-                out.push(Command::Evolve { slot });
-            }
+        // One creature ready to evolve at a time (the first of the team): the others wait
+        // on their card, the bar stays short (a whole team ready made seven buttons).
+        if let Some(slot) = self.team.iter().position(|c| c.can_evolve()) {
+            out.push(Command::Evolve { slot });
         }
         if !self.petted && !self.team.is_empty() {
             out.push(Command::Pet { slot: 0 });
@@ -4183,12 +4204,16 @@ impl Game {
                 slot: lead,
             });
         }
-        // One tea per hurt creature, the one that fits: fewer buttons to go through (the
-        // creature's own card offers every tea).
-        for slot in 0..self.team.len() {
-            if let Some(tea) = self.best_tea(slot) {
-                out.push(Command::UseItem { item: tea, slot });
-            }
+        // One tea, the one that fits, for the creature with the least energy left: fewer
+        // buttons to go through (each creature's card offers every tea).
+        if let Some((slot, tea)) = (0..self.team.len())
+            .filter_map(|slot| self.best_tea(slot).map(|tea| (slot, tea)))
+            .min_by_key(|(slot, _)| {
+                let c = &self.team[*slot];
+                u32::from(c.hp) * 1000 / u32::from(c.max_hp()).max(1)
+            })
+        {
+            out.push(Command::UseItem { item: tea, slot });
         }
         // What does the quest of the moment goes right after the story, when the story can
         // go on, before exploring or walking on: a player who only taps the first button
@@ -7316,6 +7341,20 @@ mod tests {
         assert_eq!(tough.level, 8 + HARD_LEVELS);
         assert_eq!((tough.species, tough.sex), (wild.species, wild.sex));
         assert_eq!(tough.hp, tough.max_hp());
+        // But Kaï's first battle stays as he picks it: it is there to be won.
+        let mut first = Game::new(9);
+        first.settings.set_mode(Mode::Hard);
+        first.story.chapter = 1;
+        first.position = crate::story::rival_at(1);
+        let kai = first
+            .nearby_people()
+            .into_iter()
+            .find(|n| n.role == crate::story::Role::Story(crate::story::Speaker::Kai))
+            .unwrap();
+        first.apply(Command::Talk { id: kai.id }).unwrap();
+        let his = &first.battle.as_ref().unwrap().wild;
+        let picked = &crate::story::rival_team(0, first.team[0].element())[0];
+        assert_eq!((his.species, his.level), (picked.species, picked.level));
         let mut events = Vec::new();
         game.earn(10, &mut events);
         assert_eq!(game.coins, 15);
@@ -7515,8 +7554,12 @@ mod tests {
     fn one_finger_on_the_first_button_plays_the_whole_story() {
         // The first button, the one under the thumb and lit first while scanning: tapping
         // only it goes through all the chapters, without losing again and again.
-        for seed in 0..8 {
+        // And in hard mode too (Kaï's first battle could not be won there).
+        for seed in 0..10 {
             let mut game = Game::new(seed);
+            if seed >= 8 {
+                game.settings.set_mode(crate::settings::Mode::Hard);
+            }
             let mut lost = 0;
             for _ in 0..1500 {
                 if game.story.done() {
@@ -7559,6 +7602,52 @@ mod tests {
                 game.quests.active()
             );
         }
+    }
+
+    #[test]
+    fn the_bar_offers_one_evolution_and_one_tea_the_cards_the_rest() {
+        let mut game = Game::new(5);
+        for s in [SpeciesId::Ondo, SpeciesId::Braiso, SpeciesId::Lumi] {
+            game.team.push(Creature::new(s, 20));
+        }
+        for c in &mut game.team {
+            c.level = 20;
+            c.bond = 100;
+        }
+        game.add_item(ItemId::Tea, 3);
+        game.team[1].hp = game.team[1].max_hp() / 2;
+        game.team[2].hp = 2;
+        game.team[3].hp = game.team[3].max_hp() - 1;
+        let actions = game.actions();
+        // A whole team ready: one button on the bar, the first of the team.
+        let evolve: Vec<&Command> = actions
+            .iter()
+            .filter(|c| matches!(c, Command::Evolve { .. }))
+            .collect();
+        assert_eq!(evolve, [&Command::Evolve { slot: 0 }]);
+        // Three hurt: one tea, for the one with the least energy left.
+        let teas: Vec<&Command> = actions
+            .iter()
+            .filter(|c| matches!(c, Command::UseItem { item, .. } if item.heal().is_some()))
+            .collect();
+        assert_eq!(teas.len(), 1);
+        assert!(matches!(teas[0], Command::UseItem { slot: 2, .. }));
+        // Each card has its own evolution and its teas.
+        for slot in 0..game.team.len() {
+            assert!(game.team_actions(slot).contains(&Command::Evolve { slot }));
+        }
+        assert!(game.team_actions(1).iter().any(|c| matches!(
+            c,
+            Command::UseItem {
+                item: ItemId::Tea,
+                slot: 1
+            }
+        )));
+        // The first evolved as far as it goes, the next one comes to the bar.
+        while game.team[0].can_evolve() {
+            game.apply(Command::Evolve { slot: 0 }).unwrap();
+        }
+        assert!(game.actions().contains(&Command::Evolve { slot: 1 }));
     }
 
     #[test]
