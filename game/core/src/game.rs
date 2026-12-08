@@ -645,6 +645,9 @@ impl std::error::Error for GameError {}
 
 /// How many levels higher the opponents are in hard mode.
 pub const HARD_LEVELS: u16 = 3;
+/// How many levels below Kaï's strongest creature the one in front can be for his duel
+/// to come first (see [`Game::actions`]).
+pub const DUEL_MARGIN: u16 = 3;
 /// From this many places to walk to, they wait behind one "Travel" button.
 pub const TRAVEL_MENU: usize = 2;
 /// At most this many turns for one "to the end" tap.
@@ -1907,7 +1910,15 @@ impl Game {
         duel: Option<u32>,
         events: &mut Vec<Event>,
     ) {
-        let mut rest: Vec<Creature> = rest.into_iter().map(|c| self.toughen(c)).collect();
+        // Kaï's first battle is there to be won, in every mode: as he picks it, not a few
+        // levels higher (in hard mode, a starting creature could never beat it, and the
+        // story stopped at its second chapter).
+        let first_lesson = duel.is_none()
+            && self.story.current().map(|c| c.need) == Some(crate::story::Need::Rival(0));
+        let mut rest: Vec<Creature> = rest
+            .into_iter()
+            .map(|c| if first_lesson { c } else { self.toughen(c) })
+            .collect();
         // His creature comes out in front of him, the player faces it: never on the same
         // spot, so the battle can be framed.
         let d = world::distance(self.position, kai);
@@ -4004,11 +4015,17 @@ impl Game {
                 Need::Rival(n) => self.lead().is_some_and(|lead| {
                     let c = &self.team[lead];
                     let his = crate::story::rival_team(n, c.element())
-                        .iter()
-                        .map(|r| r.level)
+                        .into_iter()
+                        .map(|r| {
+                            if n == 0 {
+                                r.level
+                            } else {
+                                self.toughen(r).level
+                            }
+                        })
                         .max()
                         .unwrap_or(0);
-                    c.level + 3 >= his
+                    c.level + DUEL_MARGIN >= his
                 }),
                 need => self.need_met(need),
             }
@@ -7316,6 +7333,20 @@ mod tests {
         assert_eq!(tough.level, 8 + HARD_LEVELS);
         assert_eq!((tough.species, tough.sex), (wild.species, wild.sex));
         assert_eq!(tough.hp, tough.max_hp());
+        // But Kaï's first battle stays as he picks it: it is there to be won.
+        let mut first = Game::new(9);
+        first.settings.set_mode(Mode::Hard);
+        first.story.chapter = 1;
+        first.position = crate::story::rival_at(1);
+        let kai = first
+            .nearby_people()
+            .into_iter()
+            .find(|n| n.role == crate::story::Role::Story(crate::story::Speaker::Kai))
+            .unwrap();
+        first.apply(Command::Talk { id: kai.id }).unwrap();
+        let his = &first.battle.as_ref().unwrap().wild;
+        let picked = &crate::story::rival_team(0, first.team[0].element())[0];
+        assert_eq!((his.species, his.level), (picked.species, picked.level));
         let mut events = Vec::new();
         game.earn(10, &mut events);
         assert_eq!(game.coins, 15);
@@ -7515,8 +7546,12 @@ mod tests {
     fn one_finger_on_the_first_button_plays_the_whole_story() {
         // The first button, the one under the thumb and lit first while scanning: tapping
         // only it goes through all the chapters, without losing again and again.
-        for seed in 0..8 {
+        // And in hard mode too (Kaï's first battle could not be won there).
+        for seed in 0..10 {
             let mut game = Game::new(seed);
+            if seed >= 8 {
+                game.settings.set_mode(crate::settings::Mode::Hard);
+            }
             let mut lost = 0;
             for _ in 0..1500 {
                 if game.story.done() {

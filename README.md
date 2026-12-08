@@ -400,7 +400,12 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   sauvages frappent doucement), Normal et Difficile : les créatures sauvages et celles de
   Kaï ont 3 niveaux de plus et frappent plus fort, mais chaque gain de pièces est
   multiplié par 1,5 (`settings::Mode`, `Settings::hard`). Le mode est sauvegardé ; site,
-  Unity et iOS l'affichent.
+  Unity et iOS l'affichent. Sauf le premier combat contre Kaï, fait pour être gagné, qui
+  garde ses niveaux dans tous les modes : en Difficile, sa créature de niveau 7 ne pouvait
+  pas être battue par celle du départ, et l'histoire s'arrêtait au chapitre 2. Le duel avec
+  Kaï ne passe en premier que face à ses vrais niveaux (`DUEL_MARGIN`). En Difficile, en
+  n'appuyant que sur le premier bouton, une partie finit maintenant l'histoire en 510
+  appuis environ (370 en Normal, 335 en Doux).
 - **Des services et des duels** : dans chaque village et ville, une personne demande un
   service (« ❓ Aider… ») : deux ou trois baies ou tisanes ; quand on les a, le bouton
   devient « 🎁 Donner… » et elle paie 40 pièces. Cinq créatures apaisées plus tard, elle
