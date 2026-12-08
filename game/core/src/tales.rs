@@ -144,7 +144,7 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
     let said: std::borrow::Cow<'static, str> = match line {
         Line::Thanks(c) => thanks(c, lang).into(),
         Line::Ask(c) => ask(c, lang).into(),
-        Line::Chat(sp) => chat(sp, lang).into(),
+        Line::Chat(sp, n) => chat(sp, n, lang).into(),
         Line::Villager(seed) => villager(seed, lang).into(),
         Line::FavorAsk { item, count } => {
             let what = crate::text::item(item, lang).to_lowercase();
@@ -438,65 +438,129 @@ fn ask(chapter: u8, lang: Lang) -> &'static str {
     }
 }
 
-fn chat(sp: Speaker, lang: Lang) -> &'static str {
-    match sp {
-        Speaker::Aroha => pick(
-            lang,
+fn chat(sp: Speaker, n: u8, lang: Lang) -> &'static str {
+    let lines: [T3; 3] = match sp {
+        Speaker::Aroha => [
             [
                 "Prends ton temps, la vallée t'attendra. Et repose-toi au campement quand tu veux.",
                 "Take your time, the valley will wait for you. And rest at the camp whenever you like.",
                 "Tómate tu tiempo, el valle te esperará. Y descansa en el campamento cuando quieras.",
             ],
-        ),
-        Speaker::Tama => pick(
-            lang,
+            [
+                "Kaï a bon cœur, tu sais. Il veut juste que je sois fière de lui.",
+                "Kaï has a good heart, you know. He just wants me to be proud of him.",
+                "Kaï tiene buen corazón, ¿sabes? Solo quiere que esté orgullosa de él.",
+            ],
+            [
+                "À ton âge, je connaissais déjà le nom de chaque créature de la prairie.",
+                "At your age, I already knew the name of every creature of the meadow.",
+                "A tu edad, yo ya conocía el nombre de cada criatura de la pradera.",
+            ],
+        ],
+        Speaker::Tama => [
             [
                 "La farine de Brumeval est la meilleure du pays, demande à n'importe qui\u{a0}!",
                 "Brumeval flour is the best in the land, ask anyone!",
                 "¡La harina de Brumeval es la mejor del país, pregúntale a cualquiera!",
             ],
-        ),
-        Speaker::Lila => pick(
-            lang,
+            [
+                "Je me lève avant le soleil pour pétrir le pain. Passe goûter quand tu veux.",
+                "I get up before the sun to knead the bread. Come and taste it whenever you like.",
+                "Me levanto antes que el sol para amasar el pan. Ven a probarlo cuando quieras.",
+            ],
+            [
+                "Une créature d'eau m'a suivi jusqu'au puits, ce matin. Elle voulait juste boire.",
+                "A water creature followed me to the well this morning. It only wanted a drink.",
+                "Una criatura de agua me siguió hasta el pozo esta mañana. Solo quería beber.",
+            ],
+        ],
+        Speaker::Lila => [
             [
                 "Je dessine chaque chemin que tu prends. Le monde n'a pas de bord, tu sais.",
                 "I draw every path you take. The world has no edge, you know.",
                 "Dibujo cada camino que tomas. El mundo no tiene borde, ¿sabes?",
             ],
-        ),
-        Speaker::Rongo => pick(
-            lang,
+            [
+                "Regarde ma carte\u{a0}: chaque croix marque une de tes haltes.",
+                "Look at my map: every cross marks one of your stops.",
+                "Mira mi mapa: cada cruz marca una de tus paradas.",
+            ],
+            [
+                "Un jour, je dessinerai la carte du monde entier. Ça va me prendre du temps\u{a0}!",
+                "One day I will draw the map of the whole world. It will take me a while!",
+                "Un día dibujaré el mapa del mundo entero. ¡Me va a llevar tiempo!",
+            ],
+        ],
+        Speaker::Rongo => [
             [
                 "Le vent tourne, moussaillon. Il tourne toujours, c'est ce qui est beau.",
                 "The wind is turning, young sailor. It always turns, that is the beauty of it.",
                 "El viento cambia, grumete. Siempre cambia, eso es lo bonito.",
             ],
-        ),
-        Speaker::Hine => pick(
-            lang,
+            [
+                "Un bon marin écoute la mer avant de parler. Un bon dresseur écoute ses créatures.",
+                "A good sailor listens to the sea before speaking. A good trainer listens to their creatures.",
+                "Un buen marinero escucha al mar antes de hablar. Un buen entrenador escucha a sus criaturas.",
+            ],
+            [
+                "Le phare de Port-Koru ne s'éteint jamais. Il veille sur tous ceux qui rentrent.",
+                "The lighthouse of Port-Koru never goes out. It watches over everyone coming home.",
+                "El faro de Port-Koru nunca se apaga. Vela por todos los que vuelven.",
+            ],
+        ],
+        Speaker::Hine => [
             [
                 "Une tisane, une sieste, et tout va mieux. Pour les créatures comme pour nous.",
                 "A tea, a nap, and everything is better. For creatures as for us.",
                 "Una tisana, una siesta, y todo va mejor. Para las criaturas y para nosotros.",
             ],
-        ),
-        Speaker::Keeper => pick(
-            lang,
+            [
+                "Une créature fatiguée n'a pas besoin de courage, elle a besoin de repos.",
+                "A tired creature does not need courage, it needs rest.",
+                "Una criatura cansada no necesita valor, necesita descanso.",
+            ],
+            [
+                "Va doucement, et écoute ton corps. Le chemin sera encore là demain.",
+                "Go gently, and listen to your body. The path will still be there tomorrow.",
+                "Ve con calma y escucha a tu cuerpo. El camino seguirá ahí mañana.",
+            ],
+        ],
+        Speaker::Keeper => [
             [
                 "Écoute le vent dans les fougères. Il raconte tout ce qui a été.",
                 "Listen to the wind in the ferns. It tells everything that has been.",
                 "Escucha el viento en los helechos. Cuenta todo lo que ha sido.",
             ],
-        ),
-        Speaker::Kai => pick(
-            lang,
+            [
+                "Les légendes dorment au loin. Elles ne se montrent qu'à qui sait attendre.",
+                "Legends sleep far away. They only show themselves to those who know how to wait.",
+                "Las leyendas duermen lejos. Solo se muestran a quien sabe esperar.",
+            ],
+            [
+                "J'ai vu passer bien des voyageurs. Peu prenaient le temps de s'asseoir. Toi, si.",
+                "I have seen many travellers pass. Few took the time to sit down. You do.",
+                "He visto pasar a muchos viajeros. Pocos se tomaban el tiempo de sentarse. Tú sí.",
+            ],
+        ],
+        Speaker::Kai => [
             [
                 "La prochaine fois, c'est moi qui gagne. Enfin… on verra bien, tous les deux\u{a0}!",
                 "Next time, I win. Well… we'll see, the two of us!",
                 "La próxima vez, gano yo. Bueno… ¡ya veremos, los dos!",
             ],
-        ),
-    }
+            [
+                "Mamie dit que je devrais être plus patient. Elle a sûrement raison… mais pas aujourd'hui\u{a0}!",
+                "Grandma says I should be more patient. She's probably right… but not today!",
+                "La abuela dice que debería ser más paciente. Seguro que tiene razón… ¡pero hoy no!",
+            ],
+            [
+                "Tes créatures te suivent comme si elles t'avaient toujours connu. Comment tu fais\u{a0}?",
+                "Your creatures follow you as if they had always known you. How do you do it?",
+                "Tus criaturas te siguen como si siempre te hubieran conocido. ¿Cómo lo haces?",
+            ],
+        ],
+    };
+    pick(lang, lines[usize::from(n) % lines.len()])
 }
 
 fn villager(seed: u8, lang: Lang) -> &'static str {
@@ -780,6 +844,23 @@ mod tests {
                 (0..=u8::MAX).map(|seed| villager(seed, lang)).collect();
             assert_eq!(said.len(), 24, "{lang:?}");
             assert!(said.iter().all(|s| !s.trim().is_empty()));
+        }
+        // The people of the story say three things in turn, outside their chapter.
+        use crate::story::Speaker;
+        for sp in [
+            Speaker::Aroha,
+            Speaker::Tama,
+            Speaker::Lila,
+            Speaker::Rongo,
+            Speaker::Hine,
+            Speaker::Keeper,
+            Speaker::Kai,
+        ] {
+            for lang in Lang::ALL {
+                let said: std::collections::HashSet<&str> =
+                    (0..6).map(|n| chat(sp, n, lang)).collect();
+                assert_eq!(said.len(), 3, "{sp:?} {lang:?}");
+            }
         }
         // A tip that teaches the game, said with the words of its buttons.
         assert!(
