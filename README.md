@@ -886,9 +886,15 @@ explorait sans fin, et l'histoire ne dépassait pas le chapitre 2. Maintenant :
   (`Game::story_need_action`) ;
 - le duel avec Kaï passe devant une fois la créature de tête à trois niveaux au plus de sa
   plus forte ; avant, explorer l'entraîne d'abord (sans ça, on pouvait perdre trente fois
-  de suite contre lui). Il reste proposé juste en dessous.
+  de suite contre lui). Il reste proposé juste en dessous ;
+- et quand il n'y a rien à explorer ici (au campement après une défaite, au bord du lac),
+  « 📖 S'entraîner à la prairie » mène à la région voisine la plus douce où vivent des
+  créatures (`Game::training_go`), à la place d'« Explorer » : la quête du moment et le
+  repos passent toujours devant. Avant, une partie sur trente retournait voir Kaï depuis le
+  campement et perdait trois cents fois de suite, bloquée au chapitre 4.
 
-Un test joue ainsi huit parties jusqu'au bout (`one_finger_on_the_first_button_plays_the_whole_story`).
+Un test joue ainsi trente parties jusqu'au bout, deux en mode difficile
+(`one_finger_on_the_first_button_plays_the_whole_story`).
 Sur le site comme dans Unity, ce premier bouton est toujours en vert, quel qu'il soit.
 
 **Les quêtes aussi, d'un seul doigt** : le bouton qui fait la quête du moment passe juste
