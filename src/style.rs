@@ -648,6 +648,7 @@ html.calm .gstage:has(.gworld.is-live) .ghint,.game.is-calm .gstage:has(.gworld.
 .gstage:has(.gworld.is-live) .gbigmapbtn{display:flex;align-items:center;justify-content:center;position:absolute;z-index:4;right:.6rem;top:calc(1.6rem + var(--gmm) + 2.75rem);min-width:2.75rem;min-height:2.75rem;padding:.3rem .7rem;border-radius:999px;border:2px solid rgba(201,247,201,.6);background:rgba(8,30,28,.78);color:var(--text);font-size:1.2rem}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gbigmapbtn{right:auto;left:.6rem}
 .gbigmapbtn[aria-expanded=true]{background:var(--fern);color:#0b2c1c}
+@media (max-height:32rem) and (orientation:landscape){.gstage:has(.gworld.is-live) .gbagbtn,.gstage:has(.gworld.is-live) .gbigmapbtn{top:.6rem}.gstage:has(.gworld.is-live) .gbigmapbtn{right:calc(1.1rem + var(--gmm))}.gstage:has(.gworld.is-live) .gbagbtn{right:calc(2rem + var(--gmm) + 3.25rem)}.game[data-hand=left] .gstage:has(.gworld.is-live) .gbigmapbtn{right:auto;left:calc(1.1rem + var(--gmm))}.game[data-hand=left] .gstage:has(.gworld.is-live) .gbagbtn{right:auto;left:calc(2rem + var(--gmm) + 3.25rem)}}
 .gstage:has(.gworld.is-live):has(.gfoe) .gbigmapbtn,.gstage:has(.gworld.is-live):has(.gfoe) .gbigmap.is-open{display:none}
 .gbigmap p{margin:0}
 .gbigmap__map{width:min(100%,62vh);aspect-ratio:1;margin:0 auto;cursor:pointer;touch-action:none}
