@@ -27,6 +27,13 @@ final class KoruKitTests: XCTestCase {
         let (events, after) = try game.play(go.command)
         XCTAssertEqual(after.place, "Meadow")
         XCTAssertTrue(events.contains { $0.text.contains("La prairie") })
+        // Walking somewhere shakes nothing; petting the first friend makes it hop among
+        // hearts, without a vibration, as Rust decides for every platform.
+        XCTAssertFalse(game.effects.contains { $0.haptic })
+        let pet = try XCTUnwrap(after.actions.first { $0.command.type == "pet" })
+        try game.play(pet.command)
+        XCTAssertTrue(game.effects.contains { $0.particles == "heart" && $0.target == "ally" })
+        XCTAssertFalse(game.effects.contains { $0.haptic })
         // Nothing to read aloud: the player has not asked for it.
         XCTAssertNil(game.speech)
         XCTAssertEqual(after.settings.readAloud, false)

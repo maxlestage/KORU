@@ -340,6 +340,29 @@ public struct KoruState: Decodable, Equatable, Sendable {
     }
 }
 
+/// An effect of a command on stage (`koru_view::stage::effects`): a motion of an actor,
+/// particles around it, or an attack flying from one to the other; and whether the
+/// phone vibrates. The same list drives the site and Unity.
+public struct KoruEffect: Decodable, Equatable, Sendable {
+    /// `ally`, `wild` or `team`.
+    public let target: String
+    /// A motion of the actor, as a number for `koru_view_pose` (nil: none).
+    public let anim: UInt32?
+    /// `heart` or `sparkle`, and how many.
+    public let particles: String?
+    public let count: UInt32
+    /// Seconds after the tap, and how long it lasts.
+    public let delay: Double
+    public let duration: Double
+    /// Vibrate the phone (when the player allows it).
+    public let haptic: Bool
+    /// An attack's projectiles (`leaf`, `drop`, `spark`…) flying from `source`.
+    public let projectile: String?
+    public let source: String?
+    /// Which creature of the team, when the effect is on (or comes from) the ally.
+    public let slot: Int
+}
+
 /// What the device's voice should say after a command, when the player chose "read
 /// aloud": the sentences without pictures, a BCP 47 language and a pace (1: usual).
 public struct KoruSpeech: Decodable, Equatable, Sendable {
@@ -401,12 +424,18 @@ public final class KoruGame {
         let ok: Bool
         let error: String?
         let events: [KoruEvent]?
+        let effects: [KoruEffect]?
         let speak: KoruSpeech?
         let state: KoruState?
     }
 
     /// What to read aloud after the last command (nil: nothing, or "read aloud" is off).
     public private(set) var speech: KoruSpeech?
+
+    /// What the last command does on stage, as Rust decides it for every platform: the
+    /// motions, the particles, the projectiles, and when the phone vibrates
+    /// (`KoruHaptics.feel`).
+    public private(set) var effects: [KoruEffect] = []
 
     /// Plays one of the commands offered by `state().actions`.
     @discardableResult
@@ -419,6 +448,7 @@ public final class KoruGame {
             throw KoruError.refused(result.error ?? "unknown")
         }
         speech = result.speak
+        effects = result.effects ?? []
         return (events, state)
     }
 
