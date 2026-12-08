@@ -879,7 +879,9 @@ Swift (`KoruBeast.seek`).
   493 espèces d'une main (`Shelf`, `Shelf::keeps` dans le cœur ; la ffi donne `shelf` à chaque
   espèce et la liste `shelves` ; site, Unity et iOS). Sur le site, une étagère montre
   **24 cartes à la fois**, puis « Voir la suite (469) » en ajoute 24 (`BEAST_PAGE`) ; changer
-  d'étagère repart des 24 premières. Avant, « Toutes » posait les 493 cartes sous le jeu :
+  d'étagère repart des 24 premières. Dans Unity, téléphone couché ou tablette, les cartes
+  passent **deux par deux** dès que la liste fait 22 unités de large : deux fois plus
+  d'espèces en vue, chaque carte aussi large que sur un téléphone debout. Avant, « Toutes » posait les 493 cartes sous le jeu :
   60 000 pixels à faire défiler avant les réglages et 25 000 éléments pour le téléphone ; la
   page en fait maintenant 10 500 et 2 600. Et au-dessus du jeu, à côté de « 🔊 Écouter »,
   un bouton **« Réglages »** mène d'un appui aux réglages d'accessibilité (sous l'équipe et

@@ -1007,9 +1007,14 @@ namespace Koru
             var beasts = rosterShelf == "all" ? all : System.Array.FindAll(all, b => b.shelf == rosterShelf);
             float row = u * 2.9f;
             float shelfRows = shelves.Length > 0 ? (shelves.Length + 1) / 2 * u * 1.25f + pad : 0f;
-            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + shelfRows + Mathf.Max(1, beasts.Length) * u * 4.6f;
             var view = new Rect(area.x + pad, close.yMax + pad, area.width - pad * 2, area.yMax - close.yMax - pad * 2);
             float w = view.width - u * 0.6f;
+            // The species two by two when the screen is wide enough (a phone on its side, a
+            // tablet): twice as many in sight, each card as wide as on a phone upright.
+            int bcols = w >= u * 22f ? 2 : 1;
+            float cardW = (w - (bcols - 1) * pad) / bcols;
+            int cardRows = Mathf.Max(1, (beasts.Length + bcols - 1) / bcols);
+            float height = u * 1.2f + team.Length * row + u * 1.2f + Mathf.Max(1, refuge.Length) * row + u * 1.2f + shelfRows + cardRows * u * 4.6f;
             rosterScroll = GUI.BeginScrollView(view, rosterScroll, new Rect(0, 0, w, height));
             float y = 0f;
             GUI.Label(new Rect(0, y, w, u), labels.team, title);
@@ -1047,15 +1052,13 @@ namespace Koru
             }
             y += shelfRows;
             if (beasts.Length == 0) GUI.Label(new Rect(0, y, w, u), labels.shelf_empty, small);
-            foreach (var b in beasts)
+            for (int k = 0; k < beasts.Length; k++)
             {
+                var b = beasts[k];
+                float cy = y + (k / bcols) * u * 4.6f;
                 // Only the rows in sight are drawn: a long list stays light.
-                if (y + u * 4.6f < rosterScroll.y || y > rosterScroll.y + view.height)
-                {
-                    y += u * 4.6f;
-                    continue;
-                }
-                var r = new Rect(0, y, w, u * 4.4f);
+                if (cy + u * 4.6f < rosterScroll.y || cy > rosterScroll.y + view.height) continue;
+                var r = new Rect((k % bcols) * (cardW + pad), cy, cardW, u * 4.4f);
                 GUI.Box(r, GUIContent.none, panel);
                 if (b.seen) Portrait(new Rect(r.x + pad, r.y + pad, u * 1.8f, u * 1.8f), b.key, b.stage);
                 else
@@ -1095,7 +1098,6 @@ namespace Koru
                         KoruVoice.Say(new KoruSpeakDto { text = b.spoken, lang = state.speech_lang, rate = state.speech_rate });
                     HoldFill(hear);
                 }
-                y += u * 4.6f;
             }
             GUI.EndScrollView();
         }
