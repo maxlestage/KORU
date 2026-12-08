@@ -4015,6 +4015,8 @@ impl Game {
         } else {
             out.extend(self.story_need_action());
         }
+        // Where what does the quest of the moment goes (see the end).
+        let quest_at = out.len();
         if (!self.nearby_wilds().is_empty() || !self.nearby_loot().is_empty())
             && self.lead().is_some()
         {
@@ -4051,13 +4053,13 @@ impl Game {
             }
             _ => {}
         }
-        // A place to visit, while the places are behind « Voyager »: the next one on the
-        // way there stays out.
-        if let Some(to) = self.quest_way()
-            && goes.len() >= TRAVEL_MENU
-            && goes.contains(&Command::Go { to })
+        // While the places are behind « Voyager », the way the quest of the moment goes
+        // stays out: the next place on the way, the garden, the village or the arena.
+        if goes.len() >= TRAVEL_MENU
+            && let Some(way) = goes.iter().find(|c| self.serves_quest(c))
+            && !out.contains(way)
         {
-            out.push(Command::Go { to });
+            out.push(way.clone());
         }
         // Several places to walk to: behind one button.
         if goes.len() >= TRAVEL_MENU {
@@ -4127,6 +4129,11 @@ impl Game {
             .filter(|n| out.contains(&Command::Talk { id: n.id }))
             .count();
         people.retain(|n| !out.contains(&Command::Talk { id: n.id }));
+        // A whole team tired: no duel to start, no button for it.
+        if self.lead().is_none() {
+            people
+                .retain(|n| !crate::story::is_duelist(n) && crate::story::arena_rank(n).is_none());
+        }
         for n in people
             .into_iter()
             .take(wanted.clamp(2, 3).saturating_sub(placed))
@@ -4180,7 +4187,64 @@ impl Game {
                 out.push(Command::UseItem { item: tea, slot });
             }
         }
+        // What does the quest of the moment goes right after the story, when the story can
+        // go on, before exploring or walking on: a player who only taps the first button
+        // explored for ever and never fished, gardened or helped anyone.
+        if let Some(at) = out.iter().position(|c| self.serves_quest(c))
+            && at > quest_at
+        {
+            let c = out.remove(at);
+            out.insert(quest_at, c);
+        }
         out
+    }
+
+    /// Whether this button does the quest of the moment (or leads to where it is done).
+    fn serves_quest(&self, command: &Command) -> bool {
+        let Some(goal) = self.quests.active().map(|q| q.def().goal) else {
+            return false;
+        };
+        match (goal, command) {
+            (Goal::Fish, Command::Fish | Command::ToQuest)
+            | (Goal::Harvest, Command::Harvest | Command::Plant { .. } | Command::ToQuest)
+            | (Goal::Harvest, Command::ToGarden)
+            | (Goal::Brew, Command::Brew { .. } | Command::ToQuest)
+            | (Goal::Evolve, Command::Evolve { .. })
+            | (Goal::Favors(_) | Goal::Duels(_), Command::Meet { .. } | Command::Bring { .. }) => {
+                true
+            }
+            (Goal::Befriend(Some(species)), Command::Seek { species: s }) => species == *s,
+            (Goal::Visit(_), Command::Go { to }) => self.quest_way() == Some(*to),
+            // The village (or the arena) to head for, and the person there; no other village
+            // while someone here waits (as on the maps, see [`Game::quest_target`]).
+            (Goal::Favors(_) | Goal::Duels(_) | Goal::Badges(_), Command::Head { to }) => {
+                if self.to_meet().is_some()
+                    || self.nearby_people().iter().any(|n| self.has_a_task(n))
+                {
+                    return false;
+                }
+                let arena = self
+                    .heading()
+                    .into_iter()
+                    .find(|s| s.index == *to)
+                    .is_some_and(|s| s.kind == crate::story::SettlementKind::Arena);
+                arena == matches!(goal, Goal::Badges(_))
+            }
+            (Goal::Favors(_) | Goal::Duels(_) | Goal::Badges(_), Command::Talk { id }) => self
+                .nearby_people()
+                .iter()
+                .find(|n| n.id == *id)
+                .is_some_and(|n| {
+                    use crate::story::{arena_rank, gives_favor, is_duelist};
+                    self.has_a_task(n)
+                        && match goal {
+                            Goal::Favors(_) => gives_favor(n),
+                            Goal::Duels(_) => is_duelist(n) || arena_rank(n).is_some(),
+                            _ => arena_rank(n).is_some(),
+                        }
+                }),
+            _ => false,
+        }
     }
 
     /// The tea that fits a hurt creature: the smallest that heals it fully, or else the
@@ -5425,11 +5489,11 @@ mod tests {
             .into_iter()
             .filter(|a| matches!(a, Command::Talk { .. }))
             .collect();
-        // Tama of the story (1), the one who challenges to a duel (4) and the one who asks
-        // a favour; then the merchant (2).
+        // The one who asks a favour first, for the quest of good neighbours; then Tama of
+        // the story (1), the one who challenges to a duel (4), the merchant (2).
         assert_eq!(
             talks,
-            [1, 4, 3, 2].map(|id| Command::Talk { id }),
+            [3, 1, 4, 2].map(|id| Command::Talk { id }),
             "{near:?}"
         );
         // Nothing more to ask: the nearest instead.
@@ -7475,6 +7539,28 @@ mod tests {
     }
 
     #[test]
+    fn one_finger_on_the_first_button_does_the_quests_too() {
+        // The quests: fishing, the garden, the tea, the favours, the duels, the badges. Each
+        // one's button comes before exploring; before, the first button explored for ever
+        // and the quests stopped at the third.
+        for seed in 0..3 {
+            let mut game = Game::new(seed);
+            for _ in 0..2500 {
+                let first = game.actions()[0].clone();
+                game.apply(first.clone()).unwrap_or_else(|e| {
+                    panic!("seed {seed}: {first:?} refused ({e:?})");
+                });
+            }
+            assert!(
+                game.quests.done >= 12,
+                "seed {seed}: {} quests, stuck on {:?}",
+                game.quests.done,
+                game.quests.active()
+            );
+        }
+    }
+
+    #[test]
     fn a_chapter_waiting_for_something_offers_it_first() {
         use crate::story::Need;
         let mut game = Game::new(3);
@@ -7806,9 +7892,10 @@ mod tests {
                     all.extend(game.refuge_actions(index));
                 }
                 let command = rng.pick(&all).unwrap().clone();
+                let result = game.apply(command.clone());
                 assert!(
-                    game.apply(command.clone()).is_ok(),
-                    "seed {seed}: {command:?} refused"
+                    result.is_ok(),
+                    "seed {seed}: {command:?} refused: {result:?}"
                 );
                 assert!(!game.team.is_empty() && game.team.len() <= TEAM_SIZE);
             }
@@ -7926,9 +8013,10 @@ mod tests {
                 let actions = game.actions();
                 assert!(!actions.is_empty());
                 let command = rng.pick(&actions).unwrap().clone();
+                let result = game.apply(command.clone());
                 assert!(
-                    game.apply(command.clone()).is_ok(),
-                    "seed {seed}: {command:?} refused"
+                    result.is_ok(),
+                    "seed {seed}: {command:?} refused: {result:?}"
                 );
             }
         }

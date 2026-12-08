@@ -868,6 +868,18 @@ explorait sans fin, et l'histoire ne dépassait pas le chapitre 2. Maintenant :
 Un test joue ainsi huit parties jusqu'au bout (`one_finger_on_the_first_button_plays_the_whole_story`).
 Sur le site comme dans Unity, ce premier bouton est toujours en vert, quel qu'il soit.
 
+**Les quêtes aussi, d'un seul doigt** : le bouton qui fait la quête du moment passe juste
+après l'histoire (quand elle peut avancer), devant « Explorer » : « 📜 Vers l'eau » puis
+« Pêcher », le potager (« 🫐 Retourner au potager » sort aussi du menu « Voyager »), le feu,
+« Chercher » l'espèce demandée, et pour les services, les duels et les badges le village
+ou l'arène à rejoindre puis la personne à qui parler (`Game::serves_quest`). Tant que
+quelqu'un attend ici, pas de « Vers » un autre village : avant, on faisait l'aller-retour
+entre Brumeval et Port-Koru sans parler à personne. Explorer reste en tête quand c'est la
+quête elle-même (apaiser, remplir le bestiaire). En 4 000 appuis sur le premier bouton,
+une partie fait maintenant 16 à 19 quêtes sur 24, dont trois badges d'arène ; avant, elle
+s'arrêtait à la troisième (la pêche). Une équipe toute fatiguée n'a plus de bouton
+« Défier » (le duel était refusé).
+
 Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
 tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
 si un message passe trop vite. Dans l'app Unity (iOS, Android), toucher le bandeau de
