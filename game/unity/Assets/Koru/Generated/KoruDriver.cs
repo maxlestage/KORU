@@ -576,7 +576,11 @@ namespace Koru
             Rect safe = Screen.safeArea;
             safe.y = Screen.height - safe.yMax;
             float scale = state.settings != null && state.settings.target_scale > 0 ? state.settings.target_scale / 125f : 1f;
-            float u = Mathf.Min(safe.width, safe.height) / 15f * scale;
+            // The unit of size: a fifteenth of the short side of a phone; a tablet gets the
+            // unit of a phone as tall. Bigger targets stop where the screen could no longer
+            // hold the game: twelve units high on a wide screen, twenty upright.
+            float u = Mathf.Min(Mathf.Min(safe.width, safe.height) / 15f, Mathf.Max(safe.width, safe.height) / 24f) * scale;
+            u = Mathf.Min(u, safe.height / (safe.width > safe.height * 1.2f ? 12f : 20f));
             Styles(u);
             float pad = u * 0.35f;
             bool left = state.settings != null && state.settings.hand == "Left";
@@ -682,15 +686,46 @@ namespace Koru
             var bigMapRect = new Rect(handRect.x, bagRect.yMax + pad * 0.5f, handRect.width, u * 1.3f);
             if (!state.in_battle && GUI.Button(bigMapRect, labels.big_map ?? "Carte", button)) { bigMapOpen = true; bigMapStale = true; }
 
+            // Wide screens (a phone on its side, a tablet): the buttons of the game get a
+            // column of their own, between the story and the joystick, from under the quest
+            // down; upright, they stack above the joystick, on the side of the hand. Nothing
+            // covers the column of the hand switch (team, settings, bag, map).
+            bool wide = safe.width > safe.height * 1.2f;
+            float colW = u * 1.8f + pad;
+            float colBottom = (state.in_battle ? bagRect : bigMapRect).yMax;
+            float bw = Mathf.Min(safe.width * (wide ? 0.3f : 0.6f), u * 9.5f);
+            float bh = u * 1.5f;
+            float gap = pad * 0.5f;
+            // The joystick in the corner of the hand, the view buttons beside it: two by two
+            // when the column of the buttons leaves room (bigger buttons, easier to hit),
+            // else one above the other.
+            float size = u * 4.2f;
+            var stickArea = new Rect(left ? safe.x + pad : safe.xMax - pad - size, safe.yMax - pad - size, size, size);
+            // On a wide screen too short for both, the joystick moves in beside the column.
+            bool shifted = wide && colBottom + pad > stickArea.y;
+            if (shifted) stickArea.x += left ? colW : -colW;
+            float stacked = (size - pad * 1.5f) / 4f;
+            float grid = Mathf.Min((size - pad * 0.5f) / 2f, (bw - size - pad * 1.5f) / 2f);
+            bool square = grid >= stacked;
+            float cs = square ? grid : stacked;
+            float block = size + pad + (square ? cs * 2f + gap : cs) + (shifted ? colW : 0f);
+            float bx = left ? safe.x + pad : safe.xMax - pad - bw;
+            if (wide) bx = left ? safe.x + pad + block + pad : safe.xMax - pad - block - pad - bw;
+            // The story (place, wild creature, last lines): beside the column of the hand
+            // switch; on a wide screen, on the other side of the buttons.
+            float fx = wide ? (left ? bx + bw + pad : safe.x + pad) : (left ? safe.x + pad + colW : safe.x + pad);
+            float fw = wide ? (left ? safe.xMax - pad - fx : bx - pad - fx) : safe.width - pad * 2 - colW;
+
             float y = top.yMax + pad;
-            GUI.Label(new Rect(safe.x + pad * 2, y, safe.width - pad * 4, u * 0.8f), state.zone_name + " · " + state.place_name + (state.raining ? " · " + labels.raining : "") + (state.rainbow ? " · " + labels.rainbow : ""), small);
+            GUI.Label(new Rect(fx + pad, y, fw - pad * 2, u * 0.8f), state.zone_name + " · " + state.place_name + (state.raining ? " · " + labels.raining : "") + (state.rainbow ? " · " + labels.rainbow : ""), small);
             y += u * 0.8f;
 
             // The wild creature of a battle, under the quest.
             if (state.in_battle && state.battle != null && !string.IsNullOrEmpty(state.battle.key))
             {
                 var b = state.battle;
-                var r = new Rect(safe.xMax - pad - u * 7.2f, y, u * 7.2f, u * 2.4f);
+                float foeW = Mathf.Min(u * 7.2f, fw);
+                var r = new Rect(fx + fw - foeW, y, foeW, u * 2.4f);
                 GUI.Box(r, GUIContent.none, panel);
                 Portrait(new Rect(r.x + pad, r.y + pad, u * 1.6f, u * 1.6f), b.key, 0);
                 GUI.Label(new Rect(r.x + u * 2.1f, r.y + pad * 0.5f, r.width - u * 2.4f, u * 0.8f), b.name + "  " + b.level + "  · " + b.sex_name, title);
@@ -703,10 +738,53 @@ namespace Koru
                 y = r.yMax + pad;
             }
 
+            // The last lines of the story, as many as leave room for the first creature of
+            // the team below (one at least).
+            bool reading = state.settings != null && state.settings.read_aloud;
+            bool scanning = state.settings != null && state.settings.scan;
+            Rect again = new Rect(0, 0, 0, 0);
+            if (log.Count > 0)
+            {
+                float teamTop = (scanning && !wide ? safe.yMax - pad * 2 - u * 2.4f : safe.yMax - pad) - u * 1.95f;
+                float under = pad * 0.5f + (reading ? u * 1.2f + pad : 0f);
+                int lines = Mathf.Clamp(Mathf.FloorToInt((teamTop - pad - under - y - u * 0.5f) / (u * 0.75f)), 1, log.Count);
+                int skip = log.Count - lines;
+                var r = new Rect(fx, y, fw, u * (0.75f * lines + 0.5f));
+                GUI.Box(r, GUIContent.none, panel);
+                for (int i = 0; i < lines; i++)
+                {
+                    string line = log[skip + i];
+                    // The last line appears at the speed the player chose.
+                    if (i == lines - 1 && state.text_delay_ms > 0)
+                    {
+                        int shown = Mathf.FloorToInt((Time.time - lineStart) * 1000f / state.text_delay_ms);
+                        if (shown < line.Length) line = line.Substring(0, Mathf.Max(0, shown));
+                    }
+                    GUI.Label(new Rect(r.x + pad * 1.5f, r.y + pad * 0.7f + i * u * 0.75f, r.width - pad * 3, u * 0.8f), line, i == lines - 1 ? text : small);
+                }
+                y = r.yMax + pad * 0.5f;
+                // "Read aloud": hear the last sentences again, on the side of the hand.
+                if (reading)
+                {
+                    float aw = Mathf.Min(u * 5f, r.width);
+                    again = new Rect(left ? r.x : r.xMax - aw, y, aw, u * 1.2f);
+                    y = again.yMax + pad;
+                }
+            }
+
+            // Bottom: the buttons of the game, from the bottom up, only where they leave the
+            // story and the column of the hand switch uncovered. Scanning, one big button
+            // along the bottom chooses; walking, "auto walk" comes first.
+            bool walking = !state.in_battle && !scanning;
+            float low = scanning ? safe.yMax - pad * 2 - u * 2.4f : walking && !wide ? stickArea.y - pad : safe.yMax - pad;
+            float actionsLow = walking ? low - bh - gap : low;
+            float high = wide ? top.yMax + pad : Mathf.Max(colBottom, y) + pad;
+            int fit = Mathf.Clamp(Mathf.FloorToInt((actionsLow - high + gap) / (bh + gap)), 2, 6);
+
             var actions = state.actions ?? new KoruActionDto[0];
-            // Six buttons fit; with more, five per page and "more actions" turns the page,
-            // so every command of the game stays within reach.
-            int perPage = actions.Length > 6 ? 5 : 6;
+            // As many buttons as fit (six at most); with more, one less per page and "more
+            // actions" turns the page, so every command of the game stays within reach.
+            int perPage = actions.Length > fit ? fit - 1 : fit;
             int pages = Mathf.Max(1, (actions.Length + perPage - 1) / perPage);
             if (page >= pages) page = 0;
             int first = page * perPage;
@@ -714,51 +792,21 @@ namespace Koru
             bool paged = pages > 1;
             string more = labels.more_actions + " (" + (page + 1) + "/" + pages + ")";
             int buttons = shownHere + (paged ? 1 : 0);
-            bool reading = state.settings != null && state.settings.read_aloud;
             // While scanning, "listen again" lights up after the buttons of the game.
             int lit = Lit(buttons + (reading ? 1 : 0));
-
-            // The last lines of the story.
-            if (log.Count > 0)
-            {
-                var r = new Rect(safe.x + pad, y, safe.width - pad * 2, u * (0.75f * log.Count + 0.5f));
-                GUI.Box(r, GUIContent.none, panel);
-                for (int i = 0; i < log.Count; i++)
-                {
-                    string line = log[i];
-                    // The last line appears at the speed the player chose.
-                    if (i == log.Count - 1 && state.text_delay_ms > 0)
-                    {
-                        int shown = Mathf.FloorToInt((Time.time - lineStart) * 1000f / state.text_delay_ms);
-                        if (shown < line.Length) line = line.Substring(0, Mathf.Max(0, shown));
-                    }
-                    GUI.Label(new Rect(r.x + pad * 1.5f, r.y + pad * 0.7f + i * u * 0.75f, r.width - pad * 3, u * 0.8f), line, i == log.Count - 1 ? text : small);
-                }
-                y = r.yMax + pad * 0.5f;
-                // "Read aloud": hear the last sentences again.
-                if (reading)
-                {
-                    // On the side of the hand that plays.
-                    var again = new Rect(left ? r.x : r.xMax - u * 5f, y, u * 5f, u * 1.2f);
-                    if (GUI.Button(again, labels.listen_again, lit == buttons ? main : button)) KoruVoice.Say(lastSpeech);
-                    y = again.yMax + pad;
-                }
-            }
+            if (again.width > 0 && GUI.Button(again, labels.listen_again, lit == buttons ? main : button)) KoruVoice.Say(lastSpeech);
 
             // The little map, under the buttons at the top, on the side of the hand; not in a
             // battle, nor where the buttons at the bottom would cover it.
             if (!state.in_battle && lit < 0)
             {
                 float ms = u * 4f;
-                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, bigMapRect.yMax + pad), ms, ms);
-                if (mr.yMax < safe.yMax - u * 10f) Minimap(mr);
+                var mr = new Rect(left ? safe.x + pad : safe.xMax - pad - ms, Mathf.Max(y, colBottom + pad), ms, ms);
+                float below = wide ? stickArea.y : actionsLow - fit * (bh + gap) + gap;
+                if (mr.yMax + pad <= below) Minimap(mr);
             }
 
-            // Bottom: the buttons on the side of the hand that plays, the team on the other.
-            float bw = Mathf.Min(safe.width * 0.6f, u * 9.5f);
-            float bh = u * 1.5f;
-            float bx = left ? safe.x + pad : safe.xMax - pad - bw;
-            float by = safe.yMax - pad - bh;
+            float by = actionsLow - bh;
             // Scanning with "read aloud": the voice names each button as it lights up.
             if (lit >= 0 && reading && (lit != announcedLit || scanStart != announcedRound)
                 && KoruVoice.Announce(lit < shownHere ? actions[first + lit].spoken + Bearing(actions[first + lit], ", ") : lit < buttons ? more : labels.listen_again, state.speech_lang, state.speech_rate))
@@ -766,23 +814,14 @@ namespace Koru
                 announcedLit = lit;
                 announcedRound = scanStart;
             }
-            // Free movement: a joystick under the buttons, on the side of the hand that plays.
+            // Free movement: a joystick in the corner of the hand that plays.
             if (!state.in_battle && lit < 0)
             {
-                float size = u * 4.2f;
-                var area = new Rect(left ? safe.x + pad : safe.xMax - pad - size, safe.yMax - pad - size, size, size);
-                Stick(area);
-                by = area.y - pad - bh;
+                Stick(stickArea);
                 // The view, beside the joystick, for one hand: turn it, bring it closer or
-                // further. Two by two when the column of the buttons leaves room (bigger
-                // buttons, easier to hit), else one above the other.
-                float stacked = (size - pad * 1.5f) / 4f;
-                float grid = Mathf.Min((size - pad * 0.5f) / 2f, (bw - size - pad * 1.5f) / 2f);
-                bool square = grid >= stacked;
-                float cs = square ? grid : stacked;
-                float gap = pad * 0.5f;
+                // further.
                 // The column next to the joystick, and the one further out (two by two).
-                float near = left ? area.xMax + pad : area.x - pad - cs;
+                float near = left ? stickArea.xMax + pad : stickArea.x - pad - cs;
                 float far = left ? near + cs + gap : near - cs - gap;
                 var views = new[] { "<", ">", "+", "-" };
                 var tips = new[] { labels.camera_left, labels.camera_right, labels.camera_closer, labels.camera_further };
@@ -790,7 +829,7 @@ namespace Koru
                 {
                     // Two by two: turn on the first row, zoom on the second, left to right.
                     float vx = !square ? near : ((v % 2 == 0) == left ? near : far);
-                    float vy = square ? area.yMax - (2 - v / 2) * (cs + gap) + gap : area.y + v * (cs + gap);
+                    float vy = square ? stickArea.yMax - (2 - v / 2) * (cs + gap) + gap : stickArea.y + v * (cs + gap);
                     var vr = new Rect(vx, vy, cs, cs);
                     if (!GUI.Button(vr, new GUIContent(views[v], tips[v]), button)) continue;
                     if (v == 0) scene.Orbit(-45f);
@@ -799,14 +838,14 @@ namespace Koru
                 }
                 // Walking on its own, without holding the joystick: one hand is free, the
                 // view buttons steer, the joystick takes over while touched.
-                var cruise = new Rect(bx, by, bw, bh);
+                var cruise = new Rect(bx, low - bh, bw, bh);
                 if (GUI.Button(cruise, (cruising ? ">> " : "") + labels.auto_walk, cruising ? main : button))
                 {
                     cruising = !cruising;
                     nextStep = 0f;
                 }
-                by = cruise.y - pad * 0.5f - bh;
             }
+            float ty = safe.yMax - pad;
             if (lit >= 0)
             {
                 // Switches: a switch interface types Space or Enter. Enter chooses the lit
@@ -832,6 +871,8 @@ namespace Koru
                 }
                 // Scanning: one big button along the bottom chooses the lit one.
                 var choose = new Rect(safe.x + pad, safe.yMax - pad - u * 2.4f, safe.width - pad * 2, u * 2.4f);
+                // On a wide screen, under the buttons and on the side of the hand only.
+                if (wide) choose = left ? new Rect(choose.x, choose.y, bx + bw - choose.x, choose.height) : new Rect(bx, choose.y, safe.xMax - pad - bx, choose.height);
                 // Step by step: "Next" beside "Choose" (on the side away from the hand), two
                 // big buttons for two switches, nothing to do in time.
                 if (state.settings.scan_ms == 0)
@@ -862,7 +903,7 @@ namespace Koru
                     KoruVoice.Say(lastSpeech);
                 }
                 HoldFill(choose);
-                by = choose.y - pad - bh;
+                if (!wide) ty = choose.y - pad;
             }
             if (paged)
             {
@@ -889,14 +930,15 @@ namespace Koru
                 HoldFill(at);
                 by -= bh + pad * 0.5f;
             }
-            float tw = safe.width - bw - pad * 3;
+            // The team on the other side, from the bottom up, as far as the story.
             float tx = left ? bx + bw + pad : safe.x + pad;
-            float ty = safe.yMax - pad;
+            float tw = left ? safe.xMax - pad - tx : bx - pad - tx;
             var team = state.team ?? new KoruCreatureDto[0];
             for (int i = 0; i < team.Length; i++)
             {
                 var c = team[i];
                 ty -= u * 1.95f;
+                if (i > 0 && ty < y + pad) break;
                 var r = new Rect(tx, ty, tw, u * 1.8f);
                 GUI.Box(r, GUIContent.none, panel);
                 Portrait(new Rect(r.x + pad * 0.5f, r.y + pad * 0.4f, u * 1.2f, u * 1.2f), c.key, c.stage);

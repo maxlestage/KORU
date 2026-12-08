@@ -504,6 +504,17 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   Dans Unity, les quatre boutons de vue passent en grille de 2 × 2 à côté du joystick
   quand la colonne des boutons le permet : environ 52 points de côté au lieu de 24 à la
   taille par défaut (une colonne, plus grande, aux tailles fortes).
+  L'écran de Unity ne se chevauche plus nulle part : le récit (lieu, créature sauvage,
+  dernières lignes) laisse libre la colonne du bouton de main (équipe, réglages, sac,
+  carte), les boutons du jeu s'empilent seulement jusqu'à elle (autant par page que la
+  place le permet, six au plus, puis « Plus d'actions »), l'équipe s'arrête sous le récit et
+  le récit garde autant de lignes qu'il en tient (une au moins). Téléphone couché ou
+  tablette en largeur, les boutons du jeu ont leur colonne entre le récit et le joystick, du
+  haut jusqu'en bas, et le grand bouton du défilement ne couvre que ce côté-là. Une
+  tablette reçoit l'unité de taille d'un téléphone aussi haut, et les tailles fortes
+  s'arrêtent là où l'écran ne tiendrait plus le jeu (12 unités de haut couché, 20 debout).
+  Vérifié par le calcul sur huit écrans (téléphones 16:9 et 19,5:9, tablettes, pliable),
+  dans les deux sens, les deux mains, en marche, en combat et en défilement.
 - **Une langue soignée, même sur un petit écran** : les objets ont leur article (« Tu achètes
   une baie douce », “You buy a sweet berry”, «Compras una baya dulce» ; `text::one_item`), et
   en français l'espace avant « : », « ! », « ? », « ; » et à l'intérieur des guillemets est
