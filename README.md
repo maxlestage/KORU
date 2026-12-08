@@ -376,7 +376,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   Elle tourne avec la caméra (ce qu'on regarde est en haut) et se cache pendant un combat. Le
   même dessin, fait en Rust ([`map.rs`](game/view/src/map.rs)), sert au site et à Unity :
   Unity le reçoit en image (`koru_game_map_image`), sous les boutons du haut, du côté de
-  la main qui joue, redessinée quand la partie change ou que la caméra tourne.
+  la main qui joue, redessinée quand la partie change ou que la caméra tourne. **Téléphone à l'horizontale** : la scène est basse, donc le sac et la grande carte passent à côté de la petite carte, en haut, au lieu d'en dessous, où la grande carte tombait sur le joystick (de même pour la main gauche).
 - **Toucher la carte pour y aller** : un doigt sur un endroit de la petite carte et le
   personnage y marche tout seul (un anneau le montre sur la carte, des étincelles au
   sol), à une main, sans tenir le joystick. Il s'arrête en arrivant, quand le joystick
