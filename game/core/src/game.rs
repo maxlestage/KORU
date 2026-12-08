@@ -3917,10 +3917,13 @@ impl Game {
             }
             // The rival's creatures are his friends: no reaching out to them.
             if battle.rival.is_none() {
-                out.push(Command::Befriend { item: None });
+                // The creature resting: the hand held out until it comes, in one tap, first
+                // (the same as tapping again and again, no berry spent); one hand at a time
+                // just after.
                 if battle.resting {
                     out.push(Command::BefriendOn);
                 }
+                out.push(Command::Befriend { item: None });
                 for berry in ItemId::ALL
                     .into_iter()
                     .filter(|i| i.is_berry() && self.count(*i) > 0)
@@ -7432,12 +7435,10 @@ mod tests {
         });
         game.add_item(ItemId::SweetBerry, 2);
         let berries = game.count(ItemId::SweetBerry);
+        // First, under the thumb; one reach at a time just after.
         let actions = game.actions();
-        let at = actions
-            .iter()
-            .position(|c| *c == Command::BefriendOn)
-            .unwrap();
-        assert_eq!(actions[at - 1], Command::Befriend { item: None });
+        assert_eq!(actions[0], Command::BefriendOn);
+        assert_eq!(actions[1], Command::Befriend { item: None });
         let team = game.team.len();
         let events = game.apply(Command::BefriendOn).unwrap();
         assert!(

@@ -545,7 +545,12 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **« 🤝 Jusqu'à l'amitié »** : une fois la créature sauvage au repos (elle n'agit plus), un
   appui lui tend la main autant de fois qu'il faut, sans dépenser de baie, jusqu'à ce
   qu'elle rejoigne l'équipe (`Command::BefriendOn`). Rencontrer, « Jusqu'au bout »,
-  « Jusqu'à l'amitié » : un nouvel ami en trois appuis.
+  « Jusqu'à l'amitié » : un nouvel ami en trois appuis. Dès que la créature se repose, ce
+  bouton passe en premier, sous le pouce, devant « Tendre la main » (une main à la fois,
+  juste après) : en n'appuyant que sur le premier bouton, il faut 4 appuis par nouvel ami
+  au lieu de 6, et une partie en fait 55 % de plus pour le même nombre d'appuis.
+  « Jusqu'au bout » reste en deuxième : dans un combat difficile, on garde la main pour
+  soigner ou changer de créature.
 - **Une seule image par bouton** sur le site : quand le texte d'une action commence par son
   propre emoji (« ⚔ Défier Sacha », « 🪙 Boutique de Morgan », « 🤝 Jusqu'à l'amitié »),
   l'emoji prend la place de l'icône dessinée au lieu de s'y ajouter (`lead_emoji`).
