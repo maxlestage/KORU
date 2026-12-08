@@ -450,7 +450,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Se reposer en ville, au village et à l'arène** : plus besoin de revenir au campement
   quand on est loin. Le bouton « Se reposer » n'y apparaît que si une créature de
   l'équipe est blessée, pour ne pas ajouter un bouton pour rien en traversant un village
-  (`Game::can_rest`).
+  (`Game::can_rest`). Au campement aussi : la partie ne commence plus sur un « Se reposer »
+  qui ne fait rien. Le premier bouton est celui qui fait avancer : la personne de l'histoire,
+  quand elle est à portée, passe devant tout le reste (là où « Suivre » serait), et elle
+  n'est pas comptée deux fois avec les autres gens proches.
 - **Aller se reposer en un appui** : quand une créature de l'équipe a moins de la moitié de
   son énergie et qu'on ne peut pas se reposer sur place, « 🛏 Se reposer · L'arène du Feu
   (60 m) » mène au campement, au village, à la ville ou à l'arène le plus proche et y
