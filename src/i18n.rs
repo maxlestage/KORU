@@ -134,7 +134,7 @@ pub struct Texts {
     pub access_eyebrow: S,
     pub access_title: S,
     pub access_lead: S,
-    pub access: [(S, S); 23],
+    pub access: [(S, S); 24],
     pub access_more: S,
     pub hand_left: S,
     pub hand_right: S,
@@ -425,11 +425,15 @@ pub static FR: Texts = Texts {
         ),
         (
             "Tout s'écoute",
-            "Avec «\u{a0}Lire à voix haute\u{a0}», un bouton «\u{a0}Écouter\u{a0}» lit ce qu'il faut faire, où en est le combat, chaque créature, chaque espèce et chaque objet du sac.",
+            "Avec «\u{a0}Lire à voix haute\u{a0}», un bouton «\u{a0}Écouter\u{a0}» lit ce qu'il faut faire, où en est le combat, chaque créature, chaque espèce, chaque objet du sac et chaque réglage.",
         ),
         (
             "La quête à un appui",
             "Un bouton «\u{a0}📜\u{a0}» mène là où la quête se fait (l'eau, le potager, le feu, l'espèce à trouver), le prochain lieu du chemin reste visible, et ce qu'un service attend s'achète sans ouvrir la boutique.",
+        ),
+        (
+            "Les réglages à portée de main",
+            "Un bouton «\u{a0}Réglages\u{a0}» au-dessus du jeu y mène d'un appui, «\u{a0}Retour au jeu\u{a0}» ramène au monde, et le bestiaire se montre 24 espèces à la fois\u{a0}: plus de long défilement d'une main.",
         ),
     ],
     access_more: "Lire la déclaration d'accessibilité du site",
@@ -627,7 +631,7 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Le prototype jouable",
-                "Le jeu a ses réglages d'accessibilité, rangés en quatre sections titrées\u{a0}: main qui joue, balayage au contacteur (automatique ou pas à pas, à l'écran ou avec un contacteur branché qui tape Espace ou Entrée, et ses réglages toujours à portée), boutons agrandis jusqu'à 200\u{a0}%, appuis répétés ignorés, appui à tenir un instant, joystick stable ou sur 8 directions pour une main qui tremble, lecture à voix haute, rappel de pause, contraste élevé et repère vif sur le bord oublié de l'écran. Une vente, un achat ou un combat quitté par erreur s'annule d'un appui, et la partie s'enregistre toute seule.",
+                "Le jeu a ses réglages d'accessibilité, rangés en quatre sections titrées\u{a0}: main qui joue, balayage au contacteur (automatique ou pas à pas, à l'écran ou avec un contacteur branché qui tape Espace ou Entrée, et ses réglages toujours à portée), boutons agrandis jusqu'à 200\u{a0}%, appuis répétés ignorés, appui à tenir un instant, joystick stable ou sur 8 directions pour une main qui tremble, lecture à voix haute, rappel de pause, contraste élevé et repère vif sur le bord oublié de l'écran. Une vente, un achat ou un combat quitté par erreur s'annule d'un appui, et la partie s'enregistre toute seule. Un bouton «\u{a0}Réglages\u{a0}» au-dessus du jeu mène à ces réglages d'un appui, et chacun peut se faire lire à voix haute.",
             ),
             (
                 "Nous signaler un problème",
@@ -918,11 +922,15 @@ pub static EN: Texts = Texts {
         ),
         (
             "Everything can be heard",
-            "With \"Read aloud\", a \"Listen\" button reads what to do next, how the battle stands, each creature, each species and each thing in the bag.",
+            "With \"Read aloud\", a \"Listen\" button reads what to do next, how the battle stands, each creature, each species, each thing in the bag and each setting.",
         ),
         (
             "The quest one tap away",
             "A \"📜\" button leads where the quest is done (the water, the garden, the fire, the species to find), the next place on the way stays in sight, and what a favour needs can be bought without opening the shop.",
+        ),
+        (
+            "Settings within reach",
+            "A \"Settings\" button above the game leads there in one tap, \"Back to the game\" returns to the world, and the bestiary shows 24 species at a time: no long one-handed scrolling.",
         ),
     ],
     access_more: "Read the website's accessibility statement",
@@ -1105,7 +1113,7 @@ pub static EN: Texts = Texts {
             ),
             (
                 "The playable prototype",
-                "The game has its own accessibility settings, sorted into four titled sections: playing hand, switch scanning (automatic or step by step, on screen or with a plugged-in switch that types Space or Enter, its settings always within reach), buttons enlarged up to 200%, repeated taps ignored, hold-to-play buttons, a steady or eight-direction joystick for a hand that trembles, read aloud, break reminder, high contrast and a bright marker on the overlooked edge of the screen. A sale, a purchase or a battle left by mistake is undone in one tap, and the game saves itself.",
+                "The game has its own accessibility settings, sorted into four titled sections: playing hand, switch scanning (automatic or step by step, on screen or with a plugged-in switch that types Space or Enter, its settings always within reach), buttons enlarged up to 200%, repeated taps ignored, hold-to-play buttons, a steady or eight-direction joystick for a hand that trembles, read aloud, break reminder, high contrast and a bright marker on the overlooked edge of the screen. A sale, a purchase or a battle left by mistake is undone in one tap, and the game saves itself. A \"Settings\" button above the game leads to these settings in one tap, and each can be read aloud.",
             ),
             (
                 "Report a problem",
@@ -1396,11 +1404,15 @@ pub static ES: Texts = Texts {
         ),
         (
             "Todo se puede escuchar",
-            "Con «\u{a0}Leer en voz alta\u{a0}», un botón «\u{a0}Escuchar\u{a0}» lee lo que hay que hacer, cómo va el combate, cada criatura, cada especie y cada cosa de la bolsa.",
+            "Con «\u{a0}Leer en voz alta\u{a0}», un botón «\u{a0}Escuchar\u{a0}» lee lo que hay que hacer, cómo va el combate, cada criatura, cada especie, cada cosa de la bolsa y cada ajuste.",
         ),
         (
             "La misión a un toque",
             "Un botón «\u{a0}📜\u{a0}» lleva adonde se hace la misión (el agua, el huerto, el fuego, la especie que buscar), el siguiente lugar del camino sigue a la vista y lo que pide un favor se compra sin abrir la tienda.",
+        ),
+        (
+            "Los ajustes al alcance",
+            "Un botón «\u{a0}Ajustes\u{a0}» encima del juego lleva a ellos de un toque, «\u{a0}Volver al juego\u{a0}» regresa al mundo, y el bestiario muestra 24 especies a la vez: nada de largos desplazamientos con una mano.",
         ),
     ],
     access_more: "Leer la declaración de accesibilidad del sitio",
@@ -1598,7 +1610,7 @@ pub static ES: Texts = Texts {
             ),
             (
                 "El prototipo jugable",
-                "El juego tiene sus propios ajustes de accesibilidad, ordenados en cuatro secciones con título: mano que juega, barrido con pulsador (automático o paso a paso, en pantalla o con un pulsador conectado que teclea Espacio o Intro, y sus ajustes siempre a mano), botones ampliados hasta el 200\u{a0}%, toques repetidos ignorados, botones que se mantienen un momento, joystick estable o de 8 direcciones para una mano que tiembla, lectura en voz alta, aviso de pausa, alto contraste y una marca viva en el borde olvidado de la pantalla. Una venta, una compra o un combate dejado por error se deshace en un toque, y la partida se guarda sola.",
+                "El juego tiene sus propios ajustes de accesibilidad, ordenados en cuatro secciones con título: mano que juega, barrido con pulsador (automático o paso a paso, en pantalla o con un pulsador conectado que teclea Espacio o Intro, y sus ajustes siempre a mano), botones ampliados hasta el 200\u{a0}%, toques repetidos ignorados, botones que se mantienen un momento, joystick estable o de 8 direcciones para una mano que tiembla, lectura en voz alta, aviso de pausa, alto contraste y una marca viva en el borde olvidado de la pantalla. Una venta, una compra o un combate dejado por error se deshace en un toque, y la partida se guarda sola. Un botón «\u{a0}Ajustes\u{a0}» encima del juego lleva a estos ajustes de un toque, y cada uno puede leerse en voz alta.",
             ),
             (
                 "Informar de un problema",
