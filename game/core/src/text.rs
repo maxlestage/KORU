@@ -2122,6 +2122,16 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         )
         .into(),
         // Only a quest puts it among the buttons: it names the species asked for.
+        // For the story: any creature of water does.
+        Command::Seek { .. } if game.story_need_action().as_ref() == Some(command) => pick(
+            lang,
+            [
+                "📖 Chercher une créature d'eau",
+                "📖 Look for a water creature",
+                "📖 Buscar una criatura de agua",
+            ],
+        )
+        .into(),
         Command::Seek { species: s } => format!(
             "📜 {} {}",
             pick(lang, ["Chercher", "Look for", "Buscar a"]),

@@ -849,7 +849,24 @@ au même endroit de l'histoire (`Story::upgraded`).
 **Jouer d'une main** : quand la prochaine personne de l'histoire est loin, le bouton
 **« ➜ Vers Tama (150 m) »** (`Command::Follow`) fait marcher vers elle, 80 m par touche,
 sans joystick, et s'arrête juste devant ; si un chapitre demande d'abord de voir un lieu
-(le lac), il mène au lieu.
+(le lac), il mène au lieu, et jusque dedans (avant, il s'arrêtait au bord, dans la
+grotte voisine : le lac n'était jamais vu et le bouton disparaissait).
+
+**Toute l'histoire d'un seul doigt** : appuyer seulement sur le premier bouton (celui sous
+le pouce, le premier allumé au balayage) fait jouer les onze chapitres, en 500 appuis
+environ, sans perdre encore et encore. Avant, « Explorer » passait toujours devant : on
+explorait sans fin, et l'histoire ne dépassait pas le chapitre 2. Maintenant :
+- quand le chapitre peut avancer tout de suite, son bouton passe devant « Explorer » ;
+- quand il attend quelque chose qu'un appui donne, ce bouton-là passe devant : « 📖 Chercher
+  une créature d'eau » pour Tama (mène là où vit la première, la rivière), « En tête » pour
+  une créature qui a déjà le niveau demandé par Rongo, « Faire évoluer » pour le Gardien
+  (`Game::story_need_action`) ;
+- le duel avec Kaï passe devant une fois la créature de tête à trois niveaux au plus de sa
+  plus forte ; avant, explorer l'entraîne d'abord (sans ça, on pouvait perdre trente fois
+  de suite contre lui). Il reste proposé juste en dessous.
+
+Un test joue ainsi huit parties jusqu'au bout (`one_finger_on_the_first_button_plays_the_whole_story`).
+Sur le site comme dans Unity, ce premier bouton est toujours en vert, quel qu'il soit.
 
 Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
 tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu

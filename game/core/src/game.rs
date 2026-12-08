@@ -1701,6 +1701,53 @@ impl Game {
         }
     }
 
+    /// What the chapter waits for, when one tap brings it: a creature with the level asked
+    /// goes in front; the creature that can evolve evolves; no creature of water yet, the
+    /// way to where the first one lives.
+    pub(crate) fn story_need_action(&self) -> Option<Command> {
+        use crate::story::Need;
+        let need = self.story.current()?.need;
+        match need {
+            // The level asked of the creature in front: another one has it already.
+            Need::LeadLevel(level) => (1..self.team.len())
+                .filter(|slot| self.team[*slot].level >= u16::from(level))
+                .max_by_key(|slot| (!self.team[*slot].is_tired(), self.team[*slot].level))
+                .map(|from| Command::Reorder { from, to: 0 }),
+            Need::Evolved => (0..self.team.len())
+                .find(|slot| self.team[*slot].can_evolve())
+                .map(|slot| Command::Evolve { slot }),
+            Need::WaterFriend if self.lead().is_some() => SpeciesId::ALL
+                .into_iter()
+                .find(|s| {
+                    let d = s.def();
+                    d.element == crate::data::Element::Water
+                        && d.second.is_none()
+                        && d.rarity == crate::data::Rarity::Common
+                })
+                .filter(|s| !lives_at(*s, self.position))
+                .map(|species| Command::Seek { species }),
+            _ => None,
+        }
+    }
+
+    /// The story's button: the story is far, one tap walks towards it; its person right
+    /// here, talking to them, as the banner says.
+    fn story_action(&self) -> Option<Command> {
+        let (target, speaker) = self.story_target()?;
+        // A place to see: the way there until the player is in it (stopping near its
+        // middle left it unseen, and the story without a button).
+        let Some(sp) = speaker else {
+            return Some(Command::Follow);
+        };
+        if world::distance(self.position, target) > world::REACH {
+            return Some(Command::Follow);
+        }
+        self.nearby_people()
+            .into_iter()
+            .find(|n| matches!(n.role, crate::story::Role::Story(s) if s == sp))
+            .map(|n| Command::Talk { id: n.id })
+    }
+
     /// Where the story leads now: the person to see (or the place a chapter asks to visit
     /// first), and who it is. None once the story is over.
     pub fn story_target(&self) -> Option<(Point, Option<crate::story::Speaker>)> {
@@ -2603,12 +2650,14 @@ impl Game {
             }
             Command::Approach { id } => self.meet(id, events)?,
             Command::Follow => {
-                let Some((target, _)) = self.story_target() else {
+                let Some((target, speaker)) = self.story_target() else {
                     return Err(GameError::NotNow);
                 };
-                // Stop a few steps before the person, at most one stretch at a time.
+                // Stop a few steps before the person, at most one stretch at a time; a
+                // place, right in it.
+                let stop = if speaker.is_some() { FOLLOW_STOP } else { 0 };
                 let d = world::distance(self.position, target);
-                if d <= FOLLOW_STOP {
+                if d <= stop {
                     return Err(GameError::NotNow);
                 }
                 // Riding, the stretches are longer.
@@ -2617,8 +2666,8 @@ impl Game {
                 } else {
                     STEP
                 };
-                let to = if d - FOLLOW_STOP <= step {
-                    self.before(target, FOLLOW_STOP)
+                let to = if d - stop <= step {
+                    self.before(target, stop)
                 } else {
                     let [x, z] = self.position;
                     [
@@ -3939,13 +3988,38 @@ impl Game {
             out.push(Command::Around { open: false });
             return out;
         }
-        let here = place(self.place);
+        // The story, when it can go on now: before exploring, or a player who only taps the
+        // first button explores for ever and never meets the next person of the story.
+        let story = self.story_action();
+        let ready = self.story.current().is_some_and(|ch| {
+            use crate::story::Need;
+            match ch.need {
+                Need::Visited(_) => true,
+                // Kaï, once the creature in front is at most three levels below his
+                // strongest: before, exploring first trains it (his duel stays just below;
+                // without this, a player could lose to him thirty times in a row).
+                Need::Rival(n) => self.lead().is_some_and(|lead| {
+                    let c = &self.team[lead];
+                    let his = crate::story::rival_team(n, c.element())
+                        .iter()
+                        .map(|r| r.level)
+                        .max()
+                        .unwrap_or(0);
+                    c.level + 3 >= his
+                }),
+                need => self.need_met(need),
+            }
+        });
+        if ready {
+            out.extend(story.clone());
+        } else {
+            out.extend(self.story_need_action());
+        }
         if (!self.nearby_wilds().is_empty() || !self.nearby_loot().is_empty())
             && self.lead().is_some()
         {
             out.push(Command::Explore);
         }
-        let _ = here;
         // Resting, only when it gives energy back: at a camp too, no button for nothing
         // (the first button under the thumb, at the start, did nothing).
         if self.can_rest() && self.team.iter().any(|c| c.hp < c.max_hp()) {
@@ -3953,19 +4027,8 @@ impl Game {
         } else if self.shelter().is_some() {
             out.push(Command::Shelter);
         }
-        // The story is far: one tap walks towards it. Its person right here: talking to
-        // them comes first, as the banner says.
-        if let Some((target, speaker)) = self.story_target() {
-            if world::distance(self.position, target) > world::REACH {
-                out.push(Command::Follow);
-            } else if let Some(sp) = speaker
-                && let Some(n) = self
-                    .nearby_people()
-                    .into_iter()
-                    .find(|n| matches!(n.role, crate::story::Role::Story(s) if s == sp))
-            {
-                out.push(Command::Talk { id: n.id });
-            }
+        if !ready {
+            out.extend(story);
         }
         // The quest of the moment is done somewhere else: one tap leads there.
         if self.quest_spot().is_some() {
@@ -3980,7 +4043,9 @@ impl Game {
         match self.quests.active().map(|q| q.def().goal) {
             // A species to befriend: look for it where it lives.
             Some(Goal::Befriend(Some(species)))
-                if self.lead().is_some() && !lives_at(species, self.position) =>
+                if self.lead().is_some()
+                    && !lives_at(species, self.position)
+                    && !out.contains(&Command::Seek { species }) =>
             {
                 out.push(Command::Seek { species });
             }
@@ -7379,6 +7444,80 @@ mod tests {
         });
         assert!(tired || game.battle.as_ref().is_none_or(|b| b.resting));
         assert!(!game.actions().contains(&Command::FightOn) || tired);
+    }
+
+    #[test]
+    fn one_finger_on_the_first_button_plays_the_whole_story() {
+        // The first button, the one under the thumb and lit first while scanning: tapping
+        // only it goes through all the chapters, without losing again and again.
+        for seed in 0..8 {
+            let mut game = Game::new(seed);
+            let mut lost = 0;
+            for _ in 0..1500 {
+                if game.story.done() {
+                    break;
+                }
+                let first = game.actions()[0].clone();
+                let events = game.apply(first.clone()).unwrap_or_else(|e| {
+                    panic!("seed {seed}: {first:?} refused ({e:?})");
+                });
+                if events.contains(&Event::AllTired) {
+                    lost += 1;
+                }
+            }
+            assert!(
+                game.story.done(),
+                "seed {seed}: stuck in chapter {}",
+                game.story.chapter
+            );
+            assert!(lost <= 8, "seed {seed}: {lost} battles lost");
+        }
+    }
+
+    #[test]
+    fn a_chapter_waiting_for_something_offers_it_first() {
+        use crate::story::Need;
+        let mut game = Game::new(3);
+        // Tama wants a creature of water: the way to where one lives.
+        game.story.chapter = 2;
+        assert_eq!(crate::story::CHAPTERS[2].need, Need::WaterFriend);
+        assert!(
+            matches!(game.actions()[0], Command::Seek { species } if species == SpeciesId::Ondo)
+        );
+        assert_eq!(
+            crate::text::action(&game.actions()[0], &game, crate::text::Lang::Fr),
+            "📖 Chercher une créature d'eau"
+        );
+        // The lake to see: the way leads right into it, and then the story goes on.
+        game.story.chapter = 3;
+        for _ in 0..40 {
+            if game.place == PlaceId::Lake {
+                break;
+            }
+            // A creature met on the way: past it.
+            if game.battle.is_some() {
+                game.apply(Command::Leave).unwrap();
+                continue;
+            }
+            // (Going back to the battle just left comes first, to undo it.)
+            let first = game
+                .actions()
+                .into_iter()
+                .find(|c| *c != Command::BackToBattle);
+            assert_eq!(first, Some(Command::Follow));
+            game.apply(Command::Follow).unwrap();
+        }
+        assert!(game.journal.visited.contains(&PlaceId::Lake));
+        // Rongo wants a creature of level 12 in front: one that has it goes there.
+        let mut game = Game::new(3);
+        game.story.chapter = 5;
+        game.team.push(Creature::new(SpeciesId::Ondo, 14));
+        assert_eq!(game.actions()[0], Command::Reorder { from: 1, to: 0 });
+        game.apply(Command::Reorder { from: 1, to: 0 }).unwrap();
+        // The keeper wants an evolution: the creature that can evolve does it first.
+        game.story.chapter = 8;
+        game.team[0].bond = 100;
+        assert_eq!(game.actions()[0], Command::Evolve { slot: 0 });
     }
 
     #[test]
