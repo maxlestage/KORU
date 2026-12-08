@@ -1026,7 +1026,10 @@ les boutons de la ffi ont `has_spot`, `east`, `north` et l'état `bearings`) et 
 **Au clavier, au lecteur d'écran et au bouton retour** : le sac et la grande carte
 s'ouvrent comme des fenêtres (`role="dialog"`) ; le focus y entre (sur « Fermer »), Échap
 les ferme et le focus revient au bouton qui les a ouvertes (pas pendant le balayage, où la
-lumière garde la main). Les titres se suivent sans sauter de niveau. Dans Unity, le bouton
+lumière garde la main). Chaque groupe de choix des réglages porte le nom de son réglage :
+le lecteur d'écran dit « Main qui joue, groupe » avant « Gauche » et « Droite », au lieu
+d'une suite de « Oui » et de « Non » sans rien autour ; le choix du personnage a les siens
+(« Qui montrer », « Personnage »). Les titres se suivent sans sauter de niveau. Dans Unity, le bouton
 retour d'Android (Échap au clavier) ferme l'écran du dessus : l'équipe, les réglages, le
 sac, la grande carte ou le récit. Les pages du site et les états du jeu (sac, carte,
 combat, réglages, balayage) passent l'audit automatique axe-core sans aucune erreur, en
