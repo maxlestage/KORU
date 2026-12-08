@@ -563,6 +563,12 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   boutons, autant de tisanes en plus : en cours de partie, la barre passe de 17 boutons
   (médiane) à 11, et de 27 à 15 au plus. Avec le balayage, chaque bouton en moins est une
   attente en moins.
+- **En combat aussi** : les créatures à envoyer attendent derrière un seul bouton,
+  « 🔄 Changer de créature », qui ouvre « Envoyer… » pour chacune et « ↩ Retour au combat »
+  (`Command::SwitchMenu`, comme « Voyager » pour les lieux ; une seule créature à envoyer
+  garde son bouton). Une seule tisane, celle qui convient à la créature en tête. La barre
+  d'un combat passe de 15 boutons (médiane) à 9, et de 19 à 13 au plus. Le choix des baies
+  reste entier : la baie préférée de chaque espèce est à découvrir.
 - **Une seule image par bouton** sur le site : quand le texte d'une action commence par son
   propre emoji (« ⚔ Défier Sacha », « 🪙 Boutique de Morgan », « 🤝 Jusqu'à l'amitié »),
   l'emoji prend la place de l'icône dessinée au lieu de s'y ajouter (`lead_emoji`).
