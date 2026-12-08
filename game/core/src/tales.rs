@@ -500,7 +500,7 @@ fn chat(sp: Speaker, lang: Lang) -> &'static str {
 }
 
 fn villager(seed: u8, lang: Lang) -> &'static str {
-    const LINES: [T3; 12] = [
+    const LINES: [T3; 24] = [
         [
             "Belle journée pour se promener, pas vrai\u{a0}?",
             "Lovely day for a walk, isn't it?",
@@ -560,6 +560,67 @@ fn villager(seed: u8, lang: Lang) -> &'static str {
             "Une graine d'éveil, ça se garde pour un ami qui en a besoin.",
             "An awakening seed is best kept for a friend who needs it.",
             "Una semilla del despertar se guarda para un amigo que la necesita.",
+        ],
+        // The sayings that teach a little of the game, each true to its rules.
+        [
+            "Au bord de l'eau, on peut pêcher. Sous la pluie, ça mord davantage.",
+            "By the water, you can fish. In the rain, they bite more.",
+            "A la orilla del agua se puede pescar. Con lluvia, pican más.",
+        ],
+        [
+            "Après l'averse, guette l'arc-en-ciel\u{a0}: les créatures rares l'adorent.",
+            "After a shower, watch for the rainbow: rare creatures love it.",
+            "Después del chubasco, busca el arcoíris: a las criaturas raras les encanta.",
+        ],
+        [
+            "Deux baies près du feu, et voilà une tisane.",
+            "Two berries by the fire, and there is a herbal tea.",
+            "Dos bayas junto al fuego, y ya tienes una infusión.",
+        ],
+        [
+            "Une baie de chaque sorte près du feu, et la tisane devient grande.",
+            "One berry of each kind by the fire, and the tea becomes a great tea.",
+            "Una baya de cada clase junto al fuego, y la infusión se vuelve grande.",
+        ],
+        [
+            "Plante une baie au potager du campement\u{a0}: elle mûrit pendant que tu marches.",
+            "Plant a berry in the camp garden: it ripens while you walk.",
+            "Planta una baya en el huerto del campamento: madura mientras caminas.",
+        ],
+        [
+            "Là où l'eau est profonde, on peut plonger voir qui vit au fond.",
+            "Where the water is deep, you can dive to see who lives at the bottom.",
+            "Donde el agua es profunda, puedes bucear para ver quién vive en el fondo.",
+        ],
+        [
+            "Ma main se fatigue vite. «\u{a0}Avancer tout seul\u{a0}» m'aide beaucoup.",
+            "My hand tires quickly. “Walk on its own” helps me a lot.",
+            "Mi mano se cansa rápido. «Avanzar solo» me ayuda mucho.",
+        ],
+        [
+            "Sur la grande carte, un seul appui t'emmène où tu veux.",
+            "On the big map, one press takes you where you want to go.",
+            "En el mapa grande, una sola pulsación te lleva adonde quieras.",
+        ],
+        [
+            "Vendu trop vite\u{a0}? Le marchand te le rend au même prix.",
+            "Sold too fast? The merchant gives it back for the same price.",
+            "¿Lo vendiste demasiado rápido? El comerciante te lo devuelve al mismo precio.",
+        ],
+        [
+            "Au campement, on se repose, et toute l'équipe retrouve son énergie.",
+            "At the camp, you rest, and the whole team gets its energy back.",
+            "En el campamento descansas, y todo el equipo recupera su energía.",
+        ],
+        [
+            "Une caresse de temps en temps, et le lien avec tes créatures grandit.",
+            "A pat now and then, and the bond with your creatures grows.",
+            "Una caricia de vez en cuando, y el vínculo con tus criaturas crece.",
+        ],
+        [
+            "Chaque arène donne un badge. Son champion attend que tu battes ses trois dresseurs.",
+            "Every arena gives a badge. Its champion waits until you beat their three challengers.",
+            "Cada arena da una insignia. Su campeón espera a que venzas a sus tres retadores.",
         ],
     ];
     pick(lang, LINES[usize::from(seed) % LINES.len()])
@@ -706,4 +767,24 @@ pub fn title(lang: Lang) -> &'static str {
             "El despertar del Gran Koru",
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn villagers_have_two_dozen_sayings_in_every_language() {
+        for lang in Lang::ALL {
+            let said: std::collections::HashSet<&str> =
+                (0..=u8::MAX).map(|seed| villager(seed, lang)).collect();
+            assert_eq!(said.len(), 24, "{lang:?}");
+            assert!(said.iter().all(|s| !s.trim().is_empty()));
+        }
+        // A tip that teaches the game, said with the words of its buttons.
+        assert!(
+            (0..24)
+                .any(|seed| villager(seed, Lang::Fr).contains("«\u{a0}Avancer tout seul\u{a0}»"))
+        );
+    }
 }
