@@ -27,8 +27,8 @@ button{font:inherit;color:inherit}
 .icon{width:1.5rem;height:1.5rem;flex:none;display:block}
 .wrap{width:min(100% - 2rem,72rem);margin-inline:auto}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.skip{position:fixed;left:1rem;top:-4rem;z-index:100;padding:.75rem 1.25rem;border-radius:999px;background:var(--sun);color:#1b2430;font-weight:800;text-decoration:none;transition:top .3s var(--ease)}
-.skip:focus{top:1rem}
+.skip{position:fixed;left:1rem;top:0;max-width:calc(100% - 2rem);transform:translateY(calc(-100% - 1rem));z-index:100;padding:.75rem 1.25rem;border-radius:999px;background:var(--sun);color:#1b2430;font-weight:800;text-decoration:none;transition:transform .3s var(--ease)}
+.skip:focus{transform:translateY(1rem)}
 
 /* ---------- Progress & header ---------- */
 .progress{position:fixed;inset:0 0 auto 0;height:4px;z-index:60;transform-origin:0 50%;transform:scaleX(var(--scroll,0));background:linear-gradient(90deg,var(--fern),var(--sun),var(--coral));pointer-events:none}
@@ -626,11 +626,11 @@ html.calm .gstage:has(.gworld.is-live) .ghint,.game.is-calm .gstage:has(.gworld.
 .game[data-hand=left] .gstage:has(.gworld.is-live):has(.gfoe) .gbagbtn{top:auto;bottom:.6rem;left:auto;right:.6rem}
 .gstage:has(.gworld.is-live):has(.gfoe) .gbagbtn{top:auto;bottom:.6rem;right:.6rem}
 .gbagpanel{display:none}
-.gbagpanel.is-open{display:grid;gap:.5rem;position:absolute;z-index:8;left:.6rem;right:.6rem;top:.6rem;max-height:calc(100% - 1.2rem);overflow:auto;padding:.8rem;border-radius:1.2rem;background:rgba(8,30,28,.95);border:1px solid var(--line);overscroll-behavior:contain}
-.gbagpanel__head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.gbagpanel.is-open{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;position:absolute;z-index:8;left:.6rem;right:.6rem;top:.6rem;max-height:calc(100% - 1.2rem);overflow:auto;padding:.8rem;border-radius:1.2rem;background:rgba(8,30,28,.95);border:1px solid var(--line);overscroll-behavior:contain}
+.gbagpanel__head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem}.gbagpanel__head h2{min-width:0;overflow-wrap:anywhere}
 .gbagpanel__head h2{margin:0;font-size:1.2rem}
 .gcoins{margin-left:auto;padding:.2rem .6rem;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-weight:700;white-space:nowrap}
-.gbagpanel__list{display:grid;gap:.5rem}
+.gbagpanel__list{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}
 .gbagpanel__pocket{margin:.4rem 0 0;font-size:.95rem;color:var(--sun)}
 .gbagitem{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.6rem;align-items:start;padding:.55rem;border-radius:1rem;background:var(--surface);border:1px solid var(--line)}
 .gbagitem__icon{font-size:1.9rem;line-height:1}
