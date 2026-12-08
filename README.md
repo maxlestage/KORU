@@ -634,7 +634,13 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   mode calme : seulement le changement et quelques étincelles.
 - **Des gens partout** : en plus des villages, des voyageurs parcourent tout le monde,
   environ un tous les 45 m (jamais dans l'eau ni collés au campement) ; on peut leur
-  parler comme aux villageois.
+  parler comme aux villageois. Ils ont **deux douzaines de phrases** (`tales::villager`),
+  dont la moitié apprend un peu le jeu avec les mots de ses boutons : pêcher au bord de
+  l'eau (ça mord davantage sous la pluie), l'arc-en-ciel après l'averse, deux baies près
+  du feu pour une tisane, le potager qui mûrit pendant qu'on marche, plonger en eau
+  profonde, « Avancer tout seul » pour une main qui se fatigue, la grande carte en un
+  appui, racheter au même prix, se reposer au campement, caresser ses créatures, les
+  trois dresseurs avant le champion d'une arène.
 - **Rien ne se perd** : la partie et la fin du journal sont enregistrées dans le
   navigateur (`localStorage`) à chaque geste ; le navigateur est prié de les garder
   (`navigator.storage.persist`), et une sauvegarde illisible est mise de côté au lieu
