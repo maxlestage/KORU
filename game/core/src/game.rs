@@ -1753,7 +1753,7 @@ impl Game {
                 line: if champion {
                     Line::ArenaChampionAsk
                 } else {
-                    Line::DuelAsk
+                    Line::DuelAsk(crate::story::voice(&npc))
                 },
             });
             let team = crate::story::arena_team(&npc, self.team[lead].level);
@@ -1778,7 +1778,7 @@ impl Game {
             events.push(Event::Said {
                 id,
                 role: npc.role,
-                line: Line::DuelAsk,
+                line: Line::DuelAsk(crate::story::voice(&npc)),
             });
             let team = crate::story::duel_team(&npc, self.team[lead].level);
             self.rival_battle(team, npc.at, Some(npc.id), events);
@@ -1993,7 +1993,7 @@ impl Game {
             line: if champion {
                 crate::story::Line::ArenaChampionWon
             } else {
-                crate::story::Line::DuelWon
+                crate::story::Line::DuelWon(npc.as_ref().map_or(0, crate::story::voice))
             },
         });
         if champion
@@ -4621,7 +4621,7 @@ mod tests {
         for n in &people[..3] {
             game.position = n.at;
             let events = game.apply(Command::Talk { id: n.id }).unwrap();
-            assert_eq!(said(&events), Some(Line::DuelAsk));
+            assert_eq!(said(&events), Some(Line::DuelAsk(crate::story::voice(n))));
             assert_eq!(game.battle.as_ref().and_then(|b| b.duel), Some(n.id));
             win(&mut game);
             assert!(game.duels_won.contains(&n.id));
@@ -4733,7 +4733,10 @@ mod tests {
         let label = crate::text::action(&Command::Talk { id: duelist.id }, &game, fr);
         assert!(label.starts_with("⚔ Défier"), "{label}");
         let events = game.apply(Command::Talk { id: duelist.id }).unwrap();
-        assert_eq!(said(&events), Some(Line::DuelAsk));
+        assert_eq!(
+            said(&events),
+            Some(Line::DuelAsk(crate::story::voice(&duelist)))
+        );
         assert!(
             events
                 .iter()
@@ -4775,7 +4778,7 @@ mod tests {
         assert!(all.iter().any(|e| matches!(
             e,
             Event::Said {
-                line: Line::DuelWon,
+                line: Line::DuelWon(_),
                 role: Role::Villager { .. },
                 ..
             }

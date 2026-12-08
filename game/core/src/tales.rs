@@ -215,22 +215,57 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
             ],
         )
         .into(),
-        Line::DuelAsk => pick(
+        // Each challenger has their own words, from who they are.
+        Line::DuelAsk(voice) => pick(
             lang,
             [
-                "Toi, tu as l'air d'avoir une belle équipe. Un duel\u{a0}? Que les meilleurs amis gagnent\u{a0}!",
-                "You look like you have a fine team. A duel? May the best friends win!",
-                "Parece que tienes un buen equipo. ¿Un duelo? ¡Que ganen los mejores amigos!",
-            ],
+                [
+                    "Toi, tu as l'air d'avoir une belle équipe. Un duel\u{a0}? Que les meilleurs amis gagnent\u{a0}!",
+                    "You look like you have a fine team. A duel? May the best friends win!",
+                    "Parece que tienes un buen equipo. ¿Un duelo? ¡Que ganen los mejores amigos!",
+                ],
+                [
+                    "Hé\u{a0}! Mes créatures s'ennuient. Un petit duel, pour s'amuser\u{a0}?",
+                    "Hey! My creatures are bored. A little duel, just for fun?",
+                    "¡Eh! Mis criaturas se aburren. ¿Un pequeño duelo, por diversión?",
+                ],
+                [
+                    "On s'entraîne ensemble\u{a0}? Personne ne perd rien, promis.",
+                    "Shall we train together? Nobody loses anything, promise.",
+                    "¿Entrenamos juntos? Nadie pierde nada, lo prometo.",
+                ],
+                [
+                    "Je cherche quelqu'un pour essayer ma nouvelle équipe. Tu veux bien\u{a0}?",
+                    "I'm looking for someone to try my new team. Will you?",
+                    "Busco a alguien para probar mi nuevo equipo. ¿Te animas?",
+                ],
+            ][usize::from(voice) % 4],
         )
         .into(),
-        Line::DuelWon => pick(
+        Line::DuelWon(voice) => pick(
             lang,
             [
-                "Bien joué\u{a0}! Ton équipe est vraiment soudée. Reviens quand tu veux.",
-                "Well played! Your team really sticks together. Come back any time.",
-                "¡Bien jugado! Tu equipo está muy unido. Vuelve cuando quieras.",
-            ],
+                [
+                    "Bien joué\u{a0}! Ton équipe est vraiment soudée. Reviens quand tu veux.",
+                    "Well played! Your team really sticks together. Come back any time.",
+                    "¡Bien jugado! Tu equipo está muy unido. Vuelve cuando quieras.",
+                ],
+                [
+                    "Quel duel\u{a0}! Mes créatures vont en parler toute la semaine.",
+                    "What a duel! My creatures will talk about it all week.",
+                    "¡Qué duelo! Mis criaturas hablarán de ello toda la semana.",
+                ],
+                [
+                    "Tu as gagné, et avec le sourire. C'est comme ça que j'aime perdre.",
+                    "You won, and with a smile. That is how I like to lose.",
+                    "Ganaste, y con una sonrisa. Así me gusta perder.",
+                ],
+                [
+                    "Bravo\u{a0}! Je vais m'entraîner encore, et on se reverra.",
+                    "Well done! I'll keep training, and we'll meet again.",
+                    "¡Bravo! Seguiré entrenando y nos volveremos a ver.",
+                ],
+            ][usize::from(voice) % 4],
         )
         .into(),
         Line::Shop => pick(
@@ -861,6 +896,14 @@ mod tests {
                     (0..6).map(|n| chat(sp, n, lang)).collect();
                 assert_eq!(said.len(), 3, "{sp:?} {lang:?}");
             }
+        }
+        // Challengers say it in four ways, each always their own.
+        for line in [Line::DuelAsk, Line::DuelWon] {
+            let role = Role::Villager { name: 0, seed: 0 };
+            let said: std::collections::HashSet<String> = (0..8)
+                .map(|v| super::line(role, line(v), Lang::Es))
+                .collect();
+            assert_eq!(said.len(), 4);
         }
         // A tip that teaches the game, said with the words of its buttons.
         assert!(
