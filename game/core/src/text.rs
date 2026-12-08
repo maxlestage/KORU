@@ -2546,6 +2546,24 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             pick(lang, ["🧭 Voyager", "🧭 Travel", "🧭 Viajar"]).into()
         }
         Command::Travel { open: false } => pick(lang, ["↩ Retour", "↩ Back", "↩ Volver"]).into(),
+        Command::SwitchMenu { open: true } => pick(
+            lang,
+            [
+                "🔄 Changer de créature",
+                "🔄 Switch creature",
+                "🔄 Cambiar de criatura",
+            ],
+        )
+        .into(),
+        Command::SwitchMenu { open: false } => pick(
+            lang,
+            [
+                "↩ Retour au combat",
+                "↩ Back to the battle",
+                "↩ Volver al combate",
+            ],
+        )
+        .into(),
         Command::CloseShop => pick(
             lang,
             [

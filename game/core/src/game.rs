@@ -270,6 +270,11 @@ pub enum Command {
     Travel {
         open: bool,
     },
+    /// In a battle, the creatures to send in, behind one button (`open`), or back to the
+    /// battle's buttons: fewer buttons to look through.
+    SwitchMenu {
+        open: bool,
+    },
     /// The creatures to meet and the things to pick up around, one by one, behind one
     /// button (`open`), or back to the usual buttons ("Explore" is there for the nearest).
     Around {
@@ -862,6 +867,10 @@ pub struct Game {
     /// The places to walk to are shown (after "Travel"), instead of the usual buttons.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub travel: bool,
+    /// In a battle, the creatures to send in are shown (after "Switch creature"), instead
+    /// of the battle's buttons.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub switching: bool,
     /// The creatures and things around are shown (after "Around me"), instead of the usual
     /// buttons.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -956,6 +965,7 @@ impl Game {
             walked: 0,
             shop: None,
             travel: false,
+            switching: false,
             around: false,
             scan_menu: false,
             scan_page: None,
@@ -2306,6 +2316,12 @@ impl Game {
         if !matches!(command, Command::Travel { .. } | Command::Settings { .. }) {
             self.travel = false;
         }
+        if !matches!(
+            command,
+            Command::SwitchMenu { .. } | Command::Settings { .. }
+        ) {
+            self.switching = false;
+        }
         // Only the very last sale can be undone: anything else (walking away first of all)
         // keeps it sold.
         if !matches!(
@@ -2353,6 +2369,13 @@ impl Game {
                     return Err(GameError::NotNow);
                 }
                 self.travel = open;
+                return Ok(events);
+            }
+            Command::SwitchMenu { open } => {
+                if self.battle.is_none() || (open && self.switch_actions().len() < TRAVEL_MENU) {
+                    return Err(GameError::NotNow);
+                }
+                self.switching = open;
                 return Ok(events);
             }
             Command::BefriendOn => {
@@ -3911,11 +3934,13 @@ impl Game {
     /// The buttons of the game itself.
     fn game_actions(&self) -> Vec<Command> {
         let mut out = Vec::new();
-        let teas = ItemId::ALL
-            .into_iter()
-            .filter(|i| i.heal().is_some() && self.count(*i) > 0);
         if let Some(battle) = &self.battle {
             let Some(ally) = self.lead() else { return out };
+            if self.switching {
+                out.extend(self.switch_actions());
+                out.push(Command::SwitchMenu { open: false });
+                return out;
+            }
             if !battle.resting {
                 // The strongest move against the creature in front comes first: the first
                 // lit while scanning, the first under the thumb. Ties keep their order.
@@ -3946,23 +3971,25 @@ impl Game {
                     out.push(Command::Befriend { item: Some(berry) });
                 }
             }
-            if self.team[ally].hp < self.team[ally].max_hp() {
-                for tea in teas {
-                    out.push(Command::UseItem {
-                        item: tea,
-                        slot: ally,
-                    });
-                }
+            // The tea that fits the creature in front: the smallest that heals it fully, or
+            // else the strongest (one button, not one per tea).
+            if let Some(tea) = self.best_tea(ally) {
+                out.push(Command::UseItem {
+                    item: tea,
+                    slot: ally,
+                });
             }
             if self.team.iter().filter(|c| !c.is_tired()).count() > 1 {
                 out.push(Command::Together {
                     on: !battle.together,
                 });
             }
-            for (slot, c) in self.team.iter().enumerate() {
-                if slot != ally && !c.is_tired() {
-                    out.push(Command::Switch { slot });
-                }
+            // The creatures to send in: behind one button when there are several.
+            let switches = self.switch_actions();
+            if switches.len() >= TRAVEL_MENU {
+                out.push(Command::SwitchMenu { open: true });
+            } else {
+                out.extend(switches);
             }
             out.push(Command::Leave);
             return out;
@@ -4273,6 +4300,17 @@ impl Game {
                 }),
             _ => false,
         }
+    }
+
+    /// In a battle, the creatures that can be sent in instead of the one in front.
+    pub fn switch_actions(&self) -> Vec<Command> {
+        let Some(ally) = self.lead().filter(|_| self.battle.is_some()) else {
+            return Vec::new();
+        };
+        (0..self.team.len())
+            .filter(|slot| *slot != ally && !self.team[*slot].is_tired())
+            .map(|slot| Command::Switch { slot })
+            .collect()
     }
 
     /// The tea that fits a hurt creature: the smallest that heals it fully, or else the
@@ -7648,6 +7686,70 @@ mod tests {
             game.apply(Command::Evolve { slot: 0 }).unwrap();
         }
         assert!(game.actions().contains(&Command::Evolve { slot: 1 }));
+    }
+
+    #[test]
+    fn in_a_battle_the_creatures_to_send_in_wait_behind_one_button() {
+        let mut game = Game::new(5);
+        for s in [SpeciesId::Ondo, SpeciesId::Braiso, SpeciesId::Lumi] {
+            game.team.push(Creature::new(s, 6));
+        }
+        // Outside a battle: no such menu.
+        assert_eq!(
+            game.apply(Command::SwitchMenu { open: true }),
+            Err(GameError::NotNow)
+        );
+        game.battle = Some(Battle {
+            wild: Creature::new(SpeciesId::Braiso, 5),
+            trust: 0,
+            resting: false,
+            turn: 0,
+            healed: false,
+            at: [0, 0],
+            wild_id: 0,
+            together: false,
+            rival: None,
+            rival_total: 0,
+            duel: None,
+        });
+        game.add_item(ItemId::Tea, 2);
+        game.add_item(ItemId::GreatTea, 2);
+        game.team[0].hp = 1;
+        let actions = game.actions();
+        assert!(!actions.iter().any(|c| matches!(c, Command::Switch { .. })));
+        assert!(actions.contains(&Command::SwitchMenu { open: true }));
+        // One tea for the one in front, the one that fits.
+        let teas = actions
+            .iter()
+            .filter(|c| matches!(c, Command::UseItem { .. }))
+            .count();
+        assert_eq!(teas, 1);
+        // Opened: the three others, and the way back; nothing else, no turn played.
+        assert_eq!(game.apply(Command::SwitchMenu { open: true }).unwrap(), []);
+        assert_eq!(
+            game.actions(),
+            vec![
+                Command::Switch { slot: 1 },
+                Command::Switch { slot: 2 },
+                Command::Switch { slot: 3 },
+                Command::SwitchMenu { open: false },
+            ]
+        );
+        // Sending one in closes it.
+        game.apply(Command::Switch { slot: 2 }).unwrap();
+        assert!(!game.switching);
+        assert!(game.actions().contains(&Command::SwitchMenu { open: true }));
+        // Back without choosing.
+        game.apply(Command::SwitchMenu { open: true }).unwrap();
+        game.apply(Command::SwitchMenu { open: false }).unwrap();
+        assert!(game.actions().contains(&Command::Leave));
+        // A single creature to send in: its button, no menu.
+        game.team.truncate(2);
+        assert!(!game.actions().contains(&Command::SwitchMenu { open: true }));
+        assert_eq!(
+            game.apply(Command::SwitchMenu { open: true }),
+            Err(GameError::NotNow)
+        );
     }
 
     #[test]
