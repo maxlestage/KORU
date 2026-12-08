@@ -4399,7 +4399,8 @@ mod tests {
         );
         let hidden = entries.iter().find(|e| !e.seen).unwrap();
         let said = crate::text::beast_spoken(hidden, crate::text::Lang::En);
-        assert!(said.starts_with("Unknown creature."), "{said}");
+        let numbered = format!("Unknown creature number {}. ", hidden.species.number());
+        assert!(said.starts_with(&numbered), "{said}");
         assert!(
             !said.contains(crate::text::species(hidden.species, 0)),
             "{said}"

@@ -145,7 +145,7 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
         "labels": text::UI_KEYS.iter().map(|k| (k.to_string(), serde_json::Value::from(text::ui(k, g.lang)))).collect::<serde_json::Map<_, _>>(),
         "bestiary": game.bestiary().into_iter().map(|e| serde_json::json!({
             "key": e.species.key(),
-            "name": if e.seen { text::species(e.species, e.best_stage) } else { text::unknown(g.lang) },
+            "name": if e.seen { text::species(e.species, e.best_stage).to_owned() } else { text::unknown_numbered(e.species, g.lang) },
             "element": if e.seen { text::kind(e.species, g.lang) } else { "?".into() },
             "story": if e.seen { text::species_story(e.species, g.lang) } else { "" },
             "habitat": text::habitat(e.species, g.lang),
@@ -426,7 +426,7 @@ mod tests {
                     .starts_with("Fernu, niveau ")
             );
             assert!(["♂", "♀", "⚥"].contains(&state["team"][0]["sex_symbol"].as_str().unwrap()));
-            assert_eq!(state["bestiary"][1]["name"], "Créature inconnue");
+            assert_eq!(state["bestiary"][1]["name"], "Créature inconnue n°\u{a0}2");
             // The shelves: unknown, friend; and their words, « Toutes » first.
             assert_eq!(state["bestiary"][1]["shelf"], "unknown");
             assert_eq!(state["bestiary"][0]["shelf"], "friends");
