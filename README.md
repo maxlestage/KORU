@@ -151,7 +151,12 @@ section de chaque réglage ; `play(choice)` joue un choix) avec les mots de l'in
 ce qui a été dit, pour « Relire l'histoire » ; `storyDone`), la contrée (`zoneName`), le
 rythme du texte (`textDelayMs`) et, pour chaque créature, son sexe en signe et en mot
 (`sexSymbol`, `sexName`), son expérience et, contre Kaï, son équipe en mots (`rivalTeam`) :
-le pont les envoyait déjà, `KoruKit` ne les lisait pas.
+le pont les envoyait déjà, `KoruKit` ne les lisait pas. **Les effets** de chaque commande
+(`KoruGame.effects` : mouvements, cœurs et étincelles, attaques qui volent, vibrations),
+décidés par Rust comme pour le site et Unity : `KoruHaptics.feel(effects, enabled:)` fait
+vibrer le téléphone aux mêmes moments (un coup reçu, une nouvelle amie, une évolution, un
+plongeon), et non plus selon une liste écrite en Swift (`KoruHaptics.play(event)` reste,
+marqué obsolète).
 Ses tests tournent aussi sous Linux contre la bibliothèque Rust compilée pour la machine.
 
 ### Unity (`game/unity`)
