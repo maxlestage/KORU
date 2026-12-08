@@ -1743,6 +1743,63 @@ impl Game {
         }
     }
 
+    /// Kaï is still too strong and nothing lives here to train with (the camp, the lake):
+    /// the gentlest region next door that has wild creatures, where exploring would be.
+    /// Without it, the first button went back to Kaï and lost, again and again.
+    pub(crate) fn training_go(&self) -> Option<Command> {
+        let rival = self
+            .story
+            .current()
+            .is_some_and(|ch| matches!(ch.need, crate::story::Need::Rival(_)));
+        // Hurt at a camp: resting first.
+        let rest = self.can_rest() && self.team.iter().any(|c| c.hp < c.max_hp());
+        if !rival || rest || self.lead().is_none() || self.story_ready() {
+            return None;
+        }
+        self.go_actions()
+            .into_iter()
+            .filter_map(|c| match c {
+                Command::Go { to } => crate::kin::wild_table(to)
+                    .iter()
+                    .map(|t| t.1)
+                    .min()
+                    .map(|level| (level, c)),
+                _ => None,
+            })
+            .min_by_key(|(level, _)| *level)
+            .map(|(_, c)| c)
+    }
+
+    /// Whether the chapter's person can be met now: what the chapter waits for is there,
+    /// and Kaï is beatable.
+    fn story_ready(&self) -> bool {
+        self.story.current().is_some_and(|ch| {
+            use crate::story::Need;
+            match ch.need {
+                Need::Visited(_) => true,
+                // Kaï, once the creature in front is at most three levels below his
+                // strongest: before, exploring first trains it (his duel stays just below;
+                // without this, a player could lose to him thirty times in a row).
+                Need::Rival(n) => self.lead().is_some_and(|lead| {
+                    let c = &self.team[lead];
+                    let his = crate::story::rival_team(n, c.element())
+                        .into_iter()
+                        .map(|r| {
+                            if n == 0 {
+                                r.level
+                            } else {
+                                self.toughen(r).level
+                            }
+                        })
+                        .max()
+                        .unwrap_or(0);
+                    c.level + DUEL_MARGIN >= his
+                }),
+                need => self.need_met(need),
+            }
+        })
+    }
+
     /// The story's button: the story is far, one tap walks towards it; its person right
     /// here, talking to them, as the banner says.
     fn story_action(&self) -> Option<Command> {
@@ -4036,31 +4093,7 @@ impl Game {
         // The story, when it can go on now: before exploring, or a player who only taps the
         // first button explores for ever and never meets the next person of the story.
         let story = self.story_action();
-        let ready = self.story.current().is_some_and(|ch| {
-            use crate::story::Need;
-            match ch.need {
-                Need::Visited(_) => true,
-                // Kaï, once the creature in front is at most three levels below his
-                // strongest: before, exploring first trains it (his duel stays just below;
-                // without this, a player could lose to him thirty times in a row).
-                Need::Rival(n) => self.lead().is_some_and(|lead| {
-                    let c = &self.team[lead];
-                    let his = crate::story::rival_team(n, c.element())
-                        .into_iter()
-                        .map(|r| {
-                            if n == 0 {
-                                r.level
-                            } else {
-                                self.toughen(r).level
-                            }
-                        })
-                        .max()
-                        .unwrap_or(0);
-                    c.level + DUEL_MARGIN >= his
-                }),
-                need => self.need_met(need),
-            }
-        });
+        let ready = self.story_ready();
         if ready {
             out.extend(story.clone());
         } else {
@@ -4068,6 +4101,11 @@ impl Game {
         }
         // Where what does the quest of the moment goes (see the end).
         let quest_at = out.len();
+        if self.nearby_wilds().is_empty()
+            && let Some(go) = self.training_go()
+        {
+            out.push(go);
+        }
         if (!self.nearby_wilds().is_empty() || !self.nearby_loot().is_empty())
             && self.lead().is_some()
         {
@@ -4116,7 +4154,11 @@ impl Game {
         if goes.len() >= TRAVEL_MENU {
             out.push(Command::Travel { open: true });
         } else {
-            out.extend(goes);
+            for go in goes {
+                if !out.contains(&go) {
+                    out.push(go);
+                }
+            }
         }
         // One creature ready to evolve at a time (the first of the team): the others wait
         // on their card, the bar stays short (a whole team ready made seven buttons).
@@ -7593,9 +7635,10 @@ mod tests {
         // The first button, the one under the thumb and lit first while scanning: tapping
         // only it goes through all the chapters, without losing again and again.
         // And in hard mode too (Kaï's first battle could not be won there).
-        for seed in 0..10 {
+        // (Seed 26 went back to Kaï from the camp, where nothing lives to train with.)
+        for seed in 0..30 {
             let mut game = Game::new(seed);
-            if seed >= 8 {
+            if seed == 8 || seed == 9 {
                 game.settings.set_mode(crate::settings::Mode::Hard);
             }
             let mut lost = 0;
@@ -7750,6 +7793,39 @@ mod tests {
             game.apply(Command::SwitchMenu { open: true }),
             Err(GameError::NotNow)
         );
+    }
+
+    #[test]
+    fn too_weak_for_kai_and_nothing_here_it_goes_to_train() {
+        use crate::story::Need;
+        // Back at the camp after losing to Kaï, nothing wild around: the first button went
+        // back to him and lost, three hundred times. Now it leads where creatures live.
+        let mut game = Game::new(3);
+        game.story.chapter = 4;
+        assert_eq!(crate::story::CHAPTERS[4].need, Need::Rival(1));
+        game.team[0].level = 4;
+        assert!(game.nearby_wilds().is_empty());
+        assert!(!game.story_ready());
+        let first = game.actions()[0].clone();
+        let Command::Go { to } = first else {
+            panic!("{first:?}");
+        };
+        assert!(!crate::kin::wild_table(to).is_empty());
+        assert!(
+            crate::text::action(&first, &game, crate::text::Lang::Fr).starts_with("📖 S'entraîner"),
+        );
+        // Once there: exploring trains, Kaï waits behind it.
+        game.apply(first).unwrap();
+        assert!(!game.nearby_wilds().is_empty());
+        let actions = game.actions();
+        let explore = actions.iter().position(|c| *c == Command::Explore);
+        let story = actions
+            .iter()
+            .position(|c| matches!(c, Command::Follow | Command::Talk { .. }));
+        assert!(explore.is_some() && explore < story, "{actions:?}");
+        // Strong enough: Kaï again, no more training.
+        game.team[0].level = 30;
+        assert!(game.training_go().is_none());
     }
 
     #[test]

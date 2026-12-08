@@ -1979,6 +1979,16 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             .unwrap_or("?")
     };
     match command {
+        // Kaï is too strong yet: the way to where creatures live says why.
+        Command::Go { to } if game.training_go().as_ref() == Some(command) => {
+            let text = format!(
+                "📖 {} {}",
+                pick(lang, ["S'entraîner à", "Train at", "Entrenar en"]),
+                lower_first(place(*to, lang))
+            );
+            text.replacen("à le ", "au ", 1)
+                .replacen("à les ", "aux ", 1)
+        }
         Command::Go { to } => {
             let text = format!(
                 "{} {}",
