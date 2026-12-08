@@ -182,6 +182,7 @@ namespace UnityEngine
         public GUIStyleState normal { get; set; }
         public GUIStyleState hover { get; set; }
         public GUIStyleState active { get; set; }
+        public float CalcHeight(GUIContent content, float width) { return 0f; }
     }
 
     public sealed class GUISkin : Object
@@ -194,6 +195,7 @@ namespace UnityEngine
     {
         public static GUIContent none = new GUIContent();
         public GUIContent() { }
+        public GUIContent(string text) { }
         public GUIContent(string text, string tooltip) { }
     }
 

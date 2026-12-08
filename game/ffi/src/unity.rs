@@ -648,7 +648,7 @@ namespace Koru
                 int col = wide ? i / Mathf.Max(1, perCol) : i % cols;
                 int row = wide ? i % Mathf.Max(1, perCol) : i / cols;
                 var b = new Rect(listX + col * (colW + pad), listY + row * (bh + gap), colW, bh);
-                if (GUI.Button(b, Plain(place.label), button))
+                if (GUI.Button(b, Plain(place.label), Fit(button, Plain(place.label), b)))
                 {
                     scene.HeadFor(place.east, place.north);
                     cruising = false;
@@ -748,12 +748,42 @@ namespace Koru
             return style;
         }
 
+        /// A label too long for its button: the same style with smaller letters, a step at
+        /// a time down to seven tenths, until it fits in the button (which keeps its size, so
+        /// nothing moves and nothing is cut).
+        GUIStyle Fit(GUIStyle style, string label, Rect r)
+        {
+            var content = new GUIContent(label);
+            if (style.CalcHeight(content, r.width) <= r.height) return style;
+            int floor = Mathf.RoundToInt(style.fontSize * 0.7f);
+            var fitted = style;
+            for (int size = style.fontSize - 1; size >= floor; size--)
+            {
+                string key = FittedKey(style) + ":" + size;
+                if (!fittedStyles.TryGetValue(key, out fitted))
+                {
+                    fitted = new GUIStyle(style) { fontSize = size };
+                    fittedStyles[key] = fitted;
+                }
+                if (fitted.CalcHeight(content, r.width) <= r.height) break;
+            }
+            return fitted;
+        }
+
+        readonly System.Collections.Generic.Dictionary<string, GUIStyle> fittedStyles = new System.Collections.Generic.Dictionary<string, GUIStyle>();
+
+        string FittedKey(GUIStyle style)
+        {
+            return style == main ? "main" : style == button ? "button" : "other";
+        }
+
         void Styles(float u)
         {
             bool wantContrast = state.settings != null && state.settings.high_contrast;
             if (text != null && Mathf.Approximately(unit, u) && contrast == wantContrast) return;
             unit = u;
             contrast = wantContrast;
+            fittedStyles.Clear();
             var light = new Color(0.95f, 0.97f, 0.94f);
             text = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(u * 0.5f), wordWrap = true };
             tapArea = new GUIStyle();
@@ -1093,7 +1123,8 @@ namespace Koru
                 // Walking on its own, without holding the joystick: one hand is free, the
                 // view buttons steer, the joystick takes over while touched.
                 var cruise = new Rect(bx, low - bh, bw, bh);
-                if (GUI.Button(cruise, (cruising ? ">> " : "") + labels.auto_walk, cruising ? main : button))
+                string walkLabel = (cruising ? ">> " : "") + labels.auto_walk;
+                if (GUI.Button(cruise, walkLabel, Fit(cruising ? main : button, walkLabel, cruise)))
                 {
                     cruising = !cruising;
                     nextStep = 0f;
@@ -1162,7 +1193,8 @@ namespace Koru
             if (paged)
             {
                 var style = lit == shownHere ? main : button;
-                if (GUI.Button(new Rect(bx, by, bw, bh), more, style))
+                var moreRect = new Rect(bx, by, bw, bh);
+                if (GUI.Button(moreRect, more, Fit(style, more, moreRect)))
                 {
                     page++;
                     scanStart = Time.time;
@@ -1175,7 +1207,8 @@ namespace Koru
             {
                 var style = lit >= 0 ? (i == lit ? main : button) : (i == 0 && page == 0 ? main : button);
                 var at = new Rect(bx, by, bw, bh);
-                if (GUI.Button(at, Plain(actions[first + i].label) + Bearing(actions[first + i]), style))
+                string label = Plain(actions[first + i].label) + Bearing(actions[first + i]);
+                if (GUI.Button(at, label, Fit(style, label, at)))
                 {
                     Tap(actions[first + i].command_json);
                     break;
@@ -1436,7 +1469,8 @@ namespace Koru
                     GUI.Label(new Rect(r.x + pad, by, r.width - pad * 2, row), labels.bag_nothing_now, small);
                 for (int i = 0; i < actions.Length; i++)
                 {
-                    if (GUI.Button(new Rect(r.x + pad, by, r.width - pad * 2, row), Plain(actions[i].label), button))
+                    var actRect = new Rect(r.x + pad, by, r.width - pad * 2, row);
+                    if (GUI.Button(actRect, Plain(actions[i].label), Fit(button, Plain(actions[i].label), actRect)))
                     {
                         // Selling (or buying back) keeps the bag open: one thing after another.
                         var json = actions[i].command_json;
@@ -2852,6 +2886,7 @@ namespace UnityEngine
         public GUIStyleState normal { get; set; }
         public GUIStyleState hover { get; set; }
         public GUIStyleState active { get; set; }
+        public float CalcHeight(GUIContent content, float width) { return 0f; }
     }
 
     public sealed class GUISkin : Object
@@ -2864,6 +2899,7 @@ namespace UnityEngine
     {
         public static GUIContent none = new GUIContent();
         public GUIContent() { }
+        public GUIContent(string text) { }
         public GUIContent(string text, string tooltip) { }
     }
 

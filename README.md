@@ -515,6 +515,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   s'arrêtent là où l'écran ne tiendrait plus le jeu (12 unités de haut couché, 20 debout).
   Vérifié par le calcul sur huit écrans (téléphones 16:9 et 19,5:9, tablettes, pliable),
   dans les deux sens, les deux mains, en marche, en combat et en défilement.
+  Un nom de bouton trop long pour lui (« Acheter : baie acidulée · 15 🪙 · pour Maé
+  (1/2) », 47 signes, dans la colonne étroite des grandes tailles) n'est plus coupé à la
+  troisième ligne : ses lettres rapetissent pas à pas, jusqu'aux sept dixièmes, le temps
+  qu'il tienne ; le bouton garde sa taille (boutons du jeu, « Plus d'actions », « Avancer
+  tout seul », endroits de la grande carte, gestes du sac).
 - **Une langue soignée, même sur un petit écran** : les objets ont leur article (« Tu achètes
   une baie douce », “You buy a sweet berry”, «Compras una baya dulce» ; `text::one_item`), et
   en français l'espace avant « : », « ! », « ? », « ; » et à l'intérieur des guillemets est
