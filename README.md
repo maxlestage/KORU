@@ -640,7 +640,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   du feu pour une tisane, le potager qui mûrit pendant qu'on marche, plonger en eau
   profonde, « Avancer tout seul » pour une main qui se fatigue, la grande carte en un
   appui, racheter au même prix, se reposer au campement, caresser ses créatures, les
-  trois dresseurs avant le champion d'une arène.
+  trois dresseurs avant le champion d'une arène. Hors de leur chapitre, les sept
+  personnes de l'histoire disent **trois choses chacune**, tour à tour (`Line::Chat`
+  porte le compte des conversations) : Kaï avoue que Mamie Aroha le trouve impatient,
+  Hine conseille d'écouter son corps, Rongo parle du phare de Port-Koru…
 - **Rien ne se perd** : la partie et la fin du journal sont enregistrées dans le
   navigateur (`localStorage`) à chaque geste ; le navigateur est prié de les garder
   (`navigator.storage.persist`), et une sauvegarde illisible est mise de côté au lieu

@@ -987,8 +987,8 @@ pub enum Line {
     Ask(u8),
     /// The speaker of a chapter, once it is there: thanks, and what comes next.
     Thanks(u8),
-    /// A person of the story, outside their chapter.
-    Chat(Speaker),
+    /// A person of the story, outside their chapter: one of their sayings, in turn.
+    Chat(Speaker, u8),
     /// Someone who lives there: one of their sayings.
     Villager(u8),
     /// Kaï, once the story is over, asking for a friendly rematch.

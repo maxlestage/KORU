@@ -1839,9 +1839,9 @@ impl Game {
                         self.rival_battle(team, npc.at, None, events);
                         return Ok(());
                     }
-                    Line::Chat(sp)
+                    Line::Chat(sp, chats as u8)
                 }
-                _ => Line::Chat(sp),
+                _ => Line::Chat(sp, chats as u8),
             },
         };
         events.push(Event::Said {
@@ -5770,7 +5770,11 @@ mod tests {
         assert!(events.contains(&Event::StoryAdvanced { chapter: 3 }));
         // Someone out of turn just chats.
         let events = talk(&mut game, Speaker::Hine);
-        assert_eq!(said(&events), Some(Line::Chat(Speaker::Hine)));
+        assert!(matches!(said(&events), Some(Line::Chat(Speaker::Hine, _))));
+        // And says something else the next time.
+        let again = talk(&mut game, Speaker::Hine);
+        assert!(matches!(said(&again), Some(Line::Chat(Speaker::Hine, _))));
+        assert_ne!(said(&events), said(&again));
         // To the end.
         game.journal.visited.insert(PlaceId::Lake);
         talk(&mut game, Speaker::Lila);
