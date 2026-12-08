@@ -556,6 +556,13 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   au lieu de 6, et une partie en fait 55 % de plus pour le même nombre d'appuis.
   « Jusqu'au bout » reste en deuxième : dans un combat difficile, on garde la main pour
   soigner ou changer de créature.
+- **Une barre plus courte** : un seul « Faire évoluer » (la première créature de l'équipe
+  qui le peut ; une fois qu'elle a évolué, la suivante prend sa place) et une seule tisane,
+  pour la créature qui a le moins d'énergie. Chaque fiche de créature garde son propre
+  « Faire évoluer » et toutes ses tisanes. Une équipe entière prête à évoluer faisait sept
+  boutons, autant de tisanes en plus : en cours de partie, la barre passe de 17 boutons
+  (médiane) à 11, et de 27 à 15 au plus. Avec le balayage, chaque bouton en moins est une
+  attente en moins.
 - **Une seule image par bouton** sur le site : quand le texte d'une action commence par son
   propre emoji (« ⚔ Défier Sacha », « 🪙 Boutique de Morgan », « 🤝 Jusqu'à l'amitié »),
   l'emoji prend la place de l'icône dessinée au lieu de s'y ajouter (`lead_emoji`).

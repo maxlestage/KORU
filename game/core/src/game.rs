@@ -3763,6 +3763,10 @@ impl Game {
         if slot >= self.team.len() {
             return out;
         }
+        // Ready to evolve: on its card (the bar offers one creature at a time).
+        if self.battle.is_none() && self.team[slot].can_evolve() {
+            out.push(Command::Evolve { slot });
+        }
         if slot >= 2 {
             out.push(Command::Reorder { from: slot, to: 0 });
         }
@@ -4087,10 +4091,10 @@ impl Game {
         } else {
             out.extend(goes);
         }
-        for (slot, c) in self.team.iter().enumerate() {
-            if c.can_evolve() {
-                out.push(Command::Evolve { slot });
-            }
+        // One creature ready to evolve at a time (the first of the team): the others wait
+        // on their card, the bar stays short (a whole team ready made seven buttons).
+        if let Some(slot) = self.team.iter().position(|c| c.can_evolve()) {
+            out.push(Command::Evolve { slot });
         }
         if !self.petted && !self.team.is_empty() {
             out.push(Command::Pet { slot: 0 });
@@ -4200,12 +4204,16 @@ impl Game {
                 slot: lead,
             });
         }
-        // One tea per hurt creature, the one that fits: fewer buttons to go through (the
-        // creature's own card offers every tea).
-        for slot in 0..self.team.len() {
-            if let Some(tea) = self.best_tea(slot) {
-                out.push(Command::UseItem { item: tea, slot });
-            }
+        // One tea, the one that fits, for the creature with the least energy left: fewer
+        // buttons to go through (each creature's card offers every tea).
+        if let Some((slot, tea)) = (0..self.team.len())
+            .filter_map(|slot| self.best_tea(slot).map(|tea| (slot, tea)))
+            .min_by_key(|(slot, _)| {
+                let c = &self.team[*slot];
+                u32::from(c.hp) * 1000 / u32::from(c.max_hp()).max(1)
+            })
+        {
+            out.push(Command::UseItem { item: tea, slot });
         }
         // What does the quest of the moment goes right after the story, when the story can
         // go on, before exploring or walking on: a player who only taps the first button
@@ -7594,6 +7602,52 @@ mod tests {
                 game.quests.active()
             );
         }
+    }
+
+    #[test]
+    fn the_bar_offers_one_evolution_and_one_tea_the_cards_the_rest() {
+        let mut game = Game::new(5);
+        for s in [SpeciesId::Ondo, SpeciesId::Braiso, SpeciesId::Lumi] {
+            game.team.push(Creature::new(s, 20));
+        }
+        for c in &mut game.team {
+            c.level = 20;
+            c.bond = 100;
+        }
+        game.add_item(ItemId::Tea, 3);
+        game.team[1].hp = game.team[1].max_hp() / 2;
+        game.team[2].hp = 2;
+        game.team[3].hp = game.team[3].max_hp() - 1;
+        let actions = game.actions();
+        // A whole team ready: one button on the bar, the first of the team.
+        let evolve: Vec<&Command> = actions
+            .iter()
+            .filter(|c| matches!(c, Command::Evolve { .. }))
+            .collect();
+        assert_eq!(evolve, [&Command::Evolve { slot: 0 }]);
+        // Three hurt: one tea, for the one with the least energy left.
+        let teas: Vec<&Command> = actions
+            .iter()
+            .filter(|c| matches!(c, Command::UseItem { item, .. } if item.heal().is_some()))
+            .collect();
+        assert_eq!(teas.len(), 1);
+        assert!(matches!(teas[0], Command::UseItem { slot: 2, .. }));
+        // Each card has its own evolution and its teas.
+        for slot in 0..game.team.len() {
+            assert!(game.team_actions(slot).contains(&Command::Evolve { slot }));
+        }
+        assert!(game.team_actions(1).iter().any(|c| matches!(
+            c,
+            Command::UseItem {
+                item: ItemId::Tea,
+                slot: 1
+            }
+        )));
+        // The first evolved as far as it goes, the next one comes to the bar.
+        while game.team[0].can_evolve() {
+            game.apply(Command::Evolve { slot: 0 }).unwrap();
+        }
+        assert!(game.actions().contains(&Command::Evolve { slot: 1 }));
     }
 
     #[test]
