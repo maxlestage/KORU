@@ -1225,7 +1225,9 @@ pub fn play(props: &str) -> Node {
                 .zip(spots)
                 .enumerate()
                 .map(|(i, ((command, label), spot))| {
-                    let class = if primary(&command) { "gbtn gbtn--main" } else { "gbtn" };
+                    // The first button, under the thumb and lit first, always stands out
+                    // (as in Unity): the story's, when it leads, too.
+                    let class = if i == 0 || primary(&command) { "gbtn gbtn--main" } else { "gbtn" };
                     // Only the light moves while scanning: the buttons stay the same ones,
                     // so a slow tap on one of them (pressed, then let go) still counts.
                     let here = move || lit(scan_count()) == Some(i);
