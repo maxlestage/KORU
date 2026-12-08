@@ -20,7 +20,7 @@ pensé dès le premier jour pour les personnes hémiplégiques.
 | | |
 |---|---|
 | 🦀 **Rust uniquement** | Pages, textes, styles, illustrations, icônes, manifeste et service worker sont écrits en Rust, avec [Paquets](https://github.com/maxlestage/Paquets). Aucun fichier HTML, CSS ou JavaScript écrit à la main. |
-| 📱 **Mobile d'abord** | Conçu pour un téléphone tenu d'une main : navigation en bas de l'écran, cibles tactiles de 48 px minimum, aucun défilement horizontal (vérifié de 320 à 1 440 px). |
+| 📱 **Mobile d'abord** | Conçu pour un téléphone tenu d'une main : navigation en bas de l'écran, cibles tactiles de 48 px minimum, aucun défilement horizontal (vérifié de 320 à 1 440 px). **Texte agrandi à 200 %** (le réglage de taille du texte d'Android) : rien ne sort de l'écran ni n'est coupé sur les quinze pages ; les cartes du bestiaire et les liens du pied de page passent sur une colonne, et la barre du bas, comme celle des applis iOS, garde sa taille pour que ses quatre noms restent entiers. |
 | ✨ **Très animé** | Paysage en couches avec parallaxe, lucioles, nuages, fougères qui se déroulent, créatures qui clignent des yeux, respirent et sautillent, révélations au défilement, compteurs, cartes qui s'inclinent, défilant, diagramme animé, frise qui se dessine… |
 | 🧘 **Animations maîtrisées** | Le réglage « réduire les animations » est respecté, et un bouton met tout en pause (choix retenu par le navigateur). |
 | 🏝️ **Îlots WebAssembly** | Fernu, le compagnon interactif, et l'interrupteur d'animations sont des composants Rust rendus par le serveur puis hydratés dans le navigateur. |
