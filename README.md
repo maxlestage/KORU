@@ -648,7 +648,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   trois dresseurs avant le champion d'une arène. Hors de leur chapitre, les sept
   personnes de l'histoire disent **trois choses chacune**, tour à tour (`Line::Chat`
   porte le compte des conversations) : Kaï avoue que Mamie Aroha le trouve impatient,
-  Hine conseille d'écouter son corps, Rongo parle du phare de Port-Koru…
+  Hine conseille d'écouter son corps, Rongo parle du phare de Port-Koru… Les dresseurs
+  qui proposent un duel ont **chacun leur façon** de défier et de féliciter, parmi
+  quatre (« On s'entraîne ensemble ? Personne ne perd rien, promis. », « Tu as gagné, et
+  avec le sourire. C'est comme ça que j'aime perdre. ») : toujours la même pour une même
+  personne (`story::voice`).
 - **Rien ne se perd** : la partie et la fin du journal sont enregistrées dans le
   navigateur (`localStorage`) à chaque geste ; le navigateur est prié de les garder
   (`navigator.storage.persist`), et une sauvegarde illisible est mise de côté au lieu

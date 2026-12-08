@@ -582,6 +582,11 @@ pub fn lives_alone(npc: &Npc) -> bool {
 }
 
 /// Whether someone challenges the player to a duel: the fourth person.
+/// Which words someone uses, among a few: the same person always says it the same way.
+pub fn voice(npc: &Npc) -> u8 {
+    (npc.id >> 4) as u8
+}
+
 pub fn is_duelist(npc: &Npc) -> bool {
     npc.home.is_some() && npc.id % 16 == 4 && matches!(npc.role, Role::Villager { .. })
 }
@@ -1016,10 +1021,10 @@ pub enum Line {
     },
     /// Someone in a house alone, helped already.
     FavorDoneFar,
-    /// Someone who wants a duel.
-    DuelAsk,
+    /// Someone who wants a duel, in their own words (see [`voice`]).
+    DuelAsk(u8),
     /// Beaten in a duel.
-    DuelWon,
+    DuelWon(u8),
     /// The champion of an arena, before the challengers are beaten: how many are left.
     ArenaLocked(u8),
     /// The champion, ready.
