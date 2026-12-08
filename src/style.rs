@@ -495,10 +495,10 @@ button{font:inherit;color:inherit}
 .gmore{margin:.75rem 0 0}.gmore:empty{display:none}.gmore__btn{width:100%;justify-content:center}
 .gshelves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin:0 0 .75rem}
 @media (min-width:30rem){.gshelves{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.gshelf{display:flex;justify-content:space-between;align-items:center;gap:.4rem;min-height:2.75rem;width:100%;text-align:left}
+.gshelf{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 .4rem;min-height:2.75rem;width:100%;text-align:left}
 .gshelf.is-on{background:var(--fern);color:#06231a;border-color:transparent}
 .game.is-contrast .gshelf.is-on{background:#ffe14d;color:#000}
-.gshelf__n{font-variant-numeric:tabular-nums;opacity:.85}
+.gshelf__n{margin-left:auto;font-variant-numeric:tabular-nums;opacity:.85}
 .gbeast{display:grid;justify-items:center;text-align:center;gap:.2rem;padding:.7rem .5rem;border-radius:1rem;background:var(--surface);border:1px solid var(--line)}
 .gbeast__art .cr{width:4.2rem;height:4.2rem;display:block}
 .gbeast{content-visibility:auto;contain-intrinsic-size:auto 13rem}
