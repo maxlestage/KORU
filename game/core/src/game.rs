@@ -3946,16 +3946,26 @@ impl Game {
             out.push(Command::Explore);
         }
         let _ = here;
-        if self.can_rest() {
+        // Resting, only when it gives energy back: at a camp too, no button for nothing
+        // (the first button under the thumb, at the start, did nothing).
+        if self.can_rest() && self.team.iter().any(|c| c.hp < c.max_hp()) {
             out.push(Command::Rest);
         } else if self.shelter().is_some() {
             out.push(Command::Shelter);
         }
-        // The story is far: one tap walks towards it.
-        if let Some((target, _)) = self.story_target()
-            && world::distance(self.position, target) > world::REACH
-        {
-            out.push(Command::Follow);
+        // The story is far: one tap walks towards it. Its person right here: talking to
+        // them comes first, as the banner says.
+        if let Some((target, speaker)) = self.story_target() {
+            if world::distance(self.position, target) > world::REACH {
+                out.push(Command::Follow);
+            } else if let Some(sp) = speaker
+                && let Some(n) = self
+                    .nearby_people()
+                    .into_iter()
+                    .find(|n| matches!(n.role, crate::story::Role::Story(s) if s == sp))
+            {
+                out.push(Command::Talk { id: n.id });
+            }
         }
         // The quest of the moment is done somewhere else: one tap leads there.
         if self.quest_spot().is_some() {
@@ -4046,7 +4056,16 @@ impl Game {
             .iter()
             .filter(|n| matches!(n.role, crate::story::Role::Story(_)) || self.has_a_task(n))
             .count();
-        for n in people.into_iter().take(wanted.clamp(2, 3)) {
+        // The person of the story already first counts among them.
+        let placed = people
+            .iter()
+            .filter(|n| out.contains(&Command::Talk { id: n.id }))
+            .count();
+        people.retain(|n| !out.contains(&Command::Talk { id: n.id }));
+        for n in people
+            .into_iter()
+            .take(wanted.clamp(2, 3).saturating_sub(placed))
+        {
             out.push(Command::Talk { id: n.id });
         }
         // The merchant near is always offered: their shop holds what there is to buy.
@@ -5633,7 +5652,8 @@ mod tests {
         assert_eq!(
             game.actions(),
             vec![
-                Command::Rest,
+                // Mamie Aroha, at the camp, starts the story: first in line.
+                Command::Talk { id: 0 },
                 Command::Go {
                     to: PlaceId::Meadow
                 },
@@ -5646,8 +5666,6 @@ mod tests {
                 Command::Ride {
                     mount: crate::data::Mount::Horse
                 },
-                // Mamie Aroha, at the camp, starts the story.
-                Command::Talk { id: 0 },
             ]
         );
         let events = game
@@ -7376,7 +7394,12 @@ mod tests {
             game.position = at;
             game.place = world::region_at(at);
             if place(game.place).camp {
-                // A camp: resting there always works.
+                // A camp: resting there always works, the button shows when
+                // someone is hurt.
+                assert!(game.can_rest(), "{at:?}");
+                game.team[0].hp = game.team[0].max_hp();
+                assert!(!game.actions().contains(&Command::Rest), "{at:?}");
+                game.team[0].hp = 1;
                 assert!(game.actions().contains(&Command::Rest), "{at:?}");
                 continue;
             }
@@ -7464,10 +7487,7 @@ mod tests {
         game.apply(Command::Travel { open: true }).unwrap();
         game.apply(Command::Go { to: PlaceId::Lake }).unwrap();
         assert!(!game.travel);
-        assert!(
-            game.actions().contains(&Command::Rest),
-            "the lake is a camp"
-        );
+        assert!(game.can_rest(), "the lake is a camp");
         // And walking north from the grove never stops at a closed region.
         let mut game = Game::new(4);
         game.position = world::region(PlaceId::Grove).center;
