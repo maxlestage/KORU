@@ -1518,11 +1518,14 @@ pub fn play(props: &str) -> Node {
                                     .child(span().text(word))
                             });
                             let head = head.map(|h| -> Node { h3().class("gsettings__group").text(h).into() });
+                            // The choices say which setting they set: « Oui » alone tells nothing
+                            // to a screen reader.
+                            let group_name = name.clone();
                             let row: Node = div()
                                 .class("gsetting")
                                 .child(p().class("gsetting__name").child(strong().text(name)).child(span().text(help)))
                                 .children(hear)
-                                .child(div().class("gseg").attr("role", "group").children(choices.into_iter().map(
+                                .child(div().class("gseg").attr("role", "group").attr("aria-label", group_name).children(choices.into_iter().map(
                                     |(command, label, selected)| {
                                         button()
                                             .attr("type", "button")
@@ -1637,6 +1640,14 @@ fn people<F: Fn(Command) + Copy + 'static>(
             div()
                 .class("gpeople__who")
                 .attr("role", "radiogroup")
+                .attr(
+                    "aria-label",
+                    match gl {
+                        GameLang::Fr => "Qui montrer",
+                        GameLang::En => "Who to show",
+                        GameLang::Es => "A quién mostrar",
+                    },
+                )
                 .children(
                     [
                         ("all", ["Tous", "All", "Todos"]),
@@ -1669,24 +1680,28 @@ fn people<F: Fn(Command) + Copy + 'static>(
                     }),
                 ),
         )
-        .child(div().class("gpeople__grid").attr("role", "group").children(
-            current.choices(key).into_iter().map(|c| {
-                let n = c.settings.character;
-                let female = koru_view::people::everyone()
-                    .get(usize::from(n))
-                    .is_some_and(|p| p.female);
-                let command = Command::Settings {
-                    settings: c.settings,
-                };
-                button()
-                    .attr("type", "button")
-                    .attr("data-who", if female { "f" } else { "m" })
-                    .attr("aria-pressed", c.selected.to_string())
-                    .on_click(move |_e| play(command.clone()))
-                    .child(picture(n))
-                    .child(span().text(format!("{}", u16::from(n) + 1)))
-            }),
-        ))
+        .child(
+            div()
+                .class("gpeople__grid")
+                .attr("role", "group")
+                .attr("aria-label", text::setting(key, gl))
+                .children(current.choices(key).into_iter().map(|c| {
+                    let n = c.settings.character;
+                    let female = koru_view::people::everyone()
+                        .get(usize::from(n))
+                        .is_some_and(|p| p.female);
+                    let command = Command::Settings {
+                        settings: c.settings,
+                    };
+                    button()
+                        .attr("type", "button")
+                        .attr("data-who", if female { "f" } else { "m" })
+                        .attr("aria-pressed", c.selected.to_string())
+                        .on_click(move |_e| play(command.clone()))
+                        .child(picture(n))
+                        .child(span().text(format!("{}", u16::from(n) + 1)))
+                })),
+        )
         .into()
 }
 
