@@ -1126,6 +1126,7 @@ pub fn goals_spoken(game: &Game, lang: Lang) -> String {
     if let Some(battle) = &game.battle {
         parts.push(battle_spoken(game, battle, lang));
     }
+    parts.extend(first_why(game, lang).map(String::from));
     if !game.story.done() {
         parts.push(format!(
             "{}, {}. {}",
@@ -1151,6 +1152,32 @@ pub fn goals_spoken(game: &Game, lang: Lang) -> String {
         ));
     }
     speakable_in(&parts.join(" "), lang)
+}
+
+/// Why the first button (the green one, under the thumb) is not what the story asks,
+/// when it is not: resting before anything, training before Kaï. Said first by « 🔊
+/// Écouter », or the player hears « talk to Kaï » while the button says « rest ».
+pub fn first_why(game: &Game, lang: Lang) -> Option<&'static str> {
+    let first = game.actions().into_iter().next()?;
+    match first {
+        Command::Rest | Command::Shelter if game.worn() => Some(pick(
+            lang,
+            [
+                "Une créature a peu d'énergie\u{a0}: repose-toi d'abord.",
+                "A creature is low on energy: rest first.",
+                "Una criatura tiene poca energía: descansa primero.",
+            ],
+        )),
+        Command::Go { .. } if game.training_go().as_ref() == Some(&first) => Some(pick(
+            lang,
+            [
+                "Kaï est encore trop fort\u{a0}: entraîne-toi d'abord.",
+                "Kaï is still too strong: train first.",
+                "Kaï todavía es demasiado fuerte: entrena primero.",
+            ],
+        )),
+        _ => None,
+    }
 }
 
 /// A battle as the voice reads it: the creature met (its energy, the trust won, or how
@@ -2034,6 +2061,16 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 lower_first(what)
             )
         }
+        // Put first because a creature is worn out: it says so.
+        Command::Rest if game.worn() => pick(
+            lang,
+            [
+                "🛏 Se reposer · énergie basse",
+                "🛏 Rest · low energy",
+                "🛏 Descansar · energía baja",
+            ],
+        )
+        .into(),
         Command::Rest => pick(lang, ["Se reposer", "Rest", "Descansar"]).into(),
         Command::Shelter => {
             let Some(spot) = game.shelter() else {

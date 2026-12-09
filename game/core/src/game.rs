@@ -1770,6 +1770,13 @@ impl Game {
             .map(|(_, c)| c)
     }
 
+    /// A creature of the team has less than half its energy: resting comes first.
+    pub fn worn(&self) -> bool {
+        self.team
+            .iter()
+            .any(|c| u32::from(c.hp) * 2 < u32::from(c.max_hp()))
+    }
+
     /// Whether the chapter's person can be met now: what the chapter waits for is there,
     /// and Kaï is beatable.
     fn story_ready(&self) -> bool {
@@ -4139,10 +4146,7 @@ impl Game {
         // A creature at less than half its energy: resting comes before everything, the
         // story, the duels, exploring. Before, more than half the battles of a player who
         // only taps the first button began worn out, and nearly all the battles lost.
-        let worn = self
-            .team
-            .iter()
-            .any(|c| u32::from(c.hp) * 2 < u32::from(c.max_hp()));
+        let worn = self.worn();
         if worn {
             out.extend(rest.clone());
         }
@@ -7869,8 +7873,17 @@ mod tests {
         game.team[0].hp = game.team[0].max_hp() / 3;
         assert!(game.can_rest());
         assert_eq!(game.actions()[0], Command::Rest);
+        // It says why, on the button and first in « 🔊 Écouter ».
+        let fr = crate::text::Lang::Fr;
+        assert_eq!(
+            crate::text::action(&Command::Rest, &game, fr),
+            "🛏 Se reposer · énergie basse"
+        );
+        let said = crate::text::goals_spoken(&game, fr);
+        assert!(said.starts_with("Une créature a peu d'énergie"), "{said}");
         game.apply(Command::Rest).unwrap();
         assert_ne!(game.actions()[0], Command::Rest);
+        assert_eq!(crate::text::first_why(&game, fr), None);
         // Far from any camp: the way to the nearest shelter.
         game.position = [3_000, 3_000];
         game.team[0].hp = 1;
@@ -7958,6 +7971,11 @@ mod tests {
         assert!(!crate::kin::wild_table(to).is_empty());
         assert!(
             crate::text::action(&first, &game, crate::text::Lang::Fr).starts_with("📖 S'entraîner"),
+        );
+        let said = crate::text::goals_spoken(&game, crate::text::Lang::En);
+        assert!(
+            said.starts_with("Kaï is still too strong: train first."),
+            "{said}"
         );
         // Once there: exploring trains, Kaï waits behind it.
         game.apply(first).unwrap();
