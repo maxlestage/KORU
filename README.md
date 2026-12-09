@@ -938,6 +938,11 @@ après une vente ou « Revenir au combat » (`Command::Unevolve`). Il vient en d
 en premier : sinon, d'un seul doigt, on évoluait pour l'histoire puis on annulait sans fin.
 Le moindre autre appui garde la nouvelle forme.
 
+De même pour une tisane ou une **graine d'éveil** donnée hors combat (la graine attend sur
+la barre, et c'est une récompense rare) : juste après, « ↩ Annuler » (la chose sur sa
+petite ligne) la remet dans le sac et rend la créature comme avant, niveau compris
+(`Command::UndoItem`). En combat, non : la créature sauvage a déjà joué son tour.
+
 Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
 tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
 si un message passe trop vite. Dans l'app Unity (iOS, Android), toucher le bandeau de

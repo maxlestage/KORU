@@ -1245,9 +1245,9 @@ pub fn play(props: &str) -> Node {
                     // A move says how well it works on a small line of its own, under its
                     // name: the button stays short and easy to read. Resting too, when it
                     // comes first because energy is low (« énergie basse »), and undoing an
-                    // evolution (the creature's name).
+                    // evolution (the creature's name) or a thing given (its name).
                     let text = match (&command, label.rsplit_once(" · ")) {
-                        (Command::Fight { .. } | Command::Rest | Command::Unevolve { .. }, Some((name, hint))) => span()
+                        (Command::Fight { .. } | Command::Rest | Command::Unevolve { .. } | Command::UndoItem { .. }, Some((name, hint))) => span()
                             .text(name.to_owned())
                             .child(span().class("gbtn__hint").text(hint.to_owned())),
                         // On which side of the screen it is (« ⬅️ à gauche »), on its own small

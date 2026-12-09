@@ -2665,6 +2665,11 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             };
             format!("↩ {what} · +{coins} 🪙")
         }
+        Command::UndoItem { .. } => format!(
+            "↩ {} · {}",
+            pick(lang, ["Annuler", "Undo", "Deshacer"]),
+            game.unuse.as_ref().map_or("", |u| item(u.2, lang))
+        ),
         Command::Unevolve { slot } => format!(
             "↩ {} · {}",
             pick(
@@ -2927,6 +2932,11 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Fr => format!("🌟 {} devient {}\u{a0}!", name(*s, *from), name(*s, *to)),
             Lang::En => format!("🌟 {} becomes {}!", name(*s, *from), name(*s, *to)),
             Lang::Es => format!("🌟 ¡{} se convierte en {}!", name(*s, *from), name(*s, *to)),
+        },
+        Event::ItemReturned { item: i } => match lang {
+            Lang::Fr => format!("↩ De retour dans le sac\u{a0}: {}.", lower_first(item(*i, lang))),
+            Lang::En => format!("↩ Back in the bag: {}.", lower_first(item(*i, lang))),
+            Lang::Es => format!("↩ De vuelta en la bolsa: {}.", lower_first(item(*i, lang))),
         },
         Event::EvolutionUndone { species: s, from, to, .. } => match lang {
             Lang::Fr => format!("↩ {} redevient {}.", name(*s, *from), name(*s, *to)),

@@ -306,6 +306,11 @@ pub enum Command {
     BuyBack {
         id: u32,
     },
+    /// Right after a tea or a seed given outside battles: the thing back in the bag, the
+    /// creature as it was (the seed of the bar tapped by a hand that slipped is not lost).
+    UndoItem {
+        slot: usize,
+    },
     /// Right after an evolution: the creature as it was before (an evolution tapped by
     /// mistake, or by a hand that slipped, is not for ever).
     Unevolve {
@@ -465,6 +470,10 @@ pub enum Event {
         /// Its place in the team.
         #[serde(default)]
         slot: u8,
+    },
+    /// A tea or a seed given back to the bag, its creature as it was.
+    ItemReturned {
+        item: ItemId,
     },
     /// An evolution undone: the creature is as it was before.
     EvolutionUndone {
@@ -922,6 +931,10 @@ pub struct Game {
     /// until the next tap.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unevolve: Option<(usize, Creature)>,
+    /// The thing just given outside battles, and its creature as it was before:
+    /// [`Command::UndoItem`] gives it back, until the next tap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unuse: Option<(usize, Creature, ItemId)>,
     /// The battle just left, which can be taken up again while the player does nothing
     /// else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -993,6 +1006,7 @@ impl Game {
             last_sale: None,
             last_buy: None,
             unevolve: None,
+            unuse: None,
             left: None,
         };
         let roll = game.rng.unit();
@@ -2417,6 +2431,9 @@ impl Game {
         ) {
             self.last_buy = None;
         }
+        if !matches!(command, Command::UndoItem { .. } | Command::Settings { .. }) {
+            self.unuse = None;
+        }
         // Only right after evolving can the evolution be undone.
         if !matches!(command, Command::Unevolve { .. } | Command::Settings { .. }) {
             self.unevolve = None;
@@ -2636,6 +2653,19 @@ impl Game {
                     },
                 });
                 events.push(Event::Sold { item, coins, count });
+                return Ok(events);
+            }
+            Command::UndoItem { slot } => {
+                let Some((at, before, item)) = self.unuse.take() else {
+                    return Err(GameError::NotNow);
+                };
+                let now = self.team.get(slot).ok_or(GameError::NoSuchSlot)?;
+                if at != slot || self.battle.is_some() || now.species != before.species {
+                    return Err(GameError::NotNow);
+                }
+                self.team[slot] = before;
+                self.add_item(item, 1);
+                events.push(Event::ItemReturned { item });
                 return Ok(events);
             }
             Command::Unevolve { slot } => {
@@ -2974,7 +3004,11 @@ impl Game {
                     slot: slot as u8,
                 });
             }
-            Command::UseItem { item, slot } => self.give_tea(item, slot, events)?,
+            Command::UseItem { item, slot } => {
+                let before = self.team.get(slot).cloned().ok_or(GameError::NoSuchSlot)?;
+                self.give_tea(item, slot, events)?;
+                self.unuse = Some((slot, before, item));
+            }
             _ => return Err(GameError::NotNow),
         }
         Ok(())
@@ -4396,6 +4430,10 @@ impl Game {
         // story would undo it and evolve again for ever).
         if let Some((slot, _)) = &self.unevolve {
             out.insert(1.min(out.len()), Command::Unevolve { slot: *slot });
+        }
+        // The same for a tea or a seed just given.
+        if let Some((slot, ..)) = &self.unuse {
+            out.insert(1.min(out.len()), Command::UndoItem { slot: *slot });
         }
         out
     }
@@ -7912,6 +7950,48 @@ mod tests {
             game.apply(Command::SwitchMenu { open: true }),
             Err(GameError::NotNow)
         );
+    }
+
+    #[test]
+    fn a_seed_or_a_tea_given_by_mistake_goes_back_to_the_bag() {
+        // The awakening seed waits on the bar: a hand that slipped onto it lost it.
+        let mut game = Game::new(3);
+        game.add_item(ItemId::AwakeningSeed, 1);
+        let before = game.team[0].clone();
+        let seed = Command::UseItem {
+            item: ItemId::AwakeningSeed,
+            slot: 0,
+        };
+        game.apply(seed.clone()).unwrap();
+        assert_eq!(game.team[0].level, before.level + 1);
+        assert_eq!(game.count(ItemId::AwakeningSeed), 0);
+        let undo = Command::UndoItem { slot: 0 };
+        assert_eq!(game.actions()[1], undo);
+        let fr = crate::text::Lang::Fr;
+        assert_eq!(
+            crate::text::action(&undo, &game, fr),
+            "↩ Annuler · Graine d'éveil"
+        );
+        let events = game.apply(undo.clone()).unwrap();
+        assert_eq!(game.team[0], before);
+        assert_eq!(game.count(ItemId::AwakeningSeed), 1);
+        assert_eq!(
+            crate::text::describe(&events[0], fr),
+            "↩ De retour dans le sac\u{a0}: graine d'éveil."
+        );
+        assert_eq!(game.apply(undo.clone()), Err(GameError::NotNow));
+        // Only right after: any other tap keeps it given.
+        game.team[0].hp = 1;
+        game.add_item(ItemId::Tea, 1);
+        game.apply(Command::UseItem {
+            item: ItemId::Tea,
+            slot: 0,
+        })
+        .unwrap();
+        game.apply(Command::Pet { slot: 0 }).unwrap();
+        assert!(!game.actions().contains(&undo));
+        assert_eq!(game.apply(undo), Err(GameError::NotNow));
+        assert!(game.team[0].hp > 1);
     }
 
     #[test]
