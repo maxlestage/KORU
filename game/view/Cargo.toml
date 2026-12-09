@@ -12,7 +12,7 @@ koru-core = { path = "../core" }
 koru-art = { path = "../art" }
 serde.workspace = true
 serde_json.workspace = true
-resvg = { version = "0.50", default-features = false, optional = true }
+resvg = { version = "0.51", default-features = false, optional = true }
 image = { version = "0.25", default-features = false, features = ["jpeg"], optional = true }
 
 [features]

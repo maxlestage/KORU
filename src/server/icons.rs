@@ -2,7 +2,7 @@
 //! startup from the SVG drawings of [`crate::art`] (resvg, pure Rust).
 
 use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::{Options, Tree};
+use resvg::usvg::{Options, Resolvers, Tree};
 
 use crate::art;
 
@@ -46,7 +46,8 @@ impl Icons {
 
 /// An SVG drawn into a `width` × `height` PNG.
 fn rasterise(svg: &str, width: u32, height: u32) -> Vec<u8> {
-    let tree = Tree::from_str(svg, &Options::default()).expect("valid SVG drawing");
+    let tree =
+        Tree::from_str(svg, &Options::default(), &Resolvers::default()).expect("valid SVG drawing");
     let size = tree.size();
     let mut pixmap = Pixmap::new(width, height).expect("non-empty image");
     let transform =
