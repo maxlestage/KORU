@@ -2465,6 +2465,17 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             )
             .into(),
         },
+        Command::ScanMenu { open: true } if game.scan_page == Some(crate::game::ScanPage::Stop) => {
+            pick(
+                lang,
+                [
+                    "▶ Non, continuer le balayage",
+                    "▶ No, keep scanning",
+                    "▶ No, seguir con el barrido",
+                ],
+            )
+            .into()
+        }
         Command::ScanMenu { open: true } if game.scan_page.is_some() => {
             pick(lang, ["↩ Retour", "↩ Back", "↩ Volver"]).into()
         }
@@ -2520,6 +2531,15 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 "🔇 Ne plus lire à voix haute",
                 "🔇 Stop reading aloud",
                 "🔇 Dejar de leer en voz alta",
+            ],
+        )
+        .into(),
+        Command::ScanStop if game.scan_page == Some(crate::game::ScanPage::Stop) => pick(
+            lang,
+            [
+                "⏹ Oui, arrêter\u{a0}: ensuite, toucher l'écran",
+                "⏹ Yes, stop: then tap the screen",
+                "⏹ Sí, detener: luego, toca la pantalla",
             ],
         )
         .into(),
