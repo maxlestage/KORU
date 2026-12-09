@@ -306,6 +306,11 @@ pub enum Command {
     BuyBack {
         id: u32,
     },
+    /// Right after an evolution: the creature as it was before (an evolution tapped by
+    /// mistake, or by a hand that slipped, is not for ever).
+    Unevolve {
+        slot: usize,
+    },
     /// Outside battles: a creature of the team is put away (it stays in the team and
     /// comes out to fight, but no longer follows through the world), or comes out again.
     Stow {
@@ -459,6 +464,13 @@ pub enum Event {
         to: u8,
         /// Its place in the team.
         #[serde(default)]
+        slot: u8,
+    },
+    /// An evolution undone: the creature is as it was before.
+    EvolutionUndone {
+        species: SpeciesId,
+        from: u8,
+        to: u8,
         slot: u8,
     },
     ItemUsed {
@@ -906,6 +918,10 @@ pub struct Game {
     /// buy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_buy: Option<Sale>,
+    /// The creature just evolved, as it was before: [`Command::Unevolve`] brings it back,
+    /// until the next tap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unevolve: Option<(usize, Creature)>,
     /// The battle just left, which can be taken up again while the player does nothing
     /// else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -976,6 +992,7 @@ impl Game {
             badges: BTreeSet::new(),
             last_sale: None,
             last_buy: None,
+            unevolve: None,
             left: None,
         };
         let roll = game.rng.unit();
@@ -2400,6 +2417,10 @@ impl Game {
         ) {
             self.last_buy = None;
         }
+        // Only right after evolving can the evolution be undone.
+        if !matches!(command, Command::Unevolve { .. } | Command::Settings { .. }) {
+            self.unevolve = None;
+        }
         // Only right after walking away can the battle be taken up again.
         if !matches!(command, Command::BackToBattle | Command::Settings { .. }) {
             self.left = None;
@@ -2615,6 +2636,23 @@ impl Game {
                     },
                 });
                 events.push(Event::Sold { item, coins, count });
+                return Ok(events);
+            }
+            Command::Unevolve { slot } => {
+                let Some((at, before)) = self.unevolve.take() else {
+                    return Err(GameError::NotNow);
+                };
+                let now = self.team.get(slot).ok_or(GameError::NoSuchSlot)?;
+                if at != slot || now.species != before.species || now.stage != before.stage + 1 {
+                    return Err(GameError::NotNow);
+                }
+                events.push(Event::EvolutionUndone {
+                    species: before.species,
+                    from: now.stage,
+                    to: before.stage,
+                    slot: slot as u8,
+                });
+                self.team[slot] = before;
                 return Ok(events);
             }
             Command::BuyBack { id } => {
@@ -2922,11 +2960,13 @@ impl Game {
                 }
             }
             Command::Evolve { slot } => {
-                let c = self.team.get_mut(slot).ok_or(GameError::NoSuchSlot)?;
+                let before = self.team.get(slot).cloned().ok_or(GameError::NoSuchSlot)?;
+                let c = &mut self.team[slot];
                 let from = c.stage;
                 if !c.evolve() {
                     return Err(GameError::CannotEvolve);
                 }
+                self.unevolve = Some((slot, before));
                 events.push(Event::Evolved {
                     species: c.species,
                     from,
@@ -3871,6 +3911,10 @@ impl Game {
         if slot >= self.team.len() {
             return out;
         }
+        // Just evolved: undoing it, on its card too.
+        if self.unevolve.as_ref().is_some_and(|(at, _)| *at == slot) {
+            out.push(Command::Unevolve { slot });
+        }
         // Ready to evolve: on its card (the bar offers one creature at a time).
         if self.battle.is_none() && self.team[slot].can_evolve() {
             out.push(Command::Evolve { slot });
@@ -4347,6 +4391,11 @@ impl Game {
         {
             let c = out.remove(at);
             out.insert(quest_at, c);
+        }
+        // An evolution just made: undoing it, second (first, one finger evolving for the
+        // story would undo it and evolve again for ever).
+        if let Some((slot, _)) = &self.unevolve {
+            out.insert(1.min(out.len()), Command::Unevolve { slot: *slot });
         }
         out
     }
@@ -7863,6 +7912,37 @@ mod tests {
             game.apply(Command::SwitchMenu { open: true }),
             Err(GameError::NotNow)
         );
+    }
+
+    #[test]
+    fn an_evolution_can_be_undone_right_after() {
+        // An evolution is for ever: tapped by mistake (a hand that slipped onto the next
+        // button), it can be undone, like a sale or a battle left.
+        let mut game = Game::new(3);
+        game.team[0].level = 40;
+        game.team[0].bond = 100;
+        assert!(game.team[0].can_evolve());
+        let before = game.team[0].clone();
+        game.apply(Command::Evolve { slot: 0 }).unwrap();
+        assert_eq!(game.team[0].stage, before.stage + 1);
+        // Second on the bar (first, one finger would evolve and undo for ever), and on the
+        // creature's card.
+        let undo = Command::Unevolve { slot: 0 };
+        assert_eq!(game.actions()[1], undo);
+        assert!(game.team_actions(0).contains(&undo));
+        let fr = crate::text::Lang::Fr;
+        assert!(crate::text::action(&undo, &game, fr).starts_with("↩ Annuler l'évolution · "));
+        let events = game.apply(undo.clone()).unwrap();
+        assert_eq!(game.team[0], before);
+        assert!(crate::text::describe(&events[0], fr).contains(" redevient "));
+        assert!(!game.actions().contains(&undo));
+        assert_eq!(game.apply(undo.clone()), Err(GameError::NotNow));
+        // Only right after: any other tap keeps the new form.
+        game.apply(Command::Evolve { slot: 0 }).unwrap();
+        game.apply(Command::Pet { slot: 0 }).unwrap();
+        assert!(!game.actions().contains(&undo));
+        assert_eq!(game.apply(undo), Err(GameError::NotNow));
+        assert_eq!(game.team[0].stage, before.stage + 1);
     }
 
     #[test]
