@@ -1,6 +1,7 @@
 // GENERATED from Rust (game/ffi/src/unity.rs) by `cargo run -p koru-ffi --bin koru-unity`.
 // Do not edit: change the Rust generator. No rule of the game lives here.
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using Koru;
 
@@ -38,6 +39,34 @@ static class Program
             return Fail("a broken save was accepted");
         }
         catch (InvalidOperationException) { }
+
+        // The save file: a damaged one is kept aside and a new game starts; each save is
+        // written in one go, nothing left beside.
+        string dir = Path.Combine(Path.GetTempPath(), "koru-save-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "koru-save.json");
+        File.WriteAllText(path, "{oops");
+        using (var fresh = KoruSaveFile.Open(path, 7, "fr"))
+        {
+            string[] kept = Directory.GetFiles(dir, "koru-save-kept-*.json");
+            if (kept.Length != 1 || File.ReadAllText(kept[0]) != "{oops") return Fail("the damaged save was not kept aside");
+            if (!fresh.State().Contains("Le campement")) return Fail("no new game after a damaged save");
+            fresh.Apply("{\"type\":\"go\",\"to\":\"Meadow\"}");
+            KoruSaveFile.Write(path, fresh.Save());
+            KoruSaveFile.Write(path, fresh.Save());
+            if (File.Exists(path + ".next")) return Fail("a save was left beside");
+        }
+        using (var back = KoruSaveFile.Open(path, 0, "fr"))
+        {
+            if (!back.State().Contains("La prairie")) return Fail("the save written in one go: " + back.State());
+        }
+        // The app closed between the two steps: the save written beside is taken.
+        File.Move(path, path + ".next");
+        using (var after = KoruSaveFile.Open(path, 0, "fr"))
+        {
+            if (!after.State().Contains("La prairie")) return Fail("the save left beside was not taken");
+        }
+        Directory.Delete(dir, true);
 
         // The presentation: a place with its environment, a creature, a pose, an image.
         IntPtr place = KoruNative.koru_view_place(KoruNative.Utf8("Lake"));

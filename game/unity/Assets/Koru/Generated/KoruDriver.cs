@@ -98,10 +98,8 @@ namespace Koru
             scene.Init(camera);
 
             savePath = Path.Combine(Application.persistentDataPath, "koru-save.json");
-            string save = File.Exists(savePath) ? File.ReadAllText(savePath) : null;
-            ulong seed = (ulong)DateTime.UtcNow.Ticks;
-            try { client = new KoruClient(seed, save, Language()); }
-            catch (InvalidOperationException) { client = new KoruClient(seed, null, Language()); }
+            // A save this version cannot read is kept aside, never written over.
+            client = KoruSaveFile.Open(savePath, (ulong)DateTime.UtcNow.Ticks, Language());
             Refresh(JsonUtility.FromJson<KoruStateDto>(client.State()));
         }
 
@@ -162,7 +160,7 @@ namespace Koru
             // Playing on after the break reminder: it closes, the count starts again.
             if (breakDue) { breakDue = false; playedSeconds = 0f; }
             while (log.Count > 3) log.RemoveAt(0);
-            File.WriteAllText(savePath, client.Save());
+            KoruSaveFile.Write(savePath, client.Save());
             return true;
         }
 
