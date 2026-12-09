@@ -3626,13 +3626,20 @@ impl Game {
         // challengers are right here.
         let in_arena = crate::story::settlement_at(self.position)
             .is_some_and(|s| s.kind == SettlementKind::Arena && !self.badges.contains(&s.index));
+        // The nearest first; none that near (the arenas around all won, far in the wild
+        // lands), twice and four times as far: before, nothing led on, and the tour of the
+        // arenas stopped at the fifth badge, the first button exploring for ever.
         let arena = (!in_arena).then(|| {
-            nearest(
-                crate::story::settlements_near(self.position, ARENA_SEARCH)
-                    .into_iter()
-                    .filter(|s| s.kind == SettlementKind::Arena && !self.badges.contains(&s.index))
-                    .collect(),
-            )
+            [1, 2, 4].into_iter().find_map(|k| {
+                nearest(
+                    crate::story::settlements_near(self.position, ARENA_SEARCH * k)
+                        .into_iter()
+                        .filter(|s| {
+                            s.kind == SettlementKind::Arena && !self.badges.contains(&s.index)
+                        })
+                        .collect(),
+                )
+            })
         });
         village.into_iter().chain(arena.flatten()).collect()
     }
@@ -4418,7 +4425,7 @@ pub const STEP: i32 = 800;
 pub const FOLLOW_STOP: i32 = 60;
 
 /// How far "Travel" looks for an arena not won yet (decimetres): about three cells of the
-/// wild lands.
+/// wild lands, then twice and four times as far when none is that near.
 pub const ARENA_SEARCH: i32 = 16_000;
 
 /// Walking (or riding) this close to a wild creature, in decimetres, bumps into it: it
@@ -7793,6 +7800,33 @@ mod tests {
             game.apply(Command::SwitchMenu { open: true }),
             Err(GameError::NotNow)
         );
+    }
+
+    #[test]
+    fn the_next_arena_is_found_even_far_away() {
+        use crate::story::{SettlementKind, settlements_near};
+        // Far in the wild lands, the arenas around all won, the next one a little beyond
+        // the usual search: the tour of the arenas stopped at the fifth badge.
+        let mut game = Game::new(1);
+        game.quests.done = crate::quest::QUESTS
+            .iter()
+            .position(|q| q.id == QuestId::ArenaTour)
+            .unwrap();
+        game.position = [-13_678, -23_379];
+        for s in settlements_near(game.position, ARENA_SEARCH) {
+            if s.kind == SettlementKind::Arena {
+                game.badges.insert(s.index);
+            }
+        }
+        let next = game
+            .heading()
+            .into_iter()
+            .find(|s| s.kind == SettlementKind::Arena)
+            .expect("an arena to head for");
+        assert!(!game.badges.contains(&next.index));
+        assert!(world::distance(game.position, next.at) > ARENA_SEARCH);
+        // And it is the quest's button, out of the « Voyager » menu.
+        assert!(game.serves_quest(&Command::Head { to: next.index }));
     }
 
     #[test]
