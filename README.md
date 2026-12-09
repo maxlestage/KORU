@@ -924,6 +924,13 @@ fois), et ce qu'un service demande, vendu sur place, passe devant (« Acheter »
 « Rembourser » attend plus bas, puisque c'était voulu (avant, acheter puis rembourser
 tournait en boucle).
 
+**Le premier bouton dit pourquoi** : quand il passe devant ce que demande l'histoire, il
+l'explique. « 🛏 Se reposer » porte « énergie basse » sur sa petite ligne (comme l'efficacité
+d'une attaque), et « 🔊 Écouter » commence par la raison : « Une créature a peu d'énergie :
+repose-toi d'abord. », « Kaï est encore trop fort : entraîne-toi d'abord. »
+(`text::first_why`). Sans ça, on entendait « parle à Kaï » pendant que le bouton vert disait
+autre chose.
+
 Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
 tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
 si un message passe trop vite. Dans l'app Unity (iOS, Android), toucher le bandeau de
