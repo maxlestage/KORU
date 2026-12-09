@@ -810,6 +810,8 @@ pub enum ScanPage {
     All,
     /// The values of one setting.
     One { key: crate::settings::SettingKey },
+    /// Stopping scanning, to be sure: a switch alone cannot start it again.
+    Stop,
 }
 
 /// What the player has met and done.
@@ -2377,6 +2379,14 @@ impl Game {
             Command::ScanStop => {
                 if !self.settings.scan {
                     return Err(GameError::NotNow);
+                }
+                // First asked: without scanning, a player with switches alone can no
+                // longer play (the switches no longer do anything), and a press one step
+                // late lands on it. « No, keep scanning » is lit first.
+                if self.scan_page != Some(ScanPage::Stop) {
+                    self.scan_menu = true;
+                    self.scan_page = Some(ScanPage::Stop);
+                    return Ok(events);
                 }
                 self.settings.scan = false;
                 self.scan_menu = false;
@@ -4045,15 +4055,23 @@ impl Game {
                     .map(|key| Command::ScanSettings { key: Some(key) })
                     .chain([Command::ScanMenu { open: true }])
                     .collect(),
+                // Scanning turned off from its own setting: asked first too.
                 Some(ScanPage::One { key }) => self
                     .settings
                     .choices(key)
                     .into_iter()
-                    .map(|c| Command::Settings {
-                        settings: c.settings,
+                    .map(|c| {
+                        if c.settings.scan {
+                            Command::Settings {
+                                settings: c.settings,
+                            }
+                        } else {
+                            Command::ScanStop
+                        }
                     })
                     .chain([Command::ScanSettings { key: None }])
                     .collect(),
+                Some(ScanPage::Stop) => vec![Command::ScanMenu { open: true }, Command::ScanStop],
             };
         }
         let mut out = self.game_actions();
@@ -6361,6 +6379,24 @@ mod tests {
         assert_eq!(game.actions(), with_menu);
         // Stopping: back to tapping, no more scanning button.
         game.apply(Command::ScanMenu { open: true }).unwrap();
+        // Asked first: « No, keep scanning » lit first (a press one step late lands on it,
+        // not on stopping: switches alone could not start it again).
+        assert!(game.apply(Command::ScanStop).unwrap().is_empty());
+        assert!(game.settings.scan);
+        assert_eq!(
+            game.actions(),
+            [Command::ScanMenu { open: true }, Command::ScanStop]
+        );
+        let fr = crate::text::Lang::Fr;
+        assert_eq!(
+            crate::text::action(&game.actions()[0], &game, fr),
+            "▶ Non, continuer le balayage"
+        );
+        assert!(crate::text::action(&Command::ScanStop, &game, fr).starts_with("⏹ Oui, arrêter"));
+        game.apply(Command::ScanMenu { open: true }).unwrap();
+        assert_eq!(game.scan_page, None);
+        assert!(game.settings.scan);
+        game.apply(Command::ScanStop).unwrap();
         assert_eq!(
             game.apply(Command::ScanStop).unwrap(),
             [Event::SettingsChanged]
@@ -6443,6 +6479,9 @@ mod tests {
         })
         .unwrap();
         let off = game.actions()[0].clone();
+        assert_eq!(off, Command::ScanStop);
+        game.apply(off.clone()).unwrap();
+        assert_eq!(game.scan_page, Some(ScanPage::Stop));
         game.apply(off).unwrap();
         assert!(!game.settings.scan && !game.scan_menu && game.scan_page.is_none());
         assert_eq!(
