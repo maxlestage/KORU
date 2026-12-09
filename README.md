@@ -692,6 +692,13 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   premier, puis « Jouer cette partie (elle remplace celle en cours) ». Un fichier qui
   n'est pas une partie, ou qui vient d'une version plus récente, est refusé sans rien
   changer. En français, anglais et espagnol.
+- **Une nouvelle partie demande d'abord** : « Nouvelle partie » ne s'efface plus par un
+  second appui au même endroit (un tremblement, un spasme suffisaient à perdre toute la
+  partie). Le bouton laisse place à ce qui serait effacé (« La partie en cours sera
+  effacée : Chapitre 5 / 11 · Fernu niv. 4 · 1 badge · 1 espèce amie », avec le conseil
+  de la garder d'abord dans un fichier), puis à « Non, garder la partie en cours », en
+  premier, et « Oui, effacer et recommencer ». Le monde en 3D montre aussitôt la
+  nouvelle partie.
 
 **Le monde n'a pas de bord.** Autour de la vallée s'étendent **les Terres sauvages**,
 générées à l'infini (jusqu'à 200 km dans chaque direction) à partir d'un bruit déterministe :

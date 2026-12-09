@@ -547,6 +547,8 @@ html:has(.gworld.is-live) .firefly{display:none}
 .gfile__said{margin:0;display:grid;gap:.15rem;padding:.5rem .7rem;border-radius:.8rem;border-inline-start:4px solid var(--fern);background:var(--bg)}
 .gfile__said--bad{border-inline-start-color:var(--coral)}.gfile__said:focus{outline:none}
 .gfile__take{border-color:var(--sun)}
+.gnew{display:grid;gap:.5rem}.gnew .gtoggle{display:flex;align-items:center;justify-self:stretch;max-width:100%;border-radius:1.2rem;text-align:start;color:var(--text);font-size:calc(.9rem * var(--gtext,1))}
+.gnew .gtoggle--reset{justify-self:end;margin:0}.game[data-hand="left"] .gnew .gtoggle--reset{justify-self:start}.gnew__tip{font-size:.85em;color:var(--muted)}.gnew__erase{border-color:var(--coral)}
 .game{--gscale:1.25}
 .game .gbtn{min-height:calc(2.8rem * var(--gscale));font-size:calc(.76rem * var(--gscale))}
 .game .gbtn--main{min-height:calc(3.4rem * var(--gscale));font-size:calc(.84rem * var(--gscale))}
