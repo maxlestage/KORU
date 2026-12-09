@@ -699,6 +699,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   de la garder d'abord dans un fichier), puis à « Non, garder la partie en cours », en
   premier, et « Oui, effacer et recommencer ». Le monde en 3D montre aussitôt la
   nouvelle partie.
+- **Ces messages s'écoutent** : avec « Lire à voix haute », la voix dit la partie trouvée
+  dans un fichier, un fichier refusé, et ce que « Nouvelle partie » effacerait
+  (« Chapitre 5 sur 11, Fernu niveau 4, 1 badge… » : « niv. » se dit « niveau » même
+  quand il ne se coupe pas de son nombre), et « Réécouter » les redit. La carte « Un
+  appui raté se répare » de l'accueil le dit aussi.
 
 **Le monde n'a pas de bord.** Autour de la vallée s'étendent **les Terres sauvages**,
 générées à l'infini (jusqu'à 200 km dans chaque direction) à partir d'un bruit déterministe :

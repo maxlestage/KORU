@@ -999,8 +999,10 @@ fn abbreviations_in_words(line: &str, lang: Lang) -> String {
         Lang::En => ("lv. ", "level "),
         Lang::Es => ("nv. ", "nivel "),
     };
+    // « niv. 4 » kept on one line (a no-break space) is said the same.
+    let line = line.replace(&short.replace(' ', "\u{a0}"), short);
     let mut out = String::with_capacity(line.len() + 8);
-    let mut rest = line;
+    let mut rest = line.as_str();
     while let Some(i) = rest.find(short) {
         let (before, after) = rest.split_at(i);
         out.push_str(before);
@@ -3649,6 +3651,9 @@ mod tests {
             es.contains("nv.\u{a0}") && es.ends_with("1\u{a0}insignia · 1\u{a0}especie amiga"),
             "{es}"
         );
+        // Said aloud: the level in words.
+        assert!(speakable_in(&save_summary(&game, Lang::Fr), Lang::Fr).contains(" niveau "));
+        assert!(speakable_in(&es, Lang::Es).contains(" nivel "));
         // The same line once the game has gone through a file.
         let back = Game::load(&game.save()).expect("a save loads");
         assert_eq!(save_summary(&back, Lang::En), en);

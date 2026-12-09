@@ -417,7 +417,7 @@ pub static FR: Texts = Texts {
         ),
         (
             "Un appui raté se répare",
-            "Une vente, un achat ou un combat quitté par erreur\u{a0}: «\u{a0}↩\u{a0}» le rattrape d'un appui, sans rien perdre.",
+            "Une vente, un achat, une évolution, un objet donné ou un combat quitté par erreur\u{a0}: «\u{a0}↩\u{a0}» le rattrape d'un appui. «\u{a0}Nouvelle partie\u{a0}» demande d'abord, et la partie se garde dans un fichier.",
         ),
         (
             "Un repère sur le bord",
@@ -926,7 +926,7 @@ pub static EN: Texts = Texts {
         ),
         (
             "A missed tap can be undone",
-            "A sale, a purchase or a battle left by mistake: “↩” takes it back in one tap, with nothing lost.",
+            "A sale, a purchase, an evolution, a thing given or a battle left by mistake: “↩” takes it back in one tap. “New game” asks first, and the game can be kept in a file.",
         ),
         (
             "A marker on the edge",
@@ -1420,7 +1420,7 @@ pub static ES: Texts = Texts {
         ),
         (
             "Un toque fallido se repara",
-            "Una venta, una compra o un combate dejado por error: «↩» lo deshace en un toque, sin perder nada.",
+            "Una venta, una compra, una evolución, un objeto dado o un combate dejado por error: «↩» lo deshace en un toque. «Nueva partida» pregunta antes, y la partida se guarda en un archivo.",
         ),
         (
             "Una marca en el borde",
