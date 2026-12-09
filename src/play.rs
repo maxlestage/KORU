@@ -1667,27 +1667,66 @@ pub fn play(props: &str) -> Node {
                             }
                         })),
                 )
-                .child(
-                    button()
-                        .class("gtoggle gtoggle--reset")
-                        .attr("type", "button")
-                        .on_click(move |_e| {
-                            if confirm.get() {
+                // « Nouvelle partie » asks first, on other buttons: a second tap on the same
+                // place (a tremor, a spasm) used to erase the whole game. What would be
+                // erased is told, and « Non » comes first.
+                .child(div().class("gnew").children_dyn(move || {
+                    if !confirm.get() {
+                        return vec![
+                            button()
+                                .class("gtoggle gtoggle--reset")
+                                .attr("type", "button")
+                                .on_click(move |_e| {
+                                    confirm.set(true);
+                                    focus_soon(".gnew__said");
+                                })
+                                .text(t.play_new)
+                                .into(),
+                        ];
+                    }
+                    let summary = game.with(|g| text::save_summary(g, gl));
+                    vec![
+                        p().class("gfile__said gfile__said--bad gnew__said")
+                            .attr("role", "status")
+                            .attr("tabindex", "-1")
+                            .child(strong().text(t.play_new_warn))
+                            .child(span().text(summary))
+                            .child(span().class("gnew__tip").text(t.play_new_tip))
+                            .into(),
+                        button()
+                            .class("gtoggle gnew__keep")
+                            .attr("type", "button")
+                            .on_click(move |_e| {
+                                confirm.set(false);
+                                focus_soon(".gtoggle--reset");
+                            })
+                            .text(t.play_file_keep)
+                            .into(),
+                        button()
+                            .class("gtoggle gnew__erase")
+                            .attr("type", "button")
+                            .on_click(move |_e| {
+                                if after_a_touch() {
+                                    return;
+                                }
                                 game.set(Game::new(js_seed()));
                                 log.set(vec![t.play_new_game.to_owned()]);
                                 fx.update(|f| *f = ("fx-arrive", f.1 + 1));
                                 confirm.set(false);
+                                from_file.set(None);
                                 #[cfg(target_arch = "wasm32")]
                                 {
                                     crate::client::store(SAVE_KEY, None);
                                     crate::client::store(LOG_KEY, None);
+                                    // The world shows the new game at once, not at the next tap.
+                                    game.with(|g| crate::client::world3d::show(g, Vec::new()));
                                 }
-                            } else {
-                                confirm.set(true);
-                            }
-                        })
-                        .text_dyn(move || if confirm.get() { t.play_confirm } else { t.play_new }.to_owned()),
-                ),
+                                jump_to(".gstage", ".gpad .gbtn");
+                            })
+                            .text(t.play_confirm)
+                            .into(),
+                    ]
+                })),
         )
         .into()
 }
