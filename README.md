@@ -913,6 +913,17 @@ n'y menait passé le cinquième badge et le premier bouton explorait pour toujou
 appuis, trente parties sur trente gagnent les huit badges et font 23 quêtes sur 24 (la
 dernière, se lier d'amitié avec toutes les espèces, est sans fin).
 
+**Se reposer d'abord** : quand une créature de l'équipe a moins de la moitié de son
+énergie, « Se reposer » (ou « S'abriter », le chemin du refuge le plus proche) passe devant
+tout le reste, l'histoire, les duels et « Explorer ». Avant, plus de la moitié des combats
+d'un seul doigt commençaient épuisés, et c'est là que presque tous étaient perdus : sur
+vingt parties de 6 000 appuis, 539 défaites avant, 24 maintenant. Pour la quête des
+services, c'est quelqu'un qui n'a pas encore été aidé qui compte : « Vers » mène au village
+où vit une telle personne (avant, un seul doigt aidait la même villageoise trois cents
+fois), et ce qu'un service demande, vendu sur place, passe devant (« Acheter ») ; son
+« Rembourser » attend plus bas, puisque c'était voulu (avant, acheter puis rembourser
+tournait en boucle).
+
 Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
 tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
 si un message passe trop vite. Dans l'app Unity (iOS, Android), toucher le bandeau de
