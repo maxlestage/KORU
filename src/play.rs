@@ -331,6 +331,9 @@ pub fn play(props: &str) -> Node {
     )]);
     let fx = use_state(("fx-none", 0u32));
     let confirm = use_state(false);
+    // « Ta partie dans un fichier »: a game read from a file, waiting for a yes (its JSON),
+    // or why it could not be read.
+    let from_file = use_state(None::<Result<String, &'static str>>);
     // The bag, open over the world, and what is in it (it changes with the game, not at
     // every step).
     let bag_open = use_state(false);
@@ -1543,6 +1546,127 @@ pub fn play(props: &str) -> Node {
                         }))
                         .collect()
                 }))
+                // The game in a file: to take it to another phone or computer, or to keep
+                // it safe before the browser is cleared. Nothing leaves the device.
+                .child(
+                    div()
+                        .class("gsetting gfile")
+                        .attr("role", "group")
+                        .attr("aria-label", t.play_file_title)
+                        .child(
+                            p().class("gsetting__name")
+                                .child(strong().text(t.play_file_title))
+                                .child(span().text(t.play_file_help)),
+                        )
+                        .child(
+                            button()
+                                .class("gtoggle gfile__btn gfile__save")
+                                .attr("type", "button")
+                                .on_click(move |_e| {
+                                    #[cfg(target_arch = "wasm32")]
+                                    game.with(|g| crate::client::download(&file_name(lang), &g.save()));
+                                })
+                                .child(span().attr("aria-hidden", "true").html(icon("download")))
+                                .child(span().text(t.play_file_save)),
+                        )
+                        .child(
+                            button()
+                                .class("gtoggle gfile__btn gfile__open")
+                                .attr("type", "button")
+                                .on_click(move |_e| {
+                                    from_file.set(None);
+                                    #[cfg(target_arch = "wasm32")]
+                                    crate::client::pick_file(".gfile__input");
+                                })
+                                .child(span().attr("aria-hidden", "true").html(icon("save")))
+                                .child(span().text(t.play_file_open)),
+                        )
+                        .child(
+                            input()
+                                .class("gfile__input")
+                                .attr("type", "file")
+                                .attr("accept", ".json,application/json,text/plain")
+                                .attr("hidden", "")
+                                .attr("tabindex", "-1")
+                                .attr("aria-hidden", "true")
+                                .on_mount(move |_el| {
+                                    #[cfg(target_arch = "wasm32")]
+                                    crate::client::on_file_text(_el, move |json| {
+                                        from_file.set(Some(match Game::load(&json) {
+                                            Ok(_) => Ok(json),
+                                            Err(koru_core::LoadError::TooNew(_)) => Err(t.play_file_newer),
+                                            Err(_) => Err(t.play_file_bad),
+                                        }));
+                                        focus_soon(".gfile__said");
+                                    });
+                                }),
+                        )
+                        .child(div().class("gfile__answer").children_dyn(move || {
+                            match from_file.get() {
+                                None => Vec::new(),
+                                Some(Err(why)) => vec![
+                                    p().class("gfile__said gfile__said--bad")
+                                        .attr("role", "alert")
+                                        .attr("tabindex", "-1")
+                                        .text(why)
+                                        .into(),
+                                ],
+                                Some(Ok(json)) => {
+                                    let Ok(found) = Game::load(&json) else {
+                                        return Vec::new();
+                                    };
+                                    vec![
+                                        p().class("gfile__said")
+                                            .attr("role", "status")
+                                            .attr("tabindex", "-1")
+                                            .child(strong().text(t.play_file_found))
+                                            .child(span().text(text::save_summary(&found, gl)))
+                                            .into(),
+                                        // « Non » first: a late press of a switch, or a slip
+                                        // of the finger, keeps the game being played.
+                                        button()
+                                            .class("gtoggle gfile__btn gfile__keep")
+                                            .attr("type", "button")
+                                            .on_click(move |_e| {
+                                                from_file.set(None);
+                                                focus_soon(".gfile__open");
+                                            })
+                                            .text(t.play_file_keep)
+                                            .into(),
+                                        button()
+                                            .class("gtoggle gfile__btn gfile__take")
+                                            .attr("type", "button")
+                                            .on_click(move |_e| {
+                                                if after_a_touch() {
+                                                    return;
+                                                }
+                                                let Ok(found) = Game::load(&json) else {
+                                                    return;
+                                                };
+                                                game.set(found);
+                                                log.set(vec![t.play_file_taken.to_owned()]);
+                                                fx.update(|f| *f = ("fx-arrive", f.1 + 1));
+                                                from_file.set(None);
+                                                confirm.set(false);
+                                                #[cfg(target_arch = "wasm32")]
+                                                {
+                                                    game.with(|g| {
+                                                        crate::client::store(SAVE_KEY, Some(&g.save()));
+                                                        crate::client::world3d::show(g, Vec::new());
+                                                    });
+                                                    log.with(|l| {
+                                                        crate::client::store(LOG_KEY, serde_json::to_string(l).ok().as_deref())
+                                                    });
+                                                }
+                                                jump_to(".gstage", ".gpad .gbtn");
+                                            })
+                                            .text(t.play_file_take)
+                                            .into(),
+                                    ]
+                                }
+                            }
+                        })),
+                )
                 .child(
                     button()
                         .class("gtoggle gtoggle--reset")
@@ -1566,6 +1690,24 @@ pub fn play(props: &str) -> Node {
                 ),
         )
         .into()
+}
+
+/// The name of the file a game is kept in: « koru-partie-2026-12-09.json ».
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn file_name(lang: Lang) -> String {
+    let word = match lang {
+        Lang::Fr => "partie",
+        Lang::En => "game",
+        Lang::Es => "partida",
+    };
+    #[cfg(target_arch = "wasm32")]
+    let day: String = String::from(js_sys::Date::new_0().to_iso_string())
+        .chars()
+        .take(10)
+        .collect();
+    #[cfg(not(target_arch = "wasm32"))]
+    let day = String::from("day");
+    format!("koru-{word}-{day}.json")
 }
 
 /// How long the phone vibrates after a tap (0: not at all), from its events.

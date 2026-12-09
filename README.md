@@ -683,6 +683,15 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   navigateur (`localStorage`) à chaque geste ; le navigateur est prié de les garder
   (`navigator.storage.persist`), et une sauvegarde illisible est mise de côté au lieu
   d'être écrasée.
+- **La partie dans un fichier** : au bas des réglages, « Ta partie dans un fichier »
+  permet de la garder (« Garder la partie dans un fichier », `koru-partie-2026-12-09.json`)
+  pour la reprendre sur un autre téléphone ou ordinateur, ou après avoir vidé le
+  navigateur ; rien n'est envoyé sur Internet. « Reprendre une partie depuis un fichier »
+  la lit et la décrit d'abord en une ligne (« Chapitre 3 / 11 · Fernu niv. 17 · 2 badges ·
+  1 espèce amie », `text::save_summary`) ; « Non, garder la partie en cours » vient en
+  premier, puis « Jouer cette partie (elle remplace celle en cours) ». Un fichier qui
+  n'est pas une partie, ou qui vient d'une version plus récente, est refusé sans rien
+  changer. En français, anglais et espagnol.
 
 **Le monde n'a pas de bord.** Autour de la vallée s'étendent **les Terres sauvages**,
 générées à l'infini (jusqu'à 200 km dans chaque direction) à partir d'un bruit déterministe :

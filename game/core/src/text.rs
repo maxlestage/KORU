@@ -1392,6 +1392,39 @@ pub fn badges(game: &Game, lang: Lang) -> Vec<String> {
         .collect()
 }
 
+/// A saved game in one line, to know it before playing it: « Chapitre 3 / 11 · Mousso
+/// niv. 12 · 2 badges · 14 espèces amies ». The site shows it before a game kept in a file
+/// takes the place of the one being played.
+pub fn save_summary(game: &Game, lang: Lang) -> String {
+    let mut parts = vec![crate::tales::chapter_label(game.story.chapter, lang)];
+    if let Some(c) = game.team.first() {
+        let name = species(c.species, c.stage);
+        let level = c.level;
+        parts.push(match lang {
+            Lang::Fr => format!("{name} niv.\u{a0}{level}"),
+            Lang::En => format!("{name} lv.\u{a0}{level}"),
+            Lang::Es => format!("{name} nv.\u{a0}{level}"),
+        });
+    }
+    let badges = game.badges.len();
+    parts.push(match (lang, badges) {
+        (Lang::Fr | Lang::En, 1) => "1\u{a0}badge".into(),
+        (Lang::Es, 1) => "1\u{a0}insignia".into(),
+        (Lang::Fr | Lang::En, n) => format!("{n}\u{a0}badges"),
+        (Lang::Es, n) => format!("{n}\u{a0}insignias"),
+    });
+    let friends = game.journal.befriended.len();
+    parts.push(match (lang, friends) {
+        (Lang::Fr, 1) => "1\u{a0}espèce amie".into(),
+        (Lang::En, 1) => "1\u{a0}friendly species".into(),
+        (Lang::Es, 1) => "1\u{a0}especie amiga".into(),
+        (Lang::Fr, n) => format!("{n}\u{a0}espèces amies"),
+        (Lang::En, n) => format!("{n}\u{a0}friendly species"),
+        (Lang::Es, n) => format!("{n}\u{a0}especies amigas"),
+    });
+    parts.join(" · ")
+}
+
 /// How far something is, in metres rounded to ten or in kilometres: « 320 m », « 1,2 km »
 /// (the world counts in decimetres). The unit never goes to the next line alone.
 /// A short time in seconds, "0,5" or "1", with the decimal separator of the language.
@@ -3592,6 +3625,34 @@ fn kin_story(i: u16, lang: Lang) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_game_is_told_in_one_line() {
+        let mut game = Game::new(3);
+        let lead = species(game.team[0].species, game.team[0].stage);
+        let level = game.team[0].level;
+        assert_eq!(
+            save_summary(&game, Lang::Fr),
+            format!(
+                "Chapitre 1 / {} · {lead} niv.\u{a0}{level} · 0\u{a0}badges · 1\u{a0}espèce amie",
+                crate::story::CHAPTERS.len()
+            )
+        );
+        game.badges.insert(2);
+        let en = save_summary(&game, Lang::En);
+        assert!(
+            en.ends_with("1\u{a0}badge · 1\u{a0}friendly species"),
+            "{en}"
+        );
+        let es = save_summary(&game, Lang::Es);
+        assert!(
+            es.contains("nv.\u{a0}") && es.ends_with("1\u{a0}insignia · 1\u{a0}especie amiga"),
+            "{es}"
+        );
+        // The same line once the game has gone through a file.
+        let back = Game::load(&game.save()).expect("a save loads");
+        assert_eq!(save_summary(&back, Lang::En), en);
+    }
 
     #[test]
     fn the_voice_says_the_units_of_the_distances_in_words() {

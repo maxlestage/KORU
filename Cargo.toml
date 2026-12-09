@@ -37,12 +37,18 @@ wasm-bindgen = "=0.2.130"
 js-sys = "0.3.107"
 web-sys = { version = "0.3.107", features = [
   "AddEventListenerOptions",
+  "Blob",
+  "BlobPropertyBag",
   "CssStyleDeclaration",
   "Document",
   "DomRect",
   "DomTokenList",
   "Element",
   "EventTarget",
+  "File",
+  "FileList",
+  "HtmlAnchorElement",
+  "HtmlInputElement",
   "HtmlElement",
   "IntersectionObserver",
   "IntersectionObserverEntry",
@@ -68,6 +74,7 @@ web-sys = { version = "0.3.107", features = [
   "WebGlVertexArrayObject",
   "console",
   "Storage",
+  "Url",
   "Window",
 ] }
 
