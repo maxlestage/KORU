@@ -22,7 +22,7 @@ path = "src/main.rs"
 paquets = { git = "https://github.com/maxlestage/Paquets", default-features = false, features = ["compress"] }
 flate2 = "1.1"
 tokio = { version = "1.54", features = ["macros", "rt-multi-thread"] }
-resvg = { version = "0.50", default-features = false }
+resvg = { version = "0.51", default-features = false }
 koru-view = { path = "game/view" }
 koru-core = { path = "game/core" }
 koru-art = { path = "game/art" }

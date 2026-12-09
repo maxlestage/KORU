@@ -5,7 +5,7 @@
 #[cfg(feature = "images")]
 use resvg::tiny_skia::{Pixmap, Transform};
 #[cfg(feature = "images")]
-use resvg::usvg::{Options, Tree};
+use resvg::usvg::{Options, Resolvers, Tree};
 
 /// An image: `width × height` pixels, RGBA with straight alpha, rows from the top.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,7 +59,8 @@ impl Image {
 /// An SVG drawing at `size × size` pixels.
 #[cfg(feature = "images")]
 pub fn rasterise(svg: &str, size: u32) -> Image {
-    let tree = Tree::from_str(svg, &Options::default()).expect("valid drawing");
+    let tree =
+        Tree::from_str(svg, &Options::default(), &Resolvers::default()).expect("valid drawing");
     let mut pixmap = Pixmap::new(size, size).expect("non-empty");
     let s = tree.size();
     resvg::render(
