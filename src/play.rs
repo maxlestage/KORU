@@ -391,6 +391,23 @@ pub fn play(props: &str) -> Node {
         }
     };
 
+    // "Read aloud": a message of the settings (a game found in a file, what « Nouvelle
+    // partie » would erase) is said too, and « Réécouter » says it again.
+    let say = move |line: String| {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let (read, rate) = game.with(|g| (g.settings.read_aloud, g.settings.speech_rate()));
+            if read {
+                // « · » makes no pause in a voice: a comma does.
+                let spoken = text::speakable_in(&line.replace(" · ", ", "), gl);
+                crate::client::speak(&spoken, text::speech_lang(gl), rate);
+                said.set(spoken);
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = line;
+    };
+
     let play = move |command: Command| {
         let mut events = Vec::new();
         game.update(|g| events = g.apply(command).unwrap_or_default());
@@ -1592,6 +1609,11 @@ pub fn play(props: &str) -> Node {
                                 .on_mount(move |_el| {
                                     #[cfg(target_arch = "wasm32")]
                                     crate::client::on_file_text(_el, move |json| {
+                                        say(match Game::load(&json) {
+                                            Ok(found) => format!("{} {}", t.play_file_found, text::save_summary(&found, gl)),
+                                            Err(koru_core::LoadError::TooNew(_)) => t.play_file_newer.to_owned(),
+                                            Err(_) => t.play_file_bad.to_owned(),
+                                        });
                                         from_file.set(Some(match Game::load(&json) {
                                             Ok(_) => Ok(json),
                                             Err(koru_core::LoadError::TooNew(_)) => Err(t.play_file_newer),
@@ -1678,6 +1700,8 @@ pub fn play(props: &str) -> Node {
                                 .attr("type", "button")
                                 .on_click(move |_e| {
                                     confirm.set(true);
+                                    let summary = game.with(|g| text::save_summary(g, gl));
+                                    say(format!("{} {summary}. {}", t.play_new_warn, t.play_new_tip));
                                     focus_soon(".gnew__said");
                                 })
                                 .text(t.play_new)
