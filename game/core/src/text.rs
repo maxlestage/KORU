@@ -2665,6 +2665,20 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             };
             format!("↩ {what} · +{coins} 🪙")
         }
+        Command::Unevolve { slot } => format!(
+            "↩ {} · {}",
+            pick(
+                lang,
+                [
+                    "Annuler l'évolution",
+                    "Undo the evolution",
+                    "Deshacer la evolución"
+                ]
+            ),
+            game.team
+                .get(*slot)
+                .map_or("", |c| species(c.species, c.stage))
+        ),
         Command::BuyBack { .. } => {
             let (count, coins) = game.last_sale.map_or((1, 0), |s| (s.count, s.coins));
             let what = if count > 1 {
@@ -2913,6 +2927,11 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::Fr => format!("🌟 {} devient {}\u{a0}!", name(*s, *from), name(*s, *to)),
             Lang::En => format!("🌟 {} becomes {}!", name(*s, *from), name(*s, *to)),
             Lang::Es => format!("🌟 ¡{} se convierte en {}!", name(*s, *from), name(*s, *to)),
+        },
+        Event::EvolutionUndone { species: s, from, to, .. } => match lang {
+            Lang::Fr => format!("↩ {} redevient {}.", name(*s, *from), name(*s, *to)),
+            Lang::En => format!("↩ {} is {} again.", name(*s, *from), name(*s, *to)),
+            Lang::Es => format!("↩ {} vuelve a ser {}.", name(*s, *from), name(*s, *to)),
         },
         Event::ItemUsed { item: ItemId::AwakeningSeed, species: s, stage, .. } => match lang {
             Lang::Fr => format!("🌱 {} croque la graine d'éveil et sent une force nouvelle\u{a0}!", name(*s, *stage)),

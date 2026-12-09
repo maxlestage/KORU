@@ -931,6 +931,13 @@ repose-toi d'abord. », « Kaï est encore trop fort : entraîne-toi d'abord. »
 (`text::first_why`). Sans ça, on entendait « parle à Kaï » pendant que le bouton vert disait
 autre chose.
 
+**Annuler une évolution** : évoluer ne se défaisait pas, et une main qui glisse sur le
+bouton voisin suffisait. Juste après, « ↩ Annuler l'évolution » (le nom de la créature sur
+sa petite ligne) la rend comme avant, sur la barre et sur sa carte, comme « Racheter »
+après une vente ou « Revenir au combat » (`Command::Unevolve`). Il vient en deuxième, pas
+en premier : sinon, d'un seul doigt, on évoluait pour l'histoire puis on annulait sans fin.
+Le moindre autre appui garde la nouvelle forme.
+
 Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
 tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
 si un message passe trop vite. Dans l'app Unity (iOS, Android), toucher le bandeau de
