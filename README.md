@@ -907,7 +907,11 @@ entre Brumeval et Port-Koru sans parler à personne. Explorer reste en tête qua
 quête elle-même (apaiser, remplir le bestiaire). En 4 000 appuis sur le premier bouton,
 une partie fait maintenant 16 à 19 quêtes sur 24, dont trois badges d'arène ; avant, elle
 s'arrêtait à la troisième (la pêche). Une équipe toute fatiguée n'a plus de bouton
-« Défier » (le duel était refusé).
+« Défier » (le duel était refusé). Pour le tour des arènes, quand toutes celles d'alentour
+sont gagnées, « Vers » la suivante la cherche deux puis quatre fois plus loin : avant, rien
+n'y menait passé le cinquième badge et le premier bouton explorait pour toujours. En 8 000
+appuis, trente parties sur trente gagnent les huit badges et font 23 quêtes sur 24 (la
+dernière, se lier d'amitié avec toutes les espèces, est sans fin).
 
 Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
 tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
