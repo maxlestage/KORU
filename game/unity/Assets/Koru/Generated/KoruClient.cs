@@ -1,6 +1,7 @@
 // GENERATED from Rust (game/ffi/src/unity.rs) by `cargo run -p koru-ffi --bin koru-unity`.
 // Do not edit: change the Rust generator. No rule of the game lives here.
 using System;
+using System.IO;
 
 namespace Koru
 {
@@ -47,5 +48,58 @@ namespace Koru
         }
 
         ~KoruClient() { Dispose(); }
+    }
+
+    /// The save on the device: nothing is lost. A save this version cannot read (a newer
+    /// game, a damaged file) is kept aside instead of being written over, and each save is
+    /// written beside, then put in place at once: an app closed while it writes never
+    /// leaves half a game.
+    public static class KoruSaveFile
+    {
+        /// The game saved at `path`, or a new one (and the unreadable save kept aside).
+        public static KoruClient Open(string path, ulong seed, string language)
+        {
+            string save = Read(path);
+            try { return new KoruClient(seed, save, language); }
+            catch (InvalidOperationException)
+            {
+                KeepAside(path, save);
+                return new KoruClient(seed, null, language);
+            }
+        }
+
+        /// The text saved at `path`, or the one written just before the app closed.
+        public static string Read(string path)
+        {
+            if (File.Exists(path)) return File.ReadAllText(path);
+            string next = path + ".next";
+            return File.Exists(next) ? File.ReadAllText(next) : null;
+        }
+
+        /// Writes `text` at `path` in one go.
+        public static void Write(string path, string text)
+        {
+            string next = path + ".next";
+            File.WriteAllText(next, text);
+            if (!File.Exists(path)) { File.Move(next, path); return; }
+            try { File.Replace(next, path, null); }
+            catch (PlatformNotSupportedException)
+            {
+                // Where a file cannot be replaced at once: copied over, then removed.
+                File.Copy(next, path, true);
+                File.Delete(next);
+            }
+        }
+
+        /// Keeps an unreadable save beside, under a name of its own (« koru-save-kept-
+        /// 20261209-102900.json »), and returns that path.
+        public static string KeepAside(string path, string save)
+        {
+            if (string.IsNullOrEmpty(save)) return null;
+            string dir = Path.GetDirectoryName(path);
+            string kept = Path.Combine(dir ?? "", "koru-save-kept-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + ".json");
+            try { File.WriteAllText(kept, save); return kept; }
+            catch (IOException) { return null; }
+        }
     }
 }

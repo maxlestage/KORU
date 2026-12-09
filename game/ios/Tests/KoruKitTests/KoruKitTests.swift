@@ -86,6 +86,27 @@ final class KoruKitTests: XCTestCase {
         XCTAssertThrowsError(try KoruGame(save: "{oops"))
     }
 
+    func testTheSaveFileKeepsAnUnreadableSaveAside() throws {
+        let files = FileManager.default
+        let dir = files.temporaryDirectory.appendingPathComponent("koru-\(UUID().uuidString)")
+        try files.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("koru-save.json")
+        // Nothing saved yet: a new game, nothing kept.
+        XCTAssertNil(try KoruSaveFile.open(at: url, seed: 7, language: "fr").keptAside)
+        // A damaged save: kept aside as it was, and a new game starts.
+        try Data("{oops".utf8).write(to: url)
+        let opened = try KoruSaveFile.open(at: url, seed: 7, language: "fr")
+        let kept = try XCTUnwrap(opened.keptAside)
+        XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), "{oops")
+        XCTAssertEqual(try opened.game.state().placeName, "Le campement")
+        // Written in one go, read back.
+        try KoruSaveFile.write(opened.game, to: url)
+        let back = try KoruSaveFile.open(at: url, seed: 0, language: "es")
+        XCTAssertNil(back.keptAside)
+        XCTAssertEqual(try back.game.state().placeName, "El campamento")
+    }
+
     func testTheBagAndTheMap() throws {
         let game = try KoruGame(seed: 7, language: "fr")
         let bag = try XCTUnwrap(try game.state().bag)

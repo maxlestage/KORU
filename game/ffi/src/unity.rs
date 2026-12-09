@@ -135,6 +135,7 @@ namespace Koru
 "##;
 
 const CLIENT: &str = r#"using System;
+using System.IO;
 
 namespace Koru
 {
@@ -181,6 +182,59 @@ namespace Koru
         }
 
         ~KoruClient() { Dispose(); }
+    }
+
+    /// The save on the device: nothing is lost. A save this version cannot read (a newer
+    /// game, a damaged file) is kept aside instead of being written over, and each save is
+    /// written beside, then put in place at once: an app closed while it writes never
+    /// leaves half a game.
+    public static class KoruSaveFile
+    {
+        /// The game saved at `path`, or a new one (and the unreadable save kept aside).
+        public static KoruClient Open(string path, ulong seed, string language)
+        {
+            string save = Read(path);
+            try { return new KoruClient(seed, save, language); }
+            catch (InvalidOperationException)
+            {
+                KeepAside(path, save);
+                return new KoruClient(seed, null, language);
+            }
+        }
+
+        /// The text saved at `path`, or the one written just before the app closed.
+        public static string Read(string path)
+        {
+            if (File.Exists(path)) return File.ReadAllText(path);
+            string next = path + ".next";
+            return File.Exists(next) ? File.ReadAllText(next) : null;
+        }
+
+        /// Writes `text` at `path` in one go.
+        public static void Write(string path, string text)
+        {
+            string next = path + ".next";
+            File.WriteAllText(next, text);
+            if (!File.Exists(path)) { File.Move(next, path); return; }
+            try { File.Replace(next, path, null); }
+            catch (PlatformNotSupportedException)
+            {
+                // Where a file cannot be replaced at once: copied over, then removed.
+                File.Copy(next, path, true);
+                File.Delete(next);
+            }
+        }
+
+        /// Keeps an unreadable save beside, under a name of its own (« koru-save-kept-
+        /// 20261209-102900.json »), and returns that path.
+        public static string KeepAside(string path, string save)
+        {
+            if (string.IsNullOrEmpty(save)) return null;
+            string dir = Path.GetDirectoryName(path);
+            string kept = Path.Combine(dir ?? "", "koru-save-kept-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + ".json");
+            try { File.WriteAllText(kept, save); return kept; }
+            catch (IOException) { return null; }
+        }
     }
 }
 "#;
@@ -316,10 +370,8 @@ namespace Koru
             scene.Init(camera);
 
             savePath = Path.Combine(Application.persistentDataPath, "koru-save.json");
-            string save = File.Exists(savePath) ? File.ReadAllText(savePath) : null;
-            ulong seed = (ulong)DateTime.UtcNow.Ticks;
-            try { client = new KoruClient(seed, save, Language()); }
-            catch (InvalidOperationException) { client = new KoruClient(seed, null, Language()); }
+            // A save this version cannot read is kept aside, never written over.
+            client = KoruSaveFile.Open(savePath, (ulong)DateTime.UtcNow.Ticks, Language());
             Refresh(JsonUtility.FromJson<KoruStateDto>(client.State()));
         }
 
@@ -380,7 +432,7 @@ namespace Koru
             // Playing on after the break reminder: it closes, the count starts again.
             if (breakDue) { breakDue = false; playedSeconds = 0f; }
             while (log.Count > 3) log.RemoveAt(0);
-            File.WriteAllText(savePath, client.Save());
+            KoruSaveFile.Write(savePath, client.Save());
             return true;
         }
 
@@ -2561,6 +2613,7 @@ namespace Koru.Editor
 "#;
 
 const INTEROP: &str = r##"using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using Koru;
 
@@ -2598,6 +2651,34 @@ static class Program
             return Fail("a broken save was accepted");
         }
         catch (InvalidOperationException) { }
+
+        // The save file: a damaged one is kept aside and a new game starts; each save is
+        // written in one go, nothing left beside.
+        string dir = Path.Combine(Path.GetTempPath(), "koru-save-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "koru-save.json");
+        File.WriteAllText(path, "{oops");
+        using (var fresh = KoruSaveFile.Open(path, 7, "fr"))
+        {
+            string[] kept = Directory.GetFiles(dir, "koru-save-kept-*.json");
+            if (kept.Length != 1 || File.ReadAllText(kept[0]) != "{oops") return Fail("the damaged save was not kept aside");
+            if (!fresh.State().Contains("Le campement")) return Fail("no new game after a damaged save");
+            fresh.Apply("{\"type\":\"go\",\"to\":\"Meadow\"}");
+            KoruSaveFile.Write(path, fresh.Save());
+            KoruSaveFile.Write(path, fresh.Save());
+            if (File.Exists(path + ".next")) return Fail("a save was left beside");
+        }
+        using (var back = KoruSaveFile.Open(path, 0, "fr"))
+        {
+            if (!back.State().Contains("La prairie")) return Fail("the save written in one go: " + back.State());
+        }
+        // The app closed between the two steps: the save written beside is taken.
+        File.Move(path, path + ".next");
+        using (var after = KoruSaveFile.Open(path, 0, "fr"))
+        {
+            if (!after.State().Contains("La prairie")) return Fail("the save left beside was not taken");
+        }
+        Directory.Delete(dir, true);
 
         // The presentation: a place with its environment, a creature, a pose, an image.
         IntPtr place = KoruNative.koru_view_place(KoruNative.Utf8("Lake"));
@@ -3237,6 +3318,18 @@ mod tests {
                 .unwrap();
             assert!(NATIVE.contains(&format!(" {name}(")), "{name}");
         }
+    }
+
+    #[test]
+    fn the_save_is_never_written_over_nor_half_written() {
+        // Unity opens and writes the save through KoruSaveFile only: an unreadable save is
+        // kept aside, and each one is written beside, then put in place.
+        assert!(DRIVER.contains("KoruSaveFile.Open(savePath"));
+        assert!(DRIVER.contains("KoruSaveFile.Write(savePath, client.Save())"));
+        assert!(!DRIVER.contains("File.WriteAllText(savePath"));
+        assert!(!DRIVER.contains("new KoruClient(seed, null"));
+        assert!(CLIENT.contains("File.Replace(next, path, null)"));
+        assert!(INTEROP.contains("the damaged save was not kept aside"));
     }
 
     #[test]

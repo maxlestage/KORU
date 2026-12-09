@@ -508,3 +508,47 @@ public final class KoruGame {
         code.withCString { koru_game_set_lang(handle, $0) }
     }
 }
+
+/// The save on the device: nothing is lost. A save this version cannot read (a newer
+/// game, a damaged file) is kept aside instead of being written over, and each save is
+/// written in one go: an app closed while it writes never leaves half a game.
+public enum KoruSaveFile {
+    /// The game saved at `url`, or a new one. An unreadable save is kept aside first, and
+    /// where it went comes back with the game.
+    public static func open(
+        at url: URL,
+        seed: UInt64 = UInt64(Date().timeIntervalSince1970),
+        language: String = "fr"
+    ) throws -> (game: KoruGame, keptAside: URL?) {
+        guard let save = try? String(contentsOf: url, encoding: .utf8) else {
+            return (try KoruGame(seed: seed, language: language), nil)
+        }
+        if let game = try? KoruGame(seed: seed, save: save, language: language) {
+            return (game, nil)
+        }
+        let kept = keepAside(save, beside: url)
+        return (try KoruGame(seed: seed, language: language), kept)
+    }
+
+    /// Writes the game at `url` in one go (beside, then put in place).
+    public static func write(_ game: KoruGame, to url: URL) throws {
+        try Data(game.save().utf8).write(to: url, options: .atomic)
+    }
+
+    /// Keeps an unreadable save beside `url`, under a name of its own
+    /// (« koru-save-kept-20261209-102900.json »).
+    static func keepAside(_ save: String, beside url: URL) -> URL? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let name = "koru-save-kept-\(formatter.string(from: Date())).json"
+        let kept = url.deletingLastPathComponent().appendingPathComponent(name)
+        do {
+            try Data(save.utf8).write(to: kept, options: .atomic)
+            return kept
+        } catch {
+            return nil
+        }
+    }
+}

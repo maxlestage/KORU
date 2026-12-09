@@ -156,7 +156,11 @@ le pont les envoyait déjà, `KoruKit` ne les lisait pas. **Les effets** de chaq
 décidés par Rust comme pour le site et Unity : `KoruHaptics.feel(effects, enabled:)` fait
 vibrer le téléphone aux mêmes moments (un coup reçu, une nouvelle amie, une évolution, un
 plongeon), et non plus selon une liste écrite en Swift (`KoruHaptics.play(event)` reste,
-marqué obsolète).
+marqué obsolète). **La sauvegarde sur l'appareil** : `KoruSaveFile.open(at:)` reprend la
+partie, et une sauvegarde illisible (abîmée, ou d'une version plus récente) est mise de
+côté (`koru-save-kept-20261209-102900.json`, rendue avec la partie) au lieu d'être
+écrasée par une nouvelle partie ; `KoruSaveFile.write(_:to:)` l'écrit d'un coup, pour
+qu'une app fermée pendant l'écriture ne laisse jamais une moitié de partie.
 Ses tests tournent aussi sous Linux contre la bibliothèque Rust compilée pour la machine.
 
 ### Unity (`game/unity`)
@@ -169,7 +173,7 @@ qu'ils sont à jour. Aucun ne contient de règle du jeu :
 | Fichier généré | Rôle |
 |---|---|
 | `Assets/Koru/Generated/KoruNative.cs` | les fonctions de `koru.h`, rien d'autre |
-| `Assets/Koru/Generated/KoruClient.cs` | la partie en cours, libérée proprement |
+| `Assets/Koru/Generated/KoruClient.cs` | la partie en cours, libérée proprement ; `KoruSaveFile` : une sauvegarde illisible est mise de côté (`koru-save-kept-….json`) au lieu d'être écrasée, et chaque sauvegarde est écrite à côté puis mise en place d'un coup (testé par `Tests/Interop`) |
 | `Assets/Koru/Generated/KoruDto.cs` | la forme du JSON envoyé par le jeu |
 | `Assets/Koru/Generated/KoruModelView.cs` | construit les modèles 3D fabriqués par Rust, un matériau par style décidé en Rust, et les anime |
 | `Assets/Koru/Generated/KoruScene.cs` | le monde ouvert : dessine ce que liste le directeur Rust (terrain, ciel, créatures, faune, herbe, effets), place la caméra et la lumière |
