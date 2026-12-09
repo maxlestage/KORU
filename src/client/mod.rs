@@ -234,3 +234,71 @@ pub fn all(selector: &str) -> Vec<web_sys::HtmlElement> {
         .filter_map(|i| list.item(i)?.dyn_into().ok())
         .collect()
 }
+
+/// Hands the player a file to keep: `text` under the name `name` (a download, which a
+/// phone offers to save in its files).
+pub fn download(name: &str, text: &str) {
+    let parts = js_sys::Array::of1(&JsValue::from_str(text));
+    let options = web_sys::BlobPropertyBag::new();
+    options.set_type("application/json");
+    let Ok(blob) = web_sys::Blob::new_with_str_sequence_and_options(&parts, &options) else {
+        return;
+    };
+    let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob) else {
+        return;
+    };
+    if let Some(link) = document()
+        .create_element("a")
+        .ok()
+        .and_then(|a| a.dyn_into::<web_sys::HtmlAnchorElement>().ok())
+    {
+        link.set_href(&url);
+        link.set_download(name);
+        link.click();
+    }
+    // Given back once the browser has taken it.
+    let forget = Closure::once_into_js(move || {
+        let _ = web_sys::Url::revoke_object_url(&url);
+    });
+    let _ = window()
+        .set_timeout_with_callback_and_timeout_and_arguments_0(forget.unchecked_ref(), 10_000);
+}
+
+/// Opens the file picker of the file input matching `selector`.
+pub fn pick_file(selector: &str) {
+    if let Some(input) = document()
+        .query_selector(selector)
+        .ok()
+        .flatten()
+        .and_then(|el| el.dyn_into::<web_sys::HtmlInputElement>().ok())
+    {
+        // The same file chosen again is read again.
+        input.set_value("");
+        input.click();
+    }
+}
+
+/// Calls `f` with the text of each file chosen in the file input `input`.
+pub fn on_file_text(input: &web_sys::Element, f: impl Fn(String) + 'static) {
+    let f = Rc::new(f);
+    let target: web_sys::EventTarget = input.clone().into();
+    on::<web_sys::Event>(&target, "change", false, move |e| {
+        let Some(file) = e
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())
+            .and_then(|input| input.files())
+            .and_then(|files| files.get(0))
+        else {
+            return;
+        };
+        let f = f.clone();
+        let read = Closure::<dyn FnMut(JsValue)>::new(move |text: JsValue| {
+            if let Some(text) = text.as_string() {
+                f(text);
+            }
+        });
+        let _ = file.text().then(&read);
+        // It answers once.
+        read.forget();
+    });
+}

@@ -541,6 +541,12 @@ html:has(.gworld.is-live) .firefly{display:none}
 .gpeople__grid button{display:grid;gap:.15rem;padding:.25rem;border-radius:.9rem;border:2px solid var(--line);background:var(--surface);color:var(--muted);font-weight:800;font-size:.75rem;cursor:pointer;min-height:2.9rem}
 .gpeople__grid button[aria-pressed="true"]{border-color:var(--fern);color:var(--text)}
 .game[data-hand="right"] .gsetting .gseg{justify-self:end}
+.gfile .gtoggle{display:flex;align-items:center;gap:.45rem;justify-self:stretch;max-width:100%;border-radius:1.2rem;text-align:start;color:var(--text);font-size:calc(.9rem * var(--gtext,1))}
+.gfile .gtoggle>span:first-child:not(:only-child){flex:none;display:inline-flex}.gfile .gtoggle svg{width:1.25em;height:1.25em}
+.gfile__answer{display:grid;gap:.5rem}.gfile__answer:empty{display:none}
+.gfile__said{margin:0;display:grid;gap:.15rem;padding:.5rem .7rem;border-radius:.8rem;border-inline-start:4px solid var(--fern);background:var(--bg)}
+.gfile__said--bad{border-inline-start-color:var(--coral)}.gfile__said:focus{outline:none}
+.gfile__take{border-color:var(--sun)}
 .game{--gscale:1.25}
 .game .gbtn{min-height:calc(2.8rem * var(--gscale));font-size:calc(.76rem * var(--gscale))}
 .game .gbtn--main{min-height:calc(3.4rem * var(--gscale));font-size:calc(.84rem * var(--gscale))}
