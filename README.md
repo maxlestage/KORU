@@ -7,7 +7,7 @@
 Le site de présentation de KORU, un jeu mobile d'aventure et de créatures pour iOS et Android,
 pensé dès le premier jour pour les personnes hémiplégiques.
 
-[Site](https://koru-site-8a97aadf970c.herokuapp.com/)
+[Site](https://koru-site.onrender.com/)
 
 **Français** · [English](#english) · [Español](#español)
 
