@@ -1032,6 +1032,22 @@ Swift (`KoruBeast.seek`).
   (combat, équipe, refuge) ; les anciennes sauvegardes en reçoivent un au chargement.
 ![Trois espèces de chacun des seize plans du corps](game/view/previews/kin-sheet.png)
 
+**De vraies évolutions** : seul Fernu, le starter, garde son évolution dessinée à la main
+(il grandit en gardant sa forme). Toutes les autres lignées **changent de corps** en
+évoluant, chacune à sa façon ([`kin.rs`](game/core/src/kin.rs), `evolve` et
+`hand_stage`) : un caillou devient un crabe puis un colosse de pierre (Pebbo), une goutte
+un poisson puis un dragon (Ondo), une flamme une bête puis un dragon ailé (Braiso), un
+hérisson une tortue puis une bête (Mousso), un duvet un papillon puis un oiseau
+(Ventou)… Pour les 483 espèces construites, chaque étape change de plan du corps ou, si
+le corps reste le même, en change nettement l'allure ; deux proportions sur quatre
+changent à chaque étape, et des parties nouvelles et visibles apparaissent (ailes, crête,
+dos, queue, oreilles, motifs) dans un ordre propre à chaque lignée. Plus de 30 chemins de
+plans différents, et presque toutes les lignées évoluent d'une manière unique (un test le
+vérifie). Le modèle 3D, le portrait 2D, la description (« En évoluant, il devient un
+crabe, puis un colosse. ») et les pages du site suivent la même forme.
+
+![Neuf lignées dessinées puis des lignées construites, trois stades chacune](game/view/previews/evolutions.png)
+
 **Le soin des créatures** : de grands yeux dessinés (iris de la couleur de la créature,
 pupille, deux reflets), un reflet brillant et doux sur le corps, une petite mèche et des
 coussinets pour les espèces construites ; en 2D, les mêmes yeux, un contour doux et un

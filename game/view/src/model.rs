@@ -202,19 +202,15 @@ fn leaf(length: f32, width: f32, color: Rgba) -> Mesh {
 
 /// Whether a species floats above the ground (a fish, a jellyfish, a spirit, a
 /// butterfly, the floating round ones): it hovers over the land and the water.
-pub fn floats(species: SpeciesId) -> bool {
-    match species {
-        SpeciesId::Kin(i) => {
-            let look = koru_core::kin::kin(i).look;
-            look.plan.floats() || (look.plan == koru_core::kin::Plan::Blob && look.body == 3)
-        }
-        _ => false,
-    }
+pub fn floats(species: SpeciesId, stage: u8) -> bool {
+    koru_core::kin::look(species, stage).is_some_and(|look| {
+        look.plan.floats() || (look.plan == koru_core::kin::Plan::Blob && look.body == 3)
+    })
 }
 
 /// Whether a species is a fish: in the water it swims half under the surface.
-pub fn fish(species: SpeciesId) -> bool {
-    matches!(species, SpeciesId::Kin(i) if koru_core::kin::kin(i).look.plan == koru_core::kin::Plan::Fish)
+pub fn fish(species: SpeciesId, stage: u8) -> bool {
+    koru_core::kin::plan(species, stage) == Some(koru_core::kin::Plan::Fish)
 }
 
 /// The model of a creature at a stage of evolution (0, 1 or 2), about one unit tall,
@@ -224,11 +220,14 @@ pub fn creature(species: SpeciesId, stage: u8) -> Model {
     let stage = stage.min(2);
     let mut parts = Vec::new();
     let mut body = Mesh::default();
+    // Built from its look: every built species, and those drawn by hand once they
+    // evolve into a new form (Fernu is drawn by hand at each stage).
+    if let Some(look) = koru_core::kin::look(species, stage) {
+        kin_model::kin(&look, stage, &mut parts);
+        return finish(parts, stage, species);
+    }
     match species {
-        SpeciesId::Kin(i) => {
-            kin_model::kin(&koru_core::kin::kin(i).look, stage, &mut parts);
-            return finish(parts, stage, species);
-        }
+        SpeciesId::Kin(_) => unreachable!("built species all have a look"),
         SpeciesId::Fernu => {
             body.add(
                 &Mesh::ellipsoid([0.42, 0.40, 0.38], body_c, SEG),
