@@ -413,7 +413,10 @@ fn site_footer(ctx: &Ctx<'_>) -> Node {
                             ),
                     ),
             )
-            .child(raw("footer__crew", art::creature(&CREATURES[0], 1, "")))
+            .child(raw(
+                "footer__crew",
+                koru_view::creature_svg(koru_core::SpeciesId::Fernu, 1, ""),
+            ))
             .into(),
     ])
 }
@@ -885,7 +888,10 @@ fn access(ctx: &Ctx<'_>) -> Element {
                             .child(span().text(t.hand_left))
                             .child(span().text(t.hand_right)),
                     )
-                    .child(raw("phone__creature", art::creature(&CREATURES[0], 1, "")))
+                    .child(raw(
+                        "phone__creature",
+                        koru_view::creature_svg(koru_core::SpeciesId::Fernu, 1, ""),
+                    ))
                     .child(div().class("phone__pad").children((0..4).map(|_| el("i"))))
                     .child(div().class("phone__thumb")),
             ),

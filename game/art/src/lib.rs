@@ -287,6 +287,12 @@ pub struct Shape<'a> {
     pub form: u8,
     /// Body, belly, accent.
     pub colors: (&'a str, &'a str, &'a str),
+    /// The marks of its evolution, one bit each: 1 a mane, 2 great horns, 4 a halo,
+    /// 8 an emblem on its back, 16 three tails, 32 armour.
+    pub marks: u8,
+    /// Its element, for the style of its marks: 0 plant, 1 stone, 2 light, 3 water,
+    /// 4 fire, 5 air, 6 fairy, 7 ice.
+    pub element: u8,
     /// Its name, for the class of the drawing.
     pub key: &'a str,
 }
@@ -306,6 +312,8 @@ fn side_wings(s: &Shape<'_>, cx: f64, cy: f64, rx: f64, stage: usize) -> String 
     let mut back = String::new();
     if s.wings > 0 {
         let w = if s.wings == 2 { 30.0 } else { 20.0 } + stage as f64 * 3.0;
+        // Inside the drawing: cut at its edge, a wing would look like a box.
+        let w = w.min(((cx - rx - 10.0) / 1.5).max(9.0));
         let c = if s.wings == 2 { belly } else { accent };
         back.push_str(&format!(
             r##"<ellipse class="cr__wing" cx="{}" cy="{}" rx="{w}" ry="{}" fill="{c}" opacity=".85"/><ellipse class="cr__wing cr__wing--r" cx="{}" cy="{}" rx="{w}" ry="{}" fill="{c}" opacity=".85"/>"##,
@@ -584,16 +592,144 @@ pub fn shape_body(s: &Shape<'_>, stage: usize) -> String {
             cy + ry - 1.0
         ));
     }
-    if stage >= 2 {
-        front.push_str(&format!(
-            r##"<circle class="cr__glow" cx="{cx}" cy="{}" r="3.5" fill="#ffd27a"/>"##,
-            top - 24.0
-        ));
-    }
+    let (behind, over) = marks(s, stage, (cx, cy - ry * 0.25, rx * 0.8), (cx, cy));
+    back.insert_str(0, &behind);
+    front.push_str(&over);
     let scale = 1.0 + stage as f64 * 0.06;
     format!(
         r#"{shadow}<g class="cr__all" transform="translate(60 108) scale({scale}) translate(-60 -108)">{back}{front}</g>"#
     )
+}
+
+/// A piece of an element pointing up from `(0, 0)`, `len` long: a leaf, a flame, a
+/// crystal, a fin, a feather, a ray, a petal.
+fn piece(element: u8, accent: &str, len: f64) -> String {
+    let w = len * 0.32;
+    let (pointed, fill, inner) = match element {
+        0 => (false, "#5fd38d".to_owned(), "#3fae7a".to_owned()),
+        1 => (true, darker(accent, 0.1), "#c2b8a8".to_owned()),
+        2 => (true, "#ffd45c".to_owned(), "#fffbe0".to_owned()),
+        3 => (false, accent.to_owned(), "#bfe8ff".to_owned()),
+        4 => (true, "#ff7a3a".to_owned(), "#ffd27a".to_owned()),
+        5 => (false, "#ffffff".to_owned(), "#d8e8ff".to_owned()),
+        6 => (false, "#ffb8e0".to_owned(), "#ff8fbf".to_owned()),
+        _ => (true, "#cdeffd".to_owned(), "#ffffff".to_owned()),
+    };
+    if pointed {
+        format!(
+            r##"<path d="M{} 0 L0 {} L{w:.1} 0z" fill="{fill}"/><path d="M{:.1} 0 L0 {:.1} L{:.1} 0z" fill="{inner}"/>"##,
+            -w,
+            -len,
+            -w * 0.45,
+            -len * 0.6,
+            w * 0.45
+        )
+    } else {
+        format!(
+            r##"<ellipse cx="0" cy="{:.1}" rx="{w:.1}" ry="{:.1}" fill="{fill}"/><path d="M0 0 L0 {:.1}" stroke="{inner}" stroke-width="1.2"/>"##,
+            -len * 0.5,
+            len * 0.5,
+            -len * 0.8
+        )
+    }
+}
+
+/// Pieces of an element in a fan around `(cx, cy)`, from `from` to `to` degrees (0 to
+/// the right, 90 up), each pointing outward.
+fn fan(
+    element: u8,
+    accent: &str,
+    (cx, cy): (f64, f64),
+    radius: f64,
+    len: f64,
+    (from, to, n): (f64, f64, usize),
+) -> String {
+    let mut out = String::new();
+    for k in 0..n {
+        let t = if n == 1 {
+            0.5
+        } else {
+            k as f64 / (n - 1) as f64
+        };
+        let a = from + (to - from) * t;
+        let r = a.to_radians();
+        let long = len * (0.8 + 0.3 * r.sin().max(0.0));
+        out.push_str(&format!(
+            r#"<g transform="translate({:.1} {:.1}) rotate({:.1})">{}</g>"#,
+            cx + r.cos() * radius,
+            cy - r.sin() * radius,
+            90.0 - a,
+            piece(element, accent, long)
+        ));
+    }
+    out
+}
+
+/// The marks of an evolved form, around a head `(x, y, r)` and a body centred on
+/// `body`: what goes behind it (a mane, an emblem on its back) and what goes over it
+/// (great horns, a halo).
+fn marks(
+    s: &Shape<'_>,
+    stage: usize,
+    (hx, hy, hr): (f64, f64, f64),
+    body: (f64, f64),
+) -> (String, String) {
+    let (_, _, accent) = s.colors;
+    let big = 1.0 + 0.12 * stage as f64;
+    let (mut behind, mut over) = (String::new(), String::new());
+    if s.marks & 8 != 0 {
+        // A plant's emblem is a flower, with a golden heart.
+        let (element, petals) = if s.element == 0 {
+            (6, "#ff8fbf")
+        } else {
+            (s.element, accent)
+        };
+        behind.push_str(&format!(
+            r#"<g class="cr__leaf">{}</g>"#,
+            fan(element, petals, body, 14.0, 26.0 * big, (15.0, 165.0, 7))
+        ));
+        let heart = if s.element == 0 { "#ffd45c" } else { accent };
+        behind.push_str(&format!(
+            r##"<circle cx="{:.1}" cy="{:.1}" r="6" fill="{heart}"/>"##,
+            body.0,
+            body.1 - 4.0
+        ));
+    }
+    if s.marks & 1 != 0 {
+        behind.push_str(&format!(
+            r#"<g class="cr__leaf">{}</g>"#,
+            fan(
+                s.element,
+                accent,
+                (hx, hy),
+                hr * 0.95,
+                11.0 * big,
+                (-30.0, 210.0, 11)
+            )
+        ));
+    }
+    if s.marks & 2 != 0 {
+        let top = hy - hr * 0.8;
+        for side in [-1.0, 1.0] {
+            let x = hx + side * hr * 0.45;
+            over.push_str(&format!(
+                r##"<path d="M{:.1} {top:.1} q{:.1} -8 {:.1} -24 q{:.1} 10 {:.1} 22z" fill="#fff4e0" stroke="{accent}" stroke-width="1.5" stroke-linejoin="round"/>"##,
+                x - side * 3.0,
+                side * 8.0 * big,
+                side * 12.0 * big,
+                -side * 2.0,
+                -side * 6.0 * big,
+            ));
+        }
+    }
+    if s.marks & 4 != 0 {
+        over.push_str(&format!(
+            r##"<ellipse class="cr__glow" cx="{hx:.1}" cy="{:.1}" rx="{:.1}" ry="3.5" fill="none" stroke="#ffe9a0" stroke-width="2.6"/>"##,
+            hy - hr - 9.0,
+            hr * 0.8
+        ));
+    }
+    (behind, over)
 }
 
 /// Two eyes, cheeks and a smile (or none) on a face centred on `x`, eyes at `y`.
@@ -659,14 +795,9 @@ fn plan_body(s: &Shape<'_>, stage: usize) -> String {
             r##"<path d="{d}" fill="none" stroke="{color}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>"##
         )
     };
-    let top_star = |b: &mut String, x: f64, y: f64| {
-        if stage >= 2 {
-            b.push_str(&format!(
-                r##"<circle class="cr__glow" cx="{x}" cy="{}" r="3.5" fill="#ffd27a"/>"##,
-                y - 10.0
-            ));
-        }
-    };
+    // Where the head is, for the marks of its evolution (given just above its top).
+    let head = std::cell::Cell::new(None::<(f64, f64)>);
+    let top_star = |_: &mut String, x: f64, y: f64| head.set(Some((x, y)));
     match s.plan {
         // On four legs, seen three-quarters, facing left.
         1 | 13 => {
@@ -1470,8 +1601,12 @@ fn plan_body(s: &Shape<'_>, stage: usize) -> String {
     } else {
         r##"<ellipse class="cr__shadow" cx="60" cy="107" rx="34" ry="5" fill="#000" opacity=".22"/>"##
     };
+    let (behind, over) = match head.get() {
+        Some((x, y)) => marks(s, stage, (x, y + 22.0, 13.0), (60.0, 66.0)),
+        None => (String::new(), String::new()),
+    };
     let scale = 1.0 + g * 0.06;
     format!(
-        r#"{shadow}<g class="cr__all" transform="translate(60 108) scale({scale}) translate(-60 -108)">{b}</g>"#
+        r#"{shadow}<g class="cr__all" transform="translate(60 108) scale({scale}) translate(-60 -108)">{behind}{b}{over}</g>"#
     )
 }

@@ -1032,23 +1032,36 @@ Swift (`KoruBeast.seek`).
   (combat, équipe, refuge) ; les anciennes sauvegardes en reçoivent un au chargement.
 ![Trois espèces de chacun des seize plans du corps](game/view/previews/kin-sheet.png)
 
-**De vraies évolutions** : seul Fernu, le starter, garde son évolution dessinée à la main
-(il grandit en gardant sa forme). Toutes les autres lignées **changent de corps** en
-évoluant, chacune à sa façon ([`kin.rs`](game/core/src/kin.rs), `evolve` et
-`hand_stage`) : un caillou devient un crabe puis un colosse de pierre (Pebbo), une goutte
-un poisson puis un dragon (Ondo), une flamme une bête puis un dragon ailé (Braiso), un
-hérisson une tortue puis une bête (Mousso), un duvet un papillon puis un oiseau
-(Ventou)… Pour les 483 espèces construites, **chaque évolution donne un nouveau plan du
-corps** : trois corps différents par lignée, parmi près de 300 chemins (un caillou peut
-devenir une tortue puis un dragon, une méduse un serpent puis un bipède…). Deux
-proportions sur quatre changent à chaque étape, trois parties nouvelles et visibles
-apparaissent (ailes, crête, dos, queue, oreilles, motifs) dans un ordre propre à chaque
-lignée, la couleur d'accent change puis le corps fonce, teinté par elle, et la créature
-grandit nettement. Presque toutes les lignées évoluent d'une manière unique (un test le
-vérifie). Le modèle 3D, le portrait 2D, la description (« En évoluant, il devient un
-crabe, puis un colosse. ») et les pages du site suivent la même forme.
+**De vraies évolutions**, dans l'esprit des grands jeux de créatures (sans en copier
+aucune) : chaque évolution est une **transformation**, pas une créature qui grossit.
+Toutes les lignées **changent de corps** en évoluant, chacune à sa façon
+([`kin.rs`](game/core/src/kin.rs), `evolve` et `hand_stage`), Fernu le starter compris :
+la pousse devient un renard de feuilles à crinière, puis un grand gardien de la forêt
+debout, une fleur sur le dos et trois queues enroulées. Un caillou devient un crabe
+cuirassé puis un colosse à cornes (Pebbo), une goutte un poisson puis un dragon à
+nageoires (Ondo), une flamme une bête à crinière de feu puis un dragon cornu en armure
+(Braiso), un hérisson une tortue fleurie puis une bête en armure (Mousso), un duvet un
+papillon puis un oiseau auréolé (Ventou)… Pour les 483 espèces construites, **chaque
+évolution donne un nouveau plan du corps** : trois corps différents par lignée, parmi
+près de 300 chemins (un caillou peut devenir une tortue puis un dragon, une méduse un
+serpent puis un bipède…).
 
-![Neuf lignées dessinées puis des lignées construites, trois stades chacune](game/view/previews/evolutions.png)
+**Les marques d'évolution** (`kin::mark`) rendent les formes évoluées spectaculaires :
+une **crinière** de son élément autour de la tête (feuilles, flammes, cristaux,
+nageoires, plumes, rayons, pétales), de **grandes cornes** recourbées, un **halo** de
+lumière qui tourne au-dessus de la tête, un **emblème** sur le dos (une fleur pour le
+végétal, des flammes, des cristaux, un éventail de plumes…), **trois queues** en
+éventail, une **armure** (épaulières à pointe et plastron). Une marque au premier stade,
+deux ou trois au dernier, celles que son corps peut porter, dans un ordre propre à
+chaque lignée. Deux proportions sur quatre changent aussi à chaque étape, trois parties
+nouvelles apparaissent (ailes, crête, dos, queue, oreilles, motifs), la couleur d'accent
+change puis le corps fonce, teinté par elle, et la créature grandit nettement. Presque
+toutes les lignées évoluent d'une manière unique (un test le vérifie). Le modèle 3D, le
+portrait 2D (crinière, cornes, halo et emblème), la description (« En évoluant, il
+devient une bête, puis un être debout. Sous sa dernière forme, il porte une crinière,
+une fleur sur le dos et trois queues. ») et les pages du site suivent la même forme.
+
+![Les lignées dessinées puis des lignées construites, trois stades chacune](game/view/previews/evolutions.png)
 
 **Le soin des créatures** : de grands yeux dessinés (iris de la couleur de la créature,
 pupille, deux reflets), un reflet brillant et doux sur le corps, une petite mèche et des
