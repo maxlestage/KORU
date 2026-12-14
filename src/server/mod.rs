@@ -319,7 +319,7 @@ pub fn app(site: Arc<Site>) -> App {
     app
 }
 
-/// `cargo run`: the server, on `PORT` (Heroku) or 3000.
+/// `cargo run`: the server, on `PORT` (set by the host) or 3000.
 pub fn run() -> io::Result<()> {
     // The 3D pictures of the gallery are drawn in the background, ready for the first visit.
     gallery::prepare();

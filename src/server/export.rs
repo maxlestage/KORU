@@ -1,6 +1,6 @@
 //! `koru export <dir>`: the whole site as static files, for any static host. Every page comes
 //! from the server itself, through Paquets' in-memory test client (`app.test()`), so the
-//! static site and the Heroku app are identical.
+//! static site and the hosted app are identical.
 
 use std::io;
 use std::path::{Path, PathBuf};
