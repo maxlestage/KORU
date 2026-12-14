@@ -419,10 +419,41 @@ fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
             None => String::new(),
         }
     };
+    // The aura of a last form, of its element.
+    let aura = match look.element {
+        Element::Plant => ["de feuilles", "of leaves", "de hojas"],
+        Element::Fire => ["de flammes", "of flames", "de llamas"],
+        Element::Stone => [
+            "d'éclats de pierre",
+            "of shards of stone",
+            "de esquirlas de piedra",
+        ],
+        Element::Ice => [
+            "de cristaux de glace",
+            "of ice crystals",
+            "de cristales de hielo",
+        ],
+        Element::Water => ["d'eau", "of water", "de agua"],
+        Element::Air => ["de plumes", "of feathers", "de plumas"],
+        Element::Light => ["de lumière", "of light", "de luz"],
+        Element::Fairy => ["de pétales", "of petals", "de pétalos"],
+    };
     [
-        format!(" Sous sa dernière forme, il porte {}.", list(0, "et")),
-        format!(" In its last form, it wears {}.", list(1, "and")),
-        format!(" En su última forma, lleva {}.", list(2, "y")),
+        format!(
+            " Sous sa dernière forme, il porte {}. Une aura {} l'entoure.",
+            list(0, "et"),
+            aura[0]
+        ),
+        format!(
+            " In its last form, it wears {}. An aura {} surrounds it.",
+            list(1, "and"),
+            aura[1]
+        ),
+        format!(
+            " En su última forma, lleva {}. Lo rodea un aura {}.",
+            list(2, "y"),
+            aura[2]
+        ),
     ]
 }
 
@@ -3808,11 +3839,14 @@ mod tests {
         assert!(
             fernu.ends_with(
                 "il devient une bête, puis un être debout. Sous sa dernière forme, il porte \
-                 une fleur sur le dos et trois queues."
+                 une fleur sur le dos et trois queues. Une aura de feuilles l'entoure."
             ),
             "{fernu}"
         );
-        assert!(species_story(SpeciesId::Braiso, Lang::En).ends_with("a mane and great horns."));
+        assert!(
+            species_story(SpeciesId::Braiso, Lang::En)
+                .ends_with("a mane and great horns. An aura of flames surrounds it.")
+        );
         for k in crate::kin::all() {
             let story = species_story(k.species.id, Lang::Fr);
             assert!(
