@@ -128,9 +128,10 @@ fn main() {
 
     // Every creature at every stage, on a plain stage.
     let env = world::place(PlaceId::Meadow).environment.unwrap();
+    // A little far back: the last forms stand tall.
     let camera = Camera {
-        position: [0.0, 0.9, -3.2],
-        target: [0.0, 0.55, 0.0],
+        position: [0.0, 1.15, -3.9],
+        target: [0.0, 0.75, 0.0],
         fov: 38.0,
     };
     // The built species: three of each plan of body (a blob, a beast, a biped, a bird, a
@@ -179,12 +180,12 @@ fn main() {
     std::fs::write(dir.join("kin-sheet.png"), sheet.to_png()).unwrap();
     println!("kin-sheet.png");
 
-    // How lines evolve, each its own way: the ones drawn by hand (but Fernu), then built
+    // How lines evolve, each its own way: the ones drawn by hand (Fernu first), then built
     // ones taking as many different chains of bodies as fit; three lines to a row, each
     // at its three stages.
     let mut lines: Vec<SpeciesId> = SpeciesId::ALL
         .into_iter()
-        .filter(|s| !matches!(s, SpeciesId::Kin(_) | SpeciesId::Fernu))
+        .filter(|s| !matches!(s, SpeciesId::Kin(_)))
         .collect();
     let mut seen = std::collections::HashSet::new();
     for k in koru_core::kin::all() {
@@ -205,8 +206,8 @@ fn main() {
                 effect: None,
             }];
             let far = Camera {
-                position: [0.0, 1.05, -3.3],
-                target: [0.0, 0.62, 0.0],
+                position: [0.0, 1.2, -3.8],
+                target: [0.0, 0.72, 0.0],
                 fov: 40.0,
             };
             let img = render(&env, &far, &one, cell, cell, 0.7);

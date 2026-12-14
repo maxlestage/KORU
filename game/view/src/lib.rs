@@ -91,6 +91,8 @@ fn shape_of(species: SpeciesId, l: koru_core::kin::Look) -> koru_art::Shape<'sta
         plan: l.plan as u8,
         form: l.form,
         colors: (l.colors[0], l.colors[1], l.colors[2]),
+        marks: l.marks,
+        element: l.element as u8,
         key: species.key(),
     }
 }

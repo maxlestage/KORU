@@ -1,7 +1,8 @@
 //! The built species (`koru_core::kin`): a body of their plan (a blob, a beast on four
 //! legs, a fish, a crab…), then what each wears: ears, crest, wings, back, tail, pattern.
 
-use koru_core::kin::{Look, Plan};
+use koru_core::data::Element;
+use koru_core::kin::{Look, Plan, mark};
 
 use super::{DARK, SEG, eyes, face, iris_of, leaf};
 use crate::anim::Anim;
@@ -142,6 +143,7 @@ pub(super) fn kin(look: &Look, stage: u8, parts: &mut Vec<Part>) {
     if wear.tail {
         tail(look, &frame, c, grow, parts);
     }
+    marks(look, &frame, c, grow, &mut shape, parts);
     let [y, spread, z, size] = frame.eyes;
     parts.insert(
         0,
@@ -1565,6 +1567,288 @@ fn tail(look: &Look, f: &Frame, c: Colors, grow: f32, parts: &mut Vec<Part>) {
         } else {
             Anim::Wag
         };
-        parts.push(Part::moving("tail", back, mesh, anim, 0.2, 1.0));
+        if look.has(mark::TAILS) {
+            // Three tails in a fan, the middle one the biggest.
+            let at_base = Mesh::default().with(&mesh, Place::at([-back[0], -back[1], -back[2]]));
+            for (k, (angle, size)) in [(-38.0, 0.85), (0.0, 1.1), (38.0, 0.85)]
+                .into_iter()
+                .enumerate()
+            {
+                let fan = Mesh::default().with(
+                    &at_base,
+                    Place::at(back).rot([0.0, 0.0, angle]).uniform(size),
+                );
+                let name = ["tail_l", "tail", "tail_r"][k];
+                parts.push(Part::moving(
+                    name,
+                    back,
+                    fan,
+                    anim,
+                    0.2 + 0.15 * k as f32,
+                    1.0,
+                ));
+            }
+        } else {
+            parts.push(Part::moving("tail", back, mesh, anim, 0.2, 1.0));
+        }
+    }
+}
+
+/// A piece of its element, pointing up from its base: a leaf, a flame, a crystal, a fin,
+/// a feather, a ray of light, a petal. And how it moves.
+fn piece(element: Element, c: Colors, length: f32) -> (Mesh, Anim) {
+    let w = length * 0.3;
+    match element {
+        Element::Plant => (
+            leaf(length, w, mix(c.accent, hex("#5fd38d"), 0.5)),
+            Anim::Sway,
+        ),
+        Element::Fire => (
+            Mesh::cone(
+                w * 0.9,
+                length,
+                glow(hex("#ff6a2a")),
+                glow(hex("#ffe08a")),
+                8,
+            ),
+            Anim::Flicker,
+        ),
+        Element::Stone => (
+            Mesh::cone(
+                w * 0.8,
+                length,
+                mix(c.body, hex("#7f8ea0"), 0.4),
+                c.accent,
+                6,
+            )
+            .faceted(),
+            Anim::None,
+        ),
+        Element::Ice => (
+            Mesh::cone(
+                w * 0.7,
+                length,
+                glow(hex("#bfe8ff")),
+                glow(hex("#ffffff")),
+                6,
+            )
+            .faceted(),
+            Anim::Twinkle,
+        ),
+        Element::Water => (
+            leaf(length, w * 1.2, mix(c.accent, hex("#5cb8ff"), 0.4)),
+            Anim::Sway,
+        ),
+        Element::Air => (
+            leaf(length, w, mix(c.belly, hex("#ffffff"), 0.5)),
+            Anim::Sway,
+        ),
+        Element::Light => (
+            Mesh::cone(
+                w * 0.6,
+                length,
+                glow(hex("#ffd45c")),
+                glow(hex("#fffbe0")),
+                6,
+            ),
+            Anim::Twinkle,
+        ),
+        Element::Fairy => (
+            leaf(length, w * 1.1, glow(mix(c.accent, hex("#ffb8e0"), 0.5))),
+            Anim::Sway,
+        ),
+    }
+}
+
+/// Pieces in a fan around `centre`, in the plane facing us, from `from` to `to` degrees
+/// (0 to the right, 90 up), each pointing outward.
+fn fan(
+    element: Element,
+    c: Colors,
+    centre: V3,
+    radius: f32,
+    length: f32,
+    (from, to, n): (f32, f32, usize),
+) -> (Mesh, Anim) {
+    let mut m = Mesh::default();
+    let mut anim = Anim::Sway;
+    for k in 0..n {
+        let t = if n == 1 {
+            0.5
+        } else {
+            k as f32 / (n - 1) as f32
+        };
+        let a = from + (to - from) * t;
+        let r = a.to_radians();
+        // The ones on top a little longer.
+        let long = length * (0.8 + 0.3 * r.sin().max(0.0));
+        let (p, how) = piece(element, c, long);
+        anim = how;
+        m.add(
+            &p,
+            Place::at([
+                centre[0] + r.cos() * radius,
+                centre[1] + r.sin() * radius,
+                centre[2] + 0.02 * k as f32 % 0.04,
+            ])
+            .rot([0.0, 0.0, a - 90.0]),
+        );
+    }
+    (m, anim)
+}
+
+/// The marks of an evolved form: a mane, great horns, a halo, an emblem on its back,
+/// armour (three tails are drawn with the tail).
+fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) {
+    let big = 1.0 + 0.15 * grow;
+    let (h, hr) = (f.head, f.head_r);
+    if look.has(mark::MANE) {
+        // Around the head, behind it, all but under the chin.
+        let centre = [h[0], h[1] - hr[1] * 0.1, h[2] + hr[2] * 0.45];
+        let radius = hr[0].max(hr[1]) * 0.92;
+        let (mane, anim) = fan(
+            look.element,
+            c,
+            centre,
+            radius,
+            0.17 * big,
+            (-35.0, 215.0, 11),
+        );
+        parts.push(Part::moving("mane", centre, mane, anim, 0.1, 0.6));
+    }
+    if look.has(mark::EMBLEM) {
+        // Standing on its back, behind it: a flower, flames, crystals, fins, feathers…
+        let (b, br) = (f.body, f.body_r);
+        let centre = [b[0], b[1] + br[1] * 0.55, b[2] + br[2] * 0.75];
+        let wide = matches!(
+            look.element,
+            Element::Air | Element::Plant | Element::Fairy | Element::Water
+        );
+        let (from, to, n) = if wide {
+            (10.0, 170.0, 7)
+        } else {
+            (35.0, 145.0, 5)
+        };
+        // A plant's emblem is a flower: petals of a flower's colour, not of its leaves.
+        let (element, colors) = match look.element {
+            Element::Plant => (
+                Element::Fairy,
+                Colors {
+                    accent: mix(hex("#ff8fbf"), c.accent, 0.15),
+                    ..c
+                },
+            ),
+            e => (e, c),
+        };
+        let (mut emblem, anim) = fan(
+            element,
+            colors,
+            centre,
+            br[0] * 0.35,
+            0.34 * big,
+            (from, to, n),
+        );
+        // A heart to the flower, a glowing core to the others.
+        let heart = match look.element {
+            Element::Plant => hex("#ffd45c"),
+            Element::Fire => glow(hex("#ffd27a")),
+            _ => glow(mix(c.accent, hex("#ffffff"), 0.4)),
+        };
+        emblem.add(
+            &Mesh::sphere(0.07 * big, heart, 10),
+            Place::at([centre[0], centre[1], centre[2] - 0.03]),
+        );
+        parts.push(Part::moving("emblem", centre, emblem, anim, 0.4, 0.5));
+    }
+    if look.has(mark::HORNS) {
+        // Two great horns, curving out and back.
+        let mut horns = Mesh::default();
+        let ivory = hex("#fff4e0");
+        let tip = mix(c.accent, ivory, 0.2);
+        for side in [-1.0f32, 1.0] {
+            let base = [
+                h[0] + side * hr[0] * 0.5,
+                f.top() - hr[1] * 0.25,
+                h[2] + 0.02,
+            ];
+            let path = curve(
+                base,
+                [
+                    base[0] + side * 0.16 * big,
+                    base[1] + 0.16 * big,
+                    base[2] + 0.04,
+                ],
+                [
+                    base[0] + side * 0.2 * big,
+                    base[1] + 0.34 * big,
+                    base[2] + 0.14,
+                ],
+                10,
+            );
+            horns.add(
+                &Mesh::tube(
+                    &path,
+                    |t| 0.05 * (1.0 - t * 0.85),
+                    move |t| mix(ivory, tip, t),
+                    7,
+                ),
+                Place::at([0.0; 3]),
+            );
+        }
+        m.add(&horns, Place::at([0.0; 3]));
+    }
+    if look.has(mark::HALO) {
+        // A ring of light above the head, and gems on it, turning slowly.
+        let centre = [h[0], f.top() + 0.14, h[2]];
+        let radius = hr[0].max(0.12) * 0.85;
+        let light = glow(mix(c.accent, hex("#fff6c8"), 0.6));
+        let ring: Vec<V3> = (0..=32)
+            .map(|k| {
+                let a = k as f32 / 32.0 * std::f32::consts::TAU;
+                [a.cos() * radius, 0.0, a.sin() * radius]
+            })
+            .collect();
+        let mut halo = Mesh::tube(&ring, |_| 0.016, move |_| light, 6);
+        for k in 0..4 {
+            let a = k as f32 / 4.0 * std::f32::consts::TAU;
+            halo.add(
+                &Mesh::sphere(0.035, glow(c.accent), 8).faceted(),
+                Place::at([a.cos() * radius, 0.0, a.sin() * radius]),
+            );
+        }
+        let halo = Mesh::default().with(&halo, Place::at(centre).rot([-12.0, 0.0, 0.0]));
+        parts.push(Part::moving("halo", centre, halo, Anim::Spin, 0.0, 0.3));
+    }
+    if look.has(mark::ARMOUR) {
+        // Plates on the shoulders, each with a spike, and a breastplate.
+        let (b, br) = (f.body, f.body_r);
+        let metal = mix(c.accent, hex("#e8eef5"), 0.45);
+        for side in [-1.0f32, 1.0] {
+            let at = [
+                b[0] + side * br[0] * 0.82,
+                b[1] + br[1] * 0.42,
+                b[2] - br[2] * 0.1,
+            ];
+            m.add(
+                &Mesh::ellipsoid([br[0] * 0.42, br[1] * 0.26, br[2] * 0.42], metal, 10).faceted(),
+                Place::at(at),
+            );
+            m.add(
+                &Mesh::cone(0.035, 0.12 * big, metal, c.accent, 6),
+                Place::at([at[0] + side * br[0] * 0.15, at[1] + br[1] * 0.18, at[2]]).rot([
+                    0.0,
+                    0.0,
+                    side * -35.0,
+                ]),
+            );
+        }
+        m.add(
+            &Mesh::ellipsoid([br[0] * 0.62, br[1] * 0.45, 0.05], metal, 10).faceted(),
+            Place::at([b[0], b[1] + br[1] * 0.1, b[2] - br[2] * 0.88]),
+        );
+        m.add(
+            &Mesh::sphere(0.045, glow(c.accent), 8).faceted(),
+            Place::at([b[0], b[1] + br[1] * 0.15, b[2] - br[2] * 0.88 - 0.05]),
+        );
     }
 }
