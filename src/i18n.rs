@@ -490,9 +490,9 @@ pub static FR: Texts = Texts {
     tech_lead: "Rust décide de tout ce qui se passe et dessine aussi le monde\u{a0}: un seul code pour le navigateur, l'iPhone et Android.",
     layers: [
         (
-            "WebGL",
+            "WebGL et Godot",
             "Rendu",
-            "Le monde en 3D, les modèles, les animations, la caméra et la lumière, dessinés par du Rust compilé en WebAssembly.",
+            "Le monde en 3D, les modèles, les animations, la caméra et la lumière, dessinés par du Rust\u{a0}: compilé en WebAssembly sur le site, dans Godot 4.8 (godot-rust, sans GDScript) sur le téléphone.",
         ),
         (
             "Pont natif",
@@ -512,7 +512,7 @@ pub static FR: Texts = Texts {
         (
             "Android",
             "Build Android",
-            "Le même cœur Rust, compilé pour Android, testé et distribué sur le Play Store.",
+            "Le même jeu, en Rust dans Godot, compilé pour Android, testé et distribué sur le Play Store.",
         ),
     ],
     tech_note_title: "Validé par un prototype d'abord",
@@ -606,7 +606,7 @@ pub static FR: Texts = Texts {
     footer_source: "Code source du site",
     footer_issues: "Signaler un problème",
     footer_built: "Site écrit en Rust avec Paquets",
-    footer_stack: "Jeu\u{a0}: Rust · iOS\u{a0}: Swift",
+    footer_stack: "Jeu\u{a0}: Rust et Godot · iOS\u{a0}: Swift",
     footer_offline: "Disponible hors ligne",
     footer_status: "Projet en développement",
     footer_rights: "Tous droits réservés.",
@@ -666,7 +666,7 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Hébergement",
-                "Les pages sont servies par Heroku. Comme tout serveur web, il peut conserver temporairement des journaux techniques (adresse IP, page demandée) pour la sécurité du service.",
+                "Les pages sont servies par Render. Comme tout serveur web, il peut conserver temporairement des journaux techniques (adresse IP, page demandée) pour la sécurité du service.",
             ),
             (
                 "Le jeu",
@@ -689,7 +689,7 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Hébergement",
-                "Heroku (Salesforce, Inc.), San Francisco, États-Unis.",
+                "Render (Render Services, Inc.), San Francisco, États-Unis.",
             ),
             (
                 "Propriété intellectuelle",
@@ -990,9 +990,9 @@ pub static EN: Texts = Texts {
     tech_lead: "Rust decides everything that happens and draws the world too: one code for the browser, iPhone and Android.",
     layers: [
         (
-            "WebGL",
+            "WebGL and Godot",
             "Rendering",
-            "The 3D world, models, animations, camera and light, drawn by Rust compiled to WebAssembly.",
+            "The 3D world, models, animations, camera and light, drawn by Rust: compiled to WebAssembly on the site, inside Godot 4.8 (godot-rust, no GDScript) on the phone.",
         ),
         (
             "Native bridge",
@@ -1012,7 +1012,7 @@ pub static EN: Texts = Texts {
         (
             "Android",
             "Android build",
-            "The same Rust core, compiled for Android, tested and shipped on the Play Store.",
+            "The same game, in Rust inside Godot, compiled for Android, tested and shipped on the Play Store.",
         ),
     ],
     tech_note_title: "Proven by a prototype first",
@@ -1100,7 +1100,7 @@ pub static EN: Texts = Texts {
     footer_source: "Website source code",
     footer_issues: "Report an issue",
     footer_built: "Website written in Rust with Paquets",
-    footer_stack: "Game: Rust · iOS: Swift",
+    footer_stack: "Game: Rust and Godot · iOS: Swift",
     footer_offline: "Available offline",
     footer_status: "In development",
     footer_rights: "All rights reserved.",
@@ -1160,7 +1160,7 @@ pub static EN: Texts = Texts {
             ),
             (
                 "Hosting",
-                "Pages are served by Heroku. Like any web server, it may briefly keep technical logs (IP address, requested page) for the security of the service.",
+                "Pages are served by Render. Like any web server, it may briefly keep technical logs (IP address, requested page) for the security of the service.",
             ),
             (
                 "The game",
@@ -1183,7 +1183,7 @@ pub static EN: Texts = Texts {
             ),
             (
                 "Hosting",
-                "Heroku (Salesforce, Inc.), San Francisco, United States.",
+                "Render (Render Services, Inc.), San Francisco, United States.",
             ),
             (
                 "Intellectual property",
@@ -1496,9 +1496,9 @@ pub static ES: Texts = Texts {
     tech_lead: "Rust decide todo lo que ocurre y también dibuja el mundo: un solo código para el navegador, el iPhone y Android.",
     layers: [
         (
-            "WebGL",
+            "WebGL y Godot",
             "Renderizado",
-            "El mundo en 3D, los modelos, las animaciones, la cámara y la luz, dibujados por Rust compilado a WebAssembly.",
+            "El mundo en 3D, los modelos, las animaciones, la cámara y la luz, dibujados por Rust: compilado a WebAssembly en el sitio, dentro de Godot 4.8 (godot-rust, sin GDScript) en el teléfono.",
         ),
         (
             "Puente nativo",
@@ -1518,7 +1518,7 @@ pub static ES: Texts = Texts {
         (
             "Android",
             "Compilación Android",
-            "El mismo núcleo Rust, compilado para Android, probado y distribuido en Play Store.",
+            "El mismo juego, en Rust dentro de Godot, compilado para Android, probado y distribuido en Play Store.",
         ),
     ],
     tech_note_title: "Validado primero con un prototipo",
@@ -1609,7 +1609,7 @@ pub static ES: Texts = Texts {
     footer_source: "Código fuente del sitio",
     footer_issues: "Informar de un problema",
     footer_built: "Sitio escrito en Rust con Paquets",
-    footer_stack: "Juego: Rust · iOS: Swift",
+    footer_stack: "Juego: Rust y Godot · iOS: Swift",
     footer_offline: "Disponible sin conexión",
     footer_status: "Proyecto en desarrollo",
     footer_rights: "Todos los derechos reservados.",
@@ -1669,7 +1669,7 @@ pub static ES: Texts = Texts {
             ),
             (
                 "Alojamiento",
-                "Las páginas las sirve Heroku. Como cualquier servidor web, puede conservar brevemente registros técnicos (dirección IP, página solicitada) por la seguridad del servicio.",
+                "Las páginas las sirve Render. Como cualquier servidor web, puede conservar brevemente registros técnicos (dirección IP, página solicitada) por la seguridad del servicio.",
             ),
             (
                 "El juego",
@@ -1692,7 +1692,7 @@ pub static ES: Texts = Texts {
             ),
             (
                 "Alojamiento",
-                "Heroku (Salesforce, Inc.), San Francisco, Estados Unidos.",
+                "Render (Render Services, Inc.), San Francisco, Estados Unidos.",
             ),
             (
                 "Propiedad intelectual",

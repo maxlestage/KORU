@@ -1,4 +1,4 @@
-//! `cargo run`: the website on `http://localhost:3000` (`PORT` on Heroku).
+//! `cargo run`: the website on `http://localhost:3000` (`PORT` on the host).
 //!
 //! `cargo run -- export dist`: the whole site as static files in `dist/`, for GitHub
 //! Pages. `BASE_PATH` (`/KORU`) prefixes every link, `SITE_URL` makes the absolute URLs.

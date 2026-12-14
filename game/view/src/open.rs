@@ -1132,6 +1132,25 @@ mod tests {
             .sum();
         // (With the lighter copy of the props for far away: about a tenth more.)
         assert!((20_000..1_650_000).contains(&v), "{v} vertices nearby");
+        // The land is the same shade on both sides of a chunk's edge: the props of the
+        // neighbours shade it too (at the camp, in the valley and in the wild lands).
+        for (a, b) in [
+            ((-1, 0), (0, 0)),
+            ((0, -1), (0, 0)),
+            ((5, 3), (6, 3)),
+            ((5, 3), (5, 4)),
+        ] {
+            let (ma, mb) = (crate::chunk::chunk(a.0, a.1), crate::chunk::chunk(b.0, b.1));
+            let (la, lb) = (&ma.parts[0].mesh, &mb.parts[0].mesh);
+            let mut shared = 0;
+            for (k, p) in la.positions.iter().enumerate() {
+                if let Some(q) = lb.positions.iter().position(|q| q == p) {
+                    assert_eq!(la.colors[k], lb.colors[q], "{a:?} and {b:?} at {p:?}");
+                    shared += 1;
+                }
+            }
+            assert_eq!(shared, crate::chunk::CHUNK as usize + 1);
+        }
         let mut game = Game::new(3);
         let s = open_stage(&game);
         assert_eq!(s.team.len(), 1);

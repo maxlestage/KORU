@@ -5,7 +5,10 @@
 # - game: the game logic (game/): format, clippy, tests, balance simulation and the
 #   previews of the 3D presentation;
 # - ios: the Rust bridge for iPhone, the XCFramework and the Swift layer (KoruKit) tests;
-# - android: the Rust bridge for Android (arm64-v8a, armeabi-v7a, x86_64);
+# - android: the Rust bridge and the Godot library for Android (arm64-v8a, armeabi-v7a,
+#   x86_64);
+# - godot: the game in Godot 4.8 (all Rust, game/godot): built, then launched headless
+#   to play a few turns;
 # - merge: when everything is green, the branch is merged into master (except master
 #   itself and branches named wip/...).
 
@@ -108,14 +111,51 @@ jobs:
         run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Build
         run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" game/android/build.sh
+      - name: Godot library (GDExtension)
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" game/godot/build.sh android
       - uses: actions/upload-artifact@v7
         with:
           name: koru-android-jniLibs
           path: game/android/jniLibs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: koru-godot-android
+          path: game/godot/bin/android
+
+  godot:
+    name: Godot (Rust GDExtension, headless run)
+    runs-on: ubuntu-latest
+    env:
+      GODOT: "4.8-stable"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: game
+      - name: Library
+        run: game/godot/build.sh debug
+      - name: Godot
+        run: |
+          curl -sSfL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT}/Godot_v${GODOT}_linux.x86_64.zip"
+          unzip -q godot.zip
+          echo "$PWD/Godot_v${GODOT}_linux.x86_64" > godot-path
+      - name: Launch and play (headless)
+        run: |
+          godot="$(cat godot-path)"
+          "$godot" --headless --path game/godot --import
+          for args in "--new --play=6" "--new --play=2 --sheet=team" "--new --scan --left --sheet=settings" "--new --scan --left" "--new --sheet=map"; do
+            out="$("$godot" --headless --path game/godot -- --check $args 2>&1)"
+            # The headless renderer keeps no materials: its complaints about them are not ours.
+            rest="$(echo "$out" | grep -v 'material_get_instance_shader_parameters\|Parameter "material" is null' || true)"
+            echo "$rest"
+            echo "$rest" | grep -q '^KORU: ok' || { echo "no KORU: ok for $args"; exit 1; }
+            ! echo "$rest" | grep -qi 'panic\|^ERROR\|^SCRIPT ERROR' || { echo "errors for $args"; exit 1; }
+          done
 
   merge:
     name: Merge into master
-    needs: [check, game, ios, android]
+    needs: [check, game, ios, android, godot]
     if: >-
       github.event_name == 'push' &&
       github.ref != 'refs/heads/master' &&

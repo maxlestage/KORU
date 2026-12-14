@@ -1,0 +1,18 @@
+[package]
+name = "koru-godot"
+description = "KORU in Godot: the game (koru-core) and its presentation (koru-view) driven from Rust, as a GDExtension. No GDScript, no C#."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "koru_godot"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+godot = { version = "0.5.6", features = ["api-4-7"] }
+koru-core = { path = "../../core" }
+koru-view = { path = "../../view" }
+serde_json.workspace = true
