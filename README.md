@@ -1038,11 +1038,13 @@ Swift (`KoruBeast.seek`).
 `hand_stage`) : un caillou devient un crabe puis un colosse de pierre (Pebbo), une goutte
 un poisson puis un dragon (Ondo), une flamme une bête puis un dragon ailé (Braiso), un
 hérisson une tortue puis une bête (Mousso), un duvet un papillon puis un oiseau
-(Ventou)… Pour les 483 espèces construites, chaque étape change de plan du corps ou, si
-le corps reste le même, en change nettement l'allure ; deux proportions sur quatre
-changent à chaque étape, et des parties nouvelles et visibles apparaissent (ailes, crête,
-dos, queue, oreilles, motifs) dans un ordre propre à chaque lignée. Plus de 30 chemins de
-plans différents, et presque toutes les lignées évoluent d'une manière unique (un test le
+(Ventou)… Pour les 483 espèces construites, **chaque évolution donne un nouveau plan du
+corps** : trois corps différents par lignée, parmi près de 300 chemins (un caillou peut
+devenir une tortue puis un dragon, une méduse un serpent puis un bipède…). Deux
+proportions sur quatre changent à chaque étape, trois parties nouvelles et visibles
+apparaissent (ailes, crête, dos, queue, oreilles, motifs) dans un ordre propre à chaque
+lignée, la couleur d'accent change puis le corps fonce, teinté par elle, et la créature
+grandit nettement. Presque toutes les lignées évoluent d'une manière unique (un test le
 vérifie). Le modèle 3D, le portrait 2D, la description (« En évoluant, il devient un
 crabe, puis un colosse. ») et les pages du site suivent la même forme.
 
