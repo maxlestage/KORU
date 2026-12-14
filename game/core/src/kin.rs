@@ -228,6 +228,18 @@ pub const HAND_COLORS: [(SpeciesId, [&str; 3]); 10] = [
 /// The evolved forms of the species drawn by hand, each its own way: the pebble becomes
 /// a crab then a golem, the flame a beast then a dragon, the otter a long water serpent…
 fn hand_stage(species: SpeciesId, stage: u8) -> Option<Look> {
+    static ALL: OnceLock<Vec<(SpeciesId, [Look; 2])>> = OnceLock::new();
+    let all = ALL.get_or_init(|| {
+        HAND_COLORS
+            .iter()
+            .filter_map(|(s, _)| Some((*s, [hand_build(*s, 1)?, hand_build(*s, 2)?])))
+            .collect()
+    });
+    let (_, looks) = all.iter().find(|(s, _)| *s == species)?;
+    Some(looks[usize::from(stage.clamp(1, 2) - 1)])
+}
+
+fn hand_build(species: SpeciesId, stage: u8) -> Option<Look> {
     use Plan::*;
     let colors = HAND_COLORS.iter().find(|(s, _)| *s == species)?.1;
     // plan, ears, tail, crest, wings, back, pattern, form (head, legs, long, snout).
@@ -252,6 +264,13 @@ fn hand_stage(species: SpeciesId, stage: u8) -> Option<Look> {
         (SpeciesId::Ventou, _) => (Bird, 0, 2, 2, 2, 0, 2, [1, 3, 2, 2]),
         _ => return None,
     };
+    // Its body deepens, tinted by its accent, a little more at each stage.
+    let t = f32::from(stage);
+    let colors = [
+        blend(colors[0], colors[2], 0.14 * t, 0.05 * t),
+        colors[1],
+        colors[2],
+    ];
     Some(Look {
         body: body_for(plan, 0),
         ears,
@@ -287,119 +306,42 @@ fn body_for(plan: Plan, had: u8) -> u8 {
         .unwrap_or(0)
 }
 
-/// The forms a line may take as it evolves, from the plan it hatches as: the plan of its
-/// second and of its third stage.
-fn chains(plan: Plan) -> &'static [(Plan, Plan)] {
+/// The forms a body may take when it evolves: never itself, so that each evolution
+/// gives a new body (a crab becomes a golem, a turtle or a dragon…).
+fn next(plan: Plan) -> &'static [Plan] {
     use Plan::*;
     match plan {
-        Blob => &[
-            (Beast, Dragon),
-            (Biped, Golem),
-            (Frog, Biped),
-            (Wisp, Biped),
-            (Blob, Golem),
-            (Sprout, Golem),
-            (Bird, Bird),
-            (Beast, Beast),
-        ],
-        Beast => &[
-            (Beast, Dragon),
-            (Biped, Biped),
-            (Beast, Golem),
-            (Dragon, Dragon),
-            (Beast, Biped),
-        ],
-        Biped => &[
-            (Biped, Golem),
-            (Biped, Dragon),
-            (Golem, Golem),
-            (Beast, Dragon),
-            (Biped, Wisp),
-        ],
-        Bird => &[
-            (Bird, Dragon),
-            (Dragon, Dragon),
-            (Biped, Biped),
-            (Bird, Moth),
-            (Bird, Wisp),
-        ],
-        Fish => &[
-            (Serpent, Dragon),
-            (Fish, Serpent),
-            (Frog, Frog),
-            (Frog, Biped),
-            (Fish, Turtle),
-            (Jelly, Serpent),
-        ],
-        Serpent => &[
-            (Serpent, Dragon),
-            (Dragon, Dragon),
-            (Beast, Dragon),
-            (Serpent, Golem),
-        ],
-        Bug => &[
-            (Bug, Moth),
-            (Moth, Moth),
-            (Crab, Golem),
-            (Bug, Golem),
-            (Biped, Biped),
-        ],
-        Crab => &[
-            (Crab, Golem),
-            (Turtle, Golem),
-            (Golem, Golem),
-            (Crab, Dragon),
-        ],
-        Jelly => &[
-            (Jelly, Wisp),
-            (Wisp, Wisp),
-            (Serpent, Serpent),
-            (Fish, Serpent),
-            (Jelly, Biped),
-        ],
-        Golem => &[
-            (Golem, Dragon),
-            (Turtle, Turtle),
-            (Crab, Golem),
-            (Golem, Beast),
-        ],
-        Sprout => &[
-            (Sprout, Golem),
-            (Beast, Beast),
-            (Biped, Biped),
-            (Sprout, Moth),
-            (Frog, Beast),
-            (Golem, Golem),
-        ],
-        Frog => &[
-            (Frog, Biped),
-            (Beast, Beast),
-            (Frog, Turtle),
-            (Serpent, Dragon),
-            (Biped, Biped),
-        ],
-        Wisp => &[
-            (Wisp, Biped),
-            (Moth, Moth),
-            (Bird, Bird),
-            (Biped, Biped),
-            (Wisp, Dragon),
-        ],
-        Dragon => &[(Dragon, Dragon), (Beast, Dragon), (Serpent, Dragon)],
-        Turtle => &[
-            (Turtle, Golem),
-            (Turtle, Dragon),
-            (Beast, Golem),
-            (Golem, Golem),
-        ],
-        Moth => &[
-            (Moth, Bird),
-            (Bird, Bird),
-            (Wisp, Wisp),
-            (Moth, Wisp),
-            (Moth, Dragon),
-        ],
+        Blob => &[Beast, Biped, Frog, Wisp, Sprout, Bird, Golem, Jelly],
+        Beast => &[Dragon, Biped, Golem, Serpent, Turtle, Bird, Frog],
+        Biped => &[Golem, Dragon, Wisp, Beast, Bird, Moth],
+        Bird => &[Dragon, Biped, Moth, Wisp, Beast, Serpent],
+        Fish => &[Serpent, Frog, Turtle, Jelly, Dragon, Crab, Beast],
+        Serpent => &[Dragon, Beast, Golem, Fish, Biped, Bird],
+        Bug => &[Moth, Crab, Golem, Biped, Beast, Dragon, Bird],
+        Crab => &[Golem, Turtle, Dragon, Biped, Bug, Serpent],
+        Jelly => &[Wisp, Serpent, Fish, Biped, Moth, Dragon],
+        Golem => &[Dragon, Turtle, Beast, Biped, Crab, Serpent],
+        Sprout => &[Golem, Beast, Biped, Moth, Frog, Turtle, Dragon],
+        Frog => &[Biped, Beast, Turtle, Serpent, Dragon, Golem],
+        Wisp => &[Biped, Moth, Bird, Dragon, Jelly, Golem],
+        Dragon => &[Golem, Serpent, Beast, Biped, Bird, Turtle],
+        Turtle => &[Golem, Dragon, Beast, Serpent, Crab, Biped],
+        Moth => &[Bird, Wisp, Dragon, Biped, Jelly, Beast],
     }
+}
+
+/// A colour mixed with another (`t` of it), then made a little deeper (`deep`).
+fn blend(a: &str, b: &str, t: f32, deep: f32) -> &'static str {
+    let rgb =
+        |h: &str| [1, 3, 5].map(|k| f32::from(u8::from_str_radix(&h[k..k + 2], 16).unwrap_or(128)));
+    let (a, b) = (rgb(a), rgb(b));
+    let c: Vec<String> = (0..3)
+        .map(|k| {
+            let v = (a[k] + (b[k] - a[k]) * t) * (1.0 - deep);
+            format!("{:02x}", v.round().clamp(0.0, 255.0) as u8)
+        })
+        .collect();
+    leak(format!("#{}", c.concat()))
 }
 
 /// What a line gains as it grows, one or two per stage, in an order of its own.
@@ -484,22 +426,26 @@ fn gain(
 /// The three looks of a line: how it hatches, then a new form at each evolution.
 fn evolve(base: Look, element: Element, i: u16) -> [Look; 3] {
     let r = |n: u64, k: usize| roll(i, n, k);
-    // Its chain of plans, preferring the forms its element takes.
-    // A body that shows little (a turtle shows only its shell) cannot stay the same
-    // through an evolution: it would hardly change.
-    let rich = |p: Plan| GAINS.iter().filter(|g| p.wears().shows(**g)).count() >= 3;
-    let all: Vec<(Plan, Plan)> = chains(base.plan)
+    // Its chain of plans: a new body at each evolution, three bodies in all, preferring
+    // the forms its element takes.
+    let all: Vec<(Plan, Plan)> = next(base.plan)
         .iter()
-        .copied()
-        .filter(|(p1, p2)| (*p1 != base.plan || rich(*p1)) && (p2 != p1 || rich(*p2)))
+        .flat_map(|p1| {
+            next(*p1)
+                .iter()
+                .filter(|p2| **p2 != base.plan)
+                .map(move |p2| (*p1, *p2))
+        })
         .collect();
+    let suits = |p: &Plan| Plan::of_element(element).contains(p);
     let fitting: Vec<(Plan, Plan)> = all
         .iter()
         .copied()
-        .filter(|(_, last)| *last == base.plan || Plan::of_element(element).contains(last))
+        .filter(|(p1, p2)| suits(p2) || suits(p1))
         .collect();
     let list = if fitting.is_empty() { all } else { fitting };
     let (p1, p2) = list[r(100, list.len())];
+    let (_, accents) = colors(element);
     // How it grows up: two of its proportions change at each stage, its own two, in a
     // direction of its own (a smaller head, longer legs, a longer body, a longer snout).
     let first = r(101, 4);
@@ -536,10 +482,10 @@ fn evolve(base: Look, element: Element, i: u16) -> [Look; 3] {
         look.plan = plan;
         look.body = body_for(plan, look.body);
         look.form = grow(&look, step);
-        // Two things it gains that its new body shows (three when it keeps its body);
-        // the next stage goes on with the next ones of its order.
+        // Three things it gains that its new body shows; the next stage goes on with the
+        // next ones of its order.
         let wears = plan.wears();
-        let many = if plan == stages[step - 1].plan { 3 } else { 2 };
+        let many = 3;
         let mut gained = 0;
         for g in order.iter().cycle().skip((step - 1) * 2).take(GAINS.len()) {
             if gained == many {
@@ -549,9 +495,21 @@ fn evolve(base: Look, element: Element, i: u16) -> [Look; 3] {
                 gained += 1;
             }
         }
-        // At the last stage the belly takes the colour of its accent, here and there.
-        if step == 2 && r(130, 3) == 0 {
-            look.colors[1] = look.colors[2];
+        // New colours too: a new accent first, then a deeper body tinted by it, and
+        // here and there a belly of its accent.
+        if step == 1 {
+            let others: Vec<&'static str> = accents
+                .iter()
+                .copied()
+                .filter(|c| *c != look.colors[2])
+                .collect();
+            look.colors[2] = others[r(131, others.len())];
+            look.colors[0] = blend(look.colors[0], look.colors[2], 0.15, 0.04);
+        } else {
+            look.colors[0] = blend(look.colors[0], look.colors[2], 0.3, 0.12);
+            if r(130, 3) == 0 {
+                look.colors[1] = look.colors[2];
+            }
         }
         stages[step] = look;
     }
@@ -1014,16 +972,23 @@ mod tests {
         let all = all();
         let mut ways = std::collections::HashSet::new();
         let mut chains = std::collections::HashSet::new();
-        let mut changes_plan = 0;
         for k in all {
             let [a, b, c] = k.stages;
             assert_eq!(a, k.look, "{}", k.species.key);
             // Each evolution shows: a new body, or many new things at once.
             assert!(change(&a, &b) >= 4, "{} 0→1: {a:?} {b:?}", k.species.key);
             assert!(change(&b, &c) >= 4, "{} 1→2: {b:?} {c:?}", k.species.key);
-            if a.plan != b.plan || b.plan != c.plan {
-                changes_plan += 1;
-            }
+            // Three bodies, and new colours.
+            assert!(
+                a.plan != b.plan && b.plan != c.plan && a.plan != c.plan,
+                "{} {:?} {:?} {:?}",
+                k.species.key,
+                a.plan,
+                b.plan,
+                c.plan
+            );
+            assert_ne!(a.colors, b.colors, "{}", k.species.key);
+            assert_ne!(b.colors[0], c.colors[0], "{}", k.species.key);
             for l in k.stages {
                 assert!(Plan::of_body(l.body).contains(&l.plan) || l.plan == a.plan);
                 assert_eq!(look(k.species.id, 2), Some(c));
@@ -1043,10 +1008,8 @@ mod tests {
             };
             ways.insert((strip(a), strip(b), strip(c)));
         }
-        // Almost every line changes body at least once; the chains of bodies are many,
-        // and no two lines evolve quite alike.
-        assert!(changes_plan * 10 >= all.len() * 9, "{changes_plan}");
-        assert!(chains.len() >= 30, "{}", chains.len());
+        // The chains of bodies are many, and no two lines evolve quite alike.
+        assert!(chains.len() >= 250, "{}", chains.len());
         assert!(ways.len() * 100 >= all.len() * 98, "{}", ways.len());
         // The ones drawn by hand change body too, all but Fernu (drawn at each stage).
         for (species, _) in HAND_COLORS {
@@ -1057,6 +1020,7 @@ mod tests {
             }
             let (b, c) = (look(species, 1).unwrap(), look(species, 2).unwrap());
             assert_ne!(b.plan, c.plan, "{species:?}");
+            assert_ne!(b.colors[0], c.colors[0], "{species:?}");
             assert!(change(&b, &c) >= 4, "{species:?}");
         }
         // No two hand-drawn lines take the same way.
