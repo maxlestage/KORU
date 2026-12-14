@@ -3,8 +3,8 @@
 # koru.gdextension looks for it:
 #   ./build.sh          this computer (Linux, macOS or Windows), release
 #   ./build.sh debug    this computer, debug
-#   ./build.sh android  arm64-v8a, armeabi-v7a and x86_64 (needs cargo-ndk and the NDK,
-#                       ANDROID_NDK_HOME)
+#   ./build.sh android  arm64-v8a and x86_64, 64-bit only like godot-rust (needs cargo-ndk
+#                       and the NDK, ANDROID_NDK_HOME)
 #   ./build.sh ios      iPhone (on a Mac with Xcode)
 # Then open the folder in Godot 4.8 (or run `godot --path .`) and export from there.
 set -euo pipefail
@@ -24,9 +24,9 @@ case "$what" in
     esac
     ;;
   android)
-    rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+    rustup target add aarch64-linux-android x86_64-linux-android
     cargo ndk --manifest-path "$manifest" \
-      -t arm64-v8a -t armeabi-v7a -t x86_64 \
+      -t arm64-v8a -t x86_64 \
       -o "$here/bin/android" \
       build -p koru-godot --release --locked
     ;;
