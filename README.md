@@ -1066,6 +1066,22 @@ de chauve-souris** à membrane découpée. Une ou deux parties nouvelles apparai
 (ailes, crête, dos, queue, oreilles, motifs), la couleur d'accent change puis le corps
 fonce, teinté par elle, et la créature grandit nettement (×1,2 puis ×1,4).
 
+**Des monstres, pas des peluches** : seul le premier stade reste rond et mignon. Dès la
+première évolution, la créature a un visage de monstre : des yeux obliques qui brillent,
+à pupille fendue, sous de lourdes arcades, et une gueule pleine de dents (des crocs aux
+coins pour la dernière forme) ; plus de joues roses, plus de mèche, des oreilles pointues.
+Les corps les plus ronds sont refaits (`kin_model.rs`) :
+
+- la **bête** (`great_beast`) : poitrail profond, taille fine, pattes qui plient,
+  griffes, épines le long de l'échine, long museau ouvert sur des rangées de dents ;
+- le **bipède** devient un grand lézard debout (`kaiju`) : cuisses épaisses, bras
+  griffus, plaques sur le ventre et dans le dos, lourde queue jusqu'au sol ;
+- l'**oiseau** devient un rapace (`raptor`) : serres, bec crochu, crête couchée, grandes
+  ailes ouvertes, longue queue en éventail.
+
+Les couleurs pastel des jeunes deviennent franches et sombres (`kin::vivid`), le ventre
+clair fonce. Les portraits 2D ont le même visage (`monster_face`).
+
 **La dernière forme en impose** : plus de joues roses mais une bouche ferme et deux
 crocs, des yeux qui brillent sous de lourdes paupières obliques, un joyau au front, et
 une **aura** : un cercle de lumière au sol qui tourne lentement et des éclats de son
