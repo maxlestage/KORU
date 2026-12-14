@@ -10,7 +10,8 @@
 # - godot: the game in Godot 4.8 (all Rust, game/godot): built, then launched headless
 #   to play a few turns;
 # - merge: when everything is green, the branch is merged into master (except master
-#   itself and branches named wip/...).
+#   itself and branches named wip/...). A push made with the workflow token starts no
+#   other workflow, so GitHub Pages (pages.yml) is then started explicitly.
 
 name: CI
 
@@ -166,6 +167,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -179,3 +181,7 @@ jobs:
           git checkout master
           git merge --no-ff --no-edit "origin/$branch" -m "Merge branch '$branch' into master (auto-merge)"
           git push origin master
+      - name: Publish (GitHub Pages)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref master --repo "$GITHUB_REPOSITORY"
