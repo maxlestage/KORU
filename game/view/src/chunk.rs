@@ -515,9 +515,22 @@ fn wild_cell(px: f32, pz: f32, h: f32, biome: Biome, n: &mut Noise, out: &mut Ou
     }
 }
 
-/// Soft shadows of the props of a chunk on its land, one value per metre.
+/// How far around a chunk (metres) the props of its neighbours count for its shadows: a
+/// tree just over the edge shades this side too, and the land is the same shade on both
+/// sides of the edge. The sun of the shadows throws them towards −X and +Z, so the props
+/// on the +X and −Z sides reach further in (a shadow's length and a crown's width) than
+/// the others (the blur).
+const SHADE_UPWIND: usize = 8;
+const SHADE_DOWNWIND: usize = 3;
+/// How far the blur of the shadows reaches (metres): they are worked out this much beyond
+/// the chunk, then cut, so that its edges are blurred as its middle is.
+const SHADE_BLUR: usize = 2;
+
+/// Soft shadows of the props on a chunk's land, one value per metre.
 fn shadows(x0: f32, z0: f32, heights: &dyn Fn(f32, f32) -> f32, props: &[&[V3]]) -> Vec<f32> {
-    let n = CHUNK as usize + 1;
+    let b = SHADE_BLUR;
+    let n = CHUNK as usize + 1 + 2 * b;
+    let (x0, z0) = (x0 - b as f32, z0 - b as f32);
     let mut v = vec![0.0f32; n * n];
     let sun = normalize([-0.35, -0.85, 0.4]);
     for p in props.iter().flat_map(|m| m.iter()) {
@@ -526,11 +539,14 @@ fn shadows(x0: f32, z0: f32, heights: &dyn Fn(f32, f32) -> f32, props: &[&[V3]])
             continue;
         }
         let k = above / -sun[1];
-        let (x, z) = (p[0] + sun[0] * k - x0, p[2] + sun[2] * k - z0);
+        // The metre it falls on, rounded in the world's coordinates: the same for every
+        // chunk that sees it.
+        let x = (p[0] + sun[0] * k).round() - x0;
+        let z = (p[2] + sun[2] * k).round() - z0;
         if x < 0.0 || z < 0.0 {
             continue;
         }
-        let (i, j) = (x.round() as usize, z.round() as usize);
+        let (i, j) = (x as usize, z as usize);
         if i < n && j < n {
             v[i * n + j] += 1.0;
         }
@@ -554,7 +570,10 @@ fn shadows(x0: f32, z0: f32, heights: &dyn Fn(f32, f32) -> f32, props: &[&[V3]])
         }
         v = out;
     }
-    v.iter().map(|s| 1.0 - (-s * 0.035).exp()).collect()
+    let c = CHUNK as usize + 1;
+    (0..c * c)
+        .map(|k| 1.0 - (-v[(k / c + b) * n + k % c + b] * 0.035).exp())
+        .collect()
 }
 
 /// The props of the valley that stand on a chunk (for its shadows).
@@ -578,60 +597,72 @@ fn valley_props_on(ix: i32, iz: i32) -> &'static [V3] {
 pub fn chunk(ix: i32, iz: i32) -> Model {
     let (x0, z0) = (ix as f32 * CHUNK, iz as f32 * CHUNK);
     let n = CHUNK as usize;
-    // The heights, one per metre, with a border for the slopes.
-    let size = n + 3;
+    let (up, down) = (SHADE_UPWIND, SHADE_DOWNWIND);
+    // The heights, one per metre, with a border for the slopes and the margin of the
+    // shadows: from −X (downwind) and −Z (upwind).
+    let size = n + 3 + up + down;
+    let (gx0, gz0) = (x0 - 1.0 - down as f32, z0 - 1.0 - up as f32);
     let mut grid = vec![0.0f32; size * size];
     for i in 0..size {
         for j in 0..size {
-            grid[i * size + j] = ground_height(x0 - 1.0 + i as f32, z0 - 1.0 + j as f32);
+            grid[i * size + j] = ground_height(gx0 + i as f32, gz0 + j as f32);
         }
     }
-    let get = |i: usize, j: usize| grid[i.min(size - 1) * size + j.min(size - 1)];
+    let get = |i: usize, j: usize| grid[(i + down).min(size - 1) * size + (j + up).min(size - 1)];
     let height = |x: f32, z: f32| {
-        let fx = (x - x0 + 1.0).clamp(0.0, (size - 2) as f32);
-        let fz = (z - z0 + 1.0).clamp(0.0, (size - 2) as f32);
+        let fx = (x - gx0).clamp(0.0, (size - 2) as f32);
+        let fz = (z - gz0).clamp(0.0, (size - 2) as f32);
         let (i, j) = (fx as usize, fz as usize);
         let (tx, tz) = (fx - i as f32, fz - j as f32);
-        let a = get(i, j) + (get(i + 1, j) - get(i, j)) * tx;
-        let b = get(i, j + 1) + (get(i + 1, j + 1) - get(i, j + 1)) * tx;
+        let at = |i: usize, j: usize| grid[i.min(size - 1) * size + j.min(size - 1)];
+        let a = at(i, j) + (at(i + 1, j) - at(i, j)) * tx;
+        let b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * tx;
         a + (b - a) * tz
     };
-    // What grows on each cell.
+    // What grows on each cell (the same whichever chunk asks).
+    let cell = |gx: i32, gz: i32, out: &mut Out| {
+        let mut luck = luck(gx, gz, 2026);
+        let px = gx as f32 + 0.5 + luck.range(-0.45, 0.45);
+        let pz = gz as f32 + 0.5 + luck.range(-0.45, 0.45);
+        let h = height(px, pz);
+        // Nothing grows on the streets and in the gardens of the villages, nor around
+        // the Great Koru.
+        if crate::open::near_great_koru(px, pz, 6.5)
+            || koru_core::story::settlements_near(decimetres(px, pz), 30)
+                .iter()
+                .any(|s| {
+                    let d = ((px - s.at[0] as f32 / 10.0).powi(2)
+                        + (pz - s.at[1] as f32 / 10.0).powi(2))
+                    .sqrt();
+                    d < s.radius as f32 / 10.0 + 2.0
+                })
+        {
+            return;
+        }
+        match koru_core::world::biome(decimetres(px, pz)) {
+            None => valley_cell(px, pz, ground_height(px, pz), &mut luck, out),
+            Some(b) => wild_cell(px, pz, h, b, &mut luck, out),
+        }
+    };
     let mut out = Out::default();
-    for ci in 0..n {
-        for cj in 0..n {
-            let (gx, gz) = (ix * n as i32 + ci as i32, iz * n as i32 + cj as i32);
-            let mut luck = luck(gx, gz, 2026);
-            let px = gx as f32 + 0.5 + luck.range(-0.45, 0.45);
-            let pz = gz as f32 + 0.5 + luck.range(-0.45, 0.45);
-            let h = height(px, pz);
-            // Nothing grows on the streets and in the gardens of the villages, nor around
-            // the Great Koru.
-            if crate::open::near_great_koru(px, pz, 6.5)
-                || koru_core::story::settlements_near(decimetres(px, pz), 30)
-                    .iter()
-                    .any(|s| {
-                        let d = ((px - s.at[0] as f32 / 10.0).powi(2)
-                            + (pz - s.at[1] as f32 / 10.0).powi(2))
-                        .sqrt();
-                        d < s.radius as f32 / 10.0 + 2.0
-                    })
-            {
-                continue;
-            }
-            match koru_core::world::biome(decimetres(px, pz)) {
-                None => valley_cell(px, pz, ground_height(px, pz), &mut luck, &mut out),
-                Some(b) => wild_cell(px, pz, h, b, &mut luck, &mut out),
-            }
+    // The props of the neighbours near the edge: only for the shadows.
+    let mut near = Out::default();
+    let (gx, gz) = (ix * n as i32, iz * n as i32);
+    let (up, down) = (up as i32, down as i32);
+    for ci in -down..n as i32 + up {
+        for cj in -up..n as i32 + down {
+            let inside = (0..n as i32).contains(&ci) && (0..n as i32).contains(&cj);
+            cell(gx + ci, gz + cj, if inside { &mut out } else { &mut near });
         }
     }
-    // The land, darker in the shade of the props.
-    let shade = shadows(
-        x0,
-        z0,
-        &height,
-        &[&out.props.positions, valley_props_on(ix, iz)],
-    );
+    // The land, darker in the shade of the props, its own and its neighbours'.
+    let mut casters: Vec<&[V3]> = vec![&out.props.positions, &near.props.positions];
+    for di in -1..=1 {
+        for dj in -1..=1 {
+            casters.push(valley_props_on(ix + di, iz + dj));
+        }
+    }
+    let shade = shadows(x0, z0, &height, &casters);
     let mut land_mesh = Mesh::default();
     let row = n + 1;
     let mut low = f32::MAX;

@@ -7,7 +7,7 @@
 Le site de présentation de KORU, un jeu mobile d'aventure et de créatures pour iOS et Android,
 pensé dès le premier jour pour les personnes hémiplégiques.
 
-[Site](https://koru-site.onrender.com/)
+[Site (GitHub Pages)](https://maxlestage.github.io/KORU/) · [Site (Render)](https://koru-site.onrender.com/)
 
 **Français** · [English](#english) · [Español](#español)
 
@@ -54,20 +54,14 @@ Rien à installer : GitHub Actions construit, teste, fusionne et déploie.
 2. **CI** ([`ci.yml`](.github/workflows/ci.yml)) : formatage, clippy (serveur et
    WebAssembly), tests, export statique. Si tout est vert, la branche est **fusionnée
    automatiquement dans `master`** (sauf les branches `wip/...`).
-3. **Heroku** ([`heroku.yml`](.github/workflows/heroku.yml)) déploie l'application avec le
-   buildpack **emk/rust** sur la pile heroku-26. Réglage unique : *Settings → Secrets and
-   variables → Actions* → secret `HEROKU_API_KEY` (Heroku → *Account settings* → *API Key*),
-   et éventuellement la variable `HEROKU_APP_NAME` (`koru-site` par défaut).
+3. **Render** ([koru-site.onrender.com](https://koru-site.onrender.com/)) déploie
+   `master` tout seul : commande de build `./build.sh` (serveur + module WebAssembly), de
+   démarrage `./target/release/koru`.
+4. **GitHub Pages** ([`pages.yml`](.github/workflows/pages.yml)) publie le site statique
+   sur <https://maxlestage.github.io/KORU/> après chaque fusion dans `master` (et à chaque
+   push direct sur `master`). Réglage unique : *Settings → Pages → Source : GitHub Actions*.
 
 Chaque workflow peut aussi être relancé à la main : *Actions → (workflow) → Run workflow*.
-
-### Heroku sans GitHub Actions
-
-Dans le tableau de bord Heroku : *New → Create new app*, puis *Settings → Buildpacks →
-Add buildpack* → `emk/rust`, et *Deploy → GitHub* pour relier ce dépôt (déploiements
-automatiques de `master`). Le buildpack lit [`RustConfig`](RustConfig), qui lance
-[`heroku-build.sh`](heroku-build.sh) (serveur + module WebAssembly), et le
-[`Procfile`](Procfile) démarre `target/release/koru`.
 
 ## Sur un ordinateur
 
@@ -79,10 +73,10 @@ cargo build --lib --target wasm32-unknown-unknown --profile wasm-release
 wasm-bindgen --target web --no-typescript --out-dir pkg \
   target/wasm32-unknown-unknown/wasm-release/koru_site.wasm
 
-# 2. Le serveur, sur http://localhost:3000 (PORT sur Heroku)
+# 2. Le serveur, sur http://localhost:3000 (PORT chez l'hébergeur)
 cargo run --release
 
-# 3. Le site statique (pour un hébergement de fichiers)
+# 3. Le site statique, pour GitHub Pages
 BASE_PATH=/KORU cargo run --release -- export dist
 
 # Vérifications (celles de la CI)
@@ -96,12 +90,12 @@ cargo test
 
 | | |
 |---|---|
-| Rendu | Rust aussi : la présentation [`game/view`](game/view), affichée en WebGL par le site ([`src/client`](src/client)) |
+| Rendu | Rust aussi : la présentation [`game/view`](game/view), affichée en WebGL par le site ([`src/client`](src/client)) et par Godot 4.8 dans les applis ([`game/godot`](game/godot), tout en Rust) |
 | Logique de jeu | Rust exclusivement : [`game/core`](game/core) |
 | Pont natif | C ABI en Rust : [`game/ffi`](game/ffi), en-tête [`koru.h`](game/ffi/include/koru.h) |
 | iOS | Swift : [`game/ios`](game/ios) (paquet `KoruKit`, retours haptiques) |
 | Android | le même cœur Rust, compilé avec cargo-ndk : [`game/android`](game/android) |
-| Interdits | C++ ; C# |
+| Interdits | C++ ; C# ; GDScript |
 
 ### Le cœur du jeu (`game/core`)
 
@@ -163,13 +157,29 @@ côté (`koru-save-kept-20261209-102900.json`, rendue avec la partie) au lieu d'
 qu'une app fermée pendant l'écriture ne laisse jamais une moitié de partie.
 Ses tests tournent aussi sous Linux contre la bibliothèque Rust compilée pour la machine.
 
-### Sans Unity
+### Le jeu dans Godot, tout en Rust (`game/godot`)
 
-Le jeu n'utilise plus Unity : tout, des règles à l'image, est en Rust, et le site le joue
-déjà en entier, hors ligne, installable sur l'écran d'accueil. Pour l'App Store, une
-petite appli Swift pourra embarquer ce même jeu avec `KoruKit` (vibrations, voix,
-sauvegarde sur l'appareil) ; pour le Play Store, le site installé (Trusted Web Activity)
-ou une appli autour des bibliothèques Android.
+Pour les téléphones, le jeu tourne dans **Godot 4.8**, et tout son code est en Rust
+([godot-rust](https://godot-rust.github.io), une GDExtension) : pas de GDScript, pas de C#.
+Godot dessine, parle, vibre et s'installe sur le téléphone ; les règles (`koru-core`) et la
+présentation (`koru-view`) sont les mêmes que sur le site.
+
+| Partie | Fichier |
+|---|---|
+| Le jeu : un tour par geste, la sauvegarde, la voix, les vibrations, la marche (joystick, « Avancer tout seul », un lieu de la carte), le balayage, la pause | [`lib.rs`](game/godot/rust/src/lib.rs) |
+| Le monde en 3D : le même directeur que le site, le même shader « toon » (contours, brouillard, ciel), les morceaux de terrain construits sur un autre fil | [`world.rs`](game/godot/rust/src/world.rs), [`gfx.rs`](game/godot/rust/src/gfx.rs) |
+| L'interface : boutons du côté de la main qui joue, petite carte qui tourne, fiches (équipe, sac, grande carte, réglages, histoire, bestiaire), « Repère sur le bord » | [`ui.rs`](game/godot/rust/src/ui.rs), [`theme.rs`](game/godot/rust/src/theme.rs) |
+| La sauvegarde sur l'appareil, écrite d'un coup ; une sauvegarde illisible est mise de côté | [`save.rs`](game/godot/rust/src/save.rs) |
+
+Pour l'essayer : `game/godot/build.sh`, puis ouvrir `game/godot` dans Godot 4.8 (ou
+`godot --path game/godot`). `build.sh android` et `build.sh ios` (sur un Mac) préparent les
+bibliothèques du téléphone, et l'export se fait depuis Godot (Projet → Exporter). Des options
+aident à l'essayer : `godot --path game/godot -- --new --play=4 --sheet=team --scan --left`
+(une nouvelle partie, quatre tours, la fiche de l'équipe, le balayage, la main gauche ; rien
+n'est sauvegardé). La CI compile la bibliothèque, lance le jeu sans écran et joue quelques
+tours (`--check`), et compile les bibliothèques Android.
+
+![KORU dans Godot](game/godot/docs/preview.jpg)
 
 ### La présentation 3D et 2D (`game/view`)
 
@@ -1153,8 +1163,8 @@ KORU's presentation website: an adventure and creature game for iOS and Android,
 for people living with hemiplegia. The site is written **entirely in Rust** with Paquets
 (pages, styles, drawings, icons, PWA), mobile first, heavily animated (with "reduce motion"
 respected and a pause switch), installable and available offline, in French, English and
-Spanish. Every push is checked and **merged into `master` automatically**, then deployed to
-Heroku with the **emk/rust** buildpack — all from a phone.
+Spanish. Every push is checked and **merged into `master` automatically**, then published on
+GitHub Pages and deployed to Render — all from a phone.
 
 ## Español
 
@@ -1163,8 +1173,7 @@ pensado para personas con hemiplejía. El sitio está escrito **íntegramente en
 Paquets (páginas, estilos, dibujos, iconos, PWA), móvil primero, muy animado (respetando
 «reducir movimiento» y con un botón de pausa), instalable y disponible sin conexión, en
 francés, inglés y español. Cada push se comprueba y se **fusiona automáticamente en
-`master`**, y luego se despliega en Heroku con el buildpack **emk/rust**, todo desde un
-móvil.
+`master`**, y luego se publica en GitHub Pages y se despliega en Render, todo desde un móvil.
 
 ---
 
