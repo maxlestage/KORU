@@ -758,6 +758,73 @@ fn marks(
     (behind, over)
 }
 
+/// The face of a monster, eyes at `y`: slanted, glowing, a slit for a pupil, under heavy
+/// brows; and a maw of teeth (when `mouth`), with fangs at its corners for the last form.
+#[allow(clippy::too_many_arguments)]
+fn monster_face(
+    x: f64,
+    y: f64,
+    spread: f64,
+    r: f64,
+    glow: &str,
+    dark: &str,
+    mouth: bool,
+    fangs: bool,
+) -> String {
+    let mut f = String::new();
+    for side in [-1.0, 1.0] {
+        let ex = x + side * spread;
+        f.push_str(&format!(
+            r##"<g transform="translate({ex:.1} {y:.1}) rotate({:.0})"><ellipse rx="{:.1}" ry="{:.1}" fill="#1b2430"/><ellipse rx="{:.1}" ry="{:.1}" fill="{glow}"/><ellipse rx="{:.1}" ry="{:.1}" fill="#05070c"/></g><path d="M{:.1} {:.1} L{:.1} {:.1}" stroke="{dark}" stroke-width="{:.1}" stroke-linecap="round"/>"##,
+            -side * 16.0,
+            r * 1.25,
+            r * 0.8,
+            r * 1.02,
+            r * 0.58,
+            r * 0.2,
+            r * 0.55,
+            ex + side * r * 1.4,
+            y - r * 1.5,
+            ex - side * r * 1.2,
+            y - r * 0.55,
+            (r * 0.55).max(1.6)
+        ));
+    }
+    if mouth {
+        let (w, my) = (spread * 1.15, y + r * 2.1);
+        f.push_str(&format!(
+            r##"<path d="M{:.1} {:.1} Q{x:.1} {:.1} {:.1} {:.1} Q{x:.1} {:.1} {:.1} {:.1}z" fill="#3a0f1c" stroke="{dark}" stroke-width="1"/>"##,
+            x - w,
+            my - 1.5,
+            my + 1.0,
+            x + w,
+            my - 1.5,
+            my + r * 1.3 + 2.0,
+            x - w,
+            my - 1.5
+        ));
+        // Teeth: a row down, and fangs at the corners.
+        let n = 5;
+        let step = 2.0 * w * 0.8 / n as f64;
+        for k in 0..n {
+            let tx = x - w * 0.8 + step * k as f64;
+            let long = if fangs && (k == 0 || k == n - 1) {
+                r * 1.3
+            } else {
+                r * 0.7
+            };
+            f.push_str(&format!(
+                r##"<path d="M{tx:.1} {:.1} l{:.1} {long:.1} l{:.1} {:.1}z" fill="#fffdf2"/>"##,
+                my - 0.6,
+                step * 0.5,
+                step * 0.5,
+                -long
+            ));
+        }
+    }
+    f
+}
+
 /// Two eyes, cheeks and a smile (or none) on a face centred on `x`, eyes at `y`.
 fn face_at(x: f64, y: f64, spread: f64, r: f64, iris: &str, mouth: bool) -> String {
     let mut f = eyes(x - spread, x + spread, y, r, iris);
@@ -820,6 +887,24 @@ fn plan_body(s: &Shape<'_>, stage: usize) -> String {
         format!(
             r##"<path d="{d}" fill="none" stroke="{color}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>"##
         )
+    };
+    // Once evolved, the face of a monster: slanted glowing eyes with a slit, and teeth.
+    let glowing = match s.element {
+        0 => "#d8ff5a",
+        1 => "#ffb347",
+        2 => "#fff6a0",
+        3 => "#7ff0ff",
+        4 => "#ffd23a",
+        5 => "#f2f7ff",
+        6 => "#ff9be0",
+        _ => "#bff4ff",
+    };
+    let face_at = |x: f64, y: f64, spread: f64, r: f64, iris: &str, mouth: bool| {
+        if stage == 0 {
+            face_at(x, y, spread, r, iris, mouth)
+        } else {
+            monster_face(x, y, spread, r, glowing, &ol, mouth, stage >= 2)
+        }
     };
     // Where the head is, for the marks of its evolution (given just above its top).
     let head = std::cell::Cell::new(None::<(f64, f64)>);
