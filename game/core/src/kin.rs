@@ -2,6 +2,11 @@
 //! built from its number, always the same: its element, its shape and features, its
 //! colours, its names at the three stages, where it lives, its statistics and moves.
 //! The engines draw it from its [`Look`]; the texts describe it in three languages.
+//!
+//! Each line evolves its own way ([`Kin::stages`]): the body changes plan (a fish becomes
+//! a serpent then a dragon, a grub a moth, a sprout a tree golem…), its proportions grow
+//! up and it gains what marks its kind (wings, horns, a shell, a mane of flames…), in an
+//! order and a direction of its own.
 
 use std::sync::OnceLock;
 
@@ -77,6 +82,36 @@ impl Plan {
         Plan::Moth,
     ];
 
+    /// What a body of this plan shows of a look's features.
+    pub fn wears(self) -> Wears {
+        use Plan::*;
+        let t = |ears, crest, tail, wings, back, pattern, tuft| Wears {
+            ears,
+            crest,
+            tail,
+            wings,
+            back,
+            pattern,
+            tuft,
+        };
+        match self {
+            Blob | Beast | Biped => t(true, true, true, true, true, true, true),
+            Bird => t(false, true, false, false, false, true, true),
+            Fish => t(false, false, false, false, false, true, false),
+            Serpent => t(true, true, false, false, false, false, false),
+            Bug => t(false, true, false, true, false, false, false),
+            Crab => t(false, false, false, false, true, true, false),
+            Jelly => t(false, true, false, false, false, true, false),
+            Golem => t(false, true, false, false, true, false, false),
+            Sprout => t(false, false, false, true, false, true, false),
+            Frog => t(false, true, false, false, false, true, false),
+            Wisp => t(true, true, false, true, false, false, false),
+            Dragon => t(true, false, false, false, false, true, false),
+            Turtle => t(false, false, false, false, true, false, false),
+            Moth => t(false, false, false, false, false, false, false),
+        }
+    }
+
     /// Whether it floats above the ground (and the water) rather than standing.
     pub fn floats(self) -> bool {
         matches!(self, Plan::Fish | Plan::Jelly | Plan::Wisp | Plan::Moth)
@@ -113,15 +148,414 @@ impl Plan {
     }
 }
 
+/// What a plan of body shows of the features of a look (a fish has no ears…).
+#[derive(Clone, Copy, Debug)]
+pub struct Wears {
+    pub ears: bool,
+    pub crest: bool,
+    pub tail: bool,
+    pub wings: bool,
+    pub back: bool,
+    pub pattern: bool,
+    /// A tuft of hair when it has neither crest nor round ears.
+    pub tuft: bool,
+}
+
+impl Wears {
+    fn shows(self, g: Gain) -> bool {
+        match g {
+            Gain::Wings => self.wings,
+            Gain::Crest => self.crest,
+            Gain::Back => self.back,
+            Gain::Tail => self.tail,
+            Gain::Ears => self.ears,
+            Gain::Pattern => self.pattern,
+        }
+    }
+}
+
 /// Everything about one built species.
 pub struct Kin {
     pub species: Species,
+    /// Its look when it hatches (stage 0), the same as `stages[0]`.
     pub look: Look,
+    /// Its look at each stage: a new form each time it evolves.
+    pub stages: [Look; 3],
     pub names: [&'static str; 3],
     /// The places where it lives.
     pub homes: [PlaceId; 2],
     /// Which sentence tells its habits (0 to 3).
     pub habit: u8,
+}
+
+impl Kin {
+    /// Its look at a stage of evolution (0, 1 or 2).
+    pub fn look_at(&self, stage: u8) -> Look {
+        self.stages[usize::from(stage.min(2))]
+    }
+}
+
+/// The look of any species at a stage, when it is built from a [`Look`]: every built
+/// species, and the ten drawn by hand once they evolve (all but Fernu, whose stages are
+/// drawn by hand). `None`: the engine draws it by hand.
+pub fn look(species: SpeciesId, stage: u8) -> Option<Look> {
+    match species {
+        SpeciesId::Kin(i) => Some(kin(i).look_at(stage)),
+        _ if stage == 0 => None,
+        other => hand_stage(other, stage.min(2)),
+    }
+}
+
+/// The plan of a species at a stage (what it stands, swims or flies as), when it is built.
+pub fn plan(species: SpeciesId, stage: u8) -> Option<Plan> {
+    look(species, stage).map(|l| l.plan)
+}
+
+/// The colours of the species drawn by hand (body, belly, accent), as their drawings.
+pub const HAND_COLORS: [(SpeciesId, [&str; 3]); 10] = [
+    (SpeciesId::Fernu, ["#5fd38d", "#c9f7c9", "#2f9d63"]),
+    (SpeciesId::Pebbo, ["#9aa7b8", "#d9e0ea", "#6b7a8f"]),
+    (SpeciesId::Lumi, ["#ffd45c", "#fff3bf", "#f5a524"]),
+    (SpeciesId::Ondo, ["#5cb8ff", "#d4ecff", "#2f7fd6"]),
+    (SpeciesId::Braiso, ["#ff8a4c", "#ffd9b8", "#e5482e"]),
+    (SpeciesId::Plumo, ["#c4b2ff", "#f1ecff", "#8f74f0"]),
+    (SpeciesId::Glimmi, ["#8fb4ff", "#eef4ff", "#ffd86b"]),
+    (SpeciesId::Ruisso, ["#b07a52", "#f4e2c8", "#5cb8ff"]),
+    (SpeciesId::Mousso, ["#9a8a78", "#efe2cc", "#5fae5a"]),
+    (SpeciesId::Ventou, ["#eef4ff", "#ffffff", "#8fd0ff"]),
+];
+
+/// The evolved forms of the species drawn by hand, each its own way: the pebble becomes
+/// a crab then a golem, the flame a beast then a dragon, the otter a long water serpent…
+fn hand_stage(species: SpeciesId, stage: u8) -> Option<Look> {
+    use Plan::*;
+    let colors = HAND_COLORS.iter().find(|(s, _)| *s == species)?.1;
+    // plan, ears, tail, crest, wings, back, pattern, form (head, legs, long, snout).
+    let (plan, ears, tail, crest, wings, back, pattern, form) = match (species, stage) {
+        (SpeciesId::Pebbo, 1) => (Crab, 0, 0, 4, 0, 2, 1, [2, 1, 1, 0]),
+        (SpeciesId::Pebbo, _) => (Golem, 0, 0, 1, 0, 2, 1, [2, 3, 1, 0]),
+        (SpeciesId::Lumi, 1) => (Wisp, 2, 0, 5, 1, 0, 0, [3, 0, 1, 0]),
+        (SpeciesId::Lumi, _) => (Golem, 0, 0, 4, 0, 1, 0, [1, 2, 2, 1]),
+        (SpeciesId::Ondo, 1) => (Fish, 0, 4, 0, 0, 0, 2, [2, 0, 2, 1]),
+        (SpeciesId::Ondo, _) => (Dragon, 3, 4, 2, 0, 1, 2, [1, 2, 3, 3]),
+        (SpeciesId::Braiso, 1) => (Beast, 3, 3, 3, 0, 0, 0, [2, 2, 2, 2]),
+        (SpeciesId::Braiso, _) => (Dragon, 3, 3, 1, 2, 1, 0, [1, 3, 3, 3]),
+        (SpeciesId::Plumo, 1) => (Bird, 0, 0, 1, 1, 0, 2, [1, 3, 1, 2]),
+        (SpeciesId::Plumo, _) => (Biped, 3, 2, 1, 2, 0, 2, [1, 3, 2, 2]),
+        (SpeciesId::Glimmi, 1) => (Bird, 0, 0, 5, 2, 0, 1, [2, 1, 1, 1]),
+        (SpeciesId::Glimmi, _) => (Jelly, 0, 0, 4, 0, 0, 1, [3, 1, 3, 0]),
+        (SpeciesId::Ruisso, 1) => (Beast, 2, 4, 0, 0, 0, 2, [2, 1, 3, 2]),
+        (SpeciesId::Ruisso, _) => (Serpent, 2, 4, 2, 0, 1, 2, [1, 0, 3, 3]),
+        (SpeciesId::Mousso, 1) => (Turtle, 0, 0, 2, 0, 3, 1, [2, 1, 1, 1]),
+        (SpeciesId::Mousso, _) => (Beast, 2, 2, 1, 0, 3, 1, [1, 3, 3, 2]),
+        (SpeciesId::Ventou, 1) => (Moth, 0, 2, 5, 2, 0, 0, [2, 0, 1, 0]),
+        (SpeciesId::Ventou, _) => (Bird, 0, 2, 2, 2, 0, 2, [1, 3, 2, 2]),
+        _ => return None,
+    };
+    Some(Look {
+        body: body_for(plan, 0),
+        ears,
+        tail,
+        crest,
+        wings,
+        back,
+        pattern,
+        colors,
+        plan,
+        form: form_of(form),
+    })
+}
+
+/// The proportions written two bits at a time (head, legs, long, snout: 0 to 3 each).
+fn form_of(f: [u8; 4]) -> u8 {
+    f.iter()
+        .enumerate()
+        .fold(0, |acc, (k, v)| acc | (v.min(&3) << (k * 2)))
+}
+
+fn form_parts(form: u8) -> [u8; 4] {
+    [0, 1, 2, 3].map(|k| (form >> (k * 2)) & 3)
+}
+
+/// A shape of body (`Look::body`) that suits a plan, the one it had if it suits.
+fn body_for(plan: Plan, had: u8) -> u8 {
+    if Plan::of_body(had).contains(&plan) {
+        return had;
+    }
+    (0..8)
+        .find(|b| Plan::of_body(*b).contains(&plan))
+        .unwrap_or(0)
+}
+
+/// The forms a line may take as it evolves, from the plan it hatches as: the plan of its
+/// second and of its third stage.
+fn chains(plan: Plan) -> &'static [(Plan, Plan)] {
+    use Plan::*;
+    match plan {
+        Blob => &[
+            (Beast, Dragon),
+            (Biped, Golem),
+            (Frog, Biped),
+            (Wisp, Biped),
+            (Blob, Golem),
+            (Sprout, Golem),
+            (Bird, Bird),
+            (Beast, Beast),
+        ],
+        Beast => &[
+            (Beast, Dragon),
+            (Biped, Biped),
+            (Beast, Golem),
+            (Dragon, Dragon),
+            (Beast, Biped),
+        ],
+        Biped => &[
+            (Biped, Golem),
+            (Biped, Dragon),
+            (Golem, Golem),
+            (Beast, Dragon),
+            (Biped, Wisp),
+        ],
+        Bird => &[
+            (Bird, Dragon),
+            (Dragon, Dragon),
+            (Biped, Biped),
+            (Bird, Moth),
+            (Bird, Wisp),
+        ],
+        Fish => &[
+            (Serpent, Dragon),
+            (Fish, Serpent),
+            (Frog, Frog),
+            (Frog, Biped),
+            (Fish, Turtle),
+            (Jelly, Serpent),
+        ],
+        Serpent => &[
+            (Serpent, Dragon),
+            (Dragon, Dragon),
+            (Beast, Dragon),
+            (Serpent, Golem),
+        ],
+        Bug => &[
+            (Bug, Moth),
+            (Moth, Moth),
+            (Crab, Golem),
+            (Bug, Golem),
+            (Biped, Biped),
+        ],
+        Crab => &[
+            (Crab, Golem),
+            (Turtle, Golem),
+            (Golem, Golem),
+            (Crab, Dragon),
+        ],
+        Jelly => &[
+            (Jelly, Wisp),
+            (Wisp, Wisp),
+            (Serpent, Serpent),
+            (Fish, Serpent),
+            (Jelly, Biped),
+        ],
+        Golem => &[
+            (Golem, Dragon),
+            (Turtle, Turtle),
+            (Crab, Golem),
+            (Golem, Beast),
+        ],
+        Sprout => &[
+            (Sprout, Golem),
+            (Beast, Beast),
+            (Biped, Biped),
+            (Sprout, Moth),
+            (Frog, Beast),
+            (Golem, Golem),
+        ],
+        Frog => &[
+            (Frog, Biped),
+            (Beast, Beast),
+            (Frog, Turtle),
+            (Serpent, Dragon),
+            (Biped, Biped),
+        ],
+        Wisp => &[
+            (Wisp, Biped),
+            (Moth, Moth),
+            (Bird, Bird),
+            (Biped, Biped),
+            (Wisp, Dragon),
+        ],
+        Dragon => &[(Dragon, Dragon), (Beast, Dragon), (Serpent, Dragon)],
+        Turtle => &[
+            (Turtle, Golem),
+            (Turtle, Dragon),
+            (Beast, Golem),
+            (Golem, Golem),
+        ],
+        Moth => &[
+            (Moth, Bird),
+            (Bird, Bird),
+            (Wisp, Wisp),
+            (Moth, Wisp),
+            (Moth, Dragon),
+        ],
+    }
+}
+
+/// What a line gains as it grows, one or two per stage, in an order of its own.
+#[derive(Clone, Copy)]
+enum Gain {
+    /// Wings, then bigger wings.
+    Wings,
+    /// Something on the head: a horn, a crest of its element, crystals.
+    Crest,
+    /// Spikes, a shell or moss on the back.
+    Back,
+    /// A tail of its element.
+    Tail,
+    /// Ears that point.
+    Ears,
+    /// Marks on its coat.
+    Pattern,
+}
+
+const GAINS: [Gain; 6] = [
+    Gain::Wings,
+    Gain::Crest,
+    Gain::Back,
+    Gain::Tail,
+    Gain::Ears,
+    Gain::Pattern,
+];
+
+/// Gives a look what it gains; false if it had it already (big wings stay big).
+fn gain(
+    look: &mut Look,
+    g: Gain,
+    element: Element,
+    r: &dyn Fn(u64, usize) -> usize,
+    n: u64,
+) -> bool {
+    let before = *look;
+    match g {
+        Gain::Wings => look.wings = (look.wings + 1).min(2),
+        Gain::Crest => {
+            let own = match element {
+                Element::Plant => 2,
+                Element::Fire => 3,
+                Element::Stone | Element::Ice => 4,
+                Element::Light | Element::Fairy => 5,
+                _ => 1,
+            };
+            let choices = [[own, 1, 4], [1, own, 2]][r(n, 2)];
+            look.crest = choices
+                .into_iter()
+                .find(|c| *c != look.crest)
+                .unwrap_or(own);
+        }
+        Gain::Back => {
+            look.back = match (look.back, element) {
+                (0, Element::Plant) => 3,
+                (0, Element::Water | Element::Stone) => [2, 1][r(n, 2)],
+                (0, _) => 1,
+                (1, _) => 2,
+                (b, _) => [1, 3][usize::from(b == 1)],
+            };
+        }
+        Gain::Tail => {
+            let own = match element {
+                Element::Fire => 3,
+                Element::Water | Element::Ice => 4,
+                Element::Plant => 1,
+                _ => 2,
+            };
+            look.tail = if look.tail == own {
+                [1, 2][r(n, 2)]
+            } else {
+                own
+            };
+        }
+        Gain::Ears => look.ears = if look.ears == 3 { 1 } else { 3 },
+        Gain::Pattern => look.pattern = (look.pattern + 1) % 3,
+    }
+    *look != before
+}
+
+/// The three looks of a line: how it hatches, then a new form at each evolution.
+fn evolve(base: Look, element: Element, i: u16) -> [Look; 3] {
+    let r = |n: u64, k: usize| roll(i, n, k);
+    // Its chain of plans, preferring the forms its element takes.
+    // A body that shows little (a turtle shows only its shell) cannot stay the same
+    // through an evolution: it would hardly change.
+    let rich = |p: Plan| GAINS.iter().filter(|g| p.wears().shows(**g)).count() >= 3;
+    let all: Vec<(Plan, Plan)> = chains(base.plan)
+        .iter()
+        .copied()
+        .filter(|(p1, p2)| (*p1 != base.plan || rich(*p1)) && (p2 != p1 || rich(*p2)))
+        .collect();
+    let fitting: Vec<(Plan, Plan)> = all
+        .iter()
+        .copied()
+        .filter(|(_, last)| *last == base.plan || Plan::of_element(element).contains(last))
+        .collect();
+    let list = if fitting.is_empty() { all } else { fitting };
+    let (p1, p2) = list[r(100, list.len())];
+    // How it grows up: two of its proportions change at each stage, its own two, in a
+    // direction of its own (a smaller head, longer legs, a longer body, a longer snout).
+    let first = r(101, 4);
+    let second = (first + 1 + r(102, 3)) % 4;
+    let grow = |look: &Look, step: usize| -> u8 {
+        let mut f = form_parts(look.form);
+        for k in [first, second] {
+            let up = k != 0;
+            let by = 1 + u8::from(step == 2 && r(103, 2) == 0);
+            f[k] = if up {
+                (f[k] + by).min(3)
+            } else {
+                f[k].saturating_sub(by)
+            };
+            // Already at the end: it goes the other way a little, so it still shows.
+            if f[k] == form_parts(look.form)[k] {
+                f[k] = if up {
+                    f[k].saturating_sub(1)
+                } else {
+                    (f[k] + 1).min(3)
+                };
+            }
+        }
+        form_of(f)
+    };
+    // What it gains, in an order of its own.
+    let mut order = GAINS;
+    for k in (1..order.len()).rev() {
+        order.swap(k, r(110 + k as u64, k + 1));
+    }
+    let mut stages = [base; 3];
+    for (step, plan) in [(1, p1), (2, p2)] {
+        let mut look = stages[step - 1];
+        look.plan = plan;
+        look.body = body_for(plan, look.body);
+        look.form = grow(&look, step);
+        // Two things it gains that its new body shows (three when it keeps its body);
+        // the next stage goes on with the next ones of its order.
+        let wears = plan.wears();
+        let many = if plan == stages[step - 1].plan { 3 } else { 2 };
+        let mut gained = 0;
+        for g in order.iter().cycle().skip((step - 1) * 2).take(GAINS.len()) {
+            if gained == many {
+                break;
+            }
+            if wears.shows(*g) && gain(&mut look, *g, element, &r, 120 + step as u64) {
+                gained += 1;
+            }
+        }
+        // At the last stage the belly takes the colour of its accent, here and there.
+        if step == 2 && r(130, 3) == 0 {
+            look.colors[1] = look.colors[2];
+        }
+        stages[step] = look;
+    }
+    stages
 }
 
 /// A small, stable mix of the bits of `x`.
@@ -491,6 +925,7 @@ fn build() -> Vec<Kin> {
                     sexes,
                 },
                 look,
+                stages: evolve(look, element, i),
                 names,
                 homes,
                 habit: r(50, 4) as u8,
@@ -555,5 +990,82 @@ mod tests {
         assert!(meadow.iter().any(|t| matches!(t.0, SpeciesId::Kin(_))));
         assert!(meadow.iter().any(|t| t.0 == SpeciesId::Pebbo));
         assert!(wild_table(PlaceId::Camp).is_empty());
+    }
+
+    /// How different two looks are: a new plan counts for three, each other change one.
+    fn change(a: &Look, b: &Look) -> usize {
+        if a.plan != b.plan {
+            return 4;
+        }
+        let w = b.plan.wears();
+        let fa = form_parts(a.form);
+        let fb = form_parts(b.form);
+        usize::from(w.ears && a.ears != b.ears)
+            + usize::from(w.tail && a.tail != b.tail)
+            + usize::from(w.crest && a.crest != b.crest)
+            + usize::from(w.wings && a.wings != b.wings)
+            + usize::from(w.back && a.back != b.back)
+            + usize::from(w.pattern && a.pattern != b.pattern)
+            + (0..4).filter(|k| fa[*k] != fb[*k]).count().min(2)
+    }
+
+    #[test]
+    fn every_line_takes_new_forms_each_its_own_way() {
+        let all = all();
+        let mut ways = std::collections::HashSet::new();
+        let mut chains = std::collections::HashSet::new();
+        let mut changes_plan = 0;
+        for k in all {
+            let [a, b, c] = k.stages;
+            assert_eq!(a, k.look, "{}", k.species.key);
+            // Each evolution shows: a new body, or many new things at once.
+            assert!(change(&a, &b) >= 4, "{} 0→1: {a:?} {b:?}", k.species.key);
+            assert!(change(&b, &c) >= 4, "{} 1→2: {b:?} {c:?}", k.species.key);
+            if a.plan != b.plan || b.plan != c.plan {
+                changes_plan += 1;
+            }
+            for l in k.stages {
+                assert!(Plan::of_body(l.body).contains(&l.plan) || l.plan == a.plan);
+                assert_eq!(look(k.species.id, 2), Some(c));
+            }
+            chains.insert((a.plan as u8, b.plan as u8, c.plan as u8));
+            // Its way, colours aside: the bodies and what changes at each step.
+            let strip = |l: Look| {
+                (
+                    l.plan as u8,
+                    l.ears,
+                    l.tail,
+                    l.crest,
+                    l.wings,
+                    l.back,
+                    l.form,
+                )
+            };
+            ways.insert((strip(a), strip(b), strip(c)));
+        }
+        // Almost every line changes body at least once; the chains of bodies are many,
+        // and no two lines evolve quite alike.
+        assert!(changes_plan * 10 >= all.len() * 9, "{changes_plan}");
+        assert!(chains.len() >= 30, "{}", chains.len());
+        assert!(ways.len() * 100 >= all.len() * 98, "{}", ways.len());
+        // The ones drawn by hand change body too, all but Fernu (drawn at each stage).
+        for (species, _) in HAND_COLORS {
+            assert_eq!(look(species, 0), None);
+            if species == SpeciesId::Fernu {
+                assert_eq!(look(species, 2), None);
+                continue;
+            }
+            let (b, c) = (look(species, 1).unwrap(), look(species, 2).unwrap());
+            assert_ne!(b.plan, c.plan, "{species:?}");
+            assert!(change(&b, &c) >= 4, "{species:?}");
+        }
+        // No two hand-drawn lines take the same way.
+        let mut hand: Vec<(u8, u8)> = HAND_COLORS
+            .iter()
+            .filter_map(|(s, _)| Some((plan(*s, 1)? as u8, plan(*s, 2)? as u8)))
+            .collect();
+        hand.sort_unstable();
+        hand.dedup();
+        assert_eq!(hand.len(), 9);
     }
 }

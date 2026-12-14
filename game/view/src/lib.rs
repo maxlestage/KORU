@@ -36,7 +36,9 @@ pub fn species(key: &str) -> Option<SpeciesId> {
 /// shape of a built one; `class` is added to the `<svg>`.
 pub fn creature_svg(species: SpeciesId, stage: u8, class: &str) -> String {
     match species {
-        SpeciesId::Kin(i) => koru_art::shape(&shape_of(i), usize::from(stage), class),
+        _ if let Some(look) = koru_core::kin::look(species, stage) => {
+            koru_art::shape(&shape_of(species, look), usize::from(stage), class)
+        }
         _ => {
             let c = koru_art::CREATURES
                 .iter()
@@ -50,7 +52,9 @@ pub fn creature_svg(species: SpeciesId, stage: u8, class: &str) -> String {
 /// The same drawing without its `<svg>`, in a 120 × 120 box.
 pub fn creature_svg_body(species: SpeciesId, stage: u8) -> String {
     match species {
-        SpeciesId::Kin(i) => koru_art::shape_body(&shape_of(i), usize::from(stage)),
+        _ if let Some(look) = koru_core::kin::look(species, stage) => {
+            koru_art::shape_body(&shape_of(species, look), usize::from(stage))
+        }
         _ => {
             let c = koru_art::CREATURES
                 .iter()
@@ -75,9 +79,7 @@ pub fn creature_colors(species: SpeciesId) -> (&'static str, &'static str, &'sta
     }
 }
 
-fn shape_of(i: u16) -> koru_art::Shape<'static> {
-    let k = koru_core::kin::kin(i);
-    let l = k.look;
+fn shape_of(species: SpeciesId, l: koru_core::kin::Look) -> koru_art::Shape<'static> {
     koru_art::Shape {
         body: l.body,
         ears: l.ears,
@@ -89,7 +91,7 @@ fn shape_of(i: u16) -> koru_art::Shape<'static> {
         plan: l.plan as u8,
         form: l.form,
         colors: (l.colors[0], l.colors[1], l.colors[2]),
-        key: k.species.key,
+        key: species.key(),
     }
 }
 
