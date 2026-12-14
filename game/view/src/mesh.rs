@@ -434,6 +434,29 @@ impl Mesh {
         m.orient()
     }
 
+    /// A thin skin seen from both sides (a bat's wing, a fin): a fan from `points[0]`
+    /// through the others, in order.
+    pub fn skin(points: &[V3], color: Rgba) -> Mesh {
+        let mut m = Mesh::default();
+        if points.len() < 3 {
+            return m;
+        }
+        let n = normalize(cross(
+            sub(points[1], points[0]),
+            sub(points[points.len() - 1], points[0]),
+        ));
+        for side in [1.0f32, -1.0] {
+            let first = m.positions.len() as u32;
+            for p in points {
+                m.push(*p, mul(n, side), color);
+            }
+            for k in 1..points.len() as u32 - 1 {
+                m.tri(first, first + k, first + k + 1);
+            }
+        }
+        m.orient()
+    }
+
     /// A tube following `path`, `radius(t)` along it (t from 0 to 1).
     pub fn tube(
         path: &[V3],

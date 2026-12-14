@@ -95,13 +95,15 @@ pub(super) fn kin(look: &Look, stage: u8, parts: &mut Vec<Part>) {
         accent: hex(look.colors[2]),
     };
     let bits = |k: u8| f32::from((look.form >> (k * 2)) & 3) / 3.0;
-    let form = Form {
-        head: bits(0),
-        legs: bits(1),
-        long: bits(2),
-        snout: bits(3),
-    };
     let grow = f32::from(stage);
+    // Grown up: past the baby's proportions, a smaller head, longer legs and body, a
+    // longer snout at each stage.
+    let form = Form {
+        head: bits(0) - 0.45 * grow,
+        legs: bits(1) + 0.35 * grow,
+        long: bits(2) + 0.2 * grow,
+        snout: bits(3) + 0.25 * grow,
+    };
     let mut shape = Mesh::default();
     let frame = match look.plan {
         Plan::Blob => blob(look, c, &mut shape),
@@ -149,7 +151,22 @@ pub(super) fn kin(look: &Look, stage: u8, parts: &mut Vec<Part>) {
         0,
         Part::moving("body", [0.0; 3], shape, Anim::Breathe, 0.0, 1.0),
     );
+    // Its eyes grow up too: a little smaller, and at its last stage under brows that
+    // give it a bold look.
+    let size = size * (1.0 - 0.08 * grow);
     eyes(parts, y, spread, z, size, false, iris_of(c.body));
+    if stage >= 2 {
+        let brow = mix(c.body, hex(super::DARK), 0.55);
+        for side in [-1.0f32, 1.0] {
+            let at = [side * spread, y + size * 1.5, z - size * 0.2];
+            let mesh = Mesh::default().with(
+                &Mesh::ellipsoid([size * 1.05, size * 0.22, size * 0.3], brow, 10),
+                Place::at(at).rot([0.0, 0.0, side * 9.0]),
+            );
+            let name = if side < 0.0 { "brow_l" } else { "brow_r" };
+            parts.push(Part::fixed(name, mesh));
+        }
+    }
     parts.push(Part::fixed(
         "shadow",
         Mesh::default().with(
@@ -1133,35 +1150,41 @@ fn dragon(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) ->
             Place::at([0.0, by + br[1] * 0.9, z]).rot([20.0, 0.0, 0.0]),
         );
     }
-    // Bat wings: spars and a skin between them.
+    // Bat wings: spars from the shoulder, and a skin between them, scalloped between
+    // their tips.
     for (side, name) in [(-1.0f32, "wing_l"), (1.0, "wing_r")] {
         let base = [side * br[0] * 0.6, by + br[1] * 0.7, body[2] - 0.05];
         let span = 0.42 + 0.06 * grow;
-        let mut wing = Mesh::default();
-        for (k, up) in [(0.0f32, 0.32f32), (0.5, 0.15), (1.0, -0.02)] {
-            limb(
-                &mut wing,
-                &[
-                    base,
-                    [
-                        base[0] + side * span * (0.55 + 0.45 * k),
-                        base[1] + up + 0.05,
-                        base[2] + 0.1 * k,
-                    ],
-                ],
-                0.02,
-                0.01,
-                mix(c.body, hex(DARK), 0.3),
-            );
+        let at = |out: f32, up: f32, back: f32| {
+            [base[0] + side * span * out, base[1] + up, base[2] + back]
+        };
+        let tips = [
+            at(0.62, 0.4, 0.02),
+            at(0.86, 0.24, 0.06),
+            at(1.0, 0.06, 0.1),
+            at(0.55, -0.08, 0.12),
+        ];
+        let lerp = |a: V3, b: V3, t: f32| {
+            [
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                a[2] + (b[2] - a[2]) * t,
+            ]
+        };
+        let mut outline = vec![base];
+        for k in 0..tips.len() {
+            outline.push(tips[k]);
+            if k + 1 < tips.len() {
+                // The scallop: the edge bows in toward the shoulder between two tips.
+                let mid = lerp(tips[k], tips[k + 1], 0.5);
+                outline.push(lerp(base, mid, 0.78));
+            }
         }
-        wing.add(
-            &Mesh::ellipsoid([span * 0.5, 0.18, 0.02], c.accent, 12),
-            Place::at([base[0] + side * span * 0.5, base[1] + 0.12, base[2] + 0.04]).rot([
-                0.0,
-                0.0,
-                side * 12.0,
-            ]),
-        );
+        let mut wing = Mesh::skin(&outline, mix(c.accent, c.body, 0.15));
+        let spar = mix(c.body, hex(DARK), 0.3);
+        for tip in &tips[..3] {
+            limb(&mut wing, &[base, *tip], 0.025, 0.008, spar);
+        }
         parts.push(Part::moving(name, base, wing, Anim::Flap, 0.0, side * 0.6));
     }
     // The long tail, its tip a spade.
@@ -1703,28 +1726,38 @@ fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut
     let big = 1.0 + 0.15 * grow;
     let (h, hr) = (f.head, f.head_r);
     if look.has(mark::MANE) {
-        // Around the head, behind it, all but under the chin.
-        let centre = [h[0], h[1] - hr[1] * 0.1, h[2] + hr[2] * 0.45];
-        let radius = hr[0].max(hr[1]) * 0.92;
+        // Behind the head, framing it from its cheeks over its crown, the longest on
+        // top, like a lion's mane or a crown of flames.
+        let centre = [h[0], h[1] + hr[1] * 0.05, h[2] + hr[2] * 0.6];
+        let radius = hr[0].max(hr[1]) * 0.8;
         let (mane, anim) = fan(
             look.element,
             c,
             centre,
             radius,
-            0.17 * big,
-            (-35.0, 215.0, 11),
+            0.2 * big,
+            (-10.0, 190.0, 9),
         );
         parts.push(Part::moving("mane", centre, mane, anim, 0.1, 0.6));
     }
     if look.has(mark::EMBLEM) {
         // Standing on its back, behind it: a flower, flames, crystals, fins, feathers…
         let (b, br) = (f.body, f.body_r);
-        let centre = [b[0], b[1] + br[1] * 0.55, b[2] + br[2] * 0.75];
+        // Over the shoulders of the ones that stand up, on the back of the others.
+        let upright = matches!(
+            look.plan,
+            Plan::Biped | Plan::Golem | Plan::Bird | Plan::Frog
+        );
+        let rise = if upright { 0.95 } else { 0.55 };
+        let centre = [b[0], b[1] + br[1] * rise, b[2] + br[2] * 0.75];
         let wide = matches!(
             look.element,
             Element::Air | Element::Plant | Element::Fairy | Element::Water
         );
-        let (from, to, n) = if wide {
+        let (from, to, n) = if look.element == Element::Plant {
+            // A whole flower, its petals all around its heart.
+            (90.0, 90.0 + 360.0 * 5.0 / 6.0, 6)
+        } else if wide {
             (10.0, 170.0, 7)
         } else {
             (35.0, 145.0, 5)
@@ -1734,7 +1767,7 @@ fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut
             Element::Plant => (
                 Element::Fairy,
                 Colors {
-                    accent: mix(hex("#ff8fbf"), c.accent, 0.15),
+                    accent: hex("#ff7eb3"),
                     ..c
                 },
             ),
@@ -1761,36 +1794,47 @@ fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut
         parts.push(Part::moving("emblem", centre, emblem, anim, 0.4, 0.5));
     }
     if look.has(mark::HORNS) {
-        // Two great horns, curving out and back.
+        // Two great horns, swept back from the brow like a ram's or a dragon's: thick at
+        // the root in the colour of its body, ringed, pale at the tip.
         let mut horns = Mesh::default();
-        let ivory = hex("#fff4e0");
-        let tip = mix(c.accent, ivory, 0.2);
+        // In proportion to its head.
+        let big = big * (hr[0] / 0.22).clamp(0.8, 1.1);
+        let root = mix(c.body, hex(super::DARK), 0.35);
+        let tip = mix(c.accent, hex("#fff4e0"), 0.55);
         for side in [-1.0f32, 1.0] {
             let base = [
-                h[0] + side * hr[0] * 0.5,
-                f.top() - hr[1] * 0.25,
-                h[2] + 0.02,
+                h[0] + side * hr[0] * 0.42,
+                f.top() - hr[1] * 0.2,
+                h[2] - hr[2] * 0.1,
             ];
             let path = curve(
                 base,
                 [
-                    base[0] + side * 0.16 * big,
-                    base[1] + 0.16 * big,
-                    base[2] + 0.04,
+                    base[0] + side * 0.07 * big,
+                    base[1] + 0.17 * big,
+                    base[2] + 0.06 * big,
                 ],
                 [
-                    base[0] + side * 0.2 * big,
-                    base[1] + 0.34 * big,
-                    base[2] + 0.14,
+                    base[0] + side * 0.12 * big,
+                    base[1] + 0.2 * big,
+                    base[2] + 0.3 * big,
                 ],
-                10,
+                14,
             );
             horns.add(
                 &Mesh::tube(
                     &path,
-                    |t| 0.05 * (1.0 - t * 0.85),
-                    move |t| mix(ivory, tip, t),
-                    7,
+                    move |t| 0.062 * big * (1.0 - t * 0.88),
+                    move |t| {
+                        // Rings along it.
+                        let ring = if ((t * 7.0).fract()) < 0.18 {
+                            0.25
+                        } else {
+                            0.0
+                        };
+                        mix(mix(root, tip, t), hex(super::DARK), ring)
+                    },
+                    8,
                 ),
                 Place::at([0.0; 3]),
             );
