@@ -166,10 +166,10 @@ impl World {
             }
         }
         for c in work.load {
-            if self.making.insert(c) {
-                if let Some(ask) = &self.ask {
-                    let _ = ask.send(c);
-                }
+            if self.making.insert(c)
+                && let Some(ask) = &self.ask
+            {
+                let _ = ask.send(c);
             }
         }
         for (c, model) in self.made.try_iter().take(2) {
