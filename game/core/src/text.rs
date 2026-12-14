@@ -3808,11 +3808,11 @@ mod tests {
         assert!(
             fernu.ends_with(
                 "il devient une bête, puis un être debout. Sous sa dernière forme, il porte \
-                 une crinière, une fleur sur le dos et trois queues."
+                 une fleur sur le dos et trois queues."
             ),
             "{fernu}"
         );
-        assert!(species_story(SpeciesId::Braiso, Lang::En).ends_with("great horns and armour."));
+        assert!(species_story(SpeciesId::Braiso, Lang::En).ends_with("a mane and great horns."));
         for k in crate::kin::all() {
             let story = species_story(k.species.id, Lang::Fr);
             assert!(
