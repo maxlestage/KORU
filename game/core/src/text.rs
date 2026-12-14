@@ -347,6 +347,85 @@ fn plan_noun(plan: crate::kin::Plan) -> T3 {
     }
 }
 
+/// What its last form wears, in a sentence: « Sous sa dernière forme, il porte une
+/// crinière, de grandes cornes et une armure. » Empty without marks.
+fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
+    use crate::data::Element;
+    use crate::kin::mark;
+    let emblem = match look.element {
+        Element::Plant => [
+            "une fleur sur le dos",
+            "a flower on its back",
+            "una flor en el lomo",
+        ],
+        Element::Fire => [
+            "des flammes sur le dos",
+            "flames on its back",
+            "llamas en el lomo",
+        ],
+        Element::Stone | Element::Ice => [
+            "des cristaux sur le dos",
+            "crystals on its back",
+            "cristales en el lomo",
+        ],
+        Element::Water => [
+            "des nageoires sur le dos",
+            "fins on its back",
+            "aletas en el lomo",
+        ],
+        Element::Air => [
+            "un éventail de plumes",
+            "a fan of feathers",
+            "un abanico de plumas",
+        ],
+        Element::Light => [
+            "des rayons sur le dos",
+            "rays on its back",
+            "rayos en el lomo",
+        ],
+        Element::Fairy => [
+            "des pétales sur le dos",
+            "petals on its back",
+            "pétalos en el lomo",
+        ],
+    };
+    let names: [(u8, [&str; 3]); 6] = [
+        (mark::MANE, ["une crinière", "a mane", "una melena"]),
+        (
+            mark::HORNS,
+            ["de grandes cornes", "great horns", "grandes cuernos"],
+        ),
+        (
+            mark::HALO,
+            ["un halo de lumière", "a halo of light", "un halo de luz"],
+        ),
+        (mark::EMBLEM, emblem),
+        (mark::TAILS, ["trois queues", "three tails", "tres colas"]),
+        (mark::ARMOUR, ["une armure", "armour", "una armadura"]),
+    ];
+    let worn: Vec<[&str; 3]> = names
+        .iter()
+        .filter(|(m, _)| look.has(*m))
+        .map(|(_, n)| *n)
+        .collect();
+    if worn.is_empty() {
+        return [String::new(), String::new(), String::new()];
+    }
+    let list = |l: usize, and: &str| -> String {
+        let words: Vec<&str> = worn.iter().map(|n| n[l]).collect();
+        match words.split_last() {
+            Some((last, [])) => (*last).to_owned(),
+            Some((last, rest)) => format!("{} {and} {last}", rest.join(", ")),
+            None => String::new(),
+        }
+    };
+    [
+        format!(" Sous sa dernière forme, il porte {}.", list(0, "et")),
+        format!(" In its last form, it wears {}.", list(1, "and")),
+        format!(" En su última forma, lleva {}.", list(2, "y")),
+    ]
+}
+
 /// How a line changes as it evolves, in a sentence: « En évoluant, il devient un serpent,
 /// puis un dragon. »
 fn evolution_sentence(plans: [crate::kin::Plan; 3]) -> [String; 3] {
@@ -392,10 +471,9 @@ pub fn species_story(s: SpeciesId, lang: Lang) -> &'static str {
             .into_iter()
             .filter(|s| s.is_named())
             .filter_map(|s| {
-                let (b, c) = (
-                    plan_noun(crate::kin::plan(s, 1)?),
-                    plan_noun(crate::kin::plan(s, 2)?),
-                );
+                let last = crate::kin::look(s, 2)?;
+                let (b, c) = (plan_noun(crate::kin::plan(s, 1)?), plan_noun(last.plan));
+                let worn = marks_sentence(&last);
                 // From its body drawn by hand, it becomes something new, then new again.
                 let grows = [
                     format!("En évoluant, il devient {}, puis {}.", b[0], c[0]),
@@ -407,7 +485,9 @@ pub fn species_story(s: SpeciesId, lang: Lang) -> &'static str {
                 ];
                 let text = |l: usize| -> &'static str {
                     let lang = [Lang::Fr, Lang::En, Lang::Es][l];
-                    Box::leak(format!("{} {}", hand_story(s, lang), grows[l]).into_boxed_str())
+                    Box::leak(
+                        format!("{} {}{}", hand_story(s, lang), grows[l], worn[l]).into_boxed_str(),
+                    )
                 };
                 Some((s, [text(0), text(1), text(2)]))
             })
@@ -3702,13 +3782,14 @@ fn kin_story(i: u16, lang: Lang) -> &'static str {
                 };
                 let habit = habits[usize::from(k.habit % 4)];
                 let grows = evolution_sentence(k.stages.map(|l| l.plan));
+                let worn = marks_sentence(&k.stages[2]);
                 let story = |l: usize| -> &'static str {
                     let text = match l {
                         0 => format!("{}, que l'on croise {}. {}", body[0], place[0], habit[0]),
                         1 => format!("{}, met {}. {}", body[1], place[1], habit[1]),
                         _ => format!("{}, que se encuentra {}. {}", body[2], place[2], habit[2]),
                     };
-                    let text = format!("{text} {}", grows[l]);
+                    let text = format!("{text} {}{}", grows[l], worn[l]);
                     Box::leak(text.into_boxed_str())
                 };
                 [story(0), story(1), story(2)]
@@ -3720,6 +3801,27 @@ fn kin_story(i: u16, lang: Lang) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn evolved_forms_tell_their_marks() {
+        // Fernu, the starter, becomes a beast then a tall guardian with its marks.
+        let fernu = species_story(SpeciesId::Fernu, Lang::Fr);
+        assert!(
+            fernu.ends_with(
+                "il devient une bête, puis un être debout. Sous sa dernière forme, il porte \
+                 une crinière, une fleur sur le dos et trois queues."
+            ),
+            "{fernu}"
+        );
+        assert!(species_story(SpeciesId::Braiso, Lang::En).ends_with("great horns and armour."));
+        for k in crate::kin::all() {
+            let story = species_story(k.species.id, Lang::Fr);
+            assert!(
+                story.contains("Sous sa dernière forme, il porte "),
+                "{story}"
+            );
+        }
+    }
+
     use super::*;
 
     #[test]
