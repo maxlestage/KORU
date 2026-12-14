@@ -1184,7 +1184,14 @@ fn long_page(ctx: &Ctx<'_>, page: &LongPage, creature: usize) -> Page {
             section().class("page-hero").child(fireflies(10, 21)).child(
                 div()
                     .class("wrap")
-                    .child(raw("", art::creature(&CREATURES[creature], 1, "")))
+                    // Evolved, in its new form (the same drawing as in the game).
+                    .child(raw("", {
+                        let c = &CREATURES[creature];
+                        koru_view::species(c.key).map_or_else(
+                            || art::creature(c, 1, ""),
+                            |s| koru_view::creature_svg(s, 1, ""),
+                        )
+                    }))
                     .child(h1().class("grad").text(page.title))
                     .child(p().text(page.intro)),
             ),

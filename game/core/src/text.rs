@@ -324,11 +324,103 @@ pub fn place_story(p: PlaceId, lang: Lang) -> &'static str {
     )
 }
 
+/// A body of a plan, with its article: « un serpent », "a serpent", « una serpiente ».
+fn plan_noun(plan: crate::kin::Plan) -> T3 {
+    use crate::kin::Plan::*;
+    match plan {
+        Blob => ["une boule", "a ball", "una bola"],
+        Beast => ["une bête", "a beast", "una bestia"],
+        Biped => ["un être debout", "a standing being", "un ser erguido"],
+        Bird => ["un oiseau", "a bird", "un pájaro"],
+        Fish => ["un poisson", "a fish", "un pez"],
+        Serpent => ["un serpent", "a serpent", "una serpiente"],
+        Bug => ["un insecte", "an insect", "un insecto"],
+        Crab => ["un crabe", "a crab", "un cangrejo"],
+        Jelly => ["une méduse", "a jellyfish", "una medusa"],
+        Golem => ["un colosse", "a colossus", "un coloso"],
+        Sprout => ["une pousse", "a sprout", "un brote"],
+        Frog => ["une grenouille", "a frog", "una rana"],
+        Wisp => ["un esprit", "a spirit", "un espíritu"],
+        Dragon => ["un dragon", "a dragon", "un dragón"],
+        Turtle => ["une tortue", "a turtle", "una tortuga"],
+        Moth => ["un papillon", "a butterfly", "una mariposa"],
+    }
+}
+
+/// How a line changes as it evolves, in a sentence: « En évoluant, il devient un serpent,
+/// puis un dragon. »
+fn evolution_sentence(plans: [crate::kin::Plan; 3]) -> [String; 3] {
+    let [a, b, c] = plans;
+    let (nb, nc) = (plan_noun(b), plan_noun(c));
+    if a == b {
+        [
+            format!("En évoluant, il grandit, puis devient {}.", nc[0]),
+            format!("As it evolves, it grows, then becomes {}.", nc[1]),
+            format!("Al evolucionar, crece y luego se convierte en {}.", nc[2]),
+        ]
+    } else if b == c {
+        [
+            format!("En évoluant, il devient {}, qui grandit encore.", nb[0]),
+            format!("As it evolves, it becomes {}, which keeps growing.", nb[1]),
+            format!(
+                "Al evolucionar, se convierte en {}, que sigue creciendo.",
+                nb[2]
+            ),
+        ]
+    } else {
+        [
+            format!("En évoluant, il devient {}, puis {}.", nb[0], nc[0]),
+            format!("As it evolves, it becomes {}, then {}.", nb[1], nc[1]),
+            format!(
+                "Al evolucionar, se convierte en {} y luego en {}.",
+                nb[2], nc[2]
+            ),
+        ]
+    }
+}
+
 /// The description of a species, for the bestiary.
 pub fn species_story(s: SpeciesId, lang: Lang) -> &'static str {
+    use std::sync::OnceLock;
     if let SpeciesId::Kin(i) = s {
         return kin_story(i, lang);
     }
+    // Those drawn by hand that take new forms: what they become, after their story.
+    static HAND: OnceLock<Vec<(SpeciesId, [&'static str; 3])>> = OnceLock::new();
+    let hand = HAND.get_or_init(|| {
+        SpeciesId::ALL
+            .into_iter()
+            .filter(|s| s.is_named())
+            .filter_map(|s| {
+                let (b, c) = (
+                    plan_noun(crate::kin::plan(s, 1)?),
+                    plan_noun(crate::kin::plan(s, 2)?),
+                );
+                // From its body drawn by hand, it becomes something new, then new again.
+                let grows = [
+                    format!("En évoluant, il devient {}, puis {}.", b[0], c[0]),
+                    format!("As it evolves, it becomes {}, then {}.", b[1], c[1]),
+                    format!(
+                        "Al evolucionar, se convierte en {} y luego en {}.",
+                        b[2], c[2]
+                    ),
+                ];
+                let text = |l: usize| -> &'static str {
+                    let lang = [Lang::Fr, Lang::En, Lang::Es][l];
+                    Box::leak(format!("{} {}", hand_story(s, lang), grows[l]).into_boxed_str())
+                };
+                Some((s, [text(0), text(1), text(2)]))
+            })
+            .collect()
+    });
+    if let Some((_, t)) = hand.iter().find(|(h, _)| *h == s) {
+        return t[lang as usize];
+    }
+    hand_story(s, lang)
+}
+
+/// The story of a species drawn by hand.
+fn hand_story(s: SpeciesId, lang: Lang) -> &'static str {
     pick(
         lang,
         match s {
@@ -3609,12 +3701,14 @@ fn kin_story(i: u16, lang: Lang) -> &'static str {
                     ],
                 };
                 let habit = habits[usize::from(k.habit % 4)];
+                let grows = evolution_sentence(k.stages.map(|l| l.plan));
                 let story = |l: usize| -> &'static str {
                     let text = match l {
                         0 => format!("{}, que l'on croise {}. {}", body[0], place[0], habit[0]),
                         1 => format!("{}, met {}. {}", body[1], place[1], habit[1]),
                         _ => format!("{}, que se encuentra {}. {}", body[2], place[2], habit[2]),
                     };
+                    let text = format!("{text} {}", grows[l]);
                     Box::leak(text.into_boxed_str())
                 };
                 [story(0), story(1), story(2)]
