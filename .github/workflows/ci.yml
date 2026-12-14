@@ -5,8 +5,8 @@
 # - game: the game logic (game/): format, clippy, tests, balance simulation and the
 #   previews of the 3D presentation;
 # - ios: the Rust bridge for iPhone, the XCFramework and the Swift layer (KoruKit) tests;
-# - android: the Rust bridge and the Godot library for Android (arm64-v8a, armeabi-v7a,
-#   x86_64);
+# - android: the Rust bridge for Android (arm64-v8a, armeabi-v7a, x86_64) and the Godot
+#   library (arm64-v8a, x86_64: godot-rust is 64-bit only);
 # - godot: the game in Godot 4.8 (all Rust, game/godot): built, then launched headless
 #   to play a few turns;
 # - merge: when everything is green, the branch is merged into master (except master
@@ -143,7 +143,10 @@ jobs:
       - name: Launch and play (headless)
         run: |
           godot="$(cat godot-path)"
-          "$godot" --headless --path game/godot --import
+          # Godot can crash while quitting after an import when a GDExtension is loaded
+          # (with any godot-rust library, even an empty one); the import itself is done.
+          "$godot" --headless --path game/godot --import || echo "Godot quit with $? after the import"
+          ls game/godot/.godot/imported | grep -q '^icon.svg' || { echo "nothing imported"; exit 1; }
           for args in "--new --play=6" "--new --play=2 --sheet=team" "--new --scan --left --sheet=settings" "--new --scan --left" "--new --sheet=map"; do
             out="$("$godot" --headless --path game/godot -- --check $args 2>&1)"
             # The headless renderer keeps no materials: its complaints about them are not ours.
