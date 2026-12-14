@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
 
 use godot::classes::{Camera3D, Environment as GodotEnvironment, WorldEnvironment, environment};
 use godot::prelude::*;
@@ -73,7 +74,10 @@ pub struct World {
     /// The chunks being made on the worker thread, which sends them back when done: the
     /// land is made away from the pictures, so that walking never stutters.
     making: HashSet<(i32, i32)>,
-    ask: Sender<(i32, i32)>,
+    /// Dropped to tell the worker to stop; then it is waited for, so that it never runs
+    /// once Godot has unloaded this library.
+    ask: Option<Sender<(i32, i32)>>,
+    worker: Option<JoinHandle<()>>,
     made: Receiver<((i32, i32), Model)>,
     models: HashMap<String, GpuModel>,
     grass: Option<GpuMesh>,
@@ -99,7 +103,7 @@ impl World {
         let materials = Materials::new();
         let (ask, asked) = channel::<(i32, i32)>();
         let (send, made) = channel();
-        std::thread::spawn(move || {
+        let worker = std::thread::spawn(move || {
             while let Ok(c) = asked.recv() {
                 if send.send((c, chunk(c.0, c.1))).is_err() {
                     break;
@@ -113,7 +117,8 @@ impl World {
             valley: gfx::upload_model(&valley()),
             chunks: HashMap::new(),
             making: HashSet::new(),
-            ask,
+            ask: Some(ask),
+            worker: Some(worker),
             made,
             models: HashMap::new(),
             grass: None,
@@ -162,7 +167,9 @@ impl World {
         }
         for c in work.load {
             if self.making.insert(c) {
-                let _ = self.ask.send(c);
+                if let Some(ask) = &self.ask {
+                    let _ = ask.send(c);
+                }
             }
         }
         for (c, model) in self.made.try_iter().take(2) {
@@ -257,6 +264,15 @@ impl World {
             let material = self.materials.get(pass, s, p.texture);
             let at = base.then(&p.matrix(d.time, calm, d.burst));
             self.instances.draw(p.mesh.rid, material, &at);
+        }
+    }
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        self.ask = None;
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
         }
     }
 }
