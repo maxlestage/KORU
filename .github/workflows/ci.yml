@@ -9,7 +9,7 @@
 #   library (arm64-v8a, x86_64: godot-rust is 64-bit only);
 # - godot: the game in Godot 4.8 (all Rust, game/godot): built, then launched headless
 #   to play a few turns;
-# - merge: when everything is green, the branch is merged into master (except master
+# - merge: when everything but iOS is green, the branch is merged into master (except master
 #   itself and branches named wip/...). A push made with the workflow token starts no
 #   other workflow, so GitHub Pages (pages.yml) is then started explicitly.
 
@@ -159,7 +159,9 @@ jobs:
 
   merge:
     name: Merge into master
-    needs: [check, game, ios, android, godot]
+    # iOS is left out: GitHub's macOS runners are often unavailable for hours, so the
+    # merge does not wait for them. The iOS job still runs and shows its result.
+    needs: [check, game, android, godot]
     if: >-
       github.event_name == 'push' &&
       github.ref != 'refs/heads/master' &&
