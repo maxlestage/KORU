@@ -1064,7 +1064,16 @@ petits et, au dernier stade, des **sourcils** leur donnent un regard décidé. L
 sont épaisses, annelées, recourbées vers l'arrière ; les dragons ont de vraies **ailes
 de chauve-souris** à membrane découpée. Une ou deux parties nouvelles apparaissent
 (ailes, crête, dos, queue, oreilles, motifs), la couleur d'accent change puis le corps
-fonce, teinté par elle, et la créature grandit nettement. Presque
+fonce, teinté par elle, et la créature grandit nettement (×1,2 puis ×1,4).
+
+**La dernière forme en impose** : plus de joues roses mais une bouche ferme et deux
+crocs, des yeux qui brillent sous de lourdes paupières obliques, un joyau au front, et
+une **aura** : un cercle de lumière au sol qui tourne lentement et des éclats de son
+élément (flammes, feuilles, cristaux, plumes…) qui flottent autour d'elle. Dès la
+première évolution, les ailes deviennent de **grandes ailes** de son élément : membrane
+de chauve-souris pour le feu, la pierre, l'eau et la glace, longues plumes en éventail
+pour les autres. Les portraits 2D ont la même aura, et la description la dit (« Une
+aura de feuilles l'entoure. »). Le mode calme arrête ces mouvements comme les autres. Presque
 toutes les lignées évoluent d'une manière unique (un test le vérifie). Le modèle 3D, le
 portrait 2D (crinière, cornes, halo et emblème), la description (« En évoluant, il
 devient une bête, puis un être debout. Sous sa dernière forme, il porte une fleur sur

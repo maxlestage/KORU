@@ -4,7 +4,7 @@
 use koru_core::data::Element;
 use koru_core::kin::{Look, Plan, mark};
 
-use super::{DARK, SEG, eyes, face, iris_of, leaf};
+use super::{DARK, SEG, eyes, iris_of, leaf};
 use crate::anim::Anim;
 use crate::mesh::{Mesh, Place, Rgba, V3, glow, hex, koru_path, mix, rotate};
 use crate::model::Part;
@@ -44,6 +44,41 @@ struct Form {
     legs: f32,
     long: f32,
     snout: f32,
+}
+
+thread_local! {
+    /// Whether the form being built is a last one: fierce, no more a baby.
+    static FIERCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The face under the eyes: cheeks and a smile for the young forms; for the last ones,
+/// a firm mouth and two fangs.
+fn face(m: &mut Mesh, y: f32, spread: f32, z: f32, smile: bool) {
+    if !FIERCE.get() {
+        return super::face(m, y, spread, z, smile);
+    }
+    if smile {
+        m.add(
+            &Mesh::tube(
+                &[
+                    [-0.05, y + 0.012, z + 0.01],
+                    [0.0, y + 0.002, z],
+                    [0.05, y + 0.012, z + 0.01],
+                ],
+                |_| 0.009,
+                |_| hex(DARK),
+                5,
+            ),
+            Place::at([0.0; 3]),
+        );
+    }
+    let w = (spread * 0.3).clamp(0.03, 0.05);
+    for side in [-1.0f32, 1.0] {
+        m.add(
+            &Mesh::cone(0.012, 0.03, hex("#ffffff"), hex("#fff4e0"), 6),
+            Place::at([side * w, y + 0.008, z - 0.004]).rot([180.0, 0.0, 0.0]),
+        );
+    }
 }
 
 fn ell(m: &mut Mesh, radii: V3, color: Rgba, at: V3) {
@@ -96,6 +131,7 @@ pub(super) fn kin(look: &Look, stage: u8, parts: &mut Vec<Part>) {
     };
     let bits = |k: u8| f32::from((look.form >> (k * 2)) & 3) / 3.0;
     let grow = f32::from(stage);
+    FIERCE.set(stage >= 2);
     // Grown up: past the baby's proportions, a smaller head, longer legs and body, a
     // longer snout at each stage.
     let form = Form {
@@ -151,21 +187,27 @@ pub(super) fn kin(look: &Look, stage: u8, parts: &mut Vec<Part>) {
         0,
         Part::moving("body", [0.0; 3], shape, Anim::Breathe, 0.0, 1.0),
     );
-    // Its eyes grow up too: a little smaller, and at its last stage under brows that
-    // give it a bold look.
+    // Its eyes grow up too: a little smaller, and at its last stage they glow under
+    // heavy slanted lids: a fierce look, no more a baby's.
     let size = size * (1.0 - 0.08 * grow);
-    eyes(parts, y, spread, z, size, false, iris_of(c.body));
+    let iris = if stage >= 2 {
+        glow(mix(c.accent, c.body, 0.2))
+    } else {
+        iris_of(c.body)
+    };
+    eyes(parts, y, spread, z, size, false, iris);
     if stage >= 2 {
-        let brow = mix(c.body, hex(super::DARK), 0.55);
+        let lid = mix(c.body, hex(DARK), 0.5);
         for side in [-1.0f32, 1.0] {
-            let at = [side * spread, y + size * 1.5, z - size * 0.2];
+            let at = [side * spread, y + size * 1.02, z - size * 0.42];
             let mesh = Mesh::default().with(
-                &Mesh::ellipsoid([size * 1.05, size * 0.22, size * 0.3], brow, 10),
-                Place::at(at).rot([0.0, 0.0, side * 9.0]),
+                &Mesh::ellipsoid([size * 1.35, size * 0.5, size * 0.5], lid, 10),
+                Place::at(at).rot([0.0, 0.0, side * 22.0]),
             );
             let name = if side < 0.0 { "brow_l" } else { "brow_r" };
             parts.push(Part::fixed(name, mesh));
         }
+        aura(look, &frame, c, parts);
     }
     parts.push(Part::fixed(
         "shadow",
@@ -1150,41 +1192,17 @@ fn dragon(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) ->
             Place::at([0.0, by + br[1] * 0.9, z]).rot([20.0, 0.0, 0.0]),
         );
     }
-    // Bat wings: spars from the shoulder, and a skin between them, scalloped between
-    // their tips.
+    // Bat wings, greater at each stage.
     for (side, name) in [(-1.0f32, "wing_l"), (1.0, "wing_r")] {
         let base = [side * br[0] * 0.6, by + br[1] * 0.7, body[2] - 0.05];
-        let span = 0.42 + 0.06 * grow;
-        let at = |out: f32, up: f32, back: f32| {
-            [base[0] + side * span * out, base[1] + up, base[2] + back]
-        };
-        let tips = [
-            at(0.62, 0.4, 0.02),
-            at(0.86, 0.24, 0.06),
-            at(1.0, 0.06, 0.1),
-            at(0.55, -0.08, 0.12),
-        ];
-        let lerp = |a: V3, b: V3, t: f32| {
-            [
-                a[0] + (b[0] - a[0]) * t,
-                a[1] + (b[1] - a[1]) * t,
-                a[2] + (b[2] - a[2]) * t,
-            ]
-        };
-        let mut outline = vec![base];
-        for k in 0..tips.len() {
-            outline.push(tips[k]);
-            if k + 1 < tips.len() {
-                // The scallop: the edge bows in toward the shoulder between two tips.
-                let mid = lerp(tips[k], tips[k + 1], 0.5);
-                outline.push(lerp(base, mid, 0.78));
-            }
-        }
-        let mut wing = Mesh::skin(&outline, mix(c.accent, c.body, 0.15));
-        let spar = mix(c.body, hex(DARK), 0.3);
-        for tip in &tips[..3] {
-            limb(&mut wing, &[base, *tip], 0.025, 0.008, spar);
-        }
+        let span = 0.46 + 0.12 * grow;
+        let wing = bat_wing(
+            side,
+            base,
+            span,
+            mix(c.accent, c.body, 0.15),
+            mix(c.body, hex(DARK), 0.3),
+        );
         parts.push(Part::moving(name, base, wing, Anim::Flap, 0.0, side * 0.6));
     }
     // The long tail, its tip a spade.
@@ -1531,27 +1549,172 @@ fn crest(look: &Look, f: &Frame, grow: f32, parts: &mut Vec<Part>) {
     }
 }
 
-/// Wings at the sides of the body.
+/// A bat's wing from the shoulder `base`: spars, and a skin between them, scalloped
+/// between their tips.
+fn bat_wing(side: f32, base: V3, span: f32, skin: Rgba, spar: Rgba) -> Mesh {
+    let at = |out: f32, up: f32, back: f32| {
+        [
+            base[0] + side * span * out,
+            base[1] + span * up,
+            base[2] + span * back,
+        ]
+    };
+    let tips = [
+        at(0.62, 0.95, 0.05),
+        at(0.86, 0.57, 0.14),
+        at(1.0, 0.14, 0.24),
+        at(0.55, -0.19, 0.28),
+    ];
+    let lerp = |a: V3, b: V3, t: f32| {
+        [
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t,
+        ]
+    };
+    let mut outline = vec![base];
+    for k in 0..tips.len() {
+        outline.push(tips[k]);
+        if k + 1 < tips.len() {
+            // The scallop: the edge bows in toward the shoulder between two tips.
+            outline.push(lerp(base, lerp(tips[k], tips[k + 1], 0.5), 0.78));
+        }
+    }
+    let mut wing = Mesh::skin(&outline, skin);
+    for tip in &tips[..3] {
+        limb(&mut wing, &[base, *tip], 0.06 * span, 0.02 * span, spar);
+    }
+    wing
+}
+
+/// A bird's wing from the shoulder `base`: long feathers in a fan, the longest on top,
+/// their tips of another colour.
+fn feather_wing(side: f32, base: V3, span: f32, feather: Rgba, tip: Rgba) -> Mesh {
+    let mut wing = Mesh::default();
+    for k in 0..5 {
+        let t = k as f32 / 4.0;
+        let length = span * (1.0 - 0.38 * t);
+        let colour = mix(feather, tip, 0.25 + 0.5 * (1.0 - t));
+        wing.add(
+            &leaf(length, span * 0.13, colour),
+            Place::at([
+                base[0],
+                base[1] - 0.02 * k as f32,
+                base[2] + 0.012 * k as f32,
+            ])
+            .rot([0.0, 0.0, side * -(48.0 + 21.0 * k as f32)]),
+        );
+    }
+    // The arm of the wing, over the roots of its feathers.
+    wing.add(
+        &Mesh::ellipsoid([span * 0.3, span * 0.07, span * 0.05], feather, 10),
+        Place::at([
+            base[0] + side * span * 0.22,
+            base[1] + span * 0.2,
+            base[2] - 0.01,
+        ])
+        .rot([0.0, 0.0, side * 42.0]),
+    );
+    wing
+}
+
+/// Wings at the sides of the body: small rounded ones for the young; once it has
+/// evolved, great wings of its element (a bat's skin for fire, stone, water and ice,
+/// feathers for the others).
 fn wings(look: &Look, f: &Frame, c: Colors, grow: f32, parts: &mut Vec<Part>) {
     if look.wings == 0 {
         return;
     }
+    let (o, r) = (f.body, f.body_r);
+    let great = grow >= 1.0;
     let span = if look.wings == 2 { 0.3 } else { 0.2 } + 0.04 * grow;
     let color = if look.wings == 2 { c.belly } else { c.accent };
-    let (o, r) = (f.body, f.body_r);
     for (side, name) in [(-1.0f32, "wing_l"), (1.0, "wing_r")] {
         let base = [o[0] + side * r[0] * 0.8, o[1] + 0.08, o[2] + 0.06];
-        let wing = Mesh::default().with(
-            &Mesh::ellipsoid([span, 0.13, 0.025], color, 12),
-            Place::at([
-                o[0] + side * (r[0] * 0.8 + span * 0.8),
-                o[1] + 0.14,
-                o[2] + 0.06,
-            ])
-            .rot([0.0, 0.0, side * 18.0]),
-        );
+        let wing = if great {
+            let span = (span + 0.1 * grow) * 1.35;
+            let base = [
+                o[0] + side * r[0] * 0.55,
+                o[1] + r[1] * 0.45,
+                o[2] + r[2] * 0.35,
+            ];
+            match look.element {
+                Element::Fire | Element::Stone | Element::Water | Element::Ice => bat_wing(
+                    side,
+                    base,
+                    span,
+                    mix(c.accent, c.body, 0.15),
+                    mix(c.body, hex(DARK), 0.3),
+                ),
+                _ => feather_wing(side, base, span, color, c.accent),
+            }
+        } else {
+            Mesh::default().with(
+                &Mesh::ellipsoid([span, 0.13, 0.025], color, 12),
+                Place::at([
+                    o[0] + side * (r[0] * 0.8 + span * 0.8),
+                    o[1] + 0.14,
+                    o[2] + 0.06,
+                ])
+                .rot([0.0, 0.0, side * 18.0]),
+            )
+        };
         parts.push(Part::moving(name, base, wing, Anim::Flap, 0.0, side * 0.8));
     }
+}
+
+/// The aura of a last form: a ring of light on the ground around it, pieces of its
+/// element turning slowly about it, and a jewel on its brow.
+fn aura(look: &Look, f: &Frame, c: Colors, parts: &mut Vec<Part>) {
+    let light = glow(mix(c.accent, hex("#ffffff"), 0.35));
+    let radius = f.shadow * 1.12;
+    let ring = |radius: f32, thick: f32| {
+        let path: Vec<V3> = (0..=40)
+            .map(|k| {
+                let a = k as f32 / 40.0 * std::f32::consts::TAU;
+                [a.cos() * radius, 0.03, a.sin() * radius]
+            })
+            .collect();
+        Mesh::tube(&path, move |_| thick, move |_| light, 5)
+    };
+    let mut circle = ring(radius, 0.014);
+    circle.add(&ring(radius * 0.82, 0.008), Place::at([0.0; 3]));
+    // Marks around the circle.
+    for k in 0..8 {
+        let a = k as f32 / 8.0 * std::f32::consts::TAU;
+        circle.add(
+            &Mesh::sphere(0.028, light, 6).faceted(),
+            Place::at([a.cos() * radius * 0.91, 0.03, a.sin() * radius * 0.91]),
+        );
+    }
+    parts.push(Part::moving(
+        "aura_ring",
+        [0.0; 3],
+        circle,
+        Anim::Spin,
+        0.0,
+        0.6,
+    ));
+    // Pieces of its element, floating around it at three heights.
+    let mut orbit = Mesh::default();
+    let top = f.top();
+    for k in 0..5 {
+        let a = k as f32 / 5.0 * std::f32::consts::TAU;
+        let (piece, _) = piece(look.element, c, 0.15);
+        let y = top * (0.3 + 0.22 * (k % 3) as f32);
+        let at = [a.cos() * radius * 1.05, y, a.sin() * radius * 1.05];
+        orbit.add(&piece, Place::at(at));
+        orbit.add(&Mesh::sphere(0.03, light, 6), Place::at(at));
+    }
+    parts.push(Part::moving("aura", [0.0; 3], orbit, Anim::Spin, 0.0, -1.4));
+    // A jewel on its brow.
+    let (h, hr) = (f.head, f.head_r);
+    let brow = [h[0], h[1] + hr[1] * 0.62, h[2] - hr[2] * 0.74];
+    let jewel = Mesh::default().with(
+        &Mesh::ellipsoid([0.035, 0.05, 0.025], light, 6).faceted(),
+        Place::at(brow),
+    );
+    parts.push(Part::moving("jewel", brow, jewel, Anim::Twinkle, 0.0, 1.0));
 }
 
 /// The tail: a koru curl, a puff, a flame or a fin.
@@ -1778,7 +1941,13 @@ fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut
             colors,
             centre,
             br[0] * 0.35,
-            0.34 * big,
+            // The whole flower smaller than a fan: seen from behind in a battle, it must
+            // not hide the one it faces.
+            if look.element == Element::Plant {
+                0.25
+            } else {
+                0.34
+            } * big,
             (from, to, n),
         );
         // A heart to the flower, a glowing core to the others.

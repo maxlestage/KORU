@@ -870,7 +870,8 @@ pub fn avatar(character: u8, walking: bool) -> Option<Model> {
 /// Each stage is a little bigger. Every part gets volume: lighter on top, darker
 /// underneath, like a painted figure.
 fn finish(parts: Vec<Part>, stage: u8, _species: SpeciesId) -> Model {
-    let s = 1.0 + 0.18 * f32::from(stage);
+    // Bigger at each stage (not so big that a battle no longer frames it).
+    let s = [1.0, 1.2, 1.4][usize::from(stage.min(2))];
     let parts: Vec<Part> = parts
         .into_iter()
         .map(|mut p| {

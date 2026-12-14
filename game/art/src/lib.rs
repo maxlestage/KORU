@@ -677,6 +677,20 @@ fn marks(
     let (_, _, accent) = s.colors;
     let big = 1.0 + 0.12 * stage as f64;
     let (mut behind, mut over) = (String::new(), String::new());
+    if stage >= 2 {
+        // The aura of a last form: a glow behind it, a ring of light on the ground and
+        // pieces of its element floating around it.
+        behind.push_str(&format!(
+            r##"<circle class="cr__glow" cx="{:.1}" cy="{:.1}" r="42" fill="{accent}" opacity=".2"/><ellipse cx="60" cy="106" rx="40" ry="7" fill="none" stroke="{accent}" stroke-width="2" opacity=".85"/><ellipse cx="60" cy="106" rx="33" ry="5" fill="none" stroke="{accent}" stroke-width="1" opacity=".6"/>"##,
+            body.0, body.1
+        ));
+        for (x, y) in [(13.0, 62.0), (107.0, 54.0), (18.0, 30.0), (102.0, 88.0)] {
+            behind.push_str(&format!(
+                r#"<g class="cr__glow" transform="translate({x} {y})">{}</g>"#,
+                piece(s.element, accent, 9.0)
+            ));
+        }
+    }
     if s.marks & 8 != 0 {
         // A plant's emblem is a flower, with a golden heart.
         let (element, petals) = if s.element == 0 {
