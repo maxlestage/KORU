@@ -1,4 +1,4 @@
-//! The open world through the C ABI, for Unity: the director (`koru_view::director`)
+//! The open world through the C ABI, for the phone apps: the director (`koru_view::director`)
 //! decides what is drawn, where, with which style, the camera, the light and what a tap
 //! means; the engine draws and sends the taps back. The same director runs the browser.
 

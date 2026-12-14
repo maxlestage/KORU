@@ -1,4 +1,4 @@
-//! Meshes in Unity's convention: Y up, Z forward, a front face is the one whose normal is
+//! Meshes in the game's convention: Y up, Z forward, a front face is the one whose normal is
 //! `cross(b - a, c - a)`. Colours are sRGB; alpha 1 is lit by the sun, alpha 0 glows
 //! (sky, eyes' glints, flames, fireflies).
 
@@ -36,8 +36,8 @@ pub fn normalize(a: V3) -> V3 {
     }
 }
 
-/// Rotates by Euler angles in degrees, in Unity's order (Z, then X, then Y), like
-/// `Quaternion.Euler(x, y, z)`.
+/// Rotates by Euler angles in degrees, in the order Z, then X, then Y (the usual one
+/// of game engines).
 pub fn rotate(v: V3, euler: V3) -> V3 {
     let (sx, cx) = euler[0].to_radians().sin_cos();
     let (sy, cy) = euler[1].to_radians().sin_cos();
@@ -614,9 +614,9 @@ mod tests {
     }
 
     #[test]
-    fn rotation_matches_unity() {
+    fn rotation_turns_z_then_x_then_y() {
         let close = |a: V3, b: V3| length(sub(a, b)) < 1e-5;
-        // Quaternion.Euler(0, 90, 0) * forward = right; (90, 0, 0) * forward = down.
+        // (0, 90, 0) turns forward to the right; (90, 0, 0) turns it down.
         assert!(close(
             rotate([0.0, 0.0, 1.0], [0.0, 90.0, 0.0]),
             [1.0, 0.0, 0.0]

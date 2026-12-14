@@ -16,7 +16,7 @@ pub struct Image {
 }
 
 impl Image {
-    /// The same image, rows from the bottom (Unity's `Texture2D.LoadRawTextureData`).
+    /// The same image, rows from the bottom (as GPU textures load them).
     pub fn flipped(&self) -> Image {
         let row = self.width as usize * 4;
         let rgba = self.rgba.chunks(row).rev().flatten().copied().collect();

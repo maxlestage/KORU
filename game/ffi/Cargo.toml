@@ -1,6 +1,6 @@
 [package]
 name = "koru-ffi"
-description = "The native bridge of KORU's game logic: a C ABI for the engine (Unity) and the iOS layer (Swift)."
+description = "The native bridge of KORU's game logic: a C ABI for the phone apps: the iOS layer (Swift) and Android."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

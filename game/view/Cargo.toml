@@ -1,6 +1,6 @@
 [package]
 name = "koru-view"
-description = "The presentation of KORU, written in Rust: low-poly 3D models of the creatures and places, camera, lights, animations, effects and the 2D interface textures. Unity only displays them."
+description = "The presentation of KORU, written in Rust: low-poly 3D models of the creatures and places, camera, lights, animations, effects and the 2D interface textures. The browser and the phone apps only display them."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

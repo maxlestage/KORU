@@ -1,5 +1,5 @@
 //! Animations: a pose (offset, rotation, scale) for a kind of motion at a given time.
-//! Unity calls [`pose`] every frame for every moving part; the same function animates the
+//! The engine calls [`pose`] every frame for every moving part; the same function animates the
 //! previews. Calm mode (`reduce motion`) only keeps what tells the story.
 
 use serde::Serialize;
