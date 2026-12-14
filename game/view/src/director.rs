@@ -1300,12 +1300,15 @@ impl Director {
         let mut actor = |a: &Actor, roll: f32| {
             let phase = a.at[0] * 1.7 + a.at[2] * 0.9;
             let bob = (tf * 1.8 + phase).sin();
-            let species = a
+            let (species, stage) = a
                 .key
                 .strip_prefix("creature:")
-                .and_then(|k| crate::species(k.split(':').next()?));
-            let floats = species.is_some_and(crate::model::floats);
-            let fish = species.is_some_and(crate::model::fish);
+                .and_then(|k| k.split_once(':'))
+                .map_or((None, 0), |(k, st)| {
+                    (crate::species(k), st.parse::<u8>().unwrap_or(0))
+                });
+            let floats = species.is_some_and(|s| crate::model::floats(s, stage));
+            let fish = species.is_some_and(|s| crate::model::fish(s, stage));
             let mut roll = roll;
             let surface = water_surface(a.at[0], a.at[2]);
             let at = match surface {

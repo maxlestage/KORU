@@ -28,48 +28,6 @@ impl Frame {
     }
 }
 
-/// What a plan wears of the look's features.
-struct Takes {
-    ears: bool,
-    crest: bool,
-    tail: bool,
-    wings: bool,
-    back: bool,
-    pattern: bool,
-    tuft: bool,
-}
-
-fn takes(plan: Plan) -> Takes {
-    use Plan::*;
-    let t = |ears, crest, tail, wings, back, pattern, tuft| Takes {
-        ears,
-        crest,
-        tail,
-        wings,
-        back,
-        pattern,
-        tuft,
-    };
-    match plan {
-        Blob => t(true, true, true, true, true, true, true),
-        Beast => t(true, true, true, true, true, true, true),
-        Biped => t(true, true, true, true, true, true, true),
-        Bird => t(false, true, false, false, false, true, true),
-        Fish => t(false, false, false, false, false, true, false),
-        Serpent => t(true, true, false, false, false, false, false),
-        Bug => t(false, true, false, true, false, false, false),
-        Crab => t(false, false, false, false, true, true, false),
-        Jelly => t(false, true, false, false, false, true, false),
-        Golem => t(false, true, false, false, true, false, false),
-        Sprout => t(false, false, false, true, false, true, false),
-        Frog => t(false, true, false, false, false, true, false),
-        Wisp => t(true, true, false, true, false, false, false),
-        Dragon => t(true, false, false, false, false, true, false),
-        Turtle => t(false, false, false, false, true, false, false),
-        Moth => t(false, false, false, false, false, false, false),
-    }
-}
-
 /// The colours of a species.
 #[derive(Clone, Copy)]
 struct Colors {
@@ -162,7 +120,7 @@ pub(super) fn kin(look: &Look, stage: u8, parts: &mut Vec<Part>) {
         Plan::Turtle => turtle(c, form, &mut shape),
         Plan::Moth => moth(look, c, grow, &mut shape, parts),
     };
-    let wear = takes(look.plan);
+    let wear = look.plan.wears();
     if wear.tuft && look.crest == 0 && look.ears != 2 {
         tuft(&frame, c, &mut shape);
     }
@@ -183,14 +141,6 @@ pub(super) fn kin(look: &Look, stage: u8, parts: &mut Vec<Part>) {
     }
     if wear.tail {
         tail(look, &frame, c, grow, parts);
-    }
-    if stage >= 2 {
-        ball(
-            &mut shape,
-            0.05,
-            glow(hex("#ffd27a")),
-            [frame.head[0], frame.top() + 0.3, frame.head[2] + 0.05],
-        );
     }
     let [y, spread, z, size] = frame.eyes;
     parts.insert(

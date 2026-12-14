@@ -142,7 +142,7 @@ fn main() {
         .flat_map(|plan| {
             koru_core::kin::all()
                 .iter()
-                .filter(move |k| k.look.plan == *plan)
+                .filter(move |k| k.look_at(1).plan == *plan)
                 .step_by(4)
                 .take(3)
                 .map(|k| k.species.id)
@@ -178,6 +178,56 @@ fn main() {
     };
     std::fs::write(dir.join("kin-sheet.png"), sheet.to_png()).unwrap();
     println!("kin-sheet.png");
+
+    // How lines evolve, each its own way: the ones drawn by hand (but Fernu), then built
+    // ones taking as many different chains of bodies as fit; three lines to a row, each
+    // at its three stages.
+    let mut lines: Vec<SpeciesId> = SpeciesId::ALL
+        .into_iter()
+        .filter(|s| !matches!(s, SpeciesId::Kin(_) | SpeciesId::Fernu))
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    for k in koru_core::kin::all() {
+        let chain = k.stages.map(|l| l.plan as u8);
+        if lines.len() < 27 && seen.insert(chain) {
+            lines.push(k.species.id);
+        }
+    }
+    let (cell, per_row) = (150u32, 3u32);
+    let (cols, rows) = (per_row * 3, (lines.len() as u32).div_ceil(per_row));
+    let mut sheet = vec![0u8; (cell * cols * cell * rows * 4) as usize];
+    for (n, species) in lines.iter().enumerate() {
+        for stage in 0..3u8 {
+            let m = model::creature(*species, stage);
+            let one = [Instance {
+                model: &m,
+                place: Place::at([0.0, 0.0, 0.0]).rot([0.0, 20.0, 0.0]),
+                effect: None,
+            }];
+            let far = Camera {
+                position: [0.0, 1.05, -3.3],
+                target: [0.0, 0.62, 0.0],
+                fov: 40.0,
+            };
+            let img = render(&env, &far, &one, cell, cell, 0.7);
+            let cx = (n as u32 % per_row) * 3 + u32::from(stage);
+            let cy = n as u32 / per_row;
+            for y in 0..cell {
+                for x in 0..cell {
+                    let from = ((y * cell + x) * 4) as usize;
+                    let to = (((cy * cell + y) * cell * cols + cx * cell + x) * 4) as usize;
+                    sheet[to..to + 4].copy_from_slice(&img.rgba[from..from + 4]);
+                }
+            }
+        }
+    }
+    let sheet = koru_view::texture::Image {
+        width: cell * cols,
+        height: cell * rows,
+        rgba: sheet,
+    };
+    std::fs::write(dir.join("evolutions.png"), sheet.to_png()).unwrap();
+    println!("evolutions.png");
 
     for species in SpeciesId::ALL.into_iter().filter(|s| s.is_named()) {
         let models: Vec<_> = (0..3)
