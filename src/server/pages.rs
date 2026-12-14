@@ -964,7 +964,7 @@ fn systems(ctx: &Ctx<'_>) -> Element {
 fn tech(ctx: &Ctx<'_>) -> Element {
     let t = ctx.t();
     let colors = ["#7cc7ff", "#c4b2ff", "#ff8a72", "#ffcf6e", "#6fe09a"];
-    let badges = ["U", "⇅", "R", "S", "A"];
+    let badges = ["W", "⇅", "R", "S", "A"];
     let layer = |i: usize| {
         let (name, role, text) = t.layers[i];
         let class = if i == 2 { "layer layer--rust" } else { "layer" };

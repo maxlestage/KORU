@@ -2,7 +2,7 @@
 //! player walks: the valley of the eight places in the middle, and the wild lands all
 //! around (plains, forests, hills, lakes, mountains, snows). Each chunk is always the
 //! same: every cell of it draws its own luck from where it is, not from the order the
-//! chunks are made in. The engines (WebGL, Unity) load the chunks the director asks for.
+//! chunks are made in. The engines (WebGL, the phone apps) load the chunks the director asks for.
 
 use std::sync::OnceLock;
 

@@ -148,7 +148,7 @@ pub struct Texts {
     pub tech_eyebrow: S,
     pub tech_title: S,
     pub tech_lead: S,
-    /// Name, role, details: Unity, the bridge, Rust, Swift (iOS), Android.
+    /// Name, role, details: WebGL, the bridge, Rust, Swift (iOS), Android.
     pub layers: [(S, S, S); 5],
     pub tech_note_title: S,
     pub tech_note: S,
@@ -486,18 +486,18 @@ pub static FR: Texts = Texts {
     ],
 
     tech_eyebrow: "Technologie",
-    tech_title: "Unity pour les yeux, Rust pour le cœur",
-    tech_lead: "Chacun fait ce qu'il fait le mieux\u{a0}: Unity affiche le monde, Rust décide de tout ce qui s'y passe.",
+    tech_title: "Rust partout, du cœur jusqu'à l'image",
+    tech_lead: "Rust décide de tout ce qui se passe et dessine aussi le monde\u{a0}: un seul code pour le navigateur, l'iPhone et Android.",
     layers: [
         (
-            "Unity",
-            "Moteur de rendu",
-            "Rendu 3D, modèles, animations, environnements, caméra, effets visuels, audio et interface visuelle.",
+            "WebGL",
+            "Rendu",
+            "Le monde en 3D, les modèles, les animations, la caméra et la lumière, dessinés par du Rust compilé en WebAssembly.",
         ),
         (
             "Pont natif",
             "Couche d'interopérabilité",
-            "Une interface native et stable entre le moteur et le cœur Rust, sans C# pour le code de jeu.",
+            "Une interface native et stable entre les applis du téléphone et le cœur Rust.",
         ),
         (
             "Rust",
@@ -507,7 +507,7 @@ pub static FR: Texts = Texts {
         (
             "Swift",
             "Couche iOS",
-            "La partie iOS est écrite en Swift\u{a0}: intégration au système, retours haptiques et build iOS.",
+            "La partie iOS est écrite en Swift\u{a0}: l'appli qui embarque le jeu, les vibrations, la voix et la sauvegarde sur l'appareil.",
         ),
         (
             "Android",
@@ -516,11 +516,11 @@ pub static FR: Texts = Texts {
         ),
     ],
     tech_note_title: "Validé par un prototype d'abord",
-    tech_note: "Unity est pensé autour de C#. Utiliser Rust à la place passe par une intégration native\u{a0}: elle sera validée tôt sur iOS et Android (cycle de vie, performances, débogage, compilation) avant d'aller plus loin.",
+    tech_note: "Le jeu tourne déjà en entier dans le navigateur, hors ligne. Les applis iPhone et Android embarqueront ce même code\u{a0}: elles seront validées tôt sur de vrais téléphones (cycle de vie, performances, sauvegarde) avant d'aller plus loin.",
     rules: [
         ("C++", "Interdit"),
-        ("C#", "Interdit pour le code de jeu"),
-        ("Rust", "Exclusivement pour la logique"),
+        ("C#", "Interdit"),
+        ("Rust", "Pour tout le jeu"),
     ],
 
     roadmap_eyebrow: "Feuille de route",
@@ -532,7 +532,7 @@ pub static FR: Texts = Texts {
     phases: [
         (
             "Prototype technique",
-            "Unity et Rust qui se parlent sur iOS et Android\u{a0}: cycle de vie, performances, débogage.",
+            "Le cœur Rust dans une appli iOS et Android\u{a0}: cycle de vie, performances, débogage.",
         ),
         (
             "Prototype jouable minimal",
@@ -606,7 +606,7 @@ pub static FR: Texts = Texts {
     footer_source: "Code source du site",
     footer_issues: "Signaler un problème",
     footer_built: "Site écrit en Rust avec Paquets",
-    footer_stack: "Jeu\u{a0}: Unity + Rust · iOS\u{a0}: Swift",
+    footer_stack: "Jeu\u{a0}: Rust · iOS\u{a0}: Swift",
     footer_offline: "Disponible hors ligne",
     footer_status: "Projet en développement",
     footer_rights: "Tous droits réservés.",
@@ -715,7 +715,7 @@ pub static FR: Texts = Texts {
     play_title: "Prototype jouable",
     play_description: "Joue au prototype de KORU dans ton navigateur, d'une seule main\u{a0}: explore, apaise, lie-toi d'amitié avec des créatures et fais-les évoluer.",
     play_intro: "Le vrai cœur du jeu, écrit en Rust, tourne ici dans ton navigateur\u{a0}: le même code que les futures versions iOS et Android. Tout se joue d'une main, sans chrono, et la partie s'enregistre toute seule.",
-    play_note: "Prototype en développement\u{a0}: les graphismes du jeu final seront en 3D et en 2D avec Unity.",
+    play_note: "Prototype en développement\u{a0}: les graphismes en 3D et en 2D s'affinent encore.",
     play_level: "niv.",
     play_energy: "Énergie",
     play_trust: "Confiance",
@@ -986,18 +986,18 @@ pub static EN: Texts = Texts {
     ],
 
     tech_eyebrow: "Technology",
-    tech_title: "Unity for the eyes, Rust for the heart",
-    tech_lead: "Each does what it does best: Unity shows the world, Rust decides everything that happens in it.",
+    tech_title: "Rust everywhere, from the heart to the picture",
+    tech_lead: "Rust decides everything that happens and draws the world too: one code for the browser, iPhone and Android.",
     layers: [
         (
-            "Unity",
-            "Rendering engine",
-            "3D rendering, models, animations, environments, camera, visual effects, audio and visual interface.",
+            "WebGL",
+            "Rendering",
+            "The 3D world, models, animations, camera and light, drawn by Rust compiled to WebAssembly.",
         ),
         (
             "Native bridge",
             "Interop layer",
-            "A stable native interface between the engine and the Rust core, with no C# for game code.",
+            "A stable native interface between the phone apps and the Rust core.",
         ),
         (
             "Rust",
@@ -1007,7 +1007,7 @@ pub static EN: Texts = Texts {
         (
             "Swift",
             "iOS layer",
-            "The iOS part is written in Swift: system integration, haptic feedback and the iOS build.",
+            "The iOS part is written in Swift: the app that carries the game, vibrations, voice and saving on the device.",
         ),
         (
             "Android",
@@ -1016,11 +1016,11 @@ pub static EN: Texts = Texts {
         ),
     ],
     tech_note_title: "Proven by a prototype first",
-    tech_note: "Unity is built around C#. Using Rust instead goes through a native integration: it will be validated early on iOS and Android (lifecycle, performance, debugging, compilation) before going further.",
+    tech_note: "The whole game already runs in the browser, offline. The iPhone and Android apps will carry this same code: they will be validated early on real phones (lifecycle, performance, saving) before going further.",
     rules: [
         ("C++", "Not allowed"),
-        ("C#", "Not allowed for game code"),
-        ("Rust", "Exclusively for the logic"),
+        ("C#", "Not allowed"),
+        ("Rust", "For the whole game"),
     ],
 
     roadmap_eyebrow: "Roadmap",
@@ -1032,7 +1032,7 @@ pub static EN: Texts = Texts {
     phases: [
         (
             "Technical prototype",
-            "Unity and Rust talking on iOS and Android: lifecycle, performance, debugging.",
+            "The Rust core in an iOS and Android app: lifecycle, performance, debugging.",
         ),
         (
             "Minimal playable prototype",
@@ -1100,7 +1100,7 @@ pub static EN: Texts = Texts {
     footer_source: "Website source code",
     footer_issues: "Report an issue",
     footer_built: "Website written in Rust with Paquets",
-    footer_stack: "Game: Unity + Rust · iOS: Swift",
+    footer_stack: "Game: Rust · iOS: Swift",
     footer_offline: "Available offline",
     footer_status: "In development",
     footer_rights: "All rights reserved.",
@@ -1209,7 +1209,7 @@ pub static EN: Texts = Texts {
     play_title: "Playable prototype",
     play_description: "Play the KORU prototype in your browser, with one hand: explore, calm, befriend creatures and help them evolve.",
     play_intro: "The real core of the game, written in Rust, runs here in your browser: the same code as the future iOS and Android versions. Everything is played with one hand, with no timers, and the game saves itself.",
-    play_note: "Prototype in development: the final game's graphics will be in 3D and 2D with Unity.",
+    play_note: "Prototype in development: the 3D and 2D graphics are still being refined.",
     play_level: "lv.",
     play_energy: "Energy",
     play_trust: "Trust",
@@ -1492,18 +1492,18 @@ pub static ES: Texts = Texts {
     ],
 
     tech_eyebrow: "Tecnología",
-    tech_title: "Unity para los ojos, Rust para el corazón",
-    tech_lead: "Cada uno hace lo que mejor sabe hacer: Unity muestra el mundo y Rust decide todo lo que ocurre en él.",
+    tech_title: "Rust en todas partes, del corazón a la imagen",
+    tech_lead: "Rust decide todo lo que ocurre y también dibuja el mundo: un solo código para el navegador, el iPhone y Android.",
     layers: [
         (
-            "Unity",
-            "Motor de renderizado",
-            "Renderizado 3D, modelos, animaciones, entornos, cámara, efectos visuales, audio e interfaz visual.",
+            "WebGL",
+            "Renderizado",
+            "El mundo en 3D, los modelos, las animaciones, la cámara y la luz, dibujados por Rust compilado a WebAssembly.",
         ),
         (
             "Puente nativo",
             "Capa de interoperabilidad",
-            "Una interfaz nativa y estable entre el motor y el núcleo Rust, sin C# para el código del juego.",
+            "Una interfaz nativa y estable entre las apps del teléfono y el núcleo Rust.",
         ),
         (
             "Rust",
@@ -1513,7 +1513,7 @@ pub static ES: Texts = Texts {
         (
             "Swift",
             "Capa iOS",
-            "La parte de iOS está escrita en Swift: integración con el sistema, respuesta háptica y compilación iOS.",
+            "La parte de iOS está escrita en Swift: la app que lleva el juego, las vibraciones, la voz y el guardado en el dispositivo.",
         ),
         (
             "Android",
@@ -1522,11 +1522,11 @@ pub static ES: Texts = Texts {
         ),
     ],
     tech_note_title: "Validado primero con un prototipo",
-    tech_note: "Unity está pensado en torno a C#. Usar Rust en su lugar requiere una integración nativa: se validará pronto en iOS y Android (ciclo de vida, rendimiento, depuración, compilación) antes de ir más lejos.",
+    tech_note: "El juego entero ya funciona en el navegador, sin conexión. Las apps de iPhone y Android llevarán este mismo código: se validarán pronto en teléfonos reales (ciclo de vida, rendimiento, guardado) antes de ir más lejos.",
     rules: [
         ("C++", "Prohibido"),
-        ("C#", "Prohibido para el código del juego"),
-        ("Rust", "Exclusivamente para la lógica"),
+        ("C#", "Prohibido"),
+        ("Rust", "Para todo el juego"),
     ],
 
     roadmap_eyebrow: "Hoja de ruta",
@@ -1538,7 +1538,7 @@ pub static ES: Texts = Texts {
     phases: [
         (
             "Prototipo técnico",
-            "Unity y Rust comunicándose en iOS y Android: ciclo de vida, rendimiento, depuración.",
+            "El núcleo Rust en una app de iOS y Android: ciclo de vida, rendimiento, depuración.",
         ),
         (
             "Prototipo jugable mínimo",
@@ -1609,7 +1609,7 @@ pub static ES: Texts = Texts {
     footer_source: "Código fuente del sitio",
     footer_issues: "Informar de un problema",
     footer_built: "Sitio escrito en Rust con Paquets",
-    footer_stack: "Juego: Unity + Rust · iOS: Swift",
+    footer_stack: "Juego: Rust · iOS: Swift",
     footer_offline: "Disponible sin conexión",
     footer_status: "Proyecto en desarrollo",
     footer_rights: "Todos los derechos reservados.",
@@ -1718,7 +1718,7 @@ pub static ES: Texts = Texts {
     play_title: "Prototipo jugable",
     play_description: "Juega al prototipo de KORU en tu navegador, con una sola mano: explora, calma, hazte amigo de criaturas y hazlas evolucionar.",
     play_intro: "El verdadero núcleo del juego, escrito en Rust, funciona aquí en tu navegador: el mismo código que las futuras versiones de iOS y Android. Todo se juega con una mano, sin cronómetro, y la partida se guarda sola.",
-    play_note: "Prototipo en desarrollo: los gráficos del juego final serán en 3D y 2D con Unity.",
+    play_note: "Prototipo en desarrollo: los gráficos en 3D y 2D aún se están afinando.",
     play_level: "nv.",
     play_energy: "Energía",
     play_trust: "Confianza",

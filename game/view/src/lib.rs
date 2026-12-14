@@ -1,10 +1,10 @@
 //! # KORU — the presentation
 //!
-//! Everything the player sees, written in Rust and handed to the engine (Unity) as plain
+//! Everything the player sees, written in Rust and handed to the engine (WebGL in the browser) as plain
 //! data: low-poly 3D models of the creatures ([`model`]) and places ([`world`]), their
 //! animations ([`anim`]), the staging of each moment and the effects of each event
 //! ([`stage`]), and the 2D interface images ([`texture`]). [`render`] draws previews
-//! without a GPU, to check it all without Unity.
+//! without a GPU, to check it all without a browser.
 
 pub mod anim;
 pub mod chunk;
