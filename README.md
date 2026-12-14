@@ -7,7 +7,7 @@
 Le site de présentation de KORU, un jeu mobile d'aventure et de créatures pour iOS et Android,
 pensé dès le premier jour pour les personnes hémiplégiques.
 
-[Site](https://koru-site.onrender.com/)
+[Site (GitHub Pages)](https://maxlestage.github.io/KORU/) · [Site (Render)](https://koru-site.onrender.com/)
 
 **Français** · [English](#english) · [Español](#español)
 
@@ -57,6 +57,9 @@ Rien à installer : GitHub Actions construit, teste, fusionne et déploie.
 3. **Render** ([koru-site.onrender.com](https://koru-site.onrender.com/)) déploie
    `master` tout seul : commande de build `./build.sh` (serveur + module WebAssembly), de
    démarrage `./target/release/koru`.
+4. **GitHub Pages** ([`pages.yml`](.github/workflows/pages.yml)) publie le site statique
+   sur <https://maxlestage.github.io/KORU/> après chaque fusion dans `master` (et à chaque
+   push direct sur `master`). Réglage unique : *Settings → Pages → Source : GitHub Actions*.
 
 Chaque workflow peut aussi être relancé à la main : *Actions → (workflow) → Run workflow*.
 
@@ -73,7 +76,7 @@ wasm-bindgen --target web --no-typescript --out-dir pkg \
 # 2. Le serveur, sur http://localhost:3000 (PORT chez l'hébergeur)
 cargo run --release
 
-# 3. Le site statique (pour un hébergement de fichiers)
+# 3. Le site statique, pour GitHub Pages
 BASE_PATH=/KORU cargo run --release -- export dist
 
 # Vérifications (celles de la CI)
@@ -1160,8 +1163,8 @@ KORU's presentation website: an adventure and creature game for iOS and Android,
 for people living with hemiplegia. The site is written **entirely in Rust** with Paquets
 (pages, styles, drawings, icons, PWA), mobile first, heavily animated (with "reduce motion"
 respected and a pause switch), installable and available offline, in French, English and
-Spanish. Every push is checked and **merged into `master` automatically**, then deployed to
-Render — all from a phone.
+Spanish. Every push is checked and **merged into `master` automatically**, then published on
+GitHub Pages and deployed to Render — all from a phone.
 
 ## Español
 
@@ -1170,7 +1173,7 @@ pensado para personas con hemiplejía. El sitio está escrito **íntegramente en
 Paquets (páginas, estilos, dibujos, iconos, PWA), móvil primero, muy animado (respetando
 «reducir movimiento» y con un botón de pausa), instalable y disponible sin conexión, en
 francés, inglés y español. Cada push se comprueba y se **fusiona automáticamente en
-`master`**, y luego se despliega en Render, todo desde un móvil.
+`master`**, y luego se publica en GitHub Pages y se despliega en Render, todo desde un móvil.
 
 ---
 

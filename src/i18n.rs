@@ -666,7 +666,7 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Hébergement",
-                "Les pages sont servies par Render. Comme tout serveur web, il peut conserver temporairement des journaux techniques (adresse IP, page demandée) pour la sécurité du service.",
+                "Les pages sont servies par GitHub Pages et par Render. Comme tout serveur web, ils peuvent conserver temporairement des journaux techniques (adresse IP, page demandée) pour la sécurité du service.",
             ),
             (
                 "Le jeu",
@@ -689,7 +689,7 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Hébergement",
-                "Render (Render Services, Inc.), San Francisco, États-Unis.",
+                "GitHub Pages (GitHub, Inc.) et Render (Render Services, Inc.), San Francisco, États-Unis.",
             ),
             (
                 "Propriété intellectuelle",
@@ -1160,7 +1160,7 @@ pub static EN: Texts = Texts {
             ),
             (
                 "Hosting",
-                "Pages are served by Render. Like any web server, it may briefly keep technical logs (IP address, requested page) for the security of the service.",
+                "Pages are served by GitHub Pages and by Render. Like any web server, they may briefly keep technical logs (IP address, requested page) for the security of the service.",
             ),
             (
                 "The game",
@@ -1183,7 +1183,7 @@ pub static EN: Texts = Texts {
             ),
             (
                 "Hosting",
-                "Render (Render Services, Inc.), San Francisco, United States.",
+                "GitHub Pages (GitHub, Inc.) and Render (Render Services, Inc.), San Francisco, United States.",
             ),
             (
                 "Intellectual property",
@@ -1669,7 +1669,7 @@ pub static ES: Texts = Texts {
             ),
             (
                 "Alojamiento",
-                "Las páginas las sirve Render. Como cualquier servidor web, puede conservar brevemente registros técnicos (dirección IP, página solicitada) por la seguridad del servicio.",
+                "Las páginas las sirven GitHub Pages y Render. Como cualquier servidor web, pueden conservar brevemente registros técnicos (dirección IP, página solicitada) por la seguridad del servicio.",
             ),
             (
                 "El juego",
@@ -1692,7 +1692,7 @@ pub static ES: Texts = Texts {
             ),
             (
                 "Alojamiento",
-                "Render (Render Services, Inc.), San Francisco, Estados Unidos.",
+                "GitHub Pages (GitHub, Inc.) y Render (Render Services, Inc.), San Francisco, Estados Unidos.",
             ),
             (
                 "Propiedad intelectual",
