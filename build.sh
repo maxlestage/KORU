@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Builds the server and the browser bundle (WebAssembly). Run on Heroku by RustConfig
-# once the emk/rust buildpack has installed Rust; works by hand too: ./heroku-build.sh
-# The Procfile starts target/release/koru, which serves pkg/ from the app folder.
+# Builds the server and the browser bundle (WebAssembly): ./build.sh
+# Then start target/release/koru, which serves pkg/ from the app folder.
 set -euo pipefail
 cd "$(dirname "$0")"
-# On Heroku, Cargo builds into the buildpack's cache (CARGO_TARGET_DIR).
+# CARGO_TARGET_DIR, when set, is where Cargo builds (a host's cache).
 target="${CARGO_TARGET_DIR:-target}"
 
 echo "-----> Building the server"

@@ -5,9 +5,13 @@
 # - game: the game logic (game/): format, clippy, tests, balance simulation and the
 #   previews of the 3D presentation;
 # - ios: the Rust bridge for iPhone, the XCFramework and the Swift layer (KoruKit) tests;
-# - android: the Rust bridge for Android (arm64-v8a, armeabi-v7a, x86_64);
-# - merge: when everything is green, the branch is merged into master (except master
-#   itself and branches named wip/...).
+# - android: the Rust bridge for Android (arm64-v8a, armeabi-v7a, x86_64) and the Godot
+#   library (arm64-v8a, x86_64: godot-rust is 64-bit only);
+# - godot: the game in Godot 4.8 (all Rust, game/godot): built, then launched headless
+#   to play a few turns;
+# - merge: when everything but iOS is green, the branch is merged into master (except master
+#   itself and branches named wip/...). A push made with the workflow token starts no
+#   other workflow, so GitHub Pages (pages.yml) is then started explicitly.
 
 name: CI
 
@@ -108,14 +112,56 @@ jobs:
         run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Build
         run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" game/android/build.sh
+      - name: Godot library (GDExtension)
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" game/godot/build.sh android
       - uses: actions/upload-artifact@v7
         with:
           name: koru-android-jniLibs
           path: game/android/jniLibs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: koru-godot-android
+          path: game/godot/bin/android
+
+  godot:
+    name: Godot (Rust GDExtension, headless run)
+    runs-on: ubuntu-latest
+    env:
+      GODOT: "4.8-stable"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: game
+      - name: Library
+        run: game/godot/build.sh debug
+      - name: Godot
+        run: |
+          curl -sSfL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT}/Godot_v${GODOT}_linux.x86_64.zip"
+          unzip -q godot.zip
+          echo "$PWD/Godot_v${GODOT}_linux.x86_64" > godot-path
+      - name: Launch and play (headless)
+        run: |
+          godot="$(cat godot-path)"
+          # Godot can crash while quitting after an import when a GDExtension is loaded
+          # (with any godot-rust library, even an empty one); the import itself is done.
+          "$godot" --headless --path game/godot --import || echo "Godot quit with $? after the import"
+          ls game/godot/.godot/imported | grep -q '^icon.svg' || { echo "nothing imported"; exit 1; }
+          for args in "--new --play=6" "--new --play=2 --sheet=team" "--new --scan --left --sheet=settings" "--new --scan --left" "--new --sheet=map"; do
+            out="$("$godot" --headless --path game/godot -- --check $args 2>&1)"
+            # The headless renderer keeps no materials: its complaints about them are not ours.
+            rest="$(echo "$out" | grep -v 'material_get_instance_shader_parameters\|Parameter "material" is null' || true)"
+            echo "$rest"
+            echo "$rest" | grep -q '^KORU: ok' || { echo "no KORU: ok for $args"; exit 1; }
+            ! echo "$rest" | grep -qi 'panic\|^ERROR\|^SCRIPT ERROR' || { echo "errors for $args"; exit 1; }
+          done
 
   merge:
     name: Merge into master
-    needs: [check, game, ios, android]
+    # iOS is left out: GitHub's macOS runners are often unavailable for hours, so the
+    # merge does not wait for them. The iOS job still runs and shows its result.
+    needs: [check, game, android, godot]
     if: >-
       github.event_name == 'push' &&
       github.ref != 'refs/heads/master' &&
@@ -123,6 +169,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -136,3 +183,7 @@ jobs:
           git checkout master
           git merge --no-ff --no-edit "origin/$branch" -m "Merge branch '$branch' into master (auto-merge)"
           git push origin master
+      - name: Publish (GitHub Pages)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref master --repo "$GITHUB_REPOSITORY"
