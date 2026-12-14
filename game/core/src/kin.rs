@@ -291,79 +291,39 @@ fn hand_build(species: SpeciesId, stage: u8) -> Option<Look> {
     let colors = HAND_COLORS.iter().find(|(s, _)| *s == species)?.1;
     // plan, ears, tail, crest, wings, back, pattern, form (head, legs, long, snout),
     // marks.
-    let (plan, ears, tail, crest, wings, back, pattern, form, marks) = match (species, stage) {
+    let (plan, ears, tail, crest, wings, back, pattern, form, marks): (
+        _,
+        _,
+        _,
+        u8,
+        _,
+        _,
+        _,
+        [u8; 4],
+        u8,
+    ) = match (species, stage) {
         // The sprout becomes a leafy fox with a mane of leaves, then a tall guardian of
         // the forest with a flower on its back and three curled tails.
         (SpeciesId::Fernu, 1) => (Beast, 1, 1, 2, 0, 3, 0, [2, 2, 2, 2], MANE),
-        (SpeciesId::Fernu, _) => (Biped, 1, 1, 1, 0, 3, 2, [1, 3, 2, 1], MANE | EMBLEM | TAILS),
+        (SpeciesId::Fernu, _) => (Biped, 1, 1, 1, 0, 3, 2, [1, 3, 2, 1], EMBLEM | TAILS),
         (SpeciesId::Pebbo, 1) => (Crab, 0, 0, 4, 0, 2, 1, [2, 1, 1, 0], ARMOUR),
-        (SpeciesId::Pebbo, _) => (
-            Golem,
-            0,
-            0,
-            1,
-            0,
-            2,
-            1,
-            [2, 3, 1, 0],
-            HORNS | EMBLEM | ARMOUR,
-        ),
+        (SpeciesId::Pebbo, _) => (Golem, 0, 0, 1, 0, 2, 1, [2, 3, 1, 0], ARMOUR | HORNS),
         (SpeciesId::Lumi, 1) => (Wisp, 2, 0, 5, 1, 0, 0, [3, 0, 1, 0], HALO),
-        (SpeciesId::Lumi, _) => (
-            Golem,
-            0,
-            0,
-            4,
-            0,
-            1,
-            0,
-            [1, 2, 2, 1],
-            HALO | EMBLEM | ARMOUR,
-        ),
+        (SpeciesId::Lumi, _) => (Golem, 0, 0, 4, 0, 1, 0, [1, 2, 2, 1], HALO | EMBLEM),
         (SpeciesId::Ondo, 1) => (Fish, 0, 4, 0, 0, 0, 2, [2, 0, 2, 1], EMBLEM),
-        (SpeciesId::Ondo, _) => (
-            Dragon,
-            3,
-            4,
-            2,
-            0,
-            1,
-            2,
-            [1, 2, 3, 3],
-            HORNS | MANE | EMBLEM,
-        ),
+        (SpeciesId::Ondo, _) => (Dragon, 3, 4, 2, 0, 1, 2, [1, 2, 3, 3], EMBLEM | HORNS),
         (SpeciesId::Braiso, 1) => (Beast, 3, 3, 3, 0, 0, 0, [2, 2, 2, 2], MANE),
-        (SpeciesId::Braiso, _) => (
-            Dragon,
-            3,
-            3,
-            1,
-            2,
-            1,
-            0,
-            [1, 3, 3, 3],
-            MANE | HORNS | ARMOUR,
-        ),
+        (SpeciesId::Braiso, _) => (Dragon, 3, 3, 1, 2, 1, 0, [1, 3, 3, 3], MANE | HORNS),
         (SpeciesId::Plumo, 1) => (Bird, 0, 0, 1, 1, 0, 2, [1, 3, 1, 2], EMBLEM),
-        (SpeciesId::Plumo, _) => (Biped, 3, 2, 1, 2, 0, 2, [1, 3, 2, 2], MANE | EMBLEM | TAILS),
+        (SpeciesId::Plumo, _) => (Biped, 3, 2, 1, 2, 0, 2, [1, 3, 2, 2], EMBLEM | TAILS),
         (SpeciesId::Glimmi, 1) => (Bird, 0, 0, 5, 2, 0, 1, [2, 1, 1, 1], HALO),
         (SpeciesId::Glimmi, _) => (Jelly, 0, 0, 4, 0, 0, 1, [3, 1, 3, 0], HALO | EMBLEM),
         (SpeciesId::Ruisso, 1) => (Beast, 2, 4, 0, 0, 0, 2, [2, 1, 3, 2], TAILS),
         (SpeciesId::Ruisso, _) => (Serpent, 2, 4, 2, 0, 1, 2, [1, 0, 3, 3], MANE | HORNS),
         (SpeciesId::Mousso, 1) => (Turtle, 0, 0, 2, 0, 3, 1, [2, 1, 1, 1], EMBLEM),
-        (SpeciesId::Mousso, _) => (
-            Beast,
-            2,
-            2,
-            1,
-            0,
-            3,
-            1,
-            [1, 3, 3, 2],
-            EMBLEM | ARMOUR | HORNS,
-        ),
+        (SpeciesId::Mousso, _) => (Beast, 2, 2, 1, 0, 3, 1, [1, 3, 3, 2], EMBLEM | HORNS),
         (SpeciesId::Ventou, 1) => (Moth, 0, 2, 5, 2, 0, 0, [2, 0, 1, 0], HALO),
-        (SpeciesId::Ventou, _) => (Bird, 0, 2, 2, 2, 0, 2, [1, 3, 2, 2], HALO | EMBLEM | MANE),
+        (SpeciesId::Ventou, _) => (Bird, 0, 2, 2, 2, 0, 2, [1, 3, 2, 2], HALO | EMBLEM),
         _ => return None,
     };
     // Its body deepens, tinted by its accent, a little more at each stage.
@@ -373,6 +333,12 @@ fn hand_build(species: SpeciesId, stage: u8) -> Option<Look> {
         colors[1],
         colors[2],
     ];
+    // Great horns or a halo take the place of what was on its head.
+    let crest = if marks & (HORNS | HALO) != 0 {
+        0
+    } else {
+        crest
+    };
     Some(Look {
         body: body_for(plan, 0),
         ears,
@@ -383,7 +349,13 @@ fn hand_build(species: SpeciesId, stage: u8) -> Option<Look> {
         pattern,
         colors,
         plan,
-        form: form_of(form),
+        // Grown up at its last stage: a smaller head.
+        form: form_of([
+            form[0].saturating_sub(u8::from(stage == 2)),
+            form[1],
+            form[2],
+            form[3],
+        ]),
         marks,
         element: species.def().element,
     })
@@ -552,25 +524,18 @@ fn evolve(base: Look, element: Element, i: u16) -> [Look; 3] {
     let (_, accents) = colors(element);
     // How it grows up: two of its proportions change at each stage, its own two, in a
     // direction of its own (a smaller head, longer legs, a longer body, a longer snout).
-    let first = r(101, 4);
-    let second = (first + 1 + r(102, 3)) % 4;
+    // How it grows up, as the great creature games do: a smaller head, longer legs, a
+    // longer body and a longer snout at each stage, from a baby to a grown form; the
+    // order in which they change is its own.
+    let order_form = [[1, 3, 2, 0], [3, 1, 0, 2], [2, 1, 3, 0], [1, 2, 0, 3]][r(101, 4)];
     let grow = |look: &Look, step: usize| -> u8 {
         let mut f = form_parts(look.form);
-        for k in [first, second] {
-            let up = k != 0;
-            let by = 1 + u8::from(step == 2 && r(103, 2) == 0);
-            f[k] = if up {
-                (f[k] + by).min(3)
-            } else {
-                f[k].saturating_sub(by)
-            };
-            // Already at the end: it goes the other way a little, so it still shows.
-            if f[k] == form_parts(look.form)[k] {
-                f[k] = if up {
-                    f[k].saturating_sub(1)
-                } else {
-                    (f[k] + 1).min(3)
-                };
+        let k = &order_form[(step - 1) * 2..step * 2];
+        // The head shrinks at each stage, whatever else changes.
+        f[0] = f[0].saturating_sub(1);
+        for &k in k {
+            if k != 0 {
+                f[k] = (f[k] + 1 + u8::from(step == 2)).min(3);
             }
         }
         form_of(f)
@@ -590,10 +555,10 @@ fn evolve(base: Look, element: Element, i: u16) -> [Look; 3] {
         look.plan = plan;
         look.body = body_for(plan, look.body);
         look.form = grow(&look, step);
-        // Three things it gains that its new body shows; the next stage goes on with the
-        // next ones of its order.
+        // Two things it gains that its new body shows, then one more: not a heap of
+        // parts, a form; the next stage goes on with the next ones of its order.
         let wears = plan.wears();
-        let many = 3;
+        let many = 3 - step;
         let mut gained = 0;
         for g in order.iter().cycle().skip((step - 1) * 2).take(GAINS.len()) {
             if gained == many {
@@ -619,24 +584,41 @@ fn evolve(base: Look, element: Element, i: u16) -> [Look; 3] {
                 look.colors[1] = look.colors[2];
             }
         }
-        // Its marks: one at its first evolution, two or three at its last, the ones its
-        // body can wear, in an order of its own.
-        let want = if step == 1 {
-            1
-        } else {
-            2 + usize::from(r(141, 3) == 0)
+        // Its marks, in the style of its element: its signature mark at its first
+        // evolution, and one more that goes with it at its last (a mane of flames, then
+        // horns; armour of stone, then crystals…), the ones its body can wear.
+        let (signature, second): (u8, &[u8]) = match element {
+            Element::Plant => (mark::MANE, &[mark::EMBLEM, mark::TAILS, mark::HORNS]),
+            Element::Fire => (mark::MANE, &[mark::HORNS, mark::TAILS, mark::ARMOUR]),
+            Element::Stone => (mark::ARMOUR, &[mark::HORNS, mark::EMBLEM]),
+            Element::Ice => (mark::EMBLEM, &[mark::HORNS, mark::ARMOUR, mark::MANE]),
+            Element::Water => (mark::EMBLEM, &[mark::MANE, mark::TAILS, mark::HORNS]),
+            Element::Air => (mark::EMBLEM, &[mark::TAILS, mark::HALO, mark::MANE]),
+            Element::Light => (mark::HALO, &[mark::EMBLEM, mark::ARMOUR, mark::MANE]),
+            Element::Fairy => (mark::HALO, &[mark::TAILS, mark::EMBLEM, mark::MANE]),
         };
+        let want = step;
         let kept = look.marks;
         look.marks = 0;
-        for m in marks_order
-            .iter()
-            .copied()
-            .filter(|m| kept & m != 0)
-            .chain(marks_order.iter().copied())
-        {
+        let start = r(141, second.len());
+        let liked = std::iter::once(signature).chain(
+            second
+                .iter()
+                .cycle()
+                .skip(start)
+                .take(second.len())
+                .copied(),
+        );
+        // What it wore it keeps, if its new body can wear it.
+        let kept_first = marks_order.iter().copied().filter(|m| kept & m != 0);
+        for m in kept_first.chain(liked).chain(marks_order.iter().copied()) {
             if (look.marks.count_ones() as usize) < want && can_wear(plan, &look, m) {
                 look.marks |= m;
             }
+        }
+        // Great horns or a halo take the place of what was on its head.
+        if look.has(mark::HORNS) || look.has(mark::HALO) {
+            look.crest = 0;
         }
         stages[step] = look;
     }
@@ -1119,11 +1101,11 @@ mod tests {
             );
             assert_ne!(a.colors, b.colors, "{}", k.species.key);
             assert_ne!(b.colors[0], c.colors[0], "{}", k.species.key);
-            // Marks: none when it hatches, one at the first evolution, two or three at
-            // the last, all of them ones its body can wear.
+            // Marks: none when it hatches, one at the first evolution, two at the last,
+            // all of them ones its body can wear.
             assert_eq!(a.marks, 0);
             assert_eq!(b.marks.count_ones(), 1, "{}", k.species.key);
-            assert!((2..=3).contains(&c.marks.count_ones()), "{}", k.species.key);
+            assert_eq!(c.marks.count_ones(), 2, "{}", k.species.key);
             for l in [b, c] {
                 for m in mark::ALL {
                     assert!(!l.has(m) || can_wear(l.plan, &l, m), "{}", k.species.key);
@@ -1151,8 +1133,8 @@ mod tests {
         }
         // The chains of bodies are many, and no two lines evolve quite alike.
         assert!(chains.len() >= 250, "{}", chains.len());
-        // The marks of the last forms are many different sets.
-        assert!(marked.len() >= 20, "{}", marked.len());
+        // The marks of the last forms: pairs in the style of each element.
+        assert!(marked.len() >= 10, "{}", marked.len());
         assert!(ways.len() * 100 >= all.len() * 98, "{}", ways.len());
         // The ones drawn by hand change body too, Fernu the starter included, with
         // marks of their own.

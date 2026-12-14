@@ -686,13 +686,25 @@ fn marks(
         };
         behind.push_str(&format!(
             r#"<g class="cr__leaf">{}</g>"#,
-            fan(element, petals, body, 14.0, 26.0 * big, (15.0, 165.0, 7))
+            if s.element == 0 {
+                // A whole flower, its petals all around its heart, over its shoulders.
+                fan(
+                    element,
+                    petals,
+                    (body.0, body.1 - 14.0),
+                    9.0,
+                    22.0 * big,
+                    (90.0, 390.0, 6),
+                )
+            } else {
+                fan(element, petals, body, 14.0, 26.0 * big, (15.0, 165.0, 7))
+            }
         ));
         let heart = if s.element == 0 { "#ffd45c" } else { accent };
         behind.push_str(&format!(
             r##"<circle cx="{:.1}" cy="{:.1}" r="6" fill="{heart}"/>"##,
             body.0,
-            body.1 - 4.0
+            body.1 - if s.element == 0 { 14.0 } else { 4.0 }
         ));
     }
     if s.marks & 1 != 0 {
@@ -704,7 +716,7 @@ fn marks(
                 (hx, hy),
                 hr * 0.95,
                 11.0 * big,
-                (-30.0, 210.0, 11)
+                (-10.0, 190.0, 9)
             )
         ));
     }

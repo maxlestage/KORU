@@ -1037,7 +1037,7 @@ aucune) : chaque évolution est une **transformation**, pas une créature qui gr
 Toutes les lignées **changent de corps** en évoluant, chacune à sa façon
 ([`kin.rs`](game/core/src/kin.rs), `evolve` et `hand_stage`), Fernu le starter compris :
 la pousse devient un renard de feuilles à crinière, puis un grand gardien de la forêt
-debout, une fleur sur le dos et trois queues enroulées. Un caillou devient un crabe
+debout, une grande fleur rose dans le dos et trois queues enroulées. Un caillou devient un crabe
 cuirassé puis un colosse à cornes (Pebbo), une goutte un poisson puis un dragon à
 nageoires (Ondo), une flamme une bête à crinière de feu puis un dragon cornu en armure
 (Braiso), un hérisson une tortue fleurie puis une bête en armure (Mousso), un duvet un
@@ -1051,15 +1051,24 @@ une **crinière** de son élément autour de la tête (feuilles, flammes, crista
 nageoires, plumes, rayons, pétales), de **grandes cornes** recourbées, un **halo** de
 lumière qui tourne au-dessus de la tête, un **emblème** sur le dos (une fleur pour le
 végétal, des flammes, des cristaux, un éventail de plumes…), **trois queues** en
-éventail, une **armure** (épaulières à pointe et plastron). Une marque au premier stade,
-deux ou trois au dernier, celles que son corps peut porter, dans un ordre propre à
-chaque lignée. Deux proportions sur quatre changent aussi à chaque étape, trois parties
-nouvelles apparaissent (ailes, crête, dos, queue, oreilles, motifs), la couleur d'accent
-change puis le corps fonce, teinté par elle, et la créature grandit nettement. Presque
+éventail, une **armure** (épaulières à pointe et plastron). Elles suivent **le style de
+l'élément**, pour que la forme ait un thème et non un tas d'accessoires : la marque
+signature au premier stade (crinière pour le feu et le végétal, armure pour la pierre,
+halo pour la lumière et les fées, emblème pour l'eau, l'air et la glace), puis une
+seconde qui va avec au dernier (des cornes sur la crinière de feu, des cristaux sur
+l'armure…). Les cornes et le halo remplacent ce que la créature portait sur la tête.
+
+**Elles grandissent vraiment** : à chaque stade la tête rapetisse, les pattes, le corps
+et le museau s'allongent (du bébé rond à la forme adulte), les yeux sont un peu plus
+petits et, au dernier stade, des **sourcils** leur donnent un regard décidé. Les cornes
+sont épaisses, annelées, recourbées vers l'arrière ; les dragons ont de vraies **ailes
+de chauve-souris** à membrane découpée. Une ou deux parties nouvelles apparaissent
+(ailes, crête, dos, queue, oreilles, motifs), la couleur d'accent change puis le corps
+fonce, teinté par elle, et la créature grandit nettement. Presque
 toutes les lignées évoluent d'une manière unique (un test le vérifie). Le modèle 3D, le
 portrait 2D (crinière, cornes, halo et emblème), la description (« En évoluant, il
-devient une bête, puis un être debout. Sous sa dernière forme, il porte une crinière,
-une fleur sur le dos et trois queues. ») et les pages du site suivent la même forme.
+devient une bête, puis un être debout. Sous sa dernière forme, il porte une fleur sur
+le dos et trois queues. ») et les pages du site suivent la même forme.
 
 ![Les lignées dessinées puis des lignées construites, trois stades chacune](game/view/previews/evolutions.png)
 
