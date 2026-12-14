@@ -14,7 +14,7 @@ use crate::{KoruGame, from_c, to_c};
 /// A model: its parts, and for a place its environment.
 pub struct KoruModel(pub(crate) Model);
 
-/// An interface image (RGBA, rows from the bottom, as Unity loads them).
+/// An interface image (RGBA, rows from the bottom, as GPU textures load them).
 pub struct KoruImage(Image);
 
 pub(crate) fn boxed(model: Option<Model>) -> *mut KoruModel {

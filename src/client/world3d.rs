@@ -1,5 +1,5 @@
 //! The open world in 3D, in the browser: WebGL 2 draws what the game's director
-//! (`koru_view::director`, shared with Unity) decides: the land, the creatures, the
+//! (`koru_view::director`, shared with the phone apps) decides: the land, the creatures, the
 //! animals, the effects of attacks, the camera and the light. Tap the ground to walk, a
 //! creature to meet it, an item to pick it up: the director turns the tap into commands
 //! and the game plays them.

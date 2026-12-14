@@ -312,7 +312,7 @@ public struct KoruState: Decodable, Equatable, Sendable {
     public let quest: KoruQuest?
     public let settings: KoruSettings
     /// The settings screen, setting by setting and section by section: every word and
-    /// every choice come from the game, as on the website and in Unity.
+    /// every choice come from the game, as on the website.
     public let settingsScreen: [KoruSettingRow]?
     /// The words of the interface in the game's language; read them with `label(_:)`.
     public let labels: [String: String]?
@@ -342,7 +342,7 @@ public struct KoruState: Decodable, Equatable, Sendable {
 
 /// An effect of a command on stage (`koru_view::stage::effects`): a motion of an actor,
 /// particles around it, or an attack flying from one to the other; and whether the
-/// phone vibrates. The same list drives the site and Unity.
+/// phone vibrates. The same list drives the site.
 public struct KoruEffect: Decodable, Equatable, Sendable {
     /// `ally`, `wild` or `team`.
     public let target: String
@@ -485,7 +485,7 @@ public final class KoruGame {
     public static let bigMapRadius: Float = 160
 
     /// The map around the player, turned by `turn` degrees so that the way the camera
-    /// looks is up (the same drawing as the website's and Unity's): the little map, or
+    /// looks is up (the same drawing as the website's): the little map, or
     /// with `radius: KoruGame.bigMapRadius` the big one.
     public func mapImage(size: Int = 192, turn: Float = 0, radius: Float = KoruGame.mapRadius) -> KoruMapImage? {
         guard let image = koru_game_map_image(handle, UInt32(clamping: size), turn, radius) else { return nil }

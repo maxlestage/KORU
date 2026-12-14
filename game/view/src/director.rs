@@ -1,7 +1,7 @@
 //! The direction of the open world, for every engine: who walks where, the camera, the
 //! light of the region, the effects of the last tap (springs, projectiles, bursts), the
 //! animals, the thick grass near the player and what a tap on the screen means. The
-//! engines (WebGL in the browser, Unity on phones) only draw what [`Director::draws`]
+//! engines (WebGL in the browser, the phone apps) only draw what [`Director::draws`]
 //! lists, with the [`style`] of each part: they decide nothing.
 
 use std::collections::BTreeMap;
@@ -200,7 +200,7 @@ fn cues(game: &Game, people: &[koru_core::story::Npc]) -> BTreeMap<u32, &'static
 }
 
 /// Something to draw this frame: a model (by its key, see [`model`]) placed at `at`,
-/// turned by `euler` (degrees, Unity's order) and scaled.
+/// turned by `euler` (degrees, Z then X then Y) and scaled.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Draw {
     pub key: String,

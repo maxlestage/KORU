@@ -1,5 +1,5 @@
-//! The native bridge of KORU's game logic: a small C ABI that the engine (Unity, as a
-//! native plugin) and the iOS layer (Swift) call. Everything crosses as UTF-8 JSON, so
+//! The native bridge of KORU's game logic: a small C ABI that the phone apps call, the
+//! iOS layer (Swift) and Android. Everything crosses as UTF-8 JSON, so
 //! the interface stays at seven functions while the game grows.
 //!
 //! Strings returned by the library belong to it: give them back with
@@ -15,7 +15,6 @@ use koru_core::{Command, Game};
 pub const HEADER: &str = include_str!("../include/koru.h");
 
 pub mod director;
-pub mod unity;
 pub mod view;
 
 /// An opaque game.
@@ -102,7 +101,7 @@ fn creature(
 fn snapshot(g: &KoruGame) -> serde_json::Value {
     let game = &g.game;
     // The command twice: as JSON, and as a ready-made string for engines that only send
-    // it back (Unity's JsonUtility).
+    // it back.
     let actions = button_list(g, game.actions());
     let quest = game.quests.active().map(|q| {
         serde_json::json!({ "id": q, "title": text::quest_title(q, g.lang), "goal": text::quest_goal_now(game, q, g.lang) })
@@ -496,7 +495,7 @@ mod tests {
                     .unwrap()
                     .contains("pause")
             );
-            // The character picker: 250 choices, its key as Unity reads it.
+            // The character picker: 250 choices, and its key.
             let character = screen.iter().find(|r| r["key"] == "character").unwrap();
             assert_eq!(character["choices"].as_array().unwrap().len(), 250);
             assert_eq!(screen[0]["name"], "Main qui joue");

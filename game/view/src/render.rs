@@ -1,6 +1,6 @@
 //! A small software renderer for previews: the same models, poses, light, fog and toon
-//! shading as the Unity shader, drawn without a GPU. It checks the presentation without
-//! Unity (tests and `cargo run -p koru-view --example preview`).
+//! shading as the WebGL shader, drawn without a GPU. It checks the presentation without
+//! a browser (tests and `cargo run -p koru-view --example preview`).
 
 use crate::anim::{Anim, pose};
 use crate::mesh::{Place, Rgba, V3, add, cross, dot, length, mix, mul, normalize, rotate, sub};
@@ -20,7 +20,7 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// The shading of the game (the same as the WebGL and Unity shaders): linear colours,
+/// The shading of the game (the same as the WebGL shader): linear colours,
 /// light from the sky and the ground, a soft toon sun, a rim light, the fog of the place,
 /// then a filmic tone curve and a little more colour.
 pub fn shade(c: Rgba, n: V3, p: V3, eye: V3, env: &Environment) -> [f32; 3] {
@@ -62,7 +62,7 @@ pub fn shade(c: Rgba, n: V3, p: V3, eye: V3, env: &Environment) -> [f32; 3] {
     rgb.map(|v| (luma + (v - luma) * 1.2).clamp(0.0, 1.0))
 }
 
-/// Applies a pose to a point (scale, rotation, offset), as Unity does.
+/// Applies a pose to a point (scale, rotation, offset), as the engines do.
 fn posed(p: V3, pose: &[f32; 9]) -> V3 {
     let s = [p[0] * pose[6], p[1] * pose[7], p[2] * pose[8]];
     add(
