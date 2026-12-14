@@ -489,7 +489,7 @@ fn compass(turn: f32, lang: Lang) -> String {
 
 /// The map as an SVG drawing (100 × 100), turned by `turn` degrees so that the way the
 /// camera looks is up: a round of land, the deep water, the marks, the cardinal points,
-/// the player as an arrow in the middle. The site shows it as it is; Unity and iOS get it
+/// the player as an arrow in the middle. The site shows it as it is; the phone apps get it
 /// rasterised (`koru_game_map_image`).
 pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
     let k = 46.0 / map.radius;

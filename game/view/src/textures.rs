@@ -1,5 +1,5 @@
 //! The textures of the characters (`assets/people`, JPEG): their names, their bytes for the
-//! engines (Unity decodes them, the server sends them to the browser), and their pixels
+//! engines (the server sends them to the browser, the phone apps decode them), and their pixels
 //! for the software renderer.
 
 /// Changes with the textures, so that browsers fetch them again (`?v=`).

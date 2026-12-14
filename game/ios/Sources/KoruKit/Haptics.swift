@@ -8,7 +8,7 @@ import UIKit
 public enum KoruHaptics {
     /// Vibrates once when the last command asks for it (`KoruGame.effects`): Rust decides
     /// the moments (a blow taken, a new friend, an evolution, a splash), the same as on the
-    /// site and in Unity; the settings decide whether the phone may vibrate at all.
+    /// site; the settings decide whether the phone may vibrate at all.
     public static func feel(_ effects: [KoruEffect], enabled: Bool) {
         guard enabled, effects.contains(where: { $0.haptic }) else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()

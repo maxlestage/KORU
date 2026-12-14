@@ -2,7 +2,7 @@
 //!
 //! Everything that decides what happens in KORU, in Rust: creatures, battles, bonds
 //! (befriending instead of capturing), evolution, quests, inventory, progression, saving,
-//! accessibility settings, rewards and events. The engine (Unity) only draws, plays
+//! accessibility settings, rewards and events. The engine (WebGL, in the browser) only draws, plays
 //! sounds and sends the player's taps; the iOS layer (Swift) and Android use the same
 //! core through `koru-ffi`.
 //!

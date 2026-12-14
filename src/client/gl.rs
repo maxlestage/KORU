@@ -1,5 +1,5 @@
 //! A small WebGL 2 renderer, in Rust: the meshes of koru-view with the toon shading of the
-//! game (the same formulas as the Unity shader and the previews), fog, and the textures
+//! game (the same formulas as the previews), fog, and the textures
 //! of the characters, fetched from the server.
 
 use std::cell::RefCell;
@@ -192,7 +192,7 @@ pub fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
     out
 }
 
-/// Translation, rotation (Euler degrees, Unity's order) and scale.
+/// Translation, rotation (Euler degrees, Z then X then Y) and scale.
 pub fn trs(t: V3, euler: V3, s: V3) -> Mat4 {
     let x = rotate([s[0], 0.0, 0.0], euler);
     let y = rotate([0.0, s[1], 0.0], euler);
@@ -203,7 +203,7 @@ pub fn trs(t: V3, euler: V3, s: V3) -> Mat4 {
 }
 
 /// The camera's view and projection: `eye` looking at `target`, vertical field of view
-/// in degrees. The world is Unity's: Y up, Z forward.
+/// in degrees. The world has Y up and Z forward.
 pub fn view_projection(eye: V3, target: V3, fov: f32, aspect: f32) -> Mat4 {
     let f = normalize(sub(target, eye));
     let r = normalize(cross([0.0, 1.0, 0.0], f));

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Rust bridge (game/ffi) for Android with cargo-ndk: arm64-v8a, armeabi-v7a
-# and x86_64, into game/android/jniLibs/<abi>/libkoru.so, ready for the app (Unity's
-# Plugins/Android folder or an Android project). Needs the Android NDK
+# and x86_64, into game/android/jniLibs/<abi>/libkoru.so, ready for the
+# Android app. Needs the Android NDK
 # (ANDROID_NDK_HOME) and `cargo install cargo-ndk`.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

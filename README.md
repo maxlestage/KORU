@@ -26,7 +26,7 @@ pensé dès le premier jour pour les personnes hémiplégiques.
 | 🏝️ **Îlots WebAssembly** | Fernu, le compagnon interactif, et l'interrupteur d'animations sont des composants Rust rendus par le serveur puis hydratés dans le navigateur. |
 | 📲 **PWA** | Installable sur l'écran d'accueil, utilisable hors ligne, un manifeste par langue. Icônes PNG dessinées en Rust (resvg). |
 | 🌍 **Trois langues** | Français, anglais, espagnol. Une traduction incomplète ne compile pas. |
-| 🎞️ **Fluide sur un téléphone** | Le monde ouvert ne dessine que ce qui est à l'écran ; au-delà de 24 m, les arbres et rochers passent à une copie allégée (cinq fois moins de triangles), sans contour, et les contours s'arrêtent à 38 m ; les créatures lointaines se fondent dans la brume. Au campement, une image passe de 1 044 à 393 appels de dessin et de 3,1 à 0,7 million de triangles. La netteté s'adapte si le téléphone peine, la terre se charge par petits morceaux. Le joystick fait marcher le personnage à chaque image, plus vite poussé plus loin, avec élan et arrêt en douceur (`koru_director_drive`, `koru_director_settle`). Unity reçoit les mêmes niveaux de détail (`koru_view_part_lod`, LODGroup). |
+| 🎞️ **Fluide sur un téléphone** | Le monde ouvert ne dessine que ce qui est à l'écran ; au-delà de 24 m, les arbres et rochers passent à une copie allégée (cinq fois moins de triangles), sans contour, et les contours s'arrêtent à 38 m ; les créatures lointaines se fondent dans la brume. Au campement, une image passe de 1 044 à 393 appels de dessin et de 3,1 à 0,7 million de triangles. La netteté s'adapte si le téléphone peine, la terre se charge par petits morceaux. Le joystick fait marcher le personnage à chaque image, plus vite poussé plus loin, avec élan et arrêt en douceur (`koru_director_drive`, `koru_director_settle`). |
 | ⚡ **Léger sur le réseau** | Pages, styles et WebAssembly compressés en Brotli ou gzip (le jeu en WebAssembly passe de 931 à 371 Ko), les données des 250 personnages en gzip (1,47 Mo → 977 Ko), pour ouvrir le jeu plus vite sur un téléphone. |
 | 🔒 **Aucun traceur** | Pas de cookie, pas de mesure d'audience, aucune ressource externe ; une Content-Security-Policy stricte sur chaque page. |
 
@@ -96,12 +96,12 @@ cargo test
 
 | | |
 |---|---|
-| Moteur | Unity (rendu, scènes, animations, audio, physique) |
+| Rendu | Rust aussi : la présentation [`game/view`](game/view), affichée en WebGL par le site ([`src/client`](src/client)) |
 | Logique de jeu | Rust exclusivement : [`game/core`](game/core) |
 | Pont natif | C ABI en Rust : [`game/ffi`](game/ffi), en-tête [`koru.h`](game/ffi/include/koru.h) |
 | iOS | Swift : [`game/ios`](game/ios) (paquet `KoruKit`, retours haptiques) |
 | Android | le même cœur Rust, compilé avec cargo-ndk : [`game/android`](game/android) |
-| Interdits | C++ ; C# pour le code de jeu |
+| Interdits | C++ ; C# |
 
 ### Le cœur du jeu (`game/core`)
 
@@ -141,7 +141,7 @@ La CI compile le pont Rust pour iPhone (XCFramework, sur macOS), lance les tests
 Swift `KoruKit`, et compile les bibliothèques Android (`arm64-v8a`, `armeabi-v7a`,
 `x86_64`). Les fichiers produits se téléchargent depuis *Actions → (exécution) → Artifacts*.
 
-`KoruKit` donne à une app iOS tout ce que montrent le site et Unity : l'état typé (équipe,
+`KoruKit` donne à une app iOS tout ce que montre le site : l'état typé (équipe,
 combat, quêtes, **sac** par poches avec les boutons possibles), une commande par geste, la
 voix, **la petite carte** en image (`mapImage(size:turn:)`, RGBA, lignes du haut), et
 **l'écran des réglages** tel que le jeu le formule (`settingsScreen` : nom, aide, choix et
@@ -153,7 +153,7 @@ rythme du texte (`textDelayMs`) et, pour chaque créature, son sexe en signe et 
 (`sexSymbol`, `sexName`), son expérience et, contre Kaï, son équipe en mots (`rivalTeam`) :
 le pont les envoyait déjà, `KoruKit` ne les lisait pas. **Les effets** de chaque commande
 (`KoruGame.effects` : mouvements, cœurs et étincelles, attaques qui volent, vibrations),
-décidés par Rust comme pour le site et Unity : `KoruHaptics.feel(effects, enabled:)` fait
+décidés par Rust comme pour le site : `KoruHaptics.feel(effects, enabled:)` fait
 vibrer le téléphone aux mêmes moments (un coup reçu, une nouvelle amie, une évolution, un
 plongeon), et non plus selon une liste écrite en Swift (`KoruHaptics.play(event)` reste,
 marqué obsolète). **La sauvegarde sur l'appareil** : `KoruSaveFile.open(at:)` reprend la
@@ -163,38 +163,18 @@ côté (`koru-save-kept-20261209-102900.json`, rendue avec la partie) au lieu d'
 qu'une app fermée pendant l'écriture ne laisse jamais une moitié de partie.
 Ses tests tournent aussi sous Linux contre la bibliothèque Rust compilée pour la machine.
 
-### Unity (`game/unity`)
+### Sans Unity
 
-Unity ne peut appeler une bibliothèque native que depuis du C#. Le projet Unity est donc
-**écrit depuis Rust**, comme le site : [`game/ffi/src/unity.rs`](game/ffi/src/unity.rs)
-génère chaque fichier (`cargo run -p koru-ffi --bin koru-unity`), et un test vérifie
-qu'ils sont à jour. Aucun ne contient de règle du jeu :
-
-| Fichier généré | Rôle |
-|---|---|
-| `Assets/Koru/Generated/KoruNative.cs` | les fonctions de `koru.h`, rien d'autre |
-| `Assets/Koru/Generated/KoruClient.cs` | la partie en cours, libérée proprement ; `KoruSaveFile` : une sauvegarde illisible est mise de côté (`koru-save-kept-….json`) au lieu d'être écrasée, et chaque sauvegarde est écrite à côté puis mise en place d'un coup (testé par `Tests/Interop`) |
-| `Assets/Koru/Generated/KoruDto.cs` | la forme du JSON envoyé par le jeu |
-| `Assets/Koru/Generated/KoruModelView.cs` | construit les modèles 3D fabriqués par Rust, un matériau par style décidé en Rust, et les anime |
-| `Assets/Koru/Generated/KoruScene.cs` | le monde ouvert : dessine ce que liste le directeur Rust (terrain, ciel, créatures, faune, herbe, effets), place la caméra et la lumière |
-| `Assets/Koru/Generated/KoruDriver.cs` | l'interface 2D avec les images Rust, boutons du côté de la main qui joue (par pages de cinq avec « Autres actions (1/3) » quand il y en a plus de six, balayage compris), sauvegarde |
-| `Assets/Koru/Resources/KoruToon.shader` | l'éclairage « toon » |
-| `Assets/Koru/Editor/KoruBuild.cs` | builds Android (IL2CPP, ARM64 + ARMv7) et iOS (projet Xcode) |
-| `Tests/Interop` | un programme .NET qui joue avec la vraie bibliothèque Rust, directeur du monde ouvert compris (CI) |
-| `Tests/UnityCheck` | compile tous les scripts Unity contre une copie de l'API Unity qu'ils utilisent : la CI les vérifie sans Unity |
-
-Version : **Unity 6.3 LTS** (`6000.3.29f1`). 
-
-Le workflow [`unity.yml`](.github/workflows/unity.yml) compile la bibliothèque Rust pour
-Android et iOS, la place dans `Assets/Plugins`, puis, avec [GameCI](https://game.ci),
-produit un **APK Android** à installer directement et un **projet Xcode** pour iOS. Il
-faut pour cela les secrets `UNITY_LICENSE`, `UNITY_EMAIL` et `UNITY_PASSWORD` ; sans eux,
-seules les bibliothèques sont construites.
+Le jeu n'utilise plus Unity : tout, des règles à l'image, est en Rust, et le site le joue
+déjà en entier, hors ligne, installable sur l'écran d'accueil. Pour l'App Store, une
+petite appli Swift pourra embarquer ce même jeu avec `KoruKit` (vibrations, voix,
+sauvegarde sur l'appareil) ; pour le Play Store, le site installé (Trusted Web Activity)
+ou une appli autour des bibliothèques Android.
 
 ### La présentation 3D et 2D (`game/view`)
 
-Tout ce que le joueur voit est aussi écrit en Rust, puis donné à Unity sous forme de
-données : Unity se contente d'afficher.
+Tout ce que le joueur voit est aussi écrit en Rust, puis donné au moteur sous forme de
+données : le WebGL du site se contente d'afficher.
 
 | Partie | Fichier |
 |---|---|
@@ -203,15 +183,9 @@ données : Unity se contente d'afficher.
 | Les huit lieux : relief, fougères koru, arbres, rivière, lac, cristaux, lucioles, nuages, ciel, lumière, brouillard | [`world.rs`](game/view/src/world.rs) |
 | Les animations (respiration, clignement, battements d'ailes, flammes, saut, secousse, évolution) | [`anim.rs`](game/view/src/anim.rs) |
 | La mise en scène (qui est où, la caméra) et les effets de chaque événement (cœurs, étincelles, vibrations) | [`stage.rs`](game/view/src/stage.rs) |
-| **Le directeur du monde ouvert**, commun au navigateur et à Unity : déplacements de l'équipe et des créatures, caméra, lumière de la région, projectiles et éclats, faune, herbe autour du joueur, style de chaque pièce, et sens d'un toucher sur l'écran | [`director.rs`](game/view/src/director.rs) |
+| **Le directeur du monde ouvert**, commun au navigateur et aux applis : déplacements de l'équipe et des créatures, caméra, lumière de la région, projectiles et éclats, faune, herbe autour du joueur, style de chaque pièce, et sens d'un toucher sur l'écran | [`director.rs`](game/view/src/director.rs) |
 | L'interface 2D : panneaux, boutons, jauges et portraits (les mêmes dessins que le site) | [`texture.rs`](game/view/src/texture.rs) |
-| Un moteur de rendu de prévisualisation, sans GPU ni Unity, avec le même éclairage « toon » que le shader | [`render.rs`](game/view/src/render.rs) |
-
-Dans Unity, `KoruScene` construit le monde ouvert et, à chaque image, dessine ce que liste
-le directeur Rust (`koru_director_*`), exactement comme le navigateur ; un toucher sur le
-monde est traduit en commandes par le même directeur ; `KoruDriver` dessine l'interface 2D avec les images Rust, les
-boutons du côté de la main qui joue. Le mode « réduire les animations » fige les
-mouvements décoratifs.
+| Un moteur de rendu de prévisualisation, sans GPU, avec le même éclairage « toon » que le shader | [`render.rs`](game/view/src/render.rs) |
 
 Aperçus (rendus par `cargo run --release -p koru-view --example preview`, aussi
 téléchargeables depuis chaque exécution de la CI) :
@@ -261,13 +235,13 @@ Avec lui, le simulateur ne reste presque plus bloqué au potager ni à la tisane
 Le petit plan et la grande carte montrent aussi la quête : un parchemin là où elle se
 fait (la rive, le potager, le feu, le lieu à visiter), au bord du plan quand c'est plus
 loin, et sur la grande carte un bouton « 📜 La quête · 40 m au nord-est » pour y aller
-(`Game::quest_target`, `Mark::Quest` dans koru-view : site et Unity). Pour les quêtes
+(`Game::quest_target`, `Mark::Quest` dans koru-view). Pour les quêtes
 des villages et des arènes, il marque le village le plus proche où quelqu'un attend un
 service ou un duel (ou, dans une ville, la personne à quelques maisons), puis l'arène
 dont le badge reste à gagner ; rien quand la personne ou les dresseurs sont déjà à
 portée, leurs boutons sont là. Une marque qui tomberait sous une lettre de la boussole
 (N, E, S, O) est dessinée juste à côté, à la même distance du centre
-(`clear_of_compass` dans koru-view : le site, Unity et iOS reçoivent ce même dessin).
+(`clear_of_compass` dans koru-view : le site et iOS reçoivent ce même dessin).
 Quand une quête demande une espèce (« Le chant de la rivière » : Ondo, « Lumières de la
 nuit » : Lumi), un bouton « 📜 Chercher Ondo » mène là où elle vit, comme « Chercher » du
 carnet ; quand elle demande un lieu et que les lieux sont rangés sous « Voyager », le
@@ -319,7 +293,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   `Catch`). Les poissons d'un endroit sont farouches : pour pêcher encore, il faut marcher
   30 m plus loin (`Game::fished_at`, `FISH_AGAIN`). Le tracé du ruisseau est dans le cœur
   (`world::STREAM`, `stream_line`), la vue le dessine à partir de lui : on pêche là où
-  l'on voit l'eau. Dans la scène 3D (site et Unity), l'eau gicle autour du compagnon, une
+  l'on voit l'eau. Dans la scène 3D, l'eau gicle autour du compagnon, une
   prise le fait sauter dans des étincelles, une touche le secoue (avec une vibration) avant
   que la créature ne sorte de l'eau ; plonger fait aussi gicler l'eau (`stage::effects`).
 - **Cheval, vélo, moto ou quad** : le cheval est là dès le début (« 🐴 Monter à
@@ -337,7 +311,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Avancer tout seul** : un bouton à côté du joystick, au-dessus des boutons de vue (»»), fait marcher, ou rouler,
   tout droit sans tenir le joystick : une seule main suffit, et les boutons de la vue
   tournent la direction. Toucher le joystick reprend la main ; le lâcher relance la
-  marche ; un combat l'arrête. Unity a le même bouton, au-dessus du joystick.
+  marche ; un combat l'arrête.
 - **Une meilleure caméra** : elle tourne autour du personnage sans jamais passer à
   travers, s'incline et se rapproche ou s'éloigne (en se rapprochant, elle descend un peu
   par-dessus l'épaule). Une colline entre elle et le personnage la rapproche, et les
@@ -347,7 +321,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   joystick, du côté de la main qui joue, suffisent à une seule main : tourner à gauche, à
   droite, rapprocher, éloigner. Glisser le doigt la fait aussi tourner (à la souris, aussi
   l'incliner), pincer à deux doigts la rapproche. Le personnage reste au-dessus des
-  boutons de l'écran. Même directeur Rust pour le navigateur et Unity
+  boutons de l'écran. Même directeur Rust pour le navigateur et les applis
   (`koru_director_orbit`, `koru_director_tilt`, `koru_director_zoom`,
   `koru_director_focus`) ; le joystick suit la direction de la caméra.
 - **Toute l'équipe attaque** : dès le début de chaque combat, toutes les créatures de
@@ -378,33 +352,32 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   une étoile vers la prochaine étape de l'histoire (au bord quand elle est plus loin), et
   les points cardinaux N, E, S, O (W en anglais), le nord en rouge, toujours à l'endroit.
   Elle tourne avec la caméra (ce qu'on regarde est en haut) et se cache pendant un combat. Le
-  même dessin, fait en Rust ([`map.rs`](game/view/src/map.rs)), sert au site et à Unity :
-  Unity le reçoit en image (`koru_game_map_image`), sous les boutons du haut, du côté de
-  la main qui joue, redessinée quand la partie change ou que la caméra tourne. **Téléphone à l'horizontale** : la scène est basse, donc le sac et la grande carte passent à côté de la petite carte, en haut, au lieu d'en dessous, où la grande carte tombait sur le joystick (de même pour la main gauche).
+  même dessin, fait en Rust ([`map.rs`](game/view/src/map.rs)), sert au site et à iOS,
+  qui le reçoit en image (`koru_game_map_image`). **Téléphone à l'horizontale** : la scène est basse, donc le sac et la grande carte passent à côté de la petite carte, en haut, au lieu d'en dessous, où la grande carte tombait sur le joystick (de même pour la main gauche).
 - **Toucher la carte pour y aller** : un doigt sur un endroit de la petite carte et le
   personnage y marche tout seul (un anneau le montre sur la carte, des étincelles au
   sol), à une main, sans tenir le joystick. Il s'arrête en arrivant, quand le joystick
   ou les touches reprennent la main, devant un obstacle ou quand un combat commence. La
   direction est calculée en Rust (`Director::head_for`, `Director::guide`,
-  `map::from_map`) ; Unity l'appelle par `koru_director_head_for_map` et
+  `map::from_map`) ; les applis l'appellent par `koru_director_head_for_map` et
   `koru_director_guide`.
 - **Choisir qui te suit** : chaque créature de l'équipe a un bouton « Ranger » / « Faire
   sortir » (`Command::Stow`). Rangée, elle reste dans l'équipe et vient se battre, mais ne
   suit plus le personnage dans le monde ; on peut toutes les ranger. Sa carte affiche
-  « 📦 Rangé » (site et Unity).
+  « 📦 Rangé ».
 - **De l'argent et des marchands** : on gagne des pièces 🪙 en calmant une créature
   sauvage (5 + son niveau, le double contre Kaï) et à chaque quête finie (30). Dans
   chaque village et chaque ville, une personne tient boutique (« 🪙 Boutique de… ») :
   près d'elle, des boutons « Acheter » (les trois baies, les tisanes et la graine d'éveil
   à 300 pièces, selon les pièces qu'on a) ;
   le sac propose « Vendre » pour chaque objet, à moitié prix, et reste ouvert pour
-  vendre plusieurs choses. Les pièces s'affichent en haut du sac (site et Unity) et
+  vendre plusieurs choses. Les pièces s'affichent en haut du sac et
   sont sauvegardées (`Game::coins`, `Command::Buy`, `Command::Sell`).
 - **Trois modes de jeu** : le réglage « Mode de jeu » propose Doux (les créatures
   sauvages frappent doucement), Normal et Difficile : les créatures sauvages et celles de
   Kaï ont 3 niveaux de plus et frappent plus fort, mais chaque gain de pièces est
-  multiplié par 1,5 (`settings::Mode`, `Settings::hard`). Le mode est sauvegardé ; site,
-  Unity et iOS l'affichent. Sauf le premier combat contre Kaï, fait pour être gagné, qui
+  multiplié par 1,5 (`settings::Mode`, `Settings::hard`). Le mode est sauvegardé ; le site
+  et iOS l'affichent. Sauf le premier combat contre Kaï, fait pour être gagné, qui
   garde ses niveaux dans tous les modes : en Difficile, sa créature de niveau 7 ne pouvait
   pas être battue par celle du départ, et l'histoire s'arrêtait au chapitre 2. Le duel avec
   Kaï ne passe en premier que face à ses vrais niveaux (`DUEL_MARGIN`). En Difficile, en
@@ -480,7 +453,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   de la boutique. La page Accessibilité réunit ces aides dans la carte « La quête à un appui ».
   Un prix garde son unité là où l'image de la pièce ne se voit ou ne s'entend pas : au
   balayage, la voix dit « 15 pièces » (`text::button_spoken`, `spoken` des boutons de la
-  ffi), et Unity l'écrit en toutes lettres. De même pour les distances : « (60 m) » se dit
+  ffi). De même pour les distances : « (60 m) » se dit
   « 60 mètres », « 1,2 km » « 1,2 kilomètres » (metres, metros…), un « m » seul pouvant
   être lu comme une lettre ; partout où la voix lit (ce qui se passe, « Écouter » de la
   quête, du sac, du carnet, « Réécouter ») : « mûre après 200 mètres de marche »
@@ -513,20 +486,6 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   mais se partagent la largeur et la hauteur de la scène (unités de conteneur `cqi`). À 200 %
   sur un téléphone de 320 px, plus rien ne déborde ni ne se chevauche, en main droite comme
   en main gauche, et aucun bouton ne passe sous 44 px.
-  Dans Unity, les quatre boutons de vue passent en grille de 2 × 2 à côté du joystick
-  quand la colonne des boutons le permet : environ 52 points de côté au lieu de 24 à la
-  taille par défaut (une colonne, plus grande, aux tailles fortes).
-  L'écran de Unity ne se chevauche plus nulle part : le récit (lieu, créature sauvage,
-  dernières lignes) laisse libre la colonne du bouton de main (équipe, réglages, sac,
-  carte), les boutons du jeu s'empilent seulement jusqu'à elle (autant par page que la
-  place le permet, six au plus, puis « Plus d'actions »), l'équipe s'arrête sous le récit et
-  le récit garde autant de lignes qu'il en tient (une au moins). Téléphone couché ou
-  tablette en largeur, les boutons du jeu ont leur colonne entre le récit et le joystick, du
-  haut jusqu'en bas, et le grand bouton du défilement ne couvre que ce côté-là. Une
-  tablette reçoit l'unité de taille d'un téléphone aussi haut, et les tailles fortes
-  s'arrêtent là où l'écran ne tiendrait plus le jeu (12 unités de haut couché, 20 debout).
-  Vérifié par le calcul sur huit écrans (téléphones 16:9 et 19,5:9, tablettes, pliable),
-  dans les deux sens, les deux mains, en marche, en combat et en défilement.
   Un nom de bouton trop long pour lui (« Acheter : baie acidulée · 15 🪙 · pour Maé
   (1/2) », 47 signes, dans la colonne étroite des grandes tailles) n'est plus coupé à la
   troisième ligne : ses lettres rapetissent pas à pas, jusqu'aux sept dixièmes, le temps
@@ -540,13 +499,10 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **« Ton aventure », d'un coup d'œil** : en bas du sac, sept lignes disent où l'on en est
   (« 📖 Histoire : Chapitre 4 / 11 », « 🤝 Espèces amies : 120 / 493 », lieux de la vallée,
   quêtes, services rendus, duels gagnés, badges d'arène) : utile pour reprendre une partie
-  après une pause. Le texte vient du cœur (`text::adventure`), le site, Unity et iOS
+  après une pause. Le texte vient du cœur (`text::adventure`), le site et iOS
   (`KoruState.adventure`) l'affichent.
 - **Les badges gagnés, nommés** en bas du sac : « 🏅 L'arène du Feu », « 🏅 L'arène des
-  Fées »… (`text::badges`, `badge_list` pour Unity et `KoruState.badgeList` pour iOS).
-- **Unity comme le site** : le titre du sac dit « Sac · Pièces 30 · Badges d'arène 2 » en
-  toutes lettres (la police de Unity n'a pas d'emojis), les badges sont listés sans emoji,
-  et le sac reste ouvert après une vente.
+  Fées »… (`text::badges`, `badge_list` dans la ffi et `KoruState.badgeList` pour iOS).
 - **« ⚡ Jusqu'au bout » : tout un combat en un appui**. La meilleure attaque, tour après
   tour, jusqu'à ce que la créature se repose, que le combat finisse ou qu'une créature de
   l'équipe soit fatiguée ; le joueur reprend alors la main (`Command::FightOn`, 40 tours
@@ -588,7 +544,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   service, le jeu s'en souvient ; un encadré « 🤝 Services demandés » sous la quête dit qui,
   où et quoi apporter, avec ce que le sac contient déjà (« Camille, à Port-Koru : 2 × baie
   douce (1/2) », puis « prêt à donner »). Il disparaît une fois le service rendu. Rien à
-  retenir de tête (`Game::asked`, `text::favors`, `favor_list` pour Unity, en haut du sac,
+  retenir de tête (`Game::asked`, `text::favors`, `favor_list` dans la ffi,
   et `KoruState.favorList` pour iOS).
 - **Aller rendre un service en un appui** : quand le sac contient ce qu'une personne a
   demandé et qu'elle est loin, « 🎁 Vers Camille, à Port-Koru (1,2 km) » apparaît en tête
@@ -606,11 +562,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   au-dessus de qui a un service à demander, des épées croisées au-dessus des duellistes et
   des dresseurs d'arène pas encore battus ; ils disparaissent une fois le service rendu ou
   le duel gagné. Les repères sont des modèles Rust (`model::particle("gift")`, `Director`),
-  le site et Unity dessinent les mêmes.
+  le site les dessine.
 - **Les services sur la carte** : la petite et la grande carte montrent un petit cadeau rose
   🎁 là où quelqu'un attend un service, et la grande carte propose « 🎁 Un service à rendre
   · 10 m au nord-est » pour y aller d'un appui, même de loin (`Mark::Favor`, dessiné par
-  `koru-view` pour le site, Unity et iOS).
+  `koru-view` pour le site et iOS).
 - **La boutique aide à rendre service** : ce qu'un service attend passe en tête des achats,
   avec pour qui et combien on en a déjà (« Acheter : baie douce · 10 🪙 · pour Camille
   (0/2) »). Les baies épicées, qu'un service peut demander, sont enfin en vente.
@@ -633,20 +589,15 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Une grande carte** : le bouton 🗺️ sous le sac ouvre, par-dessus le monde, une carte
   de 160 m autour (au lieu de 60), grande comme l'écran : un toucher moins précis suffit
   pour choisir où aller, et elle se referme quand le personnage part. Même dessin en Rust
-  (`map::map_around`, `map::BIG_RADIUS`) ; Unity l'ouvre avec son bouton « Carte »
-  (`koru_game_map_image` et `koru_director_head_for_map` prennent le rayon), iOS avec
-  `mapImage(size:turn:radius:)`.
+  (`map::map_around`, `map::BIG_RADIUS`) ; iOS l'obtient avec
+  `mapImage(size:turn:radius:)` (`koru_game_map_image` et `koru_director_head_for_map`
+  prennent le rayon).
   Sous la carte, **un bouton par endroit où aller** : le plus proche de chaque sorte
   (l'histoire, une créature sauvage, une déjà amie, quelqu'un, un objet, un véhicule,
   une maison), avec la distance et la direction (« 🐾 Créature sauvage · 20 m au
   nord-est ») : un seul appui, au clavier ou avec un lecteur d'écran, sans viser. Fait
-  en Rust (`map::places`), donné à Unity et à iOS par `koru_game_map_places`
+  en Rust (`map::places`), donné à iOS par `koru_game_map_places`
   (`mapPlaces(radius:)`), le personnage y va par `koru_director_head_for`.
-  Téléphone couché, Unity met la carte d'un côté et les endroits du côté de la main, en
-  autant de colonnes que leur hauteur le demande (chaque bouton large de cinq unités au
-  moins) ; debout, deux colonnes sous la carte, trois quand la carte deviendrait trop
-  petite. Il garde la disposition qui donne la plus grande carte : couché, elle passait
-  de 10 px à 716 px de côté sur un écran de 2340 × 1080.
 - **Moins de batterie, moins de chaleur** : le monde 3D ne se redessine qu'à 30 images
   par seconde quand quelque chose bouge (marche, combat, caméra, un doigt sur l'écran),
   15 juste après, 10 quand tout est immobile depuis quelques secondes, et plus du tout
@@ -655,13 +606,11 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   ne sont dessinés que quand on les voit, et les décorations de la page s'arrêtent
   pendant qu'on joue. La partie n'est plus enregistrée à chaque pas : toutes les
   3 secondes pendant une marche, aussitôt pour tout le reste, et quand la page se cache.
-  Unity suit le même rythme (`koru_director_busy`, `Application.targetFrameRate` à 30,
-  15 ou 10).
 - **Un sac** : un bouton 🎒 sous la carte (avec le nombre d'objets) ouvre le sac par-dessus
   le monde, rangé en poches — Baies, Tisanes, Graines. Pour chaque objet : combien il y
   en a, à quoi il sert, et un bouton pour chaque chose possible maintenant (offrir une
   baie en combat, donner une tisane à une créature fatiguée, une graine à qui veut
-  grandir) ; ces choix viennent du jeu (`Game::bag`). Unity a le même écran « Sac ».
+  grandir) ; ces choix viennent du jeu (`Game::bag`).
 - **Une évolution qu'on voit** : la créature s'élève, tourne et brille, son ancienne et sa
   nouvelle forme alternent de plus en plus vite dans un anneau de lumière, puis la
   nouvelle jaillit dans une gerbe d'étoiles ; la caméra s'approche et tourne autour,
@@ -723,7 +672,7 @@ vallée, jusqu'à 40 très loin), et des objets, Graines d'éveil comprises, att
 - **La 3D par parcelles** ([`chunk.rs`](game/view/src/chunk.rs)) : le terrain est découpé
   en parcelles de 32 m, construites à la demande. Le directeur dit quelles parcelles
   charger et lesquelles oublier selon la position et la distance de vue
-  (`Director::chunk_work`) ; le navigateur et Unity (`koru_director_chunk_load`,
+  (`Director::chunk_work`) ; le navigateur et les applis (`koru_director_chunk_load`,
   `koru_director_chunk_drop`, `koru_view_chunk`) n'en gardent que quelques-unes en
   mémoire, quelle que soit la distance parcourue.
 
@@ -734,11 +683,10 @@ est décidée en Rust ([`stage.rs`](game/view/src/stage.rs)).
 
 Dans le navigateur, la page **Jouer** affiche ce monde en 3D avec un moteur WebGL 2 écrit
 en Rust ([`src/client/gl.rs`](src/client/gl.rs), [`world3d.rs`](src/client/world3d.rs)) : les
-mêmes modèles, animations et éclairage que pour Unity. Sans WebGL 2, la scène 2D reste.
-**Unity affiche le même monde ouvert** : forêts, ruisseau, faune, herbe au vent, attaques
-qui volent, caméra et lumière viennent du même directeur Rust
-([`director.rs`](game/view/src/director.rs)) ; le shader Unity reproduit l'éclairage, la
-brume, le sol peint, l'eau animée et le fondu des décors devant la caméra.
+mêmes modèles, animations et éclairage que les aperçus. Sans WebGL 2, la scène 2D reste.
+Forêts, ruisseau, faune, herbe au vent, attaques qui volent, caméra et lumière viennent
+du directeur Rust ([`director.rs`](game/view/src/director.rs)) ; le shader reproduit
+l'éclairage, la brume, le sol peint, l'eau animée et le fondu des décors devant la caméra.
 
 | | |
 |---|---|
@@ -749,7 +697,7 @@ dure 24 minutes de jeu, de la fin de matinée à un soir doré (horizon pêche, 
 soleil chaud et plus bas) puis de nouveau le matin. Jamais de nuit : tout reste aussi
 lisible. Le ciel est dessiné en 24 étapes (`sky:Meadow:dome:18`) et la lumière passe de
 l'une à l'autre en douceur ; la grotte reste la même à toute heure. Le directeur Rust le
-décide : le navigateur et Unity l'affichent sans rien changer.
+décide : le navigateur l'affiche sans rien changer.
 
 **Les averses** (`Game::raining`, [`open.rs`](game/view/src/open.rs) `rainy`) : le cœur
 du jeu fait pleuvoir 300 m sur chaque 1,5 km parcourus (`Game::walked`, enregistré avec la
@@ -760,11 +708,11 @@ sauvages) et mordent plus souvent à la ligne. L'image suit la même règle : la
 et repart en vingt secondes, le ciel grisonne (`sky:Meadow:dome:18:r4`, quatre niveaux), le
 soleil pâlit, la brume se rapproche sans jamais gêner la lecture, et des traits de pluie
 tombent autour du joueur (le modèle `rain`, animé par `Anim::Fall` que Rust calcule pour le
-navigateur comme pour Unity). Avec « réduire les animations », le ciel grisonne mais rien
+navigateur). Avec « réduire les animations », le ciel grisonne mais rien
 ne tombe.
 Le temps est aussi dit en mots, pas seulement montré : tant qu'il pleut, une pastille
-« 🌧 Il pleut » (« It's raining », « Llueve ») reste sous le nom du lieu, sur le site, dans
-Unity (à côté du lieu) et pour Swift (`KoruState.raining`, `label("raining")`) ; le
+« 🌧 Il pleut » (« It's raining », « Llueve ») reste sous le nom du lieu, sur le site et pour
+Swift (`KoruState.raining`, `label("raining")`) ; le
 lecteur d'écran la lit avec le lieu.
 
 **Le potager du campement** (`Command::Plant`, `Command::Harvest`, `Game::garden`) : à
@@ -773,11 +721,11 @@ bouton, « Planter une baie douce » (la baie dont le joueur a le plus), puis la
 pousse pendant qu'il marche : après 200 m, « 🫐 Au potager du campement, la baie douce est
 mûre » est dit, où qu'il soit, et « Cueillir au potager » en donne trois. Une activité
 calme, sans rien viser ni rien faire à temps, qui rapporte de quoi soigner ou vendre.
-Rien à retenir : tant qu'une baie pousse, « Ton aventure » (dans le sac, sur le site, dans
-Unity et pour Swift) le dit, « 🌱 Potager : mûre dans 120 m » ou « 2 baies mûres à
+Rien à retenir : tant qu'une baie pousse, « Ton aventure » (dans le sac, sur le site et
+pour Swift) le dit, « 🌱 Potager : mûre dans 120 m » ou « 2 baies mûres à
 cueillir, la suivante dans 80 m » (`text::garden`).
 L'image suit (`garden:bed`, puis une pousse, un petit buisson, un buisson chargé de baies
-de la couleur de la baie), sur le site comme dans Unity ; rien ne pousse sur le carré.
+de la couleur de la baie), sur le site ; rien ne pousse sur le carré.
 Pas besoin de se souvenir du chemin : dès qu'une baie est mûre et que le joueur est loin,
 un violet 🫐 marque le potager sur la petite carte et la grande (au bord quand il est plus
 loin, `Mark::Garden`), « 🫐 Baies mûres au potager » s'ajoute aux lieux de la grande carte,
@@ -807,7 +755,7 @@ fois sur deux toutes les espèces du lieu ont la même chance. Jamais dans la gr
 **Le rendu** ([`nature.rs`](game/view/src/nature.rs)) : relief lisse, herbe en touffes,
 fleurs, buissons à baies, arbres et pins, champignons, rochers moussus, papillons, ciel en
 dégradé avec soleil et nuages, montagnes à l'horizon. L'éclairage est le même partout
-(WebGL, Unity, aperçus) : couleurs linéaires, lumière du ciel et du sol, soleil « toon »
+(WebGL, aperçus) : couleurs linéaires, lumière du ciel et du sol, soleil « toon »
 adouci, reflet brillant sur les créatures, liseré de contre-jour, brume du lieu, courbe
 filmique, contour sombre autour des créatures et des décors, vignettage léger.
 
@@ -881,7 +829,7 @@ fois. Onze chapitres, chacun demandant quelque chose qu'on fait de toute façon 
 pousse au bord du campement, sur la droite du chemin de la prairie. Enroulée et terne au
 début, elle se déroule un peu à chaque chapitre, et s'ouvre, verte et lumineuse, avec des
 lucioles, quand l'histoire est finie (clé de dessin `great_koru:N`, la même pour le site et
-Unity).
+les applis).
 
 **Les combats contre Kaï** : « ⚔ Défier Kaï » lance le combat ; il envoie ses créatures
 l'une après l'autre (`Event::RivalSends`), chacune rapporte de l'expérience, et ses
@@ -920,7 +868,7 @@ explorait sans fin, et l'histoire ne dépassait pas le chapitre 2. Maintenant :
 
 Un test joue ainsi trente parties jusqu'au bout, deux en mode difficile
 (`one_finger_on_the_first_button_plays_the_whole_story`).
-Sur le site comme dans Unity, ce premier bouton est toujours en vert, quel qu'il soit.
+Sur le site, ce premier bouton est toujours en vert, quel qu'il soit.
 
 **Les quêtes aussi, d'un seul doigt** : le bouton qui fait la quête du moment passe juste
 après l'histoire (quand elle peut avancer), devant « Explorer » : « 📜 Vers l'eau » puis
@@ -970,8 +918,7 @@ petite ligne) la remet dans le sac et rend la créature comme avant, niveau comp
 
 Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
 tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
-si un message passe trop vite. Dans l'app Unity (iOS, Android), toucher le bandeau de
-l'histoire ouvre le même écran, aux lignes envoyées par le jeu (`story.recap`).
+si un message passe trop vite. Les applis reçoivent les mêmes lignes du jeu (`story.recap`).
 
 Chaque chapitre a sa récompense ; rien ne peut être raté. Un **« ! » doré** flotte au-dessus
 de la personne à aller voir, le bandeau du haut dit où aller, et toucher quelqu'un fait
@@ -991,13 +938,13 @@ mêmes de l'apparition des créatures : les lieux qui l'abritent, les terres de 
 l'eau pour celles de l'eau (pêche, plongée, pluie) et sa rareté (« 🔎 Où la trouver : la
 rivière, la grotte, le lac aux lucioles ; les lacs ; au bord de l'eau, et partout sous la
 pluie. »). Les rares sortent plus sous un arc-en-ciel, les légendaires très loin du camp
-ou en plongée. Sur le site, dans Unity et pour Swift (`KoruBeast.habitat`).
+ou en plongée. Sur le site et pour Swift (`KoruBeast.habitat`).
 Sous chaque créature qui n'est pas encore une amie, **« 🧭 Chercher »** (`Command::Seek`)
 y emmène d'un seul appui : au plus proche des lieux qui l'abritent ou des terres de son
 élément (cherchées cercle après cercle, tous les 100 m jusqu'à 4 km ; loin du camp pour
 une légendaire), puis le jeu revient au monde. « 🧭 En route vers la rivière, où l'on peut
 croiser une créature encore inconnue : ouvre l'œil ! » ; déjà sur place, il le dit. Moins
-d'exploration au joystick, pour une main qui se fatigue. Sur le site, dans Unity et pour
+d'exploration au joystick, pour une main qui se fatigue. Sur le site et pour
 Swift (`KoruBeast.seek`).
 
 ### Les créatures du joueur
@@ -1015,11 +962,9 @@ Swift (`KoruBeast.seek`).
   et combien voyagent avec le joueur. **Quatre étagères** au-dessus de la liste, « Toutes »,
   « Amies », « Vues » et « À trouver », chacune avec son nombre, pour ne pas faire défiler
   493 espèces d'une main (`Shelf`, `Shelf::keeps` dans le cœur ; la ffi donne `shelf` à chaque
-  espèce et la liste `shelves` ; site, Unity et iOS). Sur le site, une étagère montre
+  espèce et la liste `shelves` ; site et iOS). Sur le site, une étagère montre
   **24 cartes à la fois**, puis « Voir la suite (469) » en ajoute 24 (`BEAST_PAGE`) ; changer
-  d'étagère repart des 24 premières. Dans Unity, téléphone couché ou tablette, les cartes
-  passent **deux par deux** dès que la liste fait 22 unités de large : deux fois plus
-  d'espèces en vue, chaque carte aussi large que sur un téléphone debout. Avant, « Toutes » posait les 493 cartes sous le jeu :
+  d'étagère repart des 24 premières. Avant, « Toutes » posait les 493 cartes sous le jeu :
   60 000 pixels à faire défiler avant les réglages et 25 000 éléments pour le téléphone ; la
   page en fait maintenant 10 500 et 2 600. Et au-dessus du jeu, à côté de « 🔊 Écouter »,
   un bouton **« Réglages »** mène d'un appui aux réglages d'accessibilité (sous l'équipe et
@@ -1029,7 +974,7 @@ Swift (`KoruBeast.seek`).
   Avec « Lire à voix haute », **chaque réglage** a aussi son « 🔊 Écouter » : son nom, sa
   valeur et ce qu'il fait (« Durée d'appui : Tenir 0,3 secondes. Un bouton du jeu ne joue que
   s'il est tenu ce temps-là… », `text::setting_spoken`, `spoken` de chaque ligne de
-  `settings_screen` ; site, Unity et iOS). La voix dit les secondes, les minutes et les
+  `settings_screen` ; site et iOS). La voix dit les secondes, les minutes et les
   pourcentages en toutes lettres (« 0,5 secondes », « 1 seconde », « 20 minutes », « 150 pour
   cent »), sans toucher à « 2 s'approchent ». Et avec « Durée d'appui », un bouton qui ne fait
   que parler (ou « Voir la suite ») ne compte plus deux fois : le clic du navigateur qui suit
@@ -1050,9 +995,6 @@ Swift (`KoruBeast.seek`).
   Confiance 20 sur 100. Fernu, niveau 4. Énergie 30 sur 36. » (contre Kaï ou en duel, combien
   de créatures il reste en face plutôt que la confiance). La page
   Accessibilité le dit dans la carte « Tout s'écoute ».
-  Sur Unity aussi, l'espèce encore inconnue montre sa
-  silhouette sombre (`silhouette:<espèce>:<stade>`, dessinée par koru-view comme sur le
-  site), et seules les lignes visibles de la liste sont dessinées.
 - **Huit éléments** : végétal, pierre, lumière, eau, feu, air, **fée** et **glace**,
   chacun fort contre certains et faible contre d'autres. **Près d'une espèce sur deux a
   deux éléments** (végétal et fée, eau et glace…) : une attaque compte contre les deux.
@@ -1122,20 +1064,19 @@ modelé. En combat, la caméra se rapproche pour bien les voir.
     Le directeur choisit l'image selon la distance parcourue, pour que les pieds ne
     glissent pas, et passe à la course quand le personnage va vite.
   - Les textures arrivent dans les moteurs : le WebGL du site (chargées depuis le serveur,
-    blanches en attendant) et Unity (`koru_view_part_texture`, `koru_view_part_uvs`,
-    `koru_view_texture_copy`, décodées par `Texture2D.LoadImage`) ; l'aperçu logiciel les
+    blanches en attendant) et, pour les applis, la ffi (`koru_view_part_texture`,
+    `koru_view_part_uvs`, `koru_view_texture_copy`) ; l'aperçu logiciel les
     échantillonne pixel par pixel.
   - On choisit son personnage dans les réglages : une grille des 250 portraits (une seule
-    image, dessinée par le serveur), filtrable Tous / Femmes / Hommes, sur le site, « ◀ ▶ » dans Unity, à côté du portrait du personnage dessiné par Rust
+    image, dessinée par le serveur), filtrable Tous / Femmes / Hommes, sur le site, à côté du portrait du personnage dessiné par Rust
     (`koru_view_image("person:37")`).
   - La créature de tête marche à ses côtés, jamais entre lui et la caméra.
 - **Se déplacer librement** : un joystick du côté de la main qui joue (et les flèches
   du clavier) fait marcher le personnage dans toutes les directions ; toucher le sol
   marche aussi jusqu'à l'endroit touché. Le même directeur Rust traduit le joystick
-  pour le navigateur et pour Unity.
+  pour le navigateur et les applis.
 
-Dans le prototype web, la section « Mes créatures » de la page Jouer ; dans Unity, le
-bouton `n/7` ouvre le même écran. Les boutons viennent du cœur du jeu (`Game::team_actions`,
+Dans le prototype web, la section « Mes créatures » de la page Jouer. Les boutons viennent du cœur du jeu (`Game::team_actions`,
 `Game::refuge_actions`, `Game::bestiary`).
 
 ![Une équipe de sept](game/view/previews/team-of-seven.png)
@@ -1143,7 +1084,7 @@ bouton `n/7` ouvre le même écran. Les boutons viennent du cœur du jeu (`Game:
 ### Les réglages d'accessibilité
 
 Seize réglages d'accessibilité (et le choix du personnage), définis dans le cœur du jeu (`Settings::choices`) avec leurs textes en
-trois langues, et affichés tels quels par le prototype web et par Unity. Ils sont rangés en quatre
+trois langues, et affichés tels quels par le prototype web. Ils sont rangés en quatre
 sections titrées, pour qu'une longue liste se lise par morceaux sur un téléphone et qu'un lecteur
 d'écran saute d'un titre à l'autre : « Commandes » (main, balayage, taille, appuis répétés, durée d'appui, joystick),
 « Lecture et confort » (textes, voix, pauses, vibrations), « Affichage » (animations, décor,
@@ -1154,20 +1095,20 @@ de chaque réglage et son titre (`SettingKey::group`, `text::setting_group`), la
 | Réglage | Choix |
 |---|---|
 | Main qui joue | gauche, droite : toutes les commandes passent de ce côté |
-| Balayage | oui, non : les boutons s'allument tour à tour et un seul grand bouton « Choisir » valide celui qui brille, sans rien viser (accès par contacteur). Le dernier bouton, « ⚙ Réglages du balayage », s'atteint au contacteur seul : plus lent ou plus rapide (« 🐢 Plus lent · 2,5 s »), pas à pas (et, de là, « ▶ Défilement automatique »), la voix qui nomme les boutons (« 🔊 Nommer les boutons à voix haute », `Command::ScanVoice`, sans aller jusqu'à l'écran des réglages que le contacteur n'atteint pas sur le site), « ⚙ Tous les réglages » (chaque réglage avec sa valeur, « Taille des boutons et du texte · 125 % », puis ses valeurs, l'actuelle cochée « ✓ » : le contacteur seul règle tout, sauf le personnage choisi ailleurs ; `Command::ScanSettings`, `Game::scan_page`), arrêter le balayage (demandé d'abord : « ▶ Non, continuer le balayage » s'allume en premier, puis « ⏹ Oui, arrêter : ensuite, toucher l'écran », car sans balayage les contacteurs seuls ne font plus rien, et un appui en retard tombait dessus ; de même pour « Balayage : non » dans tous les réglages, `ScanPage::Stop`), retour ; sans passer par l'écran des réglages ni rien perdre (vente à annuler, boutique ouverte : `Command::ScanMenu`, `ScanSpeed`, `ScanStop`). Sur le site, seule la lumière se déplace : les boutons restent les mêmes, donc un appui lent au doigt compte toujours. **Contacteurs branchés** (boîtier Bluetooth ou USB, qui tape Espace ou Entrée) : Entrée choisit, Espace aussi, ou avance la lumière en pas à pas ; un contacteur maintenu ne joue qu'une fois, et rien n'est pris quand le clavier sert ailleurs (un lien qui a le focus) ; sur le site et dans Unity |
-| Vitesse du balayage | pas à pas, lent 2,5 s, normal 1,5 s, rapide 1 s. **Pas à pas** (`SCAN_STEP`) : la lumière ne bouge pas toute seule, un bouton « Suivant » l'avance et « Choisir » prend celui qui brille ; deux contacteurs, rien à faire à temps. « Choisir » est du côté de la main qui joue (site et Unity), et les deux boutons passent l'un sous l'autre quand ils ne tiennent pas côte à côte |
-| Taille des boutons et du texte | 100 à 200 % : les boutons, et aussi le récit, les quêtes, le sac et les réglages sur le site (Unity agrandissait déjà tout). Sur le site, les boutons du jeu passent sur une seule colonne quand deux ne tiennent plus (petit écran, grande taille) : plus de mots coupés en deux |
-| Ignorer les appuis répétés | non, pendant 0,5 s ou 1 s : un deuxième appui trop rapide sur un bouton du jeu, souvent involontaire (tremblement, raideur), ne compte pas ; seul le premier joue. Le joystick, la carte et les appuis dans le monde 3D ne sont pas concernés. La règle est dans le cœur (`Settings::counts_tap`), le site, Unity et iOS (`KoruSettings.countsTap`) l'appliquent |
-| Durée d'appui | appui simple, tenir 0,3 s ou 0,6 s : un bouton du jeu ne joue que s'il est tenu ce temps-là, donc un effleurement involontaire (spasme, tremblement, paume qui frôle l'écran) ne compte pas, et une barre se remplit au bas du bouton pendant l'appui. Le bouton joue quand le doigt est relâché dessus : glisser hors du bouton annule. Le clavier et les contacteurs ne sont pas des appuis : ils jouent tout de suite. La règle est dans le cœur (`Settings::counts_hold`) ; le site (le clic est fait au relâchement, car un appui long peut empêcher celui du navigateur), Unity (barre dessinée sur le bouton tenu) et iOS (`KoruSettings.countsHold`) l'appliquent |
-| Joystick | libre, stable, 8 directions. **Stable** : il faut pousser plus loin (35 % au lieu de 15 %) pour que le personnage marche, donc un tremblement ou une raideur ne le fait pas bouger, et il tourne plus doucement (pas de zigzag quand la main tremble). **8 directions** : en plus, la direction se cale sur la plus proche des huit (devant, derrière, côtés, diagonales), pour marcher bien droit sans tenir le joystick exactement. La règle est dans Rust (`Stick::shape`, `Stick::turn_rate`) et le moteur commun l'applique au joystick et aux flèches, sur le site comme dans Unity ; iOS a la même (`KoruSettings.shapeStick`) |
+| Balayage | oui, non : les boutons s'allument tour à tour et un seul grand bouton « Choisir » valide celui qui brille, sans rien viser (accès par contacteur). Le dernier bouton, « ⚙ Réglages du balayage », s'atteint au contacteur seul : plus lent ou plus rapide (« 🐢 Plus lent · 2,5 s »), pas à pas (et, de là, « ▶ Défilement automatique »), la voix qui nomme les boutons (« 🔊 Nommer les boutons à voix haute », `Command::ScanVoice`, sans aller jusqu'à l'écran des réglages que le contacteur n'atteint pas sur le site), « ⚙ Tous les réglages » (chaque réglage avec sa valeur, « Taille des boutons et du texte · 125 % », puis ses valeurs, l'actuelle cochée « ✓ » : le contacteur seul règle tout, sauf le personnage choisi ailleurs ; `Command::ScanSettings`, `Game::scan_page`), arrêter le balayage (demandé d'abord : « ▶ Non, continuer le balayage » s'allume en premier, puis « ⏹ Oui, arrêter : ensuite, toucher l'écran », car sans balayage les contacteurs seuls ne font plus rien, et un appui en retard tombait dessus ; de même pour « Balayage : non » dans tous les réglages, `ScanPage::Stop`), retour ; sans passer par l'écran des réglages ni rien perdre (vente à annuler, boutique ouverte : `Command::ScanMenu`, `ScanSpeed`, `ScanStop`). Sur le site, seule la lumière se déplace : les boutons restent les mêmes, donc un appui lent au doigt compte toujours. **Contacteurs branchés** (boîtier Bluetooth ou USB, qui tape Espace ou Entrée) : Entrée choisit, Espace aussi, ou avance la lumière en pas à pas ; un contacteur maintenu ne joue qu'une fois, et rien n'est pris quand le clavier sert ailleurs (un lien qui a le focus) ; sur le site |
+| Vitesse du balayage | pas à pas, lent 2,5 s, normal 1,5 s, rapide 1 s. **Pas à pas** (`SCAN_STEP`) : la lumière ne bouge pas toute seule, un bouton « Suivant » l'avance et « Choisir » prend celui qui brille ; deux contacteurs, rien à faire à temps. « Choisir » est du côté de la main qui joue (site), et les deux boutons passent l'un sous l'autre quand ils ne tiennent pas côte à côte |
+| Taille des boutons et du texte | 100 à 200 % : les boutons, et aussi le récit, les quêtes, le sac et les réglages sur le site. Sur le site, les boutons du jeu passent sur une seule colonne quand deux ne tiennent plus (petit écran, grande taille) : plus de mots coupés en deux |
+| Ignorer les appuis répétés | non, pendant 0,5 s ou 1 s : un deuxième appui trop rapide sur un bouton du jeu, souvent involontaire (tremblement, raideur), ne compte pas ; seul le premier joue. Le joystick, la carte et les appuis dans le monde 3D ne sont pas concernés. La règle est dans le cœur (`Settings::counts_tap`), le site et iOS (`KoruSettings.countsTap`) l'appliquent |
+| Durée d'appui | appui simple, tenir 0,3 s ou 0,6 s : un bouton du jeu ne joue que s'il est tenu ce temps-là, donc un effleurement involontaire (spasme, tremblement, paume qui frôle l'écran) ne compte pas, et une barre se remplit au bas du bouton pendant l'appui. Le bouton joue quand le doigt est relâché dessus : glisser hors du bouton annule. Le clavier et les contacteurs ne sont pas des appuis : ils jouent tout de suite. La règle est dans le cœur (`Settings::counts_hold`) ; le site (le clic est fait au relâchement, car un appui long peut empêcher celui du navigateur) et iOS (`KoruSettings.countsHold`) l'appliquent |
+| Joystick | libre, stable, 8 directions. **Stable** : il faut pousser plus loin (35 % au lieu de 15 %) pour que le personnage marche, donc un tremblement ou une raideur ne le fait pas bouger, et il tourne plus doucement (pas de zigzag quand la main tremble). **8 directions** : en plus, la direction se cale sur la plus proche des huit (devant, derrière, côtés, diagonales), pour marcher bien droit sans tenir le joystick exactement. La règle est dans Rust (`Stick::shape`, `Stick::turn_rate`) et le moteur commun l'applique au joystick et aux flèches, sur le site ; iOS a la même (`KoruSettings.shapeStick`) |
 | Vitesse des textes | lente, normale, rapide, immédiate |
-| Lire à voix haute | oui, non : la voix du téléphone lit ce qui se passe (paroles des gens, combats, découvertes), sans les emojis, dans la langue du jeu et au rythme de la vitesse des textes ; le cœur choisit le texte (`text::spoken`), le navigateur (Web Speech), iOS (`KoruVoice`, AVSpeechSynthesizer) et Unity (TextToSpeech sur Android, `KoruSpeech.mm` sur iOS) le disent. Avec le balayage, la voix **nomme chaque bouton quand il s'allume** (balayage sonore, sans jamais couper ce qui se passe), et un bouton « Réécouter » redit les dernières phrases ; il s'allume lui aussi au balayage, après les boutons du jeu, pour être atteint au contacteur |
+| Lire à voix haute | oui, non : la voix du téléphone lit ce qui se passe (paroles des gens, combats, découvertes), sans les emojis, dans la langue du jeu et au rythme de la vitesse des textes ; le cœur choisit le texte (`text::spoken`), le navigateur (Web Speech) et iOS (`KoruVoice`, AVSpeechSynthesizer) le disent. Avec le balayage, la voix **nomme chaque bouton quand il s'allume** (balayage sonore, sans jamais couper ce qui se passe), et un bouton « Réécouter » redit les dernières phrases ; il s'allume lui aussi au balayage, après les boutons du jeu, pour être atteint au contacteur |
 | Vibrations | oui, non (le téléphone vibre aux moments importants) |
 | Réduire les animations | oui, non (seuls les mouvements utiles restent) |
-| Détails du décor | légers, moyens, riches : la portée de vue, l'herbe épaisse et la faune ; un écran plus calme et un téléphone moins sollicité (navigateur et Unity) |
+| Détails du décor | légers, moyens, riches : la portée de vue, l'herbe épaisse et la faune ; un écran plus calme et un téléphone moins sollicité (navigateur et applis) |
 | Contraste élevé | oui, non (noir, blanc et jaune, bords nets) |
-| Repère sur le bord | aucun, à gauche, à droite : une bande vive (orange, jaune en contraste élevé) longe ce bord de l'écran, pour qui a tendance à ne pas regarder ce côté (héminégligence). Le cœur donne le réglage (`Settings::edge_mark`), le site, Unity (textures `edge_mark` de `koru-view`) et iOS (`KoruSettings.edgeMark`) la dessinent ; la page accessibilité a sa carte « Un repère sur le bord » |
-| Rappel de pause | jamais, toutes les 20 ou 40 min : un message doux propose de reposer la main et le bras et de boire un peu d'eau ; lu à voix haute et avec une vibration si ces réglages sont actifs. Un appui sur « D'accord » ou sur n'importe quelle action le ferme ; la page en veille ou l'appli en arrière-plan comptent comme une pause. Le cœur donne le réglage et les mots (`Settings::break_min`, `break_time`), le site et Unity comptent le temps |
+| Repère sur le bord | aucun, à gauche, à droite : une bande vive (orange, jaune en contraste élevé) longe ce bord de l'écran, pour qui a tendance à ne pas regarder ce côté (héminégligence). Le cœur donne le réglage (`Settings::edge_mark`), le site et iOS (`KoruSettings.edgeMark`) la dessinent ; la page accessibilité a sa carte « Un repère sur le bord » |
+| Rappel de pause | jamais, toutes les 20 ou 40 min : un message doux propose de reposer la main et le bras et de boire un peu d'eau ; lu à voix haute et avec une vibration si ces réglages sont actifs. Un appui sur « D'accord » ou sur n'importe quelle action le ferme ; la page en veille ou l'appli en arrière-plan comptent comme une pause. Le cœur donne le réglage et les mots (`Settings::break_min`, `break_time`), le site compte le temps |
 | Mode de jeu | doux, normal, difficile (les créatures sauvages jouent plus doucement ; ou bien des adversaires plus forts et plus de pièces) |
 
 **De quel côté** : un bouton qui mène à une créature, un objet, une personne, un village
@@ -1175,24 +1116,23 @@ ou un camp dit sur une petite ligne de quel côté de l'écran elle se trouve (�
 gauche », « ➡️ à droite », « ⬇️ derrière », huit directions), et la ligne tourne avec la
 caméra. Pour qui a tendance à ne pas regarder un côté (héminégligence), ce qui est là n'est
 plus manqué. Au balayage avec « Lire à voix haute », la voix le dit aussi en nommant le
-bouton allumé (« Parler à Mamie Aroha, devant à gauche »), sur le site et dans Unity. Avec
+bouton allumé (« Parler à Mamie Aroha, devant à gauche »), sur le site. Avec
 « Repère sur le bord », un bouton dont la chose est du côté oublié (devant, à côté ou
-derrière) porte la même bande vive sur ce bord (site et Unity). La page accessibilité a sa
+derrière) porte la même bande vive sur ce bord. La page accessibilité a sa
 carte « De quel côté ». Le cœur dit où se trouve la chose de chaque bouton (`Game::spot`) et nomme les
 côtés en trois langues (`text::Bearing`, `text::bearing`) ; `koru_view::map::bearing` les
-calcule depuis la vue, comme le petit plan qui tourne ; le site, Unity (`koru_view_bearing`,
-les boutons de la ffi ont `has_spot`, `east`, `north` et l'état `bearings`) et iOS
-(`KoruGame.bearing(of:turn:)`) les affichent.
+calcule depuis la vue, comme le petit plan qui tourne ; le site et iOS (`KoruGame.bearing(of:turn:)`) les
+affichent ; la ffi donne `koru_view_bearing`, et ses boutons ont `has_spot`, `east`,
+`north` et l'état `bearings`.
 
-**Au clavier, au lecteur d'écran et au bouton retour** : le sac et la grande carte
+**Au clavier et au lecteur d'écran** : le sac et la grande carte
 s'ouvrent comme des fenêtres (`role="dialog"`) ; le focus y entre (sur « Fermer »), Échap
 les ferme et le focus revient au bouton qui les a ouvertes (pas pendant le balayage, où la
 lumière garde la main). Chaque groupe de choix des réglages porte le nom de son réglage :
 le lecteur d'écran dit « Main qui joue, groupe » avant « Gauche » et « Droite », au lieu
 d'une suite de « Oui » et de « Non » sans rien autour ; le choix du personnage a les siens
-(« Qui montrer », « Personnage »). Les titres se suivent sans sauter de niveau. Dans Unity, le bouton
-retour d'Android (Échap au clavier) ferme l'écran du dessus : l'équipe, les réglages, le
-sac, la grande carte ou le récit. Les pages du site et les états du jeu (sac, carte,
+(« Qui montrer », « Personnage »). Les titres se suivent sans sauter de niveau. Les pages
+du site et les états du jeu (sac, carte,
 combat, réglages, balayage) passent l'audit automatique axe-core sans aucune erreur, en
 français, anglais et espagnol, en thème sombre et clair.
 

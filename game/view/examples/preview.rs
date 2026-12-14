@@ -1,5 +1,5 @@
 //! `cargo run --release -p koru-view --example preview -- <dir>`: draws previews of the
-//! presentation without Unity: every place with the team, a battle, and every creature at
+//! presentation without a browser: every place with the team, a battle, and every creature at
 //! every stage. Portrait images, as on a phone.
 
 use std::path::{Path, PathBuf};

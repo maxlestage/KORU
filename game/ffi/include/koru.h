@@ -93,7 +93,7 @@ uint32_t koru_view_image_size(const KoruImage *image);
 bool koru_view_image_copy(const KoruImage *image, uint8_t *out);
 void koru_view_image_free(KoruImage *image);
 
-/* ---- The open world (koru-view director): the same in Unity and in the browser ---- */
+/* ---- The open world (koru-view director): the same on phones and in the browser ---- */
 
 typedef struct KoruDirector KoruDirector;
 
