@@ -329,7 +329,7 @@ fn hand_build(species: SpeciesId, stage: u8) -> Option<Look> {
     // Its body deepens, tinted by its accent, a little more at each stage.
     let t = f32::from(stage);
     let colors = [
-        blend(colors[0], colors[2], 0.14 * t, 0.05 * t),
+        vivid(blend(colors[0], colors[2], 0.14 * t, 0.0), 0.4 * t),
         colors[1],
         colors[2],
     ];
@@ -404,6 +404,22 @@ fn next(plan: Plan) -> &'static [Plan] {
         Turtle => &[Golem, Dragon, Beast, Serpent, Crab, Biped],
         Moth => &[Bird, Wisp, Dragon, Biped, Jelly, Beast],
     }
+}
+
+/// A colour made stronger: more of its own hue and darker, by `k` (the pastel of the
+/// young becomes the deep coat of a monster).
+fn vivid(colour: &str, k: f32) -> &'static str {
+    let rgb =
+        [1, 3, 5].map(|i| f32::from(u8::from_str_radix(&colour[i..i + 2], 16).unwrap_or(128)));
+    let mean = (rgb[0] + rgb[1] + rgb[2]) / 3.0;
+    let c: Vec<String> = rgb
+        .iter()
+        .map(|v| {
+            let v = (mean + (v - mean) * (1.0 + 0.9 * k)) * (1.0 - 0.3 * k);
+            format!("{:02x}", v.round().clamp(0.0, 255.0) as u8)
+        })
+        .collect();
+    leak(format!("#{}", c.concat()))
 }
 
 /// A colour mixed with another (`t` of it), then made a little deeper (`deep`).
@@ -577,9 +593,9 @@ fn evolve(base: Look, element: Element, i: u16) -> [Look; 3] {
                 .filter(|c| *c != look.colors[2])
                 .collect();
             look.colors[2] = others[r(131, others.len())];
-            look.colors[0] = blend(look.colors[0], look.colors[2], 0.15, 0.04);
+            look.colors[0] = vivid(blend(look.colors[0], look.colors[2], 0.15, 0.04), 0.5);
         } else {
-            look.colors[0] = blend(look.colors[0], look.colors[2], 0.3, 0.12);
+            look.colors[0] = vivid(blend(look.colors[0], look.colors[2], 0.3, 0.0), 0.5);
             if r(130, 3) == 0 {
                 look.colors[1] = look.colors[2];
             }
