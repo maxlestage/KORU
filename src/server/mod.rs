@@ -5,6 +5,7 @@ pub mod export;
 pub mod gallery;
 pub mod icons;
 pub mod pages;
+pub mod pwa;
 
 use std::io;
 use std::sync::Arc;
@@ -230,6 +231,27 @@ fn png(site: &Site, req: &Request) -> Response {
     }
 }
 
+/// `/{lang}/manifest.webmanifest`, and `/manifest.webmanifest` for the apps installed when
+/// there was only one.
+fn manifest(_site: &Site, req: &Request) -> Response {
+    let lang = Route::parse(req.path()).map_or(Lang::Fr, |r| r.lang);
+    Response::new()
+        .header("content-type", "application/manifest+json")
+        .header("cache-control", "no-cache")
+        .send(pwa::manifest(lang))
+}
+
+/// `/assets/pwa/{file}`: a picture of the installation sheet.
+fn shot(site: &Site, req: &Request) -> Response {
+    match pwa::shot(req.path().rsplit('/').next().unwrap_or("")) {
+        Some(bytes) => Response::new()
+            .header("content-type", "image/webp")
+            .header("cache-control", "public, max-age=604800")
+            .send(bytes.to_vec()),
+        None => not_found(site, req),
+    }
+}
+
 fn sitemap(site: &Site, req: &Request) -> Response {
     let origin = site.origin(req);
     let mut xml = String::from(
@@ -290,27 +312,26 @@ pub fn app(site: Arc<Site>) -> App {
     route(&mut app, "/favicon.ico", &site, png);
     route(&mut app, "/sitemap.xml", &site, sitemap);
     route(&mut app, "/robots.txt", &site, robots);
+    // Installable on phones, readable offline: each language has its manifest, so the
+    // installed app opens in the language it was installed from.
+    route(&mut app, "/assets/pwa/:file", &site, shot);
+    route(&mut app, "/manifest.webmanifest", &site, manifest);
+    for lang in Lang::ALL {
+        route(&mut app, &pwa::manifest_path(lang), &site, manifest);
+    }
+    let worker = pwa::worker(&site, &pwa::live_version(&site));
+    app.get("/sw.js", move |_: Request| {
+        let worker = worker.clone();
+        async move {
+            Response::new()
+                .header("content-type", "text/javascript; charset=utf-8")
+                .header("cache-control", "no-cache")
+                .send(worker)
+        }
+    });
     for path in ["/:lang", "/:lang/:page"] {
         route(&mut app, path, &site, page);
     }
-    // Installable on phones, readable offline: each language has its manifest, so the
-    // installed app opens in the language it was installed from.
-    let mut pwa = Pwa::new("KORU")
-        .short_name("KORU")
-        .description(
-            "The creature adventure you play with one hand. L'aventure de créatures qui se joue d'une seule main.",
-        )
-        .start_url("/{lang}/")
-        .display("standalone")
-        .orientation("portrait")
-        .theme_color("#06191a")
-        .background_color("#06191a")
-        .categories(["games", "entertainment"]);
-    for (file, size) in icons::MANIFEST_ICONS {
-        pwa = pwa.icon(format!("/icons/{file}"), size, "image/png");
-    }
-    pwa = pwa.maskable_icon("/icons/maskable-512.png", "512x512", "image/png");
-    app.pwa(pwa);
     let fallback = site.clone();
     app.fallback(move |req: Request| {
         let site = fallback.clone();

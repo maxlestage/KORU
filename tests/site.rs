@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use koru_site::i18n::Lang;
-use koru_site::routes::{Route, set_base};
+use koru_site::routes::{Page, Route, set_base};
 use koru_site::server::{Site, app};
 
 #[tokio::test]
@@ -49,6 +49,8 @@ async fn every_page_answers_in_its_language() {
         "/favicon.ico",
         "/manifest.webmanifest",
         "/es/manifest.webmanifest",
+        "/assets/pwa/fr-narrow.webp",
+        "/assets/pwa/es-wide.webp",
         "/sw.js",
         "/sitemap.xml",
         "/robots.txt",
@@ -97,4 +99,68 @@ async fn the_heavy_files_travel_compressed() {
         .header("accept-encoding", "br")
         .await;
     assert_eq!(page.header("content-encoding"), Some("br"));
+}
+
+#[tokio::test]
+async fn the_footer_is_complete_on_every_page() {
+    set_base("");
+    let site = Arc::new(Site::new(true, Some("https://koru.example".into())));
+    let mut app = app(site);
+    app.security(None);
+    let client = app.test().await;
+
+    let offline = Lang::ALL.map(|lang| Route::new(lang, Page::Offline));
+    for route in Route::all().into_iter().chain(offline) {
+        let html = client.get(&route.path()).await.text();
+        let footer = html.rsplit("<footer").next().unwrap();
+        let lang = route.lang.code();
+        let words = match route.lang {
+            Lang::Fr => [
+                "© 2026 Maxime Nathan Lestage. Tous droits réservés.",
+                "KORU est un projet indépendant, sans lien avec",
+                "Conçu et développé par Maxime Nathan Lestage",
+                "Installer l&#x27;application",
+            ],
+            Lang::En => [
+                "© 2026 Maxime Nathan Lestage. All rights reserved.",
+                "KORU is an independent project, not affiliated with",
+                "Designed and developed by Maxime Nathan Lestage",
+                "Install the app",
+            ],
+            Lang::Es => [
+                "© 2026 Maxime Nathan Lestage. Todos los derechos reservados.",
+                "KORU es un proyecto independiente, sin relación con",
+                "Diseñado y desarrollado por Maxime Nathan Lestage",
+                "Instalar la aplicación",
+            ],
+        };
+        for text in &words[..3] {
+            assert_eq!(footer.matches(text).count(), 1, "{}: {text}", route.path());
+        }
+        assert!(footer.contains(words[3]), "{}", route.path());
+        for link in [
+            "href=\"https://github.com/maxlestage/KORU\"",
+            "href=\"https://github.com/maxlestage/KORU/issues\"",
+            "href=\"https://github.com/maxlestage/KORU/commits/master\"",
+            "href=\"https://maxlestage.github.io/FERRO/\"",
+            "href=\"https://maxlestage.github.io/HOSTRIX/\"",
+            "href=\"/sitemap.xml\"",
+            "href=\"#top\"",
+            &format!("href=\"/{lang}/legal/#licence\""),
+            &format!("href=\"/{lang}/privacy/\""),
+        ] {
+            assert!(footer.contains(link), "{}: {link}", route.path());
+        }
+    }
+    for lang in Lang::ALL {
+        // The anchors of the footer exist.
+        let legal = client.get(&format!("/{}/legal/", lang.code())).await.text();
+        assert!(legal.contains("id=\"licence\""), "{lang:?}");
+        assert!(legal.contains("88 Colin P. Kelly Jr. Street"), "{lang:?}");
+        let home = client.get(&format!("/{}/", lang.code())).await.text();
+        for part in home.split("href=\"#").skip(1) {
+            let id = part.split('"').next().unwrap();
+            assert!(home.contains(&format!("id=\"{id}\"")), "{lang:?}: #{id}");
+        }
+    }
 }

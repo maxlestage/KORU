@@ -4,7 +4,7 @@
 use paquets::active::Prefetch;
 use paquets::prelude::*;
 
-use super::{REPO, Site};
+use super::{REPO, Site, pwa};
 use crate::art::{self, CREATURES, Seeded, icon, logo_mark};
 use crate::i18n::{Lang, LongPage, Texts};
 use crate::routes::{Page as PageKind, Route, base, link};
@@ -256,38 +256,81 @@ fn footer_link(href: String, label: &str, current: bool, external: bool) -> Elem
     li().child(link)
 }
 
+/// The other sites of the author, published next to this one.
+const SAME_AUTHOR: [&str; 7] = [
+    "Rythme", "Facile", "FERRO", "RYVEX", "VYRON", "HOSTRIX", "RUNIX",
+];
+
+/// A titled list of links: a navigation of its own, named by its title.
+fn footer_col(id: &str, title: &str, items: Vec<Element>) -> Element {
+    let id = format!("foot-{id}");
+    nav()
+        .attr("aria-labelledby", id.clone())
+        .attr("data-reveal", "")
+        .child(h2().id(id).text(title.to_owned()))
+        .child(ul().children(items))
+}
+
+/// How to install the site on each device, readable without any script. Hidden in the
+/// installed app.
+fn footer_install(ctx: &Ctx<'_>) -> Element {
+    let t = ctx.t();
+    let devices = ["phone", "tablet", "layers"];
+    el("details")
+        .class("footer__install")
+        .child(
+            el("summary")
+                .child(raw("", icon("download")))
+                .child(span().text(t.footer_install))
+                .child(raw("footer__chevron", icon("down"))),
+        )
+        .child(
+            ul().children(t.footer_install_steps.iter().zip(devices).map(
+                |((device, step), ic)| {
+                    li().child(raw("", icon(ic)))
+                        .child(span().child(strong().text(*device)).text(*step))
+                },
+            )),
+        )
+}
+
 fn site_footer(ctx: &Ctx<'_>) -> Node {
     let t = ctx.t();
     let page = ctx.route.page;
-    let col = |title: &str, items: Vec<Element>| {
-        div()
-            .attr("data-reveal", "")
-            .child(h2().text(title.to_owned()))
-            .child(ul().children(items))
-    };
-    let mut game: Vec<Element> = vec![footer_link(
-        ctx.page(PageKind::Play),
-        t.play_title,
-        page == PageKind::Play,
-        false,
-    )];
-    game.extend((0..6).map(|i| footer_link(ctx.section(SECTIONS[i]), t.nav[i], false, false)));
-    let access = vec![
-        footer_link(ctx.section("access"), t.access_title, false, false),
+    let section = |id: &str, label: &str| footer_link(ctx.section(id), label, false, false);
+    let game = vec![
         footer_link(
-            ctx.page(PageKind::Accessibility),
-            t.accessibility.title,
-            page == PageKind::Accessibility,
+            ctx.page(PageKind::Play),
+            t.play_title,
+            page == PageKind::Play,
             false,
         ),
-        footer_link(ctx.section("faq"), t.nav[6], false, false),
+        section("game", t.nav[0]),
+        section("creatures", t.nav[1]),
+        section("access", t.nav[2]),
+        section("systems", t.nav[3]),
+        section("gallery", t.gallery_eyebrow),
+        section("roadmap", t.nav[5]),
     ];
-    let project = vec![
-        footer_link(ctx.section("roadmap"), t.nav[5], false, false),
-        footer_link(ctx.section("tech"), t.nav[4], false, false),
+    let resources = vec![
+        section("faq", t.nav[6]),
+        section("tech", t.nav[4]),
         footer_link(REPO.to_owned(), t.footer_source, false, true),
         footer_link(format!("{REPO}/issues"), t.footer_issues, false, true),
+        footer_link(format!("{REPO}/commits/master"), t.footer_news, false, true),
+        footer_link(link("/sitemap.xml"), t.footer_sitemap, false, false),
     ];
+    let author = SAME_AUTHOR
+        .iter()
+        .map(|name| {
+            footer_link(
+                format!("https://maxlestage.github.io/{name}/"),
+                name,
+                false,
+                true,
+            )
+        })
+        .collect();
     let legal = vec![
         footer_link(
             ctx.page(PageKind::Legal),
@@ -299,6 +342,12 @@ fn site_footer(ctx: &Ctx<'_>) -> Node {
             ctx.page(PageKind::Privacy),
             t.privacy.title,
             page == PageKind::Privacy,
+            false,
+        ),
+        footer_link(
+            format!("{}#licence", ctx.page(PageKind::Legal)),
+            t.licence,
+            false,
             false,
         ),
         footer_link(
@@ -330,7 +379,12 @@ fn site_footer(ctx: &Ctx<'_>) -> Node {
                 .text(top.to_owned()),
         )
     };
-    let year = 2026;
+    let meta = [
+        ("sparkles", t.footer_status),
+        ("code", t.footer_built),
+        ("layers", t.footer_stack),
+        ("heart", t.footer_made),
+    ];
     fragment([
         Node::from(raw("", art::wave(""))),
         footer()
@@ -362,54 +416,51 @@ fn site_footer(ctx: &Ctx<'_>) -> Node {
                     .child(
                         div()
                             .class("footer__cols")
-                            .child(col(t.footer_cols[0], game))
-                            .child(col(t.footer_cols[1], access))
-                            .child(col(t.footer_cols[2], project))
-                            .child(col(t.footer_cols[3], legal))
-                            .child(col(t.footer_cols[4], langs)),
-                    )
-                    .child(
-                        div()
-                            .class("footer__platforms")
-                            .attr("aria-label", t.footer_platforms)
-                            .child(store("phone", t.coming, "App Store"))
-                            .child(store("tablet", t.coming, "Google Play"))
-                            .child(store("offline", t.footer_offline, "Web · PWA")),
-                    )
-                    .child(
-                        div()
-                            .class("footer__bottom")
+                            .child(footer_col("game", t.footer_cols[0], game))
+                            .child(footer_col("resources", t.footer_cols[1], resources))
+                            .child(footer_col("author", t.footer_cols[2], author))
                             .child(
                                 div()
-                                    .child(p().text(format!(
-                                        "© {year} KORU · Maxime Nathan Lestage. {}",
-                                        t.footer_rights
-                                    )))
-                                    .child(p().text(t.footer_made))
-                                    .child(
-                                        p().class("footer__meta")
-                                            .child(
-                                                span()
-                                                    .child(raw("", icon("code")))
-                                                    .text(t.footer_built),
-                                            )
-                                            .child(
-                                                span()
-                                                    .child(raw("", icon("layers")))
-                                                    .text(t.footer_stack),
-                                            )
-                                            .child(
-                                                span()
-                                                    .child(raw("", icon("sparkles")))
-                                                    .text(t.footer_status),
-                                            ),
-                                    ),
+                                    .class("footer__pair")
+                                    .child(footer_col("legal", t.footer_cols[3], legal))
+                                    .child(footer_col("langs", t.footer_cols[4], langs)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .class("footer__apps")
+                            .child(
+                                div()
+                                    .class("footer__platforms")
+                                    .attr("role", "group")
+                                    .attr("aria-label", t.footer_platforms)
+                                    .child(store("phone", t.coming, "App Store"))
+                                    .child(store("tablet", t.coming, "Google Play"))
+                                    .child(store("offline", t.footer_offline, "Web · PWA")),
+                            )
+                            .child(footer_install(ctx)),
+                    )
+                    .child(
+                        ul().class("footer__meta").children(
+                            meta.map(|(ic, text)| li().child(raw("", icon(ic))).text(text)),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .class("footer__end")
+                            .child(p().class("footer__copy").text(t.footer_copyright))
+                            .child(p().class("footer__notice").text(t.footer_independent))
+                            .child(span().class("footer__dash").attr("aria-hidden", "true"))
+                            .child(
+                                p().class("footer__sign")
+                                    .child(strong().text(t.footer_signature)),
                             )
                             .child(
                                 a().class("totop")
                                     .href("#top")
-                                    .child(raw("", icon("up")))
-                                    .child(span().text(t.totop)),
+                                    .attr("aria-label", t.totop)
+                                    .attr("title", t.totop)
+                                    .child(raw("", icon("up"))),
                             ),
                     ),
             )
@@ -435,7 +486,7 @@ fn layout(ctx: &Ctx<'_>, title: &str, description: &str, content: Element) -> Pa
         .og_type("website")
         .locale(lang.locale())
         .meta_name("author", "Maxime Nathan Lestage");
-    if route.page == PageKind::NotFound {
+    if matches!(route.page, PageKind::NotFound | PageKind::Offline) {
         seo = seo.noindex(true);
     } else {
         seo = seo.canonical(route.path());
@@ -453,9 +504,9 @@ fn layout(ctx: &Ctx<'_>, title: &str, description: &str, content: Element) -> Pa
         ));
     }
     let head_html = format!(
-        r##"<meta name="color-scheme" content="dark"/><link rel="icon" href="{}" type="image/svg+xml"/><link rel="apple-touch-icon" href="{}"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/><meta name="apple-mobile-web-app-title" content="KORU"/>"##,
+        r#"<meta name="color-scheme" content="dark"/><link rel="icon" href="{}" type="image/svg+xml"/>{}"#,
         link("/assets/logo.svg"),
-        link("/icons/apple-touch-icon.png")
+        pwa::head(lang)
     );
     let root = div()
         .class("site")
@@ -484,7 +535,7 @@ fn layout(ctx: &Ctx<'_>, title: &str, description: &str, content: Element) -> Pa
 }
 
 /// A JSON string literal.
-fn json_string(s: &str) -> String {
+pub(super) fn json_string(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
         match c {
@@ -1211,7 +1262,7 @@ fn long_page(ctx: &Ctx<'_>, page: &LongPage, creature: usize) -> Page {
                         "bubble bubble--sun",
                         "bubble bubble--lilac",
                     ][i % 4];
-                    article()
+                    let card = article()
                         .class("card")
                         .attr("data-reveal", "")
                         .style(delay(i))
@@ -1222,7 +1273,13 @@ fn long_page(ctx: &Ctx<'_>, page: &LongPage, creature: usize) -> Page {
                                 .text((i + 1).to_string()),
                         )
                         .child(h2().text(title.to_owned()))
-                        .child(p().text(text.to_owned()))
+                        .child(p().html(with_link(text)));
+                    // The footer of every page leads to this paragraph.
+                    if *title == ctx.t().licence {
+                        card.id("licence")
+                    } else {
+                        card
+                    }
                 }),
             )),
         );
@@ -1287,6 +1344,36 @@ pub fn not_found(ctx: &Ctx<'_>) -> Page {
     layout(ctx, &format!("{} — KORU", t.nf_title), t.nf_text, content).status(404)
 }
 
+/// Shown by the service worker at the address of a page never opened before: an empty link
+/// is that very address, so "try again" needs no script.
+fn offline(ctx: &Ctx<'_>) -> Page {
+    let t = ctx.t();
+    let content = main().child(
+        div()
+            .class("wrap nf")
+            .child(raw("", art::creature(&CREATURES[0], 0, "")))
+            .child(h1().class("grad").text(t.off_title))
+            .child(p().text(t.off_text))
+            .child(
+                div()
+                    .class("nf__langs")
+                    .child(
+                        a().class("btn btn--fern")
+                            .href("")
+                            .child(raw("", icon("offline")))
+                            .child(span().text(t.off_retry)),
+                    )
+                    .child(
+                        a().class("btn btn--ghost")
+                            .href(ctx.page(PageKind::Home))
+                            .child(raw("", icon("home")))
+                            .child(span().text(t.off_home)),
+                    ),
+            ),
+    );
+    layout(ctx, &format!("{} — KORU", t.off_title), t.off_text, content)
+}
+
 /// The page of a route.
 pub fn render(ctx: &Ctx<'_>) -> Page {
     let t = ctx.t();
@@ -1297,6 +1384,7 @@ pub fn render(ctx: &Ctx<'_>) -> Page {
         PageKind::Privacy => long_page(ctx, &t.privacy, 1),
         PageKind::Legal => long_page(ctx, &t.legal, 5),
         PageKind::NotFound => not_found(ctx),
+        PageKind::Offline => offline(ctx),
     }
 }
 
@@ -1306,6 +1394,18 @@ fn escape(s: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+/// `text`, escaped, its last word being a link when it is the address of a page.
+fn with_link(text: &str) -> String {
+    match text.rsplit_once(' ') {
+        Some((before, url)) if url.starts_with("https://") => format!(
+            r#"{} <a href="{url}" rel="noopener">{}</a>"#,
+            escape(before),
+            escape(url.trim_start_matches("https://"))
+        ),
+        _ => escape(text),
+    }
 }
 
 /// The script of the pages a static host serves without knowing the visitor's language:
