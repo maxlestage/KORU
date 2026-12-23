@@ -177,18 +177,27 @@ pub struct Texts {
 
     pub footer_tagline: S,
     pub footer_about: S,
-    /// The game, accessibility, the project, legal, languages.
+    /// The game, resources, other sites of the author, legal, languages.
     pub footer_cols: [S; 5],
     pub footer_source: S,
     pub footer_issues: S,
+    pub footer_news: S,
+    pub footer_sitemap: S,
+    /// The title of the licence paragraph of the legal notice, and its link.
+    pub licence: S,
+    pub footer_install: S,
+    /// Device, then what to do on it: iPhone and iPad, Android, computer.
+    pub footer_install_steps: [(S, S); 3],
     pub footer_built: S,
     pub footer_stack: S,
     pub footer_offline: S,
     pub footer_status: S,
-    pub footer_rights: S,
     pub footer_made: S,
     pub footer_platforms: S,
     pub footer_values: [S; 4],
+    pub footer_copyright: S,
+    pub footer_independent: S,
+    pub footer_signature: S,
     pub totop: S,
 
     pub accessibility: LongPage,
@@ -198,6 +207,11 @@ pub struct Texts {
     pub nf_title: S,
     pub nf_text: S,
     pub nf_back: S,
+    /// The page shown without network, for a page never opened before.
+    pub off_title: S,
+    pub off_text: S,
+    pub off_retry: S,
+    pub off_home: S,
     pub choose_language: S,
     pub play_nav: S,
     pub play_cta: S,
@@ -598,18 +612,35 @@ pub static FR: Texts = Texts {
     footer_about: "KORU est un jeu mobile d'aventure et de créatures en 3D et en 2D, conçu pour être entièrement jouable par les personnes hémiplégiques.",
     footer_cols: [
         "Le jeu",
-        "Accessibilité",
-        "Projet",
+        "Ressources",
+        "Du même auteur",
         "Informations légales",
         "Langues",
     ],
-    footer_source: "Code source du site",
+    footer_source: "Code source",
     footer_issues: "Signaler un problème",
+    footer_news: "Nouveautés",
+    footer_sitemap: "Plan du site",
+    licence: "Licence",
+    footer_install: "Installer l'application",
+    footer_install_steps: [
+        (
+            "iPhone et iPad",
+            "Dans Safari\u{a0}: Partager, puis «\u{a0}Sur l'écran d'accueil\u{a0}».",
+        ),
+        (
+            "Android",
+            "Dans Chrome\u{a0}: menu ⋮, puis «\u{a0}Installer l'application\u{a0}».",
+        ),
+        (
+            "Ordinateur",
+            "Dans Chrome ou Edge\u{a0}: l'icône d'installation, dans la barre d'adresse.",
+        ),
+    ],
     footer_built: "Site écrit en Rust avec Paquets",
     footer_stack: "Jeu\u{a0}: Rust et Godot · iOS\u{a0}: Swift",
     footer_offline: "Disponible hors ligne",
     footer_status: "Projet en développement",
-    footer_rights: "Tous droits réservés.",
     footer_made: "Fait avec soin, pour toutes les mains.",
     footer_platforms: "Plateformes",
     footer_values: [
@@ -618,7 +649,10 @@ pub static FR: Texts = Texts {
         "Mouvements réduits respectés",
         "Mobile d'abord",
     ],
-    totop: "Haut de page",
+    footer_copyright: "© 2026 Maxime Nathan Lestage. Tous droits réservés.",
+    footer_independent: "KORU est un projet indépendant, sans lien avec Godot, l'App Store ou Google Play. Les noms et marques cités appartiennent à leurs propriétaires.",
+    footer_signature: "Conçu et développé par Maxime Nathan Lestage",
+    totop: "Retour en haut de la page",
 
     accessibility: LongPage {
         title: "Déclaration d'accessibilité",
@@ -666,7 +700,7 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Hébergement",
-                "Les pages sont servies par GitHub Pages et par Render. Comme tout serveur web, ils peuvent conserver temporairement des journaux techniques (adresse IP, page demandée) pour la sécurité du service.",
+                "Les pages sont servies par GitHub Pages. Comme tout serveur web, il peut conserver temporairement des journaux techniques (adresse IP, page demandée) pour la sécurité du service.",
             ),
             (
                 "Le jeu",
@@ -689,11 +723,19 @@ pub static FR: Texts = Texts {
             ),
             (
                 "Hébergement",
-                "GitHub Pages (GitHub, Inc.) et Render (Render Services, Inc.), San Francisco, États-Unis.",
+                "GitHub Pages\u{a0}: GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.",
             ),
             (
                 "Propriété intellectuelle",
                 "Le nom KORU, ses créatures, ses illustrations et ses textes sont protégés. Toute reproduction sans autorisation écrite est interdite.",
+            ),
+            (
+                "Licence",
+                "Tous droits réservés. Le code source se lit sur GitHub, mais il ne peut pas être copié ni réutilisé sans l'autorisation écrite de l'auteur.",
+            ),
+            (
+                "Contact",
+                "Écris un message sur la page du projet\u{a0}: https://github.com/maxlestage/KORU/issues",
             ),
             (
                 "Technologie",
@@ -709,6 +751,10 @@ pub static FR: Texts = Texts {
     nf_title: "Cette page s'est perdue dans la forêt",
     nf_text: "Fernu a cherché partout, mais cette adresse n'existe pas.",
     nf_back: "Retour à l'accueil",
+    off_title: "La forêt est hors ligne",
+    off_text: "Tu n'as pas de réseau et cette page n'est pas gardée sur ton appareil. L'accueil et les pages déjà vues marchent sans connexion.",
+    off_retry: "Réessayer",
+    off_home: "Aller à l'accueil",
     choose_language: "Choisis ta langue",
     play_nav: "Jouer",
     play_cta: "Jouer au prototype",
@@ -1096,14 +1142,34 @@ pub static EN: Texts = Texts {
 
     footer_tagline: "The creature adventure you play with one hand.",
     footer_about: "KORU is a 3D and 2D mobile adventure and creature game, designed to be fully playable by people living with hemiplegia.",
-    footer_cols: ["The game", "Accessibility", "Project", "Legal", "Languages"],
-    footer_source: "Website source code",
-    footer_issues: "Report an issue",
+    footer_cols: [
+        "The game",
+        "Resources",
+        "By the same author",
+        "Legal",
+        "Languages",
+    ],
+    footer_source: "Source code",
+    footer_issues: "Report a problem",
+    footer_news: "What's new",
+    footer_sitemap: "Site map",
+    licence: "Licence",
+    footer_install: "Install the app",
+    footer_install_steps: [
+        (
+            "iPhone and iPad",
+            "In Safari: Share, then “Add to Home Screen”.",
+        ),
+        ("Android", "In Chrome: ⋮ menu, then “Install app”."),
+        (
+            "Computer",
+            "In Chrome or Edge: the install icon, in the address bar.",
+        ),
+    ],
     footer_built: "Website written in Rust with Paquets",
     footer_stack: "Game: Rust and Godot · iOS: Swift",
     footer_offline: "Available offline",
     footer_status: "In development",
-    footer_rights: "All rights reserved.",
     footer_made: "Made with care, for every hand.",
     footer_platforms: "Platforms",
     footer_values: [
@@ -1112,6 +1178,9 @@ pub static EN: Texts = Texts {
         "Reduced motion respected",
         "Mobile first",
     ],
+    footer_copyright: "© 2026 Maxime Nathan Lestage. All rights reserved.",
+    footer_independent: "KORU is an independent project, not affiliated with Godot, the App Store or Google Play. The names and trademarks quoted belong to their owners.",
+    footer_signature: "Designed and developed by Maxime Nathan Lestage",
     totop: "Back to top",
 
     accessibility: LongPage {
@@ -1160,7 +1229,7 @@ pub static EN: Texts = Texts {
             ),
             (
                 "Hosting",
-                "Pages are served by GitHub Pages and by Render. Like any web server, they may briefly keep technical logs (IP address, requested page) for the security of the service.",
+                "Pages are served by GitHub Pages. Like any web server, it may briefly keep technical logs (IP address, requested page) for the security of the service.",
             ),
             (
                 "The game",
@@ -1183,11 +1252,19 @@ pub static EN: Texts = Texts {
             ),
             (
                 "Hosting",
-                "GitHub Pages (GitHub, Inc.) and Render (Render Services, Inc.), San Francisco, United States.",
+                "GitHub Pages: GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA.",
             ),
             (
                 "Intellectual property",
                 "The KORU name, its creatures, illustrations and texts are protected. Any reproduction without written permission is prohibited.",
+            ),
+            (
+                "Licence",
+                "All rights reserved. The source code can be read on GitHub, but it may not be copied or reused without the author's written permission.",
+            ),
+            (
+                "Contact",
+                "Write a message on the project's page: https://github.com/maxlestage/KORU/issues",
             ),
             (
                 "Technology",
@@ -1203,6 +1280,10 @@ pub static EN: Texts = Texts {
     nf_title: "This page got lost in the forest",
     nf_text: "Fernu looked everywhere, but this address does not exist.",
     nf_back: "Back to home",
+    off_title: "The forest is offline",
+    off_text: "You have no network and this page is not saved on your device. The home page and the pages already seen work without a connection.",
+    off_retry: "Try again",
+    off_home: "Go to the home page",
     choose_language: "Choose your language",
     play_nav: "Play",
     play_cta: "Play the prototype",
@@ -1601,18 +1682,35 @@ pub static ES: Texts = Texts {
     footer_about: "KORU es un juego móvil de aventura y criaturas en 3D y 2D, diseñado para que las personas con hemiplejía puedan jugarlo por completo.",
     footer_cols: [
         "El juego",
-        "Accesibilidad",
-        "Proyecto",
-        "Aviso legal",
+        "Recursos",
+        "Del mismo autor",
+        "Información legal",
         "Idiomas",
     ],
-    footer_source: "Código fuente del sitio",
+    footer_source: "Código fuente",
     footer_issues: "Informar de un problema",
+    footer_news: "Novedades",
+    footer_sitemap: "Mapa del sitio",
+    licence: "Licencia",
+    footer_install: "Instalar la aplicación",
+    footer_install_steps: [
+        (
+            "iPhone y iPad",
+            "En Safari: Compartir y luego «Añadir a pantalla de inicio».",
+        ),
+        (
+            "Android",
+            "En Chrome: menú ⋮ y luego «Instalar aplicación».",
+        ),
+        (
+            "Ordenador",
+            "En Chrome o Edge: el icono de instalación, en la barra de direcciones.",
+        ),
+    ],
     footer_built: "Sitio escrito en Rust con Paquets",
     footer_stack: "Juego: Rust y Godot · iOS: Swift",
     footer_offline: "Disponible sin conexión",
     footer_status: "Proyecto en desarrollo",
-    footer_rights: "Todos los derechos reservados.",
     footer_made: "Hecho con cariño, para todas las manos.",
     footer_platforms: "Plataformas",
     footer_values: [
@@ -1621,6 +1719,9 @@ pub static ES: Texts = Texts {
         "Movimiento reducido respetado",
         "Móvil primero",
     ],
+    footer_copyright: "© 2026 Maxime Nathan Lestage. Todos los derechos reservados.",
+    footer_independent: "KORU es un proyecto independiente, sin relación con Godot, App Store ni Google Play. Los nombres y marcas citados pertenecen a sus propietarios.",
+    footer_signature: "Diseñado y desarrollado por Maxime Nathan Lestage",
     totop: "Volver arriba",
 
     accessibility: LongPage {
@@ -1669,7 +1770,7 @@ pub static ES: Texts = Texts {
             ),
             (
                 "Alojamiento",
-                "Las páginas las sirven GitHub Pages y Render. Como cualquier servidor web, pueden conservar brevemente registros técnicos (dirección IP, página solicitada) por la seguridad del servicio.",
+                "Las páginas las sirve GitHub Pages. Como cualquier servidor web, puede conservar brevemente registros técnicos (dirección IP, página solicitada) por la seguridad del servicio.",
             ),
             (
                 "El juego",
@@ -1692,11 +1793,19 @@ pub static ES: Texts = Texts {
             ),
             (
                 "Alojamiento",
-                "GitHub Pages (GitHub, Inc.) y Render (Render Services, Inc.), San Francisco, Estados Unidos.",
+                "GitHub Pages: GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, Estados Unidos.",
             ),
             (
                 "Propiedad intelectual",
                 "El nombre KORU, sus criaturas, ilustraciones y textos están protegidos. Queda prohibida cualquier reproducción sin autorización por escrito.",
+            ),
+            (
+                "Licencia",
+                "Todos los derechos reservados. El código fuente se puede leer en GitHub, pero no se puede copiar ni reutilizar sin la autorización escrita del autor.",
+            ),
+            (
+                "Contacto",
+                "Escribe un mensaje en la página del proyecto: https://github.com/maxlestage/KORU/issues",
             ),
             (
                 "Tecnología",
@@ -1712,6 +1821,10 @@ pub static ES: Texts = Texts {
     nf_title: "Esta página se perdió en el bosque",
     nf_text: "Fernu buscó por todas partes, pero esta dirección no existe.",
     nf_back: "Volver al inicio",
+    off_title: "El bosque está sin conexión",
+    off_text: "No tienes red y esta página no está guardada en tu dispositivo. El inicio y las páginas ya vistas funcionan sin conexión.",
+    off_retry: "Reintentar",
+    off_home: "Ir al inicio",
     choose_language: "Elige tu idioma",
     play_nav: "Jugar",
     play_cta: "Jugar al prototipo",

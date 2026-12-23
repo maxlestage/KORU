@@ -44,10 +44,12 @@ pub enum Page {
     Privacy,
     Legal,
     NotFound,
+    /// Shown by the service worker without network, for a page never opened before.
+    Offline,
 }
 
 impl Page {
-    /// The pages that exist in every language (not the "not found" page).
+    /// The pages that exist in every language (not the "not found" and offline pages).
     pub const ALL: [Page; 5] = [
         Page::Home,
         Page::Play,
@@ -65,13 +67,14 @@ impl Page {
             Page::Privacy => "privacy/",
             Page::Legal => "legal/",
             Page::NotFound => "404/",
+            Page::Offline => "offline/",
         }
     }
 
     fn parse(slug: &str) -> Option<Page> {
         Page::ALL
             .into_iter()
-            .chain([Page::NotFound])
+            .chain([Page::NotFound, Page::Offline])
             .find(|p| p.slug().trim_end_matches('/') == slug)
     }
 }

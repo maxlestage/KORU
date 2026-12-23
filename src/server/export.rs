@@ -6,9 +6,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::{Site, app, pages};
+use super::{Site, app, pages, pwa};
 use crate::i18n::Lang;
-use crate::routes::{Route, base, set_base};
+use crate::routes::{Page, Route, base, set_base};
 
 /// The address used for canonical and Open Graph URLs when `SITE_URL` is not set.
 fn default_site_url(base: &str) -> String {
@@ -38,6 +38,8 @@ pub async fn export(out: &Path, base_path: &str, site_url: Option<String>) -> io
     let client = app.test().await;
 
     let mut written = 0;
+    // What the site is made of: the service worker changes with any of it.
+    let mut fingerprint = String::new();
     let mut write = |path: &str, bytes: &[u8]| -> io::Result<()> {
         let file = out.join(path.trim_start_matches('/'));
         if let Some(parent) = file.parent() {
@@ -45,6 +47,8 @@ pub async fn export(out: &Path, base_path: &str, site_url: Option<String>) -> io
         }
         std::fs::write(file, bytes)?;
         written += 1;
+        fingerprint.push_str(path);
+        fingerprint.push_str(&super::version(bytes));
         Ok(())
     };
     let get = |path: String, expected: u16| {
@@ -62,7 +66,8 @@ pub async fn export(out: &Path, base_path: &str, site_url: Option<String>) -> io
     };
     let text = |bytes: Vec<u8>| String::from_utf8(bytes).map_err(io::Error::other);
 
-    for route in Route::all() {
+    let offline = Lang::ALL.map(|lang| Route::new(lang, Page::Offline));
+    for route in Route::all().into_iter().chain(offline) {
         let html = text(get(route.path(), 200).await?)?;
         write(
             &format!("{}index.html", route.path()),
@@ -82,16 +87,10 @@ pub async fn export(out: &Path, base_path: &str, site_url: Option<String>) -> io
             with_base(&missing, &base).as_bytes(),
         )?;
     }
-    // The PWA: the manifests and the service worker list absolute URLs.
-    let mut pwa = vec!["/manifest.webmanifest".to_owned(), "/sw.js".to_owned()];
-    pwa.extend(
-        Lang::ALL
-            .iter()
-            .map(|l| format!("/{}/manifest.webmanifest", l.code())),
-    );
-    for file in pwa {
-        let body = text(get(file.clone(), 200).await?)?;
-        write(&file, with_base_everywhere(&body, &base).as_bytes())?;
+    let mut manifests = vec!["/manifest.webmanifest".to_owned()];
+    manifests.extend(Lang::ALL.map(pwa::manifest_path));
+    for file in manifests {
+        write(&file, &get(file.clone(), 200).await?)?;
     }
     let mut files = vec![
         "/assets/koru.css".to_owned(),
@@ -112,6 +111,7 @@ pub async fn export(out: &Path, base_path: &str, site_url: Option<String>) -> io
             .iter()
             .map(|(name, _)| format!("/assets/3d/{name}.png")),
     );
+    files.extend(pwa::shot_paths());
     // The characters: their data, textures and portraits.
     files.push("/people/people.bin".to_owned());
     files.push("/people/everyone.jpg".to_owned());
@@ -135,36 +135,25 @@ pub async fn export(out: &Path, base_path: &str, site_url: Option<String>) -> io
     }
     // Files are served as they are, without a Jekyll pass on hosts that run one.
     write(".nojekyll", b"")?;
-    Ok(written)
+    // The service worker, last: its version is the one of everything above.
+    let version = super::version(fingerprint.as_bytes());
+    std::fs::write(out.join("sw.js"), pwa::worker(&site, &version))?;
+    Ok(written + 1)
 }
 
-/// The URLs Paquets writes itself (islands loader, manifest, worker) do not know the base
-/// path: they get it here. The links of the site already have it.
+/// The islands loader is written by Paquets, which does not know the base path: its URLs
+/// get it here. The links of the site already have it. Paquets' viewport goes too: the
+/// pages have their own (see [`pwa::VIEWPORT`]).
 pub fn with_base(html: &str, base: &str) -> String {
+    let html = html.replacen(
+        r#"<meta name="viewport" content="width=device-width, initial-scale=1"/>"#,
+        "",
+        1,
+    );
     if base.is_empty() {
-        return html.to_owned();
+        return html;
     }
-    let mut out = html
-        .replace("\"/pkg/", &format!("\"{base}/pkg/"))
-        .replace(
-            "\"/manifest.webmanifest\"",
-            &format!("\"{base}/manifest.webmanifest\""),
-        )
-        .replace("\"/sw.js\"", &format!("\"{base}/sw.js\""))
-        .replace("'/sw.js'", &format!("'{base}/sw.js'"));
-    for lang in Lang::ALL {
-        let file = format!("\"/{}/manifest.webmanifest\"", lang.code());
-        out = out.replace(&file, &format!("\"{base}{}", &file[1..]));
-    }
-    out
-}
-
-/// Every absolute URL of a JSON or JavaScript file (`"/…"`) behind `base`.
-pub fn with_base_everywhere(text: &str, base: &str) -> String {
-    if base.is_empty() {
-        return text.to_owned();
-    }
-    text.replace("\"/", &format!("\"{base}/"))
+    html.replace("\"/pkg/", &format!("\"{base}/pkg/"))
 }
 
 fn files_in(dir: &Path) -> Vec<PathBuf> {
@@ -190,9 +179,8 @@ mod tests {
 
     #[test]
     fn prefixes_what_paquets_writes() {
-        let html = r#"<link rel="manifest" href="/fr/manifest.webmanifest"/><script type="module">import init from "/pkg/a.js";</script>"#;
+        let html = r#"<script type="module">import init from "/pkg/a.js";</script>"#;
         let out = with_base(html, "/KORU");
-        assert!(out.contains("\"/KORU/fr/manifest.webmanifest\""));
         assert!(out.contains("\"/KORU/pkg/a.js\""));
         assert_eq!(with_base(html, ""), html);
         assert_eq!(
