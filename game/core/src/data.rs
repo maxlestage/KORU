@@ -381,6 +381,11 @@ impl SpeciesId {
     pub const LITHOR: SpeciesId = SpeciesId(84);
     pub const STALAGOR: SpeciesId = SpeciesId(96);
     pub const ECHORYN: SpeciesId = SpeciesId(118);
+    pub const ONDRAKE: SpeciesId = SpeciesId(54);
+    pub const FULGURE: SpeciesId = SpeciesId(60);
+    pub const GLACERON: SpeciesId = SpeciesId(108);
+    pub const RUPTEOR: SpeciesId = SpeciesId(143);
+    pub const ARKHEON: SpeciesId = SpeciesId(147);
     pub const KORUVAL: SpeciesId = SpeciesId(149);
     pub const ORIGINEA: SpeciesId = SpeciesId(150);
     /// The companion of the start: one of a kind, never met in the wild.

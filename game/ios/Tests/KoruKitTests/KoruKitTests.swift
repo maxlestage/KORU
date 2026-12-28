@@ -2,20 +2,32 @@ import XCTest
 @testable import KoruKit
 
 final class KoruKitTests: XCTestCase {
+    /// Plays the prologue: one button after the other, up to Mamie Aroha.
+    private func playPrologue(_ game: KoruGame) throws {
+        for type in ["follow", "choose", "decide", "touch_sign"] {
+            let first = try XCTUnwrap(try game.state().actions.first)
+            XCTAssertEqual(first.command.type, type)
+            try game.play(first.command)
+        }
+    }
+
     func testPlaysSavesAndLoads() throws {
         let game = try KoruGame(seed: 7, language: "fr")
+        XCTAssertEqual(try game.state().story?.title.hasSuffix("Prologue"), true)
+        try playPrologue(game)
         let state = try game.state()
         XCTAssertEqual(state.placeName, "Le campement")
         XCTAssertEqual(state.team.first?.name, "Koruval")
         XCTAssertEqual(state.teamSize, 7)
-        XCTAssertEqual(state.bestiary?.count, 493)
+        XCTAssertEqual(state.bestiary?.count, 151)
         XCTAssertTrue(state.bestiary?.allSatisfy { !$0.key.isEmpty } ?? false)
         XCTAssertEqual(state.refuge?.count, 0)
-        // The story: its chapter, what to do, nothing to read again yet.
+        // The story: its chapter, what to do, the prologue to read again.
         let story = try XCTUnwrap(state.story)
-        XCTAssertTrue(story.title.hasSuffix("Chapitre 1 / 11"))
+        XCTAssertTrue(story.title.hasSuffix("Acte I · Chapitre 1 / 21"))
         XCTAssertTrue(story.goal.contains("Mamie Aroha"))
-        XCTAssertEqual(story.recap, [])
+        XCTAssertEqual(story.recap.count, 2)
+        XCTAssertEqual(story.paths, [])
         XCTAssertEqual(state.storyDone, false)
         XCTAssertEqual(state.inBattle, false)
         XCTAssertEqual(state.zoneName, "La Clairière des fougères")
@@ -39,7 +51,7 @@ final class KoruKitTests: XCTestCase {
         XCTAssertEqual(after.settings.readAloud, false)
         // The adventure at a glance, the story first.
         XCTAssertEqual(after.adventure?.count, 7)
-        XCTAssertEqual(after.adventure?.first, "📖 Histoire\u{a0}: Chapitre 1 / 11")
+        XCTAssertEqual(after.adventure?.first, "📖 Histoire\u{a0}: Acte I · Chapitre 1 / 21")
         // Every tap plays, until "ignore repeated taps" is on.
         var settings = after.settings
         XCTAssertEqual(settings.repeatMs, 0)
@@ -109,6 +121,7 @@ final class KoruKitTests: XCTestCase {
 
     func testTheBagAndTheMap() throws {
         let game = try KoruGame(seed: 7, language: "fr")
+        try playPrologue(game)
         let bag = try XCTUnwrap(try game.state().bag)
         XCTAssertEqual(bag.first?.pocket, "Baies")
         XCTAssertTrue(bag.allSatisfy { $0.count > 0 && !$0.help.isEmpty })
@@ -133,7 +146,7 @@ final class KoruKitTests: XCTestCase {
         // The shelves of the bestiary: the first friend on its own, the others to find.
         XCTAssertEqual(state.shelves?.map(\.key), ["all", "friends", "seen", "unknown"])
         XCTAssertGreaterThanOrEqual(state.bestiary?.filter { $0.shelf == "friends" }.count ?? 0, 1)
-        XCTAssertGreaterThan(state.bestiary?.filter { $0.shelf == "unknown" }.count ?? 0, 140)
+        XCTAssertGreaterThan(state.bestiary?.filter { $0.shelf == "unknown" }.count ?? 0, 100)
         XCTAssertEqual(state.bestiary?.first { $0.shelf == "friends" }?.spoken?.hasPrefix("Koruval."), true)
         XCTAssertEqual(state.team.first?.spoken?.hasPrefix("Koruval, niveau "), true)
         XCTAssertEqual(state.goalsSpoken?.contains("Parle à Mamie Aroha"), true)

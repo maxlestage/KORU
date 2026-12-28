@@ -593,7 +593,7 @@ impl Koru {
             whereabouts = format!("{whereabouts} · {}", text::ui("raining", lang));
         }
         b.add_child(&label(&whereabouts, "Accent"));
-        b.add_child(&label(tales::goal(self.game.story.chapter, lang), ""));
+        b.add_child(&label(tales::goal(&self.game.story, lang), ""));
         if let Some(q) = self.game.quests.active() {
             b.add_child(&label(
                 &format!("📜 {}", text::quest_goal_now(&self.game, q, lang)),
@@ -809,7 +809,7 @@ impl Koru {
             Sheet::Story => format!(
                 "{} · {}",
                 tales::title(lang),
-                tales::chapter_label(self.game.story.chapter, lang)
+                tales::chapter_label(&self.game.story, lang)
             ),
             Sheet::Bestiary => text::ui("bestiary", lang).to_owned(),
         }
@@ -922,8 +922,12 @@ impl Koru {
                 }
             }
             Sheet::Story => {
-                list.add_child(&label(tales::goal(self.game.story.chapter, lang), "Accent"));
-                for line in tales::recap(self.game.story.chapter, lang) {
+                list.add_child(&label(tales::goal(&self.game.story, lang), "Accent"));
+                // The endings, and what opens each.
+                for line in tales::paths(&self.game, lang) {
+                    list.add_child(&label(&line, "Accent"));
+                }
+                for line in tales::recap(&self.game, lang) {
                     list.add_child(&label(&line, ""));
                 }
             }

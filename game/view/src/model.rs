@@ -211,7 +211,7 @@ pub fn particle(name: &str) -> Option<Model> {
                 )
                 .with(&Mesh::sphere(0.08, gold, 8), Place::at([0.0, 0.0, 0.0]))
         }
-        // Over Kaï when talking to him starts a battle: two crossed swords.
+        // Over Maël when talking to him starts a battle: two crossed swords.
         "duel" => {
             let steel = glow(hex("#fff3c4"));
             let gold = glow(hex("#ffd45c"));

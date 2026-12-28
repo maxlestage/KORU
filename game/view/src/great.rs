@@ -8,8 +8,14 @@ use crate::model::{Model, Part};
 /// How many steps the fern unfurls in: one per chapter of the story, the last one open.
 pub const STAGES: u8 = koru_core::story::CHAPTERS.len() as u8;
 
-/// The Great Koru at a stage of the story (`0`: curled up, [`STAGES`]: open, glowing).
-pub fn great_koru(stage: u8) -> Model {
+/// The light of the fern once the story is over, by its ending: green gold (shared
+/// resonance), the blue of a lamp kept lit (guardianship), or dawn (release).
+const LIGHTS: [&str; 3] = ["#f4ffc4", "#bfe4ff", "#ffd9b8"];
+
+/// The Great Koru at a stage of the story (`0`: curled up, [`STAGES`]: open, glowing), and
+/// the ending chosen (0 to 2), for its light.
+pub fn great_koru(stage: u8, ending: u8) -> Model {
+    let light = hex(LIGHTS[usize::from(ending).min(2)]);
     let p = f32::from(stage.min(STAGES)) / f32::from(STAGES);
     let open = stage >= STAGES;
     let mut m = Mesh::default();
@@ -66,10 +72,7 @@ pub fn great_koru(stage: u8) -> Model {
         }
         // Awake: a soft light at the tip of every frond.
         if open && let Some(end) = path.last() {
-            frond.add(
-                &Mesh::sphere(0.16, glow(hex("#f4ffc4")), 8),
-                Place::at(*end),
-            );
+            frond.add(&Mesh::sphere(0.16, glow(light), 8), Place::at(*end));
         }
         let yaw = f as f32 * 360.0 / FRONDS as f32 + 11.0;
         // Leaning out more as it opens, from a little off the centre.
@@ -88,13 +91,47 @@ pub fn great_koru(stage: u8) -> Model {
             let r = 1.2 + (i % 5) as f32 * 0.55;
             let y = 1.2 + (i % 7) as f32 * 0.6;
             m.add(
-                &Mesh::sphere(0.07, glow(hex("#fff7c2")), 6),
+                &Mesh::sphere(0.07, glow(mix(light, hex("#fff7c2"), 0.4)), 6),
                 Place::at([r * a.cos(), y, r * a.sin()]),
             );
         }
     }
     Model {
         parts: vec![Part::fixed("great_koru", m)],
+        environment: None,
+    }
+}
+
+/// Where the stone with the ancient symbol stands: at the foot of the Great Koru, by the
+/// spot where Koruval was found (metres), turned towards the camp.
+pub const SIGN: [f32; 2] = [2.8, 9.6];
+pub const SIGN_YAW: f32 = 12.0;
+
+/// The stone with the ancient symbol, a fern unrolling: glowing during the prologue, a
+/// plain carving afterwards.
+pub fn sign(lit: bool) -> Model {
+    let mut m = Mesh::default();
+    let stone = hex("#8d8a80");
+    m.add(
+        &Mesh::ellipsoid([0.7, 1.05, 0.24], stone, 7).faceted(),
+        Place::at([0.0, 0.55, 0.0]).rot([6.0, 0.0, 4.0]),
+    );
+    m.add(
+        &Mesh::ellipsoid([0.75, 0.22, 0.45], mix(stone, hex("#4d7a3a"), 0.6), 7).faceted(),
+        Place::at([0.05, 0.05, 0.0]),
+    );
+    let line = if lit {
+        glow(hex("#ffe08a"))
+    } else {
+        hex("#5b5850")
+    };
+    let path = koru_path(0.34, 1.9, 30);
+    m.add(
+        &Mesh::tube(&path, |_| 0.045, |_| line, 5),
+        Place::at([0.0, 0.98, -0.27]).rot([6.0, 0.0, 0.0]),
+    );
+    Model {
+        parts: vec![Part::fixed("sign", m)],
         environment: None,
     }
 }
@@ -113,14 +150,18 @@ mod tests {
 
     #[test]
     fn the_great_koru_grows_and_opens_with_the_story() {
-        let asleep = great_koru(0);
-        let half = great_koru(STAGES / 2);
-        let awake = great_koru(STAGES);
+        let asleep = great_koru(0, 0);
+        let half = great_koru(STAGES / 2, 0);
+        let awake = great_koru(STAGES, 0);
         assert!(top(&asleep) < top(&half) && top(&half) < top(&awake));
         assert!(top(&awake) > 4.0 && top(&asleep) > 1.0, "{}", top(&asleep));
         // Glowing only once awake.
         let glows = |m: &Model| m.parts[0].mesh.colors.iter().any(|c| c[3] == 0.0);
         assert!(!glows(&asleep) && !glows(&half) && glows(&awake));
         assert!(crate::director::model(&format!("great_koru:{STAGES}")).is_some());
+        // Its light tells the ending.
+        let dawn = great_koru(STAGES, 2);
+        assert_ne!(awake.parts[0].mesh.colors, dawn.parts[0].mesh.colors);
+        assert!(crate::director::model(&format!("great_koru:{STAGES}:2")).is_some());
     }
 }

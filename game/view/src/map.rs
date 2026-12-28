@@ -138,7 +138,7 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
             });
         }
     }
-    for p in koru_core::story::people_near(me, reach, game.story.chapter) {
+    for p in koru_core::story::people_near(me, reach, &game.story) {
         let at = rel(p.at);
         if inside(at) {
             let mark = if koru_core::story::gives_favor(&p) && game.favor_open(p.id) {

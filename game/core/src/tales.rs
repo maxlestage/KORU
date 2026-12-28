@@ -1,10 +1,9 @@
 //! The words of the story, in French, English and Spanish: the names of the people and of
 //! the places they live in, what they say, and what the player is to do next.
 
-use crate::story::{Line, Role, SettlementKind, Speaker};
+use crate::script::{self, T3, Way};
+use crate::story::{Line, Path, Prologue, Role, Scene, SettlementKind, Speaker, Story};
 use crate::text::Lang;
-
-type T3 = [&'static str; 3];
 
 fn pick(lang: Lang, t: T3) -> &'static str {
     t[lang as usize]
@@ -15,11 +14,12 @@ pub fn speaker(sp: Speaker, lang: Lang) -> &'static str {
     match sp {
         Speaker::Aroha => pick(lang, ["Mamie Aroha", "Grandma Aroha", "Abuela Aroha"]),
         Speaker::Tama => "Tama",
-        Speaker::Lila => "Lila",
+        Speaker::Serena => "Séréna",
         Speaker::Rongo => pick(lang, ["Capitaine Rongo", "Captain Rongo", "Capitán Rongo"]),
         Speaker::Hine => "Hine",
-        Speaker::Keeper => pick(lang, ["Le Gardien", "The Keeper", "El Guardián"]),
-        Speaker::Kai => "Kaï",
+        Speaker::Oran => "Oran",
+        Speaker::Mael => "Maël",
+        Speaker::Curator => pick(lang, ["Le Conservateur", "The Curator", "El Conservador"]),
     }
 }
 
@@ -41,19 +41,15 @@ pub fn who(role: Role, lang: Lang) -> &'static str {
 pub fn settlement(index: u32, kind: SettlementKind, lang: Lang) -> &'static str {
     match index {
         crate::story::BRUMEVAL => "Brumeval",
-        crate::story::LILA_HOUSE => pick(
+        crate::story::SERENA_HOUSE => pick(
             lang,
-            ["La maison de Lila", "Lila's house", "La casa de Lila"],
+            ["La maison de Séréna", "Séréna's house", "La casa de Séréna"],
         ),
         crate::story::PORT_KORU => "Port-Koru",
         crate::story::PIERREFEU => "Pierrefeu",
-        crate::story::KEEPER_HUT => pick(
+        crate::story::ORAN_HUT => pick(
             lang,
-            [
-                "La cabane du Gardien",
-                "The Keeper's hut",
-                "La cabaña del Guardián",
-            ],
+            ["La cabane d'Oran", "Oran's hut", "La cabaña de Oran"],
         ),
         _ => match kind {
             SettlementKind::House => pick(
@@ -144,7 +140,11 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
     let said: std::borrow::Cow<'static, str> = match line {
         Line::Thanks(c) => thanks(c, lang).into(),
         Line::Ask(c) => ask(c, lang).into(),
+        Line::Chosen(choice, option) => way(choice, option)
+            .map_or("…", |w| pick(lang, w.chosen))
+            .into(),
         Line::Chat(sp, n) => chat(sp, n, lang).into(),
+        Line::After(sp, path) => after(sp, path, lang).into(),
         Line::Villager(seed) => villager(seed, lang).into(),
         Line::FavorAsk { item, count } => {
             let what = crate::text::item(item, lang).to_lowercase();
@@ -302,196 +302,33 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
     }
 }
 
+fn beat(chapter: u8) -> Option<&'static script::Beat> {
+    script::BEATS.get(usize::from(chapter))
+}
+
 fn thanks(chapter: u8, lang: Lang) -> &'static str {
-    match chapter {
-        0 => pick(
-            lang,
-            [
-                "Te voilà enfin. Le Grand Koru, la vieille fougère du cœur de la vallée, ne se déroule plus, et les créatures s'inquiètent. Mon petit-fils Kaï est déjà parti\u{a0}: il veut le réveiller le premier, tout seul, et il t'attend dans la prairie pour te mesurer. Sois gentil avec lui… et ne le laisse pas gagner. Tiens, deux tisanes pour la route.",
-                "There you are at last. The Great Koru, the old fern at the heart of the valley, no longer unfurls, and the creatures are restless. My grandson Kaï has already left: he wants to wake it first, all by himself, and he is waiting for you in the meadow to size you up. Be kind to him… and don't let him win. Here, two teas for the road.",
-                "Por fin llegas. El Gran Koru, el viejo helecho del corazón del valle, ya no se despliega, y las criaturas están inquietas. Mi nieto Kaï ya se ha ido: quiere despertarlo el primero, él solo, y te espera en la pradera para medirse contigo. Sé amable con él… y no le dejes ganar. Toma, dos tisanas para el camino.",
-            ],
-        ),
-        1 => pick(
-            lang,
-            [
-                "Pff… Coup de chance. Mamie dit que la rivière boude\u{a0}: va voir Tama, le meunier de Brumeval, au sud-ouest. Moi, je file au lac. On se reverra\u{a0}!",
-                "Pff… Lucky shot. Grandma says the river is sulking: go and see Tama, the miller of Brumeval, to the south-west. I'm off to the lake. See you around!",
-                "Bah… Pura suerte. La abuela dice que el río está enfurruñado: ve a ver a Tama, el molinero de Brumeval, al suroeste. Yo me voy al lago. ¡Nos volveremos a ver!",
-            ],
-        ),
-        2 => pick(
-            lang,
-            [
-                "Une amie de l'eau\u{a0}! Regarde comme la roue de mon moulin repart. L'eau de la vallée vient du lac, là-haut\u{a0}: Lila, la cartographe, connaît tous ses secrets. Sa maison est sur la colline, à l'est. Prends ces baies.",
-                "A friend of the water! Look how my mill wheel turns again. The valley's water comes from the lake up there: Lila, the map-maker, knows all its secrets. Her house is on the hill, to the east. Take these berries.",
-                "¡Una amiga del agua! Mira cómo vuelve a girar la rueda de mi molino. El agua del valle viene del lago, allá arriba: Lila, la cartógrafa, conoce todos sus secretos. Su casa está en la colina, al este. Toma estas bayas.",
-            ],
-        ),
-        3 => pick(
-            lang,
-            [
-                "Tu as vu le lac de nuit, alors tu as vu ses lumières\u{a0}! Elles descendent vers la mer, jusqu'à Port-Koru, loin à l'ouest. Kaï est passé ce matin, il avait l'air pressé… Il doit encore traîner dehors. Voici une graine d'éveil.",
-                "You have seen the lake at night, so you have seen its lights! They drift down to the sea, all the way to Port-Koru, far to the west. Kaï came by this morning, he seemed in a hurry… He must still be around outside. Here is an awakening seed.",
-                "Has visto el lago de noche, ¡así que has visto sus luces! Bajan hacia el mar, hasta Port-Koru, lejos al oeste. Kaï pasó esta mañana, parecía tener prisa… Debe de seguir por ahí fuera. Aquí tienes una semilla del despertar.",
-            ],
-        ),
-        4 => pick(
-            lang,
-            [
-                "Encore toi… Tes créatures te font confiance, ça se voit. Les miennes aussi, hein\u{a0}! Le capitaine Rongo, à Port-Koru, a vu le même éclat qu'autrefois sur le Grand Koru. On verra qui arrive le premier\u{a0}!",
-                "You again… Your creatures trust you, anyone can see it. Mine too, all right! Captain Rongo, at Port-Koru, has seen the same glow the Great Koru once had. We'll see who gets there first!",
-                "Tú otra vez… Tus criaturas confían en ti, se nota. ¡Las mías también, eh! El capitán Rongo, en Port-Koru, ha visto el mismo brillo que tenía el Gran Koru. ¡Veremos quién llega primero!",
-            ],
-        ),
-        5 => pick(
-            lang,
-            [
-                "Voilà une équipe qui a de l'allure\u{a0}! Cet éclat venait du nord, des montagnes, là où Hine, la guérisseuse de Pierrefeu, cueille ses herbes. Va la voir avec cette grande tisane.",
-                "Now that is a team with style! That glow came from the north, from the mountains, where Hine, the healer of Pierrefeu, gathers her herbs. Go and see her, with this great tea.",
-                "¡Qué equipo tan elegante! Ese brillo venía del norte, de las montañas, donde Hine, la curandera de Pierrefeu, recoge sus hierbas. Ve a verla con esta gran tisana.",
-            ],
-        ),
-        6 => pick(
-            lang,
-            [
-                "Tant d'amis différents… Le Grand Koru se nourrit de ces liens. Le Gardien vit dans une cabane, sur la route du sommet\u{a0}: il sait le réveiller. Kaï est reparti par là il y a un moment, l'air sombre. Prends ces baies piquantes.",
-                "So many different friends… The Great Koru feeds on these bonds. The Keeper lives in a hut, on the road to the summit: he knows how to wake it. Kaï headed that way a while ago, looking gloomy. Take these spicy berries.",
-                "Tantos amigos distintos… El Gran Koru se alimenta de esos lazos. El Guardián vive en una cabaña, en el camino a la cumbre: sabe despertarlo. Kaï se fue por allí hace un rato, con mala cara. Toma estas bayas picantes.",
-            ],
-        ),
-        7 => pick(
-            lang,
-            [
-                "… Je voulais le réveiller tout seul, pour que Mamie soit fière de moi. Mais le Gardien ne parle qu'à ceux dont une créature a grandi. Va le voir. Moi… je vais réfléchir.",
-                "… I wanted to wake it on my own, so that Grandma would be proud of me. But the Keeper only speaks to those whose creature has grown. Go and see him. Me… I need to think.",
-                "… Quería despertarlo yo solo, para que la abuela estuviera orgullosa de mí. Pero el Guardián solo habla con quienes tienen una criatura que ha crecido. Ve a verlo. Yo… tengo que pensar.",
-            ],
-        ),
-        8 => pick(
-            lang,
-            [
-                "Elle a grandi avec toi, et toi avec elle. C'est ce que le Grand Koru attendait. Mais un lien manque encore\u{a0}: celui entre toi et Kaï. Il t'attend en contrebas. Deux graines d'éveil, pour la suite.",
-                "It has grown with you, and you with it. That is what the Great Koru was waiting for. But one bond is still missing: the one between you and Kaï. He is waiting for you down below. Two awakening seeds, for what comes next.",
-                "Ha crecido contigo, y tú con ella. Eso es lo que esperaba el Gran Koru. Pero aún falta un lazo: el que hay entre tú y Kaï. Te espera ahí abajo. Dos semillas del despertar, para lo que viene.",
-            ],
-        ),
-        9 => pick(
-            lang,
-            [
-                "Tu as gagné. Et tu sais quoi\u{a0}? Ça me fait plaisir. J'avais oublié pourquoi on fait tout ça\u{a0}: pour elles, pas pour gagner. Viens, on rentre voir Mamie au campement, tous les deux.",
-                "You won. And you know what? I'm glad. I had forgotten why we do all this: for them, not to win. Come on, let's go back to Grandma at the camp, the two of us.",
-                "Has ganado. ¿Y sabes qué? Me alegro. Había olvidado por qué hacemos todo esto: por ellas, no para ganar. Ven, volvamos con la abuela al campamento, los dos juntos.",
-            ],
-        ),
-        _ => pick(
-            lang,
-            [
-                "Regarde… Vous êtes revenus ensemble, Kaï et toi. La fougère se déroule, et toute la vallée respire. Tu as rencontré tout le monde, et chacun t'a aidé. Le monde est grand\u{a0}: il reste des maisons isolées, des villages, des créatures rares au fond des lacs. Merci, petit explorateur.",
-                "Look… You came back together, Kaï and you. The fern is unfurling, and the whole valley breathes. You have met everyone, and everyone has helped you. The world is wide: there are still houses alone, villages, rare creatures at the bottom of lakes. Thank you, little explorer.",
-                "Mira… Habéis vuelto juntos, Kaï y tú. El helecho se despliega y todo el valle respira. Has conocido a todos, y todos te han ayudado. El mundo es grande: quedan casas aisladas, pueblos, criaturas raras en el fondo de los lagos. Gracias, pequeño explorador.",
-            ],
-        ),
-    }
+    beat(chapter).map_or("…", |b| pick(lang, b.thanks))
 }
 
 fn ask(chapter: u8, lang: Lang) -> &'static str {
-    match chapter {
-        1 => pick(
-            lang,
-            [
-                "Alors c'est toi que Mamie a choisi\u{a0}? Moi, c'est Kaï. Montre-moi ce que vaut ton équipe\u{a0}!",
-                "So you're the one Grandma chose? I'm Kaï. Show me what your team is worth!",
-                "¿Así que tú eres a quien eligió la abuela? Soy Kaï. ¡Enséñame lo que vale tu equipo!",
-            ],
-        ),
-        2 => pick(
-            lang,
-            [
-                "Mamie Aroha t'envoie\u{a0}? Ma roue ne tourne plus, la rivière boude. Reviens avec une créature d'eau, elle saura lui parler.",
-                "Grandma Aroha sent you? My wheel no longer turns, the river is sulking. Come back with a water creature: it will know how to talk to it.",
-                "¿Te envía la abuela Aroha? Mi rueda ya no gira, el río está enfurruñado. Vuelve con una criatura de agua: sabrá hablarle.",
-            ],
-        ),
-        3 => pick(
-            lang,
-            [
-                "Tama t'a parlé du lac\u{a0}? Alors va d'abord le voir, au nord de la vallée, et reviens me dire ce que tu y as vu.",
-                "Tama told you about the lake? Then go and see it first, north of the valley, and come back to tell me what you saw there.",
-                "¿Tama te habló del lago? Entonces ve primero a verlo, al norte del valle, y vuelve a contarme lo que viste.",
-            ],
-        ),
-        4 => pick(
-            lang,
-            [
-                "Le lac\u{a0}? J'y étais avant toi\u{a0}! Cette fois, j'ai deux amis avec moi. Revanche\u{a0}!",
-                "The lake? I was there before you! This time I have two friends with me. Rematch!",
-                "¿El lago? ¡Yo llegué antes! Esta vez tengo dos amigos conmigo. ¡Revancha!",
-            ],
-        ),
-        5 => pick(
-            lang,
-            [
-                "Ho, moussaillon\u{a0}! La route du nord est rude. Reviens quand ta créature de tête aura atteint le niveau 12.",
-                "Ahoy, young sailor! The road north is rough. Come back when the creature in front of your team has reached level 12.",
-                "¡Ah del barco, grumete! El camino del norte es duro. Vuelve cuando la criatura al frente de tu equipo llegue al nivel 12.",
-            ],
-        ),
-        6 => pick(
-            lang,
-            [
-                "Les herbes ne poussent que là où les créatures sont heureuses. Lie-toi d'amitié avec huit espèces différentes, puis reviens.",
-                "Herbs only grow where creatures are happy. Make friends with eight different species, then come back.",
-                "Las hierbas solo crecen donde las criaturas son felices. Hazte amigo de ocho especies distintas y luego vuelve.",
-            ],
-        ),
-        7 => pick(
-            lang,
-            [
-                "Hine t'a dit la même chose qu'à moi, hein\u{a0}? Le Gardien ne parlera qu'à l'un de nous deux. Ce sera moi\u{a0}!",
-                "Hine told you the same as me, right? The Keeper will only speak to one of us. It'll be me!",
-                "Hine te dijo lo mismo que a mí, ¿verdad? El Guardián solo hablará con uno de los dos. ¡Seré yo!",
-            ],
-        ),
-        8 => pick(
-            lang,
-            [
-                "Hmm. Pas encore. Fais grandir une créature avec toi — qu'elle évolue — et nous parlerons.",
-                "Hmm. Not yet. Grow a creature with you — let it evolve — and we will talk.",
-                "Hmm. Todavía no. Haz crecer a una criatura contigo —que evolucione— y hablaremos.",
-            ],
-        ),
-        9 => pick(
-            lang,
-            [
-                "Le Gardien t'a parlé, à toi. Pas grave. Un dernier combat, pour de vrai, avec tout ce qu'on a. Prêt\u{a0}?",
-                "The Keeper spoke to you. Fine. One last battle, for real, with everything we've got. Ready?",
-                "El Guardián habló contigo. Da igual. Un último combate, de verdad, con todo lo que tenemos. ¿Listo?",
-            ],
-        ),
-        _ => "…",
-    }
+    beat(chapter).map_or("…", |b| pick(lang, b.ask))
+}
+
+/// The answer `option` of a choice.
+fn way(choice: u8, option: u8) -> Option<&'static Way> {
+    script::CHOICES
+        .get(usize::from(choice))?
+        .get(usize::from(option))
+}
+
+/// The words of the button of an answer.
+pub fn choice_label(choice: u8, option: u8, lang: Lang) -> &'static str {
+    way(choice, option).map_or("?", |w| pick(lang, w.label))
 }
 
 fn chat(sp: Speaker, n: u8, lang: Lang) -> &'static str {
     let lines: [T3; 3] = match sp {
-        Speaker::Aroha => [
-            [
-                "Prends ton temps, la vallée t'attendra. Et repose-toi au campement quand tu veux.",
-                "Take your time, the valley will wait for you. And rest at the camp whenever you like.",
-                "Tómate tu tiempo, el valle te esperará. Y descansa en el campamento cuando quieras.",
-            ],
-            [
-                "Kaï a bon cœur, tu sais. Il veut juste que je sois fière de lui.",
-                "Kaï has a good heart, you know. He just wants me to be proud of him.",
-                "Kaï tiene buen corazón, ¿sabes? Solo quiere que esté orgullosa de él.",
-            ],
-            [
-                "À ton âge, je connaissais déjà le nom de chaque créature de la prairie.",
-                "At your age, I already knew the name of every creature of the meadow.",
-                "A tu edad, yo ya conocía el nombre de cada criatura de la pradera.",
-            ],
-        ],
+        Speaker::Aroha => script::CHAT_AROHA,
         Speaker::Tama => [
             [
                 "La farine de Brumeval est la meilleure du pays, demande à n'importe qui\u{a0}!",
@@ -509,23 +346,7 @@ fn chat(sp: Speaker, n: u8, lang: Lang) -> &'static str {
                 "Una criatura de agua me siguió hasta el pozo esta mañana. Solo quería beber.",
             ],
         ],
-        Speaker::Lila => [
-            [
-                "Je dessine chaque chemin que tu prends. Le monde n'a pas de bord, tu sais.",
-                "I draw every path you take. The world has no edge, you know.",
-                "Dibujo cada camino que tomas. El mundo no tiene borde, ¿sabes?",
-            ],
-            [
-                "Regarde ma carte\u{a0}: chaque croix marque une de tes haltes.",
-                "Look at my map: every cross marks one of your stops.",
-                "Mira mi mapa: cada cruz marca una de tus paradas.",
-            ],
-            [
-                "Un jour, je dessinerai la carte du monde entier. Ça va me prendre du temps\u{a0}!",
-                "One day I will draw the map of the whole world. It will take me a while!",
-                "Un día dibujaré el mapa del mundo entero. ¡Me va a llevar tiempo!",
-            ],
-        ],
+        Speaker::Serena => script::CHAT_SERENA,
         Speaker::Rongo => [
             [
                 "Le vent tourne, moussaillon. Il tourne toujours, c'est ce qui est beau.",
@@ -560,42 +381,20 @@ fn chat(sp: Speaker, n: u8, lang: Lang) -> &'static str {
                 "Ve con calma y escucha a tu cuerpo. El camino seguirá ahí mañana.",
             ],
         ],
-        Speaker::Keeper => [
-            [
-                "Écoute le vent dans les fougères. Il raconte tout ce qui a été.",
-                "Listen to the wind in the ferns. It tells everything that has been.",
-                "Escucha el viento en los helechos. Cuenta todo lo que ha sido.",
-            ],
-            [
-                "Les légendes dorment au loin. Elles ne se montrent qu'à qui sait attendre.",
-                "Legends sleep far away. They only show themselves to those who know how to wait.",
-                "Las leyendas duermen lejos. Solo se muestran a quien sabe esperar.",
-            ],
-            [
-                "J'ai vu passer bien des voyageurs. Peu prenaient le temps de s'asseoir. Toi, si.",
-                "I have seen many travellers pass. Few took the time to sit down. You do.",
-                "He visto pasar a muchos viajeros. Pocos se tomaban el tiempo de sentarse. Tú sí.",
-            ],
-        ],
-        Speaker::Kai => [
-            [
-                "La prochaine fois, c'est moi qui gagne. Enfin… on verra bien, tous les deux\u{a0}!",
-                "Next time, I win. Well… we'll see, the two of us!",
-                "La próxima vez, gano yo. Bueno… ¡ya veremos, los dos!",
-            ],
-            [
-                "Mamie dit que je devrais être plus patient. Elle a sûrement raison… mais pas aujourd'hui\u{a0}!",
-                "Grandma says I should be more patient. She's probably right… but not today!",
-                "La abuela dice que debería ser más paciente. Seguro que tiene razón… ¡pero hoy no!",
-            ],
-            [
-                "Tes créatures te suivent comme si elles t'avaient toujours connu. Comment tu fais\u{a0}?",
-                "Your creatures follow you as if they had always known you. How do you do it?",
-                "Tus criaturas te siguen como si siempre te hubieran conocido. ¿Cómo lo haces?",
-            ],
-        ],
+        Speaker::Oran => script::CHAT_ORAN,
+        Speaker::Mael => script::CHAT_MAEL,
+        Speaker::Curator => script::CHAT_CURATOR,
     };
     pick(lang, lines[usize::from(n) % lines.len()])
+}
+
+/// What someone of the story says once it is over: how things are now, by its ending.
+fn after(sp: Speaker, path: Path, lang: Lang) -> &'static str {
+    let by_path = script::AFTER
+        .iter()
+        .find(|(s, _)| *s == sp)
+        .map(|(_, lines)| lines[path as usize]);
+    by_path.map_or_else(|| chat(sp, 0, lang), |l| pick(lang, l))
 }
 
 fn villager(seed: u8, lang: Lang) -> &'static str {
@@ -725,130 +524,216 @@ fn villager(seed: u8, lang: Lang) -> &'static str {
     pick(lang, LINES[usize::from(seed) % LINES.len()])
 }
 
-/// What to do next in the story, for the banner at the top.
-pub fn goal(chapter: u8, lang: Lang) -> &'static str {
-    match chapter {
-        0 => pick(
-            lang,
-            [
-                "Parle à Mamie Aroha, au campement.",
-                "Talk to Grandma Aroha, at the camp.",
-                "Habla con la abuela Aroha, en el campamento.",
-            ],
-        ),
-        1 => pick(
-            lang,
-            [
-                "Kaï, le petit-fils de Mamie Aroha, t'attend dans la prairie\u{a0}: parle-lui.",
-                "Kaï, Grandma Aroha's grandson, is waiting for you in the meadow: talk to him.",
-                "Kaï, el nieto de la abuela Aroha, te espera en la pradera: habla con él.",
-            ],
-        ),
-        2 => pick(
-            lang,
-            [
-                "Va voir Tama, le meunier de Brumeval, au sud-ouest, avec une créature d'eau.",
-                "Go and see Tama, the miller of Brumeval, to the south-west, with a water creature.",
-                "Ve a ver a Tama, el molinero de Brumeval, al suroeste, con una criatura de agua.",
-            ],
-        ),
-        3 => pick(
-            lang,
-            [
-                "Va voir le lac, puis Lila, dans sa maison sur la colline, à l'est.",
-                "See the lake, then Lila, in her house on the hill, to the east.",
-                "Ve al lago, y luego a Lila, en su casa de la colina, al este.",
-            ],
-        ),
-        4 => pick(
-            lang,
-            [
-                "Kaï veut sa revanche\u{a0}: il t'attend un peu à l'ouest de la maison de Lila.",
-                "Kaï wants a rematch: he is waiting a little west of Lila's house.",
-                "Kaï quiere la revancha: te espera un poco al oeste de la casa de Lila.",
-            ],
-        ),
-        5 => pick(
-            lang,
-            [
-                "Rejoins le capitaine Rongo à Port-Koru, loin à l'ouest (créature de tête niveau 12).",
-                "Meet Captain Rongo at Port-Koru, far to the west (creature in front at level 12).",
-                "Reúnete con el capitán Rongo en Port-Koru, lejos al oeste (criatura al frente nivel 12).",
-            ],
-        ),
-        6 => pick(
-            lang,
-            [
-                "Va voir Hine à Pierrefeu, au nord, après t'être lié avec huit espèces.",
-                "Go and see Hine at Pierrefeu, to the north, once friends with eight species.",
-                "Ve a ver a Hine en Pierrefeu, al norte, tras hacerte amigo de ocho especies.",
-            ],
-        ),
-        7 => pick(
-            lang,
-            [
-                "Kaï te barre la route, au sud de Pierrefeu\u{a0}: trois créatures, cette fois.",
-                "Kaï blocks your way, south of Pierrefeu: three creatures, this time.",
-                "Kaï te corta el paso, al sur de Pierrefeu: tres criaturas, esta vez.",
-            ],
-        ),
-        8 => pick(
-            lang,
-            [
-                "Va à la cabane du Gardien, sur la route du sommet, avec une créature qui a évolué.",
-                "Go to the Keeper's hut, on the road to the summit, with a creature that has evolved.",
-                "Ve a la cabaña del Guardián, en el camino a la cumbre, con una criatura que haya evolucionado.",
-            ],
-        ),
-        9 => pick(
-            lang,
-            [
-                "Dernier combat contre Kaï, en contrebas de la cabane du Gardien.",
-                "Last battle against Kaï, just below the Keeper's hut.",
-                "Último combate contra Kaï, justo debajo de la cabaña del Guardián.",
-            ],
-        ),
-        10 => pick(
-            lang,
-            [
-                "Retourne voir Mamie Aroha au campement, avec Kaï.",
-                "Go back to Grandma Aroha at the camp, with Kaï.",
-                "Vuelve con la abuela Aroha al campamento, con Kaï.",
-            ],
-        ),
-        _ => pick(
-            lang,
-            [
-                "Le Grand Koru s'est réveillé. Le monde est à toi.",
-                "The Great Koru is awake. The world is yours.",
-                "El Gran Koru ha despertado. El mundo es tuyo.",
-            ],
-        ),
+/// Whose: « de Maël », « du Conservateur »; "Maël's", "The Curator's"; «de Maël», «del
+/// Conservador».
+pub fn of(sp: Speaker, lang: Lang) -> String {
+    let who = speaker(sp, lang);
+    match (sp, lang) {
+        (Speaker::Curator, Lang::Fr) => "du Conservateur".into(),
+        (Speaker::Curator, Lang::Es) => "del Conservador".into(),
+        (_, Lang::Fr | Lang::Es) => format!("de {who}"),
+        (_, Lang::En) => format!("{who}'s"),
     }
 }
 
-/// Where the player is in the story: "Chapitre 3 / 11", or the epilogue once it is over.
-pub fn chapter_label(chapter: u8, lang: Lang) -> String {
-    let total = crate::story::CHAPTERS.len();
-    if usize::from(chapter) >= total {
+/// What to do in a chapter.
+pub fn chapter_goal(chapter: u8, lang: Lang) -> &'static str {
+    pick(lang, beat(chapter).map_or(script::OVER, |b| b.goal))
+}
+
+/// What to do next in the story, for the banner at the top.
+pub fn goal(story: &Story, lang: Lang) -> &'static str {
+    let prologue = match story.prologue {
+        Prologue::Glow => script::GOAL_GLOW,
+        Prologue::Care => script::GOAL_CARE,
+        Prologue::Sign => script::GOAL_SIGN,
+        Prologue::Done => return chapter_goal(story.chapter, lang),
+    };
+    pick(lang, prologue)
+}
+
+/// Where the player is in the story: "Prologue", "Acte I · Chapitre 3 / 21", or the
+/// epilogue once it is over.
+pub fn chapter_label(story: &Story, lang: Lang) -> String {
+    if story.prologue != Prologue::Done {
+        return pick(lang, ["Prologue", "Prologue", "Prólogo"]).into();
+    }
+    if story.done() {
         return pick(lang, ["Épilogue", "Epilogue", "Epílogo"]).into();
     }
-    let n = usize::from(chapter) + 1;
+    let total = crate::story::CHAPTERS.len();
+    let n = usize::from(story.chapter) + 1;
+    let act = ["I", "II", "III", "IV", "V"][crate::story::act(story.chapter)];
     match lang {
-        Lang::Fr => format!("Chapitre {n} / {total}"),
-        Lang::En => format!("Chapter {n} / {total}"),
-        Lang::Es => format!("Capítulo {n} / {total}"),
+        Lang::Fr => format!("Acte {act} · Chapitre {n} / {total}"),
+        Lang::En => format!("Act {act} · Chapter {n} / {total}"),
+        Lang::Es => format!("Acto {act} · Capítulo {n} / {total}"),
     }
 }
 
-/// The story so far, to read again: what each person said at the end of each chapter done.
-pub fn recap(chapter: u8, lang: Lang) -> Vec<String> {
-    crate::story::CHAPTERS
-        .iter()
-        .take(usize::from(chapter))
-        .enumerate()
-        .map(|(c, ch)| line(Role::Story(ch.speaker), Line::Thanks(c as u8), lang))
+/// The name of an act (0 to 4).
+pub fn act_name(act: usize, lang: Lang) -> &'static str {
+    pick(
+        lang,
+        [
+            ["Le Réveil", "The Awakening", "El Despertar"],
+            [
+                "Les Terres brisées",
+                "The Broken Lands",
+                "Las Tierras rotas",
+            ],
+            [
+                "La Vérité enfouie",
+                "The Buried Truth",
+                "La Verdad enterrada",
+            ],
+            [
+                "Le Dernier Équilibre",
+                "The Last Balance",
+                "El Último Equilibrio",
+            ],
+            ["L'Éveil", "The Weave Awakes", "La Trama despierta"],
+        ][act.min(4)],
+    )
+}
+
+/// The story so far, to read again: the prologue, then what each person said at the end of
+/// each chapter done, what came of the choices, and the epilogue. Each act starts with its
+/// name.
+pub fn recap(game: &crate::Game, lang: Lang) -> Vec<String> {
+    let story = &game.story;
+    let mut out = Vec::new();
+    if story.prologue != Prologue::Done {
+        return out;
+    }
+    if let Some(option) = story.choices[0] {
+        out.push(scene(Scene::Found, lang));
+        out.push(scene(Scene::Helped(option), lang));
+    }
+    for (c, ch) in (0u8..).zip(&crate::story::CHAPTERS) {
+        if c >= story.chapter {
+            break;
+        }
+        let said = match ch.need {
+            // Not asked in a game saved by an older version, further in the story.
+            crate::story::Need::Choice(k) => match story.choices[usize::from(k)] {
+                Some(option) => Line::Chosen(k, option),
+                None => continue,
+            },
+            _ => Line::Thanks(c),
+        };
+        out.push(line(Role::Story(ch.speaker), said, lang));
+    }
+    out.extend(game.epilogue().into_iter().map(|s| scene(s, lang)));
+    out
+}
+
+/// The name of a path, and of its ending.
+pub fn path(p: Path, lang: Lang) -> &'static str {
+    choice_label(crate::story::ENDING, p as u8, lang)
+}
+
+/// The three endings and what opens each, from the third act on (before, there is nothing
+/// to weigh yet): « Résonance partagée : ouverte. », « Libération : 1 choix sur 2 dans
+/// cette voie, ou 1 choix et 14 espèces amies sur 20. »
+pub fn paths(game: &crate::Game, lang: Lang) -> Vec<String> {
+    use crate::story::{ACTS, PATH_BADGES, PATH_CHOICES, PATH_HELPED, PATH_SPECIES};
+    let story = &game.story;
+    if story.done() || story.prologue != Prologue::Done || story.chapter < ACTS[2] {
+        return Vec::new();
+    }
+    let colon = if lang == Lang::Fr { "\u{a0}:" } else { ":" };
+    Path::ALL
+        .into_iter()
+        .map(|p| {
+            let name = path(p, lang);
+            if game.path_open(p) {
+                let open = pick(lang, ["voie ouverte.", "open.", "vía abierta."]);
+                return format!("✔ {name}{colon} {open}");
+            }
+            let n = story.leaning(p);
+            let (have, want, deed): (usize, usize, T3) = match p {
+                Path::Resonance => (
+                    game.helped.len(),
+                    PATH_HELPED,
+                    ["personnes aidées", "people helped", "personas ayudadas"],
+                ),
+                Path::Guardianship => (
+                    game.badges.len(),
+                    PATH_BADGES,
+                    ["badges d'arène", "arena badges", "insignias de arena"],
+                ),
+                Path::Release => (
+                    game.journal.befriended.len(),
+                    PATH_SPECIES,
+                    ["espèces amies", "friendly species", "especies amigas"],
+                ),
+            };
+            let deed = pick(lang, deed);
+            let have = have.min(want);
+            let rest = match lang {
+                Lang::Fr => format!("{n} choix sur {PATH_CHOICES} dans cette voie, ou 1 choix et {want} {deed} (tu en as {have})."),
+                Lang::En => format!("{n} of {PATH_CHOICES} choices this way, or 1 choice and {want} {deed} (you have {have})."),
+                Lang::Es => format!("{n} de {PATH_CHOICES} decisiones en esta vía, o 1 decisión y {want} {deed} (tienes {have})."),
+            };
+            format!("○ {name}{colon} {rest}")
+        })
         .collect()
+}
+
+/// Something that happens in the story, told.
+pub fn scene(s: Scene, lang: Lang) -> String {
+    let words = match s {
+        Scene::Wake => script::WAKE,
+        Scene::Found => script::FOUND,
+        Scene::Helped(option) => way(0, option).map_or(script::NONE, |w| w.chosen),
+        Scene::Sign => script::SIGN,
+        Scene::Weighed(choice, option) => way(choice, option).map_or(script::NONE, |w| w.weighed),
+        Scene::Companion(chapter) => script::COMPANION
+            .iter()
+            .find(|(c, _)| *c == chapter)
+            .map_or(script::NONE, |(_, t)| *t),
+        Scene::Ally(sp) => script::ALLIES
+            .iter()
+            .find(|(s, _)| *s == sp)
+            .map_or(script::NONE, |(_, t)| *t),
+        Scene::Village(v) => script::EPILOGUE_VILLAGES[usize::from(v).min(2)],
+        Scene::Rival(p) => script::EPILOGUE_RIVAL[p as usize],
+        Scene::Curator(p) => script::EPILOGUE_CURATOR[p as usize],
+        Scene::Archives => script::EPILOGUE_ARCHIVES,
+        Scene::Bonds { species, helped } => {
+            let people = match (lang, helped) {
+                (Lang::Fr, 0) => "et tant de gens attendent encore de te rencontrer".to_owned(),
+                (Lang::En, 0) => "and so many people are still waiting to meet you".to_owned(),
+                (Lang::Es, 0) => "y tanta gente espera aún conocerte".to_owned(),
+                (Lang::Fr, 1) => {
+                    "et quelqu'un, dans un village, n'a pas oublié ton aide".to_owned()
+                }
+                (Lang::En, 1) => {
+                    "and someone, in a village, has not forgotten your help".to_owned()
+                }
+                (Lang::Es, 1) => "y alguien, en un pueblo, no ha olvidado tu ayuda".to_owned(),
+                (Lang::Fr, n) => format!("et {n} personnes n'ont pas oublié ton aide"),
+                (Lang::En, n) => format!("and {n} people have not forgotten your help"),
+                (Lang::Es, n) => format!("y {n} personas no han olvidado tu ayuda"),
+            };
+            return match lang {
+                Lang::Fr => {
+                    format!("Espèces amies\u{a0}: {species}. Elles connaissent ton pas, {people}.")
+                }
+                Lang::En => {
+                    format!("Friendly species: {species}. They know your footsteps, {people}.")
+                }
+                Lang::Es => format!("Especies amigas: {species}. Conocen tus pasos, {people}."),
+            };
+        }
+    };
+    pick(lang, words).to_owned()
+}
+
+/// Whether Koruval does something as this chapter begins.
+pub(crate) fn companion_acts(chapter: u8) -> bool {
+    script::COMPANION.iter().any(|(c, _)| *c == chapter)
 }
 
 /// The words of the button that opens the story so far.
@@ -861,9 +746,9 @@ pub fn title(lang: Lang) -> &'static str {
     pick(
         lang,
         [
-            "Le réveil du Grand Koru",
-            "The waking of the Great Koru",
-            "El despertar del Gran Koru",
+            "Les Chroniques de l'Éveil",
+            "The Chronicles of the Awakening",
+            "Las Crónicas del Despertar",
         ],
     )
 }
@@ -881,16 +766,7 @@ mod tests {
             assert!(said.iter().all(|s| !s.trim().is_empty()));
         }
         // The people of the story say three things in turn, outside their chapter.
-        use crate::story::Speaker;
-        for sp in [
-            Speaker::Aroha,
-            Speaker::Tama,
-            Speaker::Lila,
-            Speaker::Rongo,
-            Speaker::Hine,
-            Speaker::Keeper,
-            Speaker::Kai,
-        ] {
+        for sp in Speaker::ALL {
             for lang in Lang::ALL {
                 let said: std::collections::HashSet<&str> =
                     (0..6).map(|n| chat(sp, n, lang)).collect();

@@ -321,13 +321,20 @@ impl Koru {
     fn happened(&mut self, events: Vec<Event>) {
         let t = now();
         let lang = self.lang;
+        let before = self.log.len();
         self.log.extend(
             events
                 .iter()
                 .map(|e| text::describe(e, lang))
                 .filter(|l| !l.is_empty()),
         );
-        let extra = self.log.len().saturating_sub(LOG);
+        // All of a scene stays, however long (the epilogue tells more than a few lines).
+        let told = if events.iter().any(|e| matches!(e, Event::Scene { .. })) {
+            self.log.len() - before
+        } else {
+            0
+        };
+        let extra = self.log.len().saturating_sub(LOG.max(told));
         self.log.drain(..extra);
         let effects = koru_view::stage::effects(&events);
         if self.game.settings.haptics && effects.iter().any(|e| e.haptic) {
@@ -397,7 +404,7 @@ impl Koru {
                 self.game.settings.hand = koru_core::settings::Hand::Left;
             } else if arg == "--new" {
                 self.trying = true;
-                self.game = Game::new(1);
+                self.game = Game::begin(1);
             }
         }
     }

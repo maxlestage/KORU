@@ -183,7 +183,7 @@ fn scene(game: &Game, fx: &str, n: u32, lang: GameLang, t: &crate::i18n::Texts) 
                 text::species(wild.species, wild.stage),
             ));
         }
-        // Against Kaï: no trust to win, his team instead.
+        // Against Maël: no trust to win, his team instead.
         let under = match text::rival_team(battle, lang) {
             Some(team) => format!(r#"<p class="gsmall grival">{team}</p>"#),
             None => format!(
@@ -269,6 +269,9 @@ fn primary(command: &Command) -> bool {
             | Command::Rest
             | Command::BackToBattle
             | Command::Shelter
+            | Command::TouchSign
+            | Command::Choose { .. }
+            | Command::Decide
     )
 }
 
@@ -322,13 +325,16 @@ pub fn play(props: &str) -> Node {
     let lang = Lang::parse(props).unwrap_or(Lang::Fr);
     let t = lang.texts();
     let gl = game_lang(lang);
-    let game = use_state(Game::new(2026));
-    let log = use_state(vec![text::describe(
-        &Event::QuestStarted {
-            quest: koru_core::quest::QuestId::FirstSteps,
-        },
-        gl,
-    )]);
+    let game = use_state(Game::begin(2026));
+    let wake = move || {
+        text::describe(
+            &Event::Scene {
+                scene: koru_core::story::Scene::Wake,
+            },
+            gl,
+        )
+    };
+    let log = use_state(vec![wake()]);
     let fx = use_state(("fx-none", 0u32));
     let confirm = use_state(false);
     // « Ta partie dans un fichier »: a game read from a file, waiting for a yes (its JSON),
@@ -422,13 +428,21 @@ pub fn play(props: &str) -> Node {
         }
         fx.update(|f| *f = (effect(&events), f.1 + 1));
         log.update(|l| {
+            let before = l.len();
             l.extend(
                 events
                     .iter()
                     .map(|e| text::describe(e, gl))
                     .filter(|line| !line.is_empty()),
             );
-            let extra = l.len().saturating_sub(LOG);
+            // All of a scene stays, however long (the epilogue tells more than five lines).
+            // And little else: a scene is a paragraph, and the buttons stay near.
+            let kept = if events.iter().any(|e| matches!(e, Event::Scene { .. })) {
+                (l.len() - before).max(2)
+            } else {
+                LOG
+            };
+            let extra = l.len().saturating_sub(kept);
             l.drain(..extra);
         });
         confirm.set(false);
@@ -803,27 +817,44 @@ pub fn play(props: &str) -> Node {
                 format!(
                     r#"<span class="gquest__icon" aria-hidden="true">📖</span><span><strong>{}</strong> <small class="gquest__chapter">{}</small><br>{}</span>"#,
                     koru_core::tales::title(gl),
-                    koru_core::tales::chapter_label(g.story.chapter, gl),
-                    koru_core::tales::goal(g.story.chapter, gl)
+                    koru_core::tales::chapter_label(&g.story, gl),
+                    koru_core::tales::goal(&g.story, gl)
                 )
             })
         }))
         // The story so far, to read again at one's own pace.
         .child(details().class("grecap").html_dyn(move || {
             game.with(|g| {
-                let lines = koru_core::tales::recap(g.story.chapter, gl);
-                let items: String = lines
-                    .iter()
-                    .map(|l| format!("<li>{}</li>", escape(l)))
-                    .collect();
+                let lines = koru_core::tales::recap(g, gl);
+                let list = |lines: &[String]| -> String {
+                    lines
+                        .iter()
+                        .map(|l| format!("<li>{}</li>", escape(l)))
+                        .collect()
+                };
+                let items = list(&lines);
+                // The endings, and what opens each: nothing is decided in secret.
+                let paths = koru_core::tales::paths(g, gl);
+                let paths = if paths.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        r#"<p class="grecap__paths"><strong>{}</strong></p><ul class="grecap__list">{}</ul>"#,
+                        text::ui("story_paths", gl),
+                        list(&paths)
+                    )
+                };
                 format!(
-                    r#"<summary>{} ({})</summary><ol class="grecap__list">{items}</ol>"#,
+                    r#"<summary>{} ({})</summary>{paths}<ol class="grecap__list">{items}</ol>"#,
                     koru_core::tales::recap_title(gl),
                     lines.len()
                 )
             })
         }))
-        .child(div().class("gquest").attr("aria-live", "polite").html_dyn(move || {
+        // Not during the prologue: one thing at a time.
+        .child(div().class("gquest").class_if("is-later", move || {
+            game.with(|g| g.story.prologue != koru_core::story::Prologue::Done)
+        }).attr("aria-live", "polite").html_dyn(move || {
             game.with(|g| match g.quests.active() {
                 Some(q) => format!(
                     r#"<span class="gquest__icon" aria-hidden="true">📜</span><span><strong>{}</strong><br>{}</span>"#,
@@ -1247,7 +1278,12 @@ pub fn play(props: &str) -> Node {
                 .map(|(i, ((command, label), spot))| {
                     // The first button, under the thumb and lit first, always stands out
                     // (as in the phone apps): the story's, when it leads, too.
-                    let class = if i == 0 || primary(&command) { "gbtn gbtn--main" } else { "gbtn" };
+                    // The answers of a choice of the story: one per line, the whole width.
+                    let class = match command {
+                        Command::Choose { .. } => "gbtn gbtn--main gbtn--wide",
+                        _ if i == 0 || primary(&command) => "gbtn gbtn--main",
+                        _ => "gbtn",
+                    };
                     // Only the light moves while scanning: the buttons stay the same ones,
                     // so a slow tap on one of them (pressed, then let go) still counts.
                     let here = move || lit(scan_count()) == Some(i);
@@ -1733,8 +1769,8 @@ pub fn play(props: &str) -> Node {
                                 if after_a_touch() {
                                     return;
                                 }
-                                game.set(Game::new(js_seed()));
-                                log.set(vec![t.play_new_game.to_owned()]);
+                                game.set(Game::begin(js_seed()));
+                                log.set(vec![t.play_new_game.to_owned(), wake()]);
                                 fx.update(|f| *f = ("fx-arrive", f.1 + 1));
                                 confirm.set(false);
                                 from_file.set(None);
@@ -1788,7 +1824,10 @@ fn haptic(events: &[Event]) -> u32 {
         matches!(
             e,
             Event::Moved {
-                side: koru_core::Side::Wild | koru_core::Side::Rival | koru_core::Side::Duel,
+                side: koru_core::Side::Wild
+                    | koru_core::Side::Foe(_)
+                    | koru_core::Side::Boss
+                    | koru_core::Side::Duel,
                 ..
             } | Event::Encounter { .. }
                 | Event::RivalSends { .. }

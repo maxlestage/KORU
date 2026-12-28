@@ -16,14 +16,14 @@ pub const FILE: &str = "koru-save.json";
 /// back: a new game never writes over it.
 pub fn open(path: &Path, seed: u64, stamp: &str) -> (Game, Option<PathBuf>) {
     let Ok(text) = fs::read_to_string(path) else {
-        return (Game::new(seed), None);
+        return (Game::begin(seed), None);
     };
     if text.trim().is_empty() {
-        return (Game::new(seed), None);
+        return (Game::begin(seed), None);
     }
     match Game::load(&text) {
         Ok(game) => (game, None),
-        Err(_) => (Game::new(seed), keep_aside(path, stamp)),
+        Err(_) => (Game::begin(seed), keep_aside(path, stamp)),
     }
 }
 

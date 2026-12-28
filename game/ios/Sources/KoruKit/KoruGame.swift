@@ -108,17 +108,19 @@ public struct KoruWild: Decodable, Equatable, Sendable {
     /// Its sign (♂, ♀, ⚥) and its word.
     public let sexSymbol: String?
     public let sexName: String?
-    /// Against Kaï: his team in words (« 2 sur 3 »…), instead of the trust to win; empty
+    /// Against Maël: his team in words (« 2 sur 3 »…), instead of the trust to win; empty
     /// otherwise.
     public let rivalTeam: String?
 }
 
-/// The story: its title with the chapter (« Le réveil du Grand Koru · Chapitre 1 / 11 »),
+/// The story: its title with the chapter (« Les Chroniques de l'Éveil · Acte I · Chapitre 1 / 21 »),
 /// what to do next, and what everyone said so far, to read again (`label("story_recap")`).
 public struct KoruStory: Decodable, Equatable, Sendable {
     public let title: String
     public let goal: String
     public let recap: [String]
+    /// The endings, and what opens each (empty before the third act).
+    public let paths: [String]?
 }
 
 public struct KoruAction: Decodable, Equatable, Sendable {
