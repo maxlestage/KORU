@@ -1,18 +1,22 @@
-//! The story of KORU, and the people of the world.
+//! The story of KORU, "The Chronicles of the Awakening", and the people of the world.
 //!
-//! The Great Koru, the old fern at the heart of the valley, is wilting: its fronds no
-//! longer unfurl and the creatures grow restless. Mamie Aroha, who keeps the camp, sends
-//! the player out to meet the people of the land — Tama the miller in the village of
-//! Brumeval, Lila the map-maker in her house on the hill, Captain Rongo in the town of
-//! Port-Koru, Hine the healer in the village of Pierrefeu and the Keeper in his hut above
-//! the summit — to learn how to wake it again. Seven chapters, each one asking for
-//! something the player does anyway (a friend, a place, a level, an evolution), each with
-//! a reward. Nothing can be missed or lost.
+//! The ground shakes, and the player finds Koruval wounded at the foot of the Great Koru,
+//! by an ancient symbol (the prologue, see [`Prologue`]). Its mark leads to the Weave,
+//! which ties the creatures, the water and the land together, and which people once lit
+//! with creatures: the Great Rupture. Five acts, twenty-one chapters ([`CHAPTERS`]), with
+//! Maël the rival, Séréna who studies the archives, Oran the old guide, and the Curator,
+//! who would hold the whole Weave alone so that nobody trembles again. Each chapter asks
+//! for something the player does anyway (a friend, a place, a level, an evolution), for a
+//! battle, or for a choice.
+//!
+//! The choices lean towards three paths ([`Path`]): what the player did along the way
+//! opens the endings, and the last choice picks among those open. Nothing can be missed
+//! or lost, and no answer is wrong. The words are in `script.rs` and [`crate::tales`].
 //!
 //! The world is lived in: a town, villages, and houses alone in the wild lands (more and
 //! more of them, found far away), each with its people. Everything here is fixed or
-//! derived from positions: the same world for every player, and nothing to save but the
-//! chapter reached.
+//! derived from positions: the same world for every player, and nothing to save but where
+//! the story is and what was chosen.
 
 use serde::{Deserialize, Serialize};
 
@@ -41,10 +45,10 @@ pub struct Settlement {
 
 /// The settlements of the story; houses alone in the wild lands come after them.
 pub const BRUMEVAL: u32 = 0;
-pub const LILA_HOUSE: u32 = 1;
+pub const SERENA_HOUSE: u32 = 1;
 pub const PORT_KORU: u32 = 2;
 pub const PIERREFEU: u32 = 3;
-pub const KEEPER_HUT: u32 = 4;
+pub const ORAN_HUT: u32 = 4;
 /// The first arena, just east of the valley.
 pub const FIRST_ARENA: u32 = 5;
 /// Settlements numbered from here on are houses alone in the wild lands.
@@ -58,7 +62,7 @@ const FIXED: [Settlement; 6] = [
         radius: 260,
     },
     Settlement {
-        index: LILA_HOUSE,
+        index: SERENA_HOUSE,
         kind: SettlementKind::House,
         at: [1300, 650],
         radius: 110,
@@ -76,7 +80,7 @@ const FIXED: [Settlement; 6] = [
         radius: 260,
     },
     Settlement {
-        index: KEEPER_HUT,
+        index: ORAN_HUT,
         kind: SettlementKind::House,
         at: [150, 1820],
         radius: 110,
@@ -432,29 +436,43 @@ pub enum Speaker {
     Aroha,
     /// Tama, the miller of Brumeval.
     Tama,
-    /// Lila, the map-maker, in her house on the hill.
-    Lila,
+    /// Séréna, who studies the Great Rupture, in her house on the hill.
+    Serena,
     /// Captain Rongo, at the port of Port-Koru.
     Rongo,
     /// Hine, the healer of Pierrefeu.
     Hine,
-    /// The Keeper, in his hut above the summit.
-    Keeper,
-    /// Kaï, Mamie Aroha's grandson: the rival, who wants to wake the Great Koru first.
-    Kai,
+    /// Oran, the old guide, in his hut on the road to the summit.
+    Oran,
+    /// Maël, Mamie Aroha's grandson: the rival, who would rather act than wait.
+    Mael,
+    /// The Curator, who wants to hold the whole Weave so that it never breaks again.
+    Curator,
 }
 
 impl Speaker {
+    pub const ALL: [Speaker; 8] = [
+        Speaker::Aroha,
+        Speaker::Tama,
+        Speaker::Serena,
+        Speaker::Rongo,
+        Speaker::Hine,
+        Speaker::Oran,
+        Speaker::Mael,
+        Speaker::Curator,
+    ];
+
     /// Which of the 250 characters each one looks like.
     pub fn person(self) -> u16 {
         match self {
             Speaker::Aroha => 34,
             Speaker::Tama => 17,
-            Speaker::Lila => 52,
+            Speaker::Serena => 52,
             Speaker::Rongo => 3,
             Speaker::Hine => 88,
-            Speaker::Keeper => 129,
-            Speaker::Kai => 121,
+            Speaker::Oran => 129,
+            Speaker::Mael => 121,
+            Speaker::Curator => 55,
         }
     }
 }
@@ -485,10 +503,10 @@ pub struct Npc {
 fn speaker_of(index: u32) -> Option<Speaker> {
     match index {
         BRUMEVAL => Some(Speaker::Tama),
-        LILA_HOUSE => Some(Speaker::Lila),
+        SERENA_HOUSE => Some(Speaker::Serena),
         PORT_KORU => Some(Speaker::Rongo),
         PIERREFEU => Some(Speaker::Hine),
-        KEEPER_HUT => Some(Speaker::Keeper),
+        ORAN_HUT => Some(Speaker::Oran),
         _ => None,
     }
 }
@@ -729,14 +747,26 @@ pub fn npcs_near(p: Point, range: i32) -> Vec<Npc> {
     out
 }
 
-/// The people within `range` of `p` at this point of the story, Kaï included, nearest first.
-pub fn people_near(p: Point, range: i32, chapter: u8) -> Vec<Npc> {
-    let mut out = npcs_near(p, range);
-    if let Some(kai) = rival(chapter).filter(|k| world::distance(k.at, p) <= range) {
-        out.push(kai);
-        out.sort_by_key(|n| world::distance(n.at, p));
-    }
-    out
+/// The people within `range` of `p` at this point of the story, nearest first: those of
+/// the story who are out ([`Story::cast`]) stand where it has them, not at home.
+pub fn people_near(p: Point, range: i32, story: &Story) -> Vec<Npc> {
+    let cast = story.cast();
+    let out = |n: &Npc| match n.role {
+        // Mamie Aroha comes running at the end of the prologue.
+        Role::Story(Speaker::Aroha) => story.prologue != Prologue::Done,
+        role => cast
+            .iter()
+            .any(|c| c.role == role && matches!(role, Role::Story(_))),
+    };
+    let mut near = npcs_near(p, range);
+    near.retain(|n| !out(n));
+    near.extend(
+        cast.iter()
+            .filter(|n| world::distance(n.at, p) <= range)
+            .copied(),
+    );
+    near.sort_by_key(|n| world::distance(n.at, p));
+    near
 }
 
 /// What a chapter asks before its speaker can help.
@@ -750,10 +780,14 @@ pub enum Need {
     LeadLevel(u8),
     /// This many species befriended.
     Species(usize),
-    /// A creature of the team has evolved.
-    Evolved,
-    /// Beat the rival in battle (his `n`-th team).
+    /// Koruval has evolved.
+    Companion,
+    /// Beat the rival, or the Curator, in battle (the `n`-th team of [`rival_team`]).
     Rival(u8),
+    /// Calm a creature torn by the Weave (the `n`-th of [`boss_forms`]).
+    Boss(u8),
+    /// Answer a question (the `n`-th choice, see [`Story::choices`]).
+    Choice(u8),
 }
 
 pub struct Chapter {
@@ -765,69 +799,166 @@ pub struct Chapter {
 /// Where the Great Koru grows: by the camp, ahead on the right of the path to the meadow.
 pub const GREAT_KORU: Point = [50, 100];
 
+/// Where Koruval lies wounded at the start: at the foot of the Great Koru.
+pub const WOUNDED: Point = [24, 82];
+/// Where the player stops to help: beside it, so that it stays in sight.
+pub const BESIDE: Point = [5, 68];
+
+/// How near Koruval the player has to come (decimetres).
+pub const WOUNDED_REACH: i32 = 45;
+
+const fn chapter(speaker: Speaker, need: Need, reward: &'static [(ItemId, u16)]) -> Chapter {
+    Chapter {
+        speaker,
+        need,
+        reward,
+    }
+}
+
 /// The chapters, in order.
-pub const CHAPTERS: [Chapter; 11] = [
-    Chapter {
-        speaker: Speaker::Aroha,
-        need: Need::Nothing,
-        reward: &[(ItemId::Tea, 2)],
-    },
-    Chapter {
-        speaker: Speaker::Kai,
-        need: Need::Rival(0),
-        reward: &[(ItemId::SweetBerry, 2)],
-    },
-    Chapter {
-        speaker: Speaker::Tama,
-        need: Need::WaterFriend,
-        reward: &[(ItemId::SweetBerry, 3)],
-    },
-    Chapter {
-        speaker: Speaker::Lila,
-        need: Need::Visited(PlaceId::Lake),
-        reward: &[(ItemId::AwakeningSeed, 1)],
-    },
-    Chapter {
-        speaker: Speaker::Kai,
-        need: Need::Rival(1),
-        reward: &[(ItemId::Tea, 2)],
-    },
-    Chapter {
-        speaker: Speaker::Rongo,
-        need: Need::LeadLevel(12),
-        reward: &[(ItemId::GreatTea, 1)],
-    },
-    Chapter {
-        speaker: Speaker::Hine,
-        need: Need::Species(8),
-        reward: &[(ItemId::SpicyBerry, 3)],
-    },
-    Chapter {
-        speaker: Speaker::Kai,
-        need: Need::Rival(2),
-        reward: &[(ItemId::AwakeningSeed, 1)],
-    },
-    Chapter {
-        speaker: Speaker::Keeper,
-        need: Need::Evolved,
-        reward: &[(ItemId::AwakeningSeed, 2)],
-    },
-    Chapter {
-        speaker: Speaker::Kai,
-        need: Need::Rival(3),
-        reward: &[(ItemId::GreatTea, 2)],
-    },
-    Chapter {
-        speaker: Speaker::Aroha,
-        need: Need::Nothing,
-        reward: &[(ItemId::GreatTea, 2), (ItemId::AwakeningSeed, 2)],
-    },
+pub const CHAPTERS: [Chapter; 21] = {
+    use ItemId::*;
+    use Speaker::*;
+    [
+        // Act I, the Awakening.
+        chapter(Aroha, Need::Nothing, &[(Tea, 2)]),
+        chapter(Mael, Need::Rival(0), &[(SweetBerry, 2)]),
+        chapter(Tama, Need::WaterFriend, &[(SweetBerry, 3)]),
+        chapter(Serena, Need::Visited(PlaceId::Lake), &[(AwakeningSeed, 1)]),
+        chapter(Serena, Need::Boss(0), &[(Tea, 2)]),
+        // Act II, the Broken Lands.
+        chapter(Mael, Need::Rival(1), &[(Tea, 2)]),
+        chapter(Rongo, Need::LeadLevel(12), &[(GreatTea, 1)]),
+        chapter(Hine, Need::Species(8), &[(SpicyBerry, 3)]),
+        chapter(Hine, Need::Choice(1), &[(Tea, 2)]),
+        chapter(Mael, Need::Rival(2), &[(AwakeningSeed, 1)]),
+        // Act III, the Buried Truth.
+        chapter(Oran, Need::Companion, &[(AwakeningSeed, 2)]),
+        chapter(Serena, Need::Boss(1), &[(GreatTea, 1)]),
+        chapter(Curator, Need::Choice(2), &[(GreatTea, 1)]),
+        // Act IV, the Last Balance.
+        chapter(Mael, Need::Rival(3), &[(GreatTea, 2)]),
+        chapter(Aroha, Need::Choice(VILLAGE), &[(Tea, 3)]),
+        chapter(Mael, Need::Boss(2), &[(GreatTea, 1)]),
+        chapter(Serena, Need::Choice(4), &[(AwakeningSeed, 1)]),
+        chapter(Oran, Need::Nothing, &[(GreatTea, 1)]),
+        // Act V, the Awakening of the Weave.
+        chapter(Curator, Need::Rival(4), &[(GreatTea, 2)]),
+        chapter(Mael, Need::Boss(3), &[(GreatTea, 2)]),
+        chapter(
+            Aroha,
+            Need::Choice(ENDING),
+            &[(GreatTea, 2), (AwakeningSeed, 2)],
+        ),
+    ]
+};
+
+/// The first chapter of each act.
+pub const ACTS: [u8; 5] = [0, 5, 10, 13, 17];
+
+/// The act a chapter is in, from 0.
+pub fn act(chapter: u8) -> usize {
+    ACTS.iter()
+        .rposition(|first| chapter >= *first)
+        .unwrap_or(0)
+}
+
+/// How many choices the story has: how Koruval is helped, the herd, the archives, the
+/// village helped first, the beacon, and what the Weave becomes.
+pub const CHOICES: usize = 6;
+/// The choice of the village to help first (it leans towards no path).
+pub const VILLAGE: u8 = 3;
+/// The last choice.
+pub const ENDING: u8 = 5;
+
+/// The villages of the choice [`VILLAGE`], and who speaks for each.
+pub const VILLAGES: [(u32, Speaker); 3] = [
+    (BRUMEVAL, Speaker::Tama),
+    (PORT_KORU, Speaker::Rongo),
+    (PIERREFEU, Speaker::Hine),
 ];
 
-/// The chapters of the first version of the story, and where each one is now.
+/// The three paths the choices lean towards, and the endings they lead to: the first,
+/// second and third answer of every choice (but [`VILLAGE`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Path {
+    /// The Weave restored, carried by all and held by no one.
+    Resonance,
+    /// A light control remains, to prevent disasters, at a price.
+    Guardianship,
+    /// The Weave given back to its own cycles.
+    Release,
+}
+
+impl Path {
+    pub const ALL: [Path; 3] = [Path::Resonance, Path::Guardianship, Path::Release];
+
+    pub fn of(option: u8) -> Option<Path> {
+        Path::ALL.get(usize::from(option)).copied()
+    }
+}
+
+/// How many choices towards a path open its ending.
+pub const PATH_CHOICES: u8 = 2;
+/// Or a single one, with a deed: this many people helped (resonance)...
+pub const PATH_HELPED: usize = 3;
+/// ... badges won (guardianship)...
+pub const PATH_BADGES: usize = 2;
+/// ... or friendly species (release).
+pub const PATH_SPECIES: usize = 20;
+
+/// The prologue, played before Mamie Aroha's first words.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Prologue {
+    /// A glow at the foot of the Great Koru: go and see.
+    Glow,
+    /// Koruval is wounded: how to help it (the first choice).
+    Care,
+    /// Koruval stands: touch the symbol.
+    Sign,
+    /// Over (and for every game saved before it existed).
+    #[default]
+    Done,
+}
+
+/// The chapters of the first version of the story, and where each one was in the second.
 const OLD_CHAPTERS: [u8; 8] = [0, 2, 3, 5, 6, 8, 10, 11];
 
-/// Kaï's teams, one per battle: species and level, stronger every time.
+/// The chapters of the second version (Kaï and the waking of the Great Koru), and where
+/// each one is now. A story that was over goes on at the ruins of the summit: what was
+/// told until then is known, what follows is new.
+const SECOND_CHAPTERS: [u8; 12] = [0, 1, 2, 3, 4, 6, 7, 8, 10, 11, 11, 11];
+
+/// The creature a boss is, form after form: it changes shape in the middle of the battle.
+/// `village` is the one helped first (the third boss is the beast of its beacon).
+pub fn boss_forms(n: u8, village: u8) -> Vec<crate::Creature> {
+    use crate::data::SpeciesId;
+    let (species, level, stages): (SpeciesId, u8, &[u8]) = match n {
+        0 => (SpeciesId::LITHOR, 8, &[0, 1]),
+        1 => (SpeciesId::ARKHEON, 18, &[0, 1]),
+        2 => (
+            [SpeciesId::ONDRAKE, SpeciesId::FULGURE, SpeciesId::GLACERON]
+                [usize::from(village).min(2)],
+            23,
+            &[1, 2],
+        ),
+        _ => (SpeciesId::RUPTEOR, 25, &[0, 1, 2]),
+    };
+    stages
+        .iter()
+        .zip(0u16..)
+        .map(|(stage, i)| {
+            let mut c = crate::Creature::new(species, u16::from(level) + i);
+            c.stage = *stage;
+            c.sex = Some(crate::creature::Sex::of(species, 0.37));
+            c.restore();
+            c
+        })
+        .collect()
+}
+
+/// Maël's teams, one per battle: species and level, stronger every time; then the
+/// Curator's (the fifth), ancient creatures he holds by the Weave.
 ///
 /// The first time, he picks a creature that `lead` (the element of the player's creature
 /// in front) is strong against: a first battle is to be won.
@@ -874,18 +1005,25 @@ pub fn rival_team(n: u8, lead: crate::data::Element) -> Vec<crate::Creature> {
                 16,
             ),
         ],
-        _ => vec![
+        3 => vec![
             (pick(Element::Air, None, Rarity::Rare, 0), 21),
             (pick(Element::Fairy, None, Rarity::Rare, 0), 22),
             (SpeciesId::CENDRIL, 23),
+        ],
+        _ => vec![
+            (pick(Element::Stone, None, Rarity::Rare, 0), 25),
+            (pick(Element::Light, None, Rarity::Rare, 0), 26),
+            (pick(Element::Ice, None, Rarity::Rare, 0), 27),
         ],
     };
     list.into_iter()
         .map(|(s, level)| {
             let mut c = crate::Creature::new(s, u16::from(level));
-            // Cendril has grown with him.
+            // Cendril has grown with him; the Curator's are in their last forms.
             if s == SpeciesId::CENDRIL && level >= 9 {
                 c.stage = if level >= 16 { 2 } else { 1 };
+            } else if n >= 4 {
+                c.stage = if level >= 27 { 2 } else { 1 };
             }
             c.sex = Some(crate::creature::Sex::of(s, 0.37));
             c
@@ -893,7 +1031,7 @@ pub fn rival_team(n: u8, lead: crate::data::Element) -> Vec<crate::Creature> {
         .collect()
 }
 
-/// Kaï's team for a rematch once the story is over: his last team, at the level of the
+/// Maël's team for a rematch once the story is over: his last team, at the level of the
 /// player's creature in front (one below, the same, one above).
 pub fn rematch_team(level: u16, lead: crate::data::Element) -> Vec<crate::Creature> {
     rival_team(3, lead)
@@ -911,50 +1049,71 @@ pub fn rematch_team(level: u16, lead: crate::data::Element) -> Vec<crate::Creatu
         .collect()
 }
 
-/// Where Kaï waits for the player in a chapter of his: on the way to what comes next.
-pub fn rival_at(chapter: u8) -> Point {
+/// Where Maël waits for the player: in his chapters, on the way to what comes next (at the
+/// village chosen, in the fifteenth); by his grandmother otherwise.
+pub fn rival_at(chapter: u8, village: u8) -> Point {
     let near = |p: Point, dx: i32, dz: i32| [p[0] + dx, p[1] + dz];
+    let home = |index: u32| settlement(index).map_or([0, 0], |s| s.at);
     match chapter {
         1 => near(world::region(PlaceId::Meadow).center, -60, -40),
-        4 => near(settlement(LILA_HOUSE).map_or([0, 0], |s| s.at), -180, -60),
-        7 => near(settlement(PIERREFEU).map_or([0, 0], |s| s.at), -200, -400),
-        9 => near(settlement(KEEPER_HUT).map_or([0, 0], |s| s.at), -120, -140),
+        5 => near(home(SERENA_HOUSE), -180, -60),
+        9 => near(home(PIERREFEU), -200, -400),
+        13 => near(home(ORAN_HUT), -120, -140),
+        15 => {
+            // On the side of the valley, just outside the village.
+            let index = VILLAGES[usize::from(village).min(2)].0;
+            let radius = settlement(index).map_or(0, |s| s.radius);
+            let at = home(index);
+            let d = world::distance(at, [0, 0]).max(1);
+            near(at, -at[0] * (radius + 60) / d, -at[1] * (radius + 60) / d)
+        }
+        19 => near(GREAT_KORU, 30, 60),
         _ => near(aroha().at, 60, 0),
     }
 }
 
-/// Kaï, where the story has him: at his place in his chapters, by his grandmother at the
-/// end, nowhere in between.
-pub fn rival(chapter: u8) -> Option<Npc> {
-    let here = match CHAPTERS.get(usize::from(chapter)) {
-        Some(c) if c.speaker == Speaker::Kai => true,
-        None => true,
-        Some(_) => usize::from(chapter) == CHAPTERS.len() - 1,
-    };
-    here.then(|| Npc {
-        id: 1_000_000_000,
-        at: rival_at(chapter),
-        person: Speaker::Kai.person(),
-        role: Role::Story(Speaker::Kai),
-        home: None,
-    })
+/// The number of someone of the story who stands out in the world (those at home have the
+/// number of their house).
+fn cast_id(sp: Speaker) -> u32 {
+    match sp {
+        Speaker::Mael => 1_000_000_000,
+        other => 1_000_000_001 + other as u32,
+    }
 }
 
-/// Where the player is in the story.
+/// Where the player is in the story, and what they chose.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Story {
     /// The chapter to play (all done at [`CHAPTERS`]`.len()`).
     pub chapter: u8,
-    /// Which version of the story the chapter counts in (saves of the first one are
+    /// Which version of the story the chapter counts in (saves of the older ones are
     /// brought to this one).
     #[serde(default = "first_version")]
     pub version: u8,
     /// How many times the player has chatted with people: what they say changes.
     pub chats: u32,
+    /// The prologue (over in the games saved before it existed).
+    #[serde(default)]
+    pub prologue: Prologue,
+    /// The answer to each choice (0 to 2), once given.
+    #[serde(default)]
+    pub choices: [Option<u8>; CHOICES],
+    /// The question asked right now, if any: only its answers are offered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choosing: Option<Choosing>,
+}
+
+/// A question waiting for its answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Choosing {
+    /// Which choice.
+    pub choice: u8,
+    /// The answer weighed: said, then confirmed or thought over.
+    pub weighed: Option<u8>,
 }
 
 /// The version of the story saves of this game count chapters in.
-pub const STORY_VERSION: u8 = 2;
+pub const STORY_VERSION: u8 = 3;
 
 fn first_version() -> u8 {
     1
@@ -966,6 +1125,9 @@ impl Default for Story {
             chapter: 0,
             version: STORY_VERSION,
             chats: 0,
+            prologue: Prologue::Done,
+            choices: [None; CHOICES],
+            choosing: None,
         }
     }
 }
@@ -982,12 +1144,116 @@ impl Story {
 
     /// A story saved by an older version, brought to this one.
     pub fn upgraded(mut self) -> Story {
-        if self.version < STORY_VERSION {
-            self.chapter = OLD_CHAPTERS[usize::from(self.chapter).min(OLD_CHAPTERS.len() - 1)];
-            self.version = STORY_VERSION;
+        let at = |list: &[u8], chapter: u8| list[usize::from(chapter).min(list.len() - 1)];
+        if self.version < 2 {
+            self.chapter = at(&OLD_CHAPTERS, self.chapter);
         }
+        if self.version < 3 {
+            self.chapter = at(&SECOND_CHAPTERS, self.chapter);
+        }
+        self.version = self.version.max(STORY_VERSION);
         self
     }
+
+    /// The village helped first (the first one until it is chosen).
+    pub fn village(&self) -> u8 {
+        self.choices[usize::from(VILLAGE)].unwrap_or(0)
+    }
+
+    /// The ending chosen, once the story is over.
+    pub fn ending(&self) -> Option<Path> {
+        Path::of(self.choices[usize::from(ENDING)]?)
+    }
+
+    /// How many choices along the way leaned towards a path.
+    pub fn leaning(&self, path: Path) -> u8 {
+        (0u8..)
+            .zip(&self.choices)
+            .filter(|(i, c)| *i != VILLAGE && *i != ENDING && c.and_then(Path::of) == Some(path))
+            .count() as u8
+    }
+
+    /// Where the speaker of the chapter stands when not at home.
+    fn out(&self) -> Option<(Speaker, Point)> {
+        let near = |p: Point, dx: i32, dz: i32| [p[0] + dx, p[1] + dz];
+        let sp = self.current()?.speaker;
+        Some((
+            sp,
+            match self.chapter {
+                4 => near(world::region(PlaceId::Cave).center, 30, -110),
+                11 => near(world::region(PlaceId::Summit).center, -40, -50),
+                12 => near(world::region(PlaceId::Cliffs).center, -50, -40),
+                17 => near(GREAT_KORU, -45, 45),
+                18 => near(GREAT_KORU, 5, 60),
+                _ if sp == Speaker::Mael => rival_at(self.chapter, self.village()),
+                _ => return None,
+            },
+        ))
+    }
+
+    /// The people of the story who are out in the world now, not at home: whoever the
+    /// chapter is about, Maël at the camp once he is back on the player's side, and the
+    /// Curator by the Great Koru in the end.
+    pub fn cast(&self) -> Vec<Npc> {
+        if self.prologue != Prologue::Done {
+            return Vec::new();
+        }
+        let mut cast: Vec<(Speaker, Point)> = self.out().into_iter().collect();
+        let waits = matches!(self.chapter, 14 | 17 | 18 | 20..);
+        if waits {
+            cast.push((Speaker::Mael, rival_at(self.chapter, 0)));
+        }
+        if self.done() {
+            cast.push((Speaker::Curator, [GREAT_KORU[0], GREAT_KORU[1] + 60]));
+        }
+        cast.into_iter()
+            .map(|(sp, at)| Npc {
+                id: cast_id(sp),
+                at,
+                person: sp.person(),
+                role: Role::Story(sp),
+                home: None,
+            })
+            .collect()
+    }
+
+    /// Where someone of the story is now.
+    pub fn whereabouts(&self, sp: Speaker) -> Point {
+        self.cast()
+            .into_iter()
+            .find(|n| n.role == Role::Story(sp))
+            .map_or_else(|| speaker_at(sp), |n| n.at)
+    }
+}
+
+/// Something that happens in the story, told (not said by anyone).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scene {
+    /// The prologue: the ground shakes.
+    Wake,
+    /// Koruval, wounded.
+    Found,
+    /// Koruval helped, one way or another.
+    Helped(u8),
+    /// The symbol lights up.
+    Sign,
+    /// The answer weighed: what it would mean.
+    Weighed(u8, u8),
+    /// What Koruval does as a chapter begins.
+    Companion(u8),
+    /// Someone comes to help.
+    Ally(Speaker),
+    /// The epilogue: the village helped first,
+    Village(u8),
+    /// Maël, by the ending,
+    Rival(Path),
+    /// the Curator, by the ending,
+    Curator(Path),
+    /// the archives, true at last,
+    Archives,
+    /// and the bonds made along the way.
+    Bonds { species: u16, helped: u16 },
 }
 
 /// What someone says.
@@ -1001,9 +1267,13 @@ pub enum Line {
     Chat(Speaker, u8),
     /// Someone who lives there: one of their sayings.
     Villager(u8),
-    /// Kaï, once the story is over, asking for a friendly rematch.
+    /// A choice made: the speaker of its chapter, and what comes of it.
+    Chosen(u8, u8),
+    /// A person of the story once it is over, by its ending.
+    After(Speaker, Path),
+    /// Maël, once the story is over, asking for a friendly rematch.
     RematchAsk,
-    /// Kaï, beaten again.
+    /// Maël, beaten again.
     RematchWon,
     /// A merchant: what they sell and buy.
     Shop,
@@ -1038,104 +1308,211 @@ pub enum Line {
     ArenaChampionWon,
 }
 
-/// Where someone of the story waits for the player.
+/// Where someone of the story lives (Maël and the Curator, always out, by the camp; see
+/// [`Story::whereabouts`]).
 pub fn speaker_at(sp: Speaker) -> Point {
-    if sp == Speaker::Aroha {
-        return aroha().at;
+    match sp {
+        Speaker::Aroha => aroha().at,
+        Speaker::Mael | Speaker::Curator => rival_at(0, 0),
+        _ => FIXED
+            .iter()
+            .flat_map(residents)
+            .find(|n| n.role == Role::Story(sp))
+            .map_or([0, 0], |n| n.at),
     }
-    if sp == Speaker::Kai {
-        return rival_at(1);
-    }
-    FIXED
-        .iter()
-        .flat_map(residents)
-        .find(|n| n.role == Role::Story(sp))
-        .map_or([0, 0], |n| n.at)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A story at this chapter.
+    fn at(chapter: u8) -> Story {
+        Story {
+            chapter,
+            ..Story::default()
+        }
+    }
+
     #[test]
-    fn kai_the_rival_fights_four_times_and_grows_stronger() {
-        let teams: Vec<Vec<crate::Creature>> = (0..4)
+    fn mael_the_rival_fights_four_times_and_grows_stronger() {
+        let teams: Vec<Vec<crate::Creature>> = (0..5)
             .map(|n| rival_team(n, crate::data::Element::Plant))
             .collect();
         assert_eq!(
             crate::data::effectiveness(Some(crate::data::Element::Plant), teams[0][0].element()),
             crate::data::Effect::Strong
         );
-        assert_eq!(teams.iter().map(Vec::len).collect::<Vec<_>>(), [1, 2, 3, 3]);
+        // (The fifth is the Curator's.)
+        assert_eq!(
+            teams.iter().map(Vec::len).collect::<Vec<_>>(),
+            [1, 2, 3, 3, 3]
+        );
         let best = |t: &Vec<crate::Creature>| t.iter().map(|c| c.level).max().unwrap();
         assert!(teams.windows(2).all(|w| best(&w[0]) < best(&w[1])));
-        let chapters: Vec<u8> = (0..CHAPTERS.len() as u8)
-            .filter(|&c| CHAPTERS[usize::from(c)].speaker == Speaker::Kai)
-            .collect();
-        assert_eq!(chapters, [1, 4, 7, 9]);
-        for (n, &c) in chapters.iter().enumerate() {
-            assert_eq!(CHAPTERS[usize::from(c)].need, Need::Rival(n as u8));
-            let at = rival_at(c);
-            assert!(
-                !world::deep_water(at),
-                "Kaï stands on dry land in chapter {c}"
-            );
-            assert!(rival(c).is_some());
-            for lang in [
-                crate::text::Lang::Fr,
-                crate::text::Lang::En,
-                crate::text::Lang::Es,
-            ] {
-                let ask = crate::tales::line(Role::Story(Speaker::Kai), Line::Ask(c), lang);
-                assert!(ask.contains("Kaï") && !ask.ends_with("…»") && ask.len() > 30);
+        let of = |sp: Speaker| -> Vec<Need> {
+            CHAPTERS
+                .iter()
+                .filter(|c| c.speaker == sp && matches!(c.need, Need::Rival(_)))
+                .map(|c| c.need)
+                .collect()
+        };
+        assert_eq!(of(Speaker::Mael), [0, 1, 2, 3].map(Need::Rival));
+        assert_eq!(of(Speaker::Curator), [Need::Rival(4)]);
+        // The creatures to calm change form in the middle of the battle, stronger each time.
+        for n in 0..4 {
+            let forms = boss_forms(n, 1);
+            assert!(forms.len() >= 2);
+            assert!(forms.windows(2).all(|w| {
+                w[0].species == w[1].species && w[0].stage < w[1].stage && w[0].level < w[1].level
+            }));
+        }
+        // Each village has its own beast.
+        let beasts: std::collections::BTreeSet<_> =
+            (0..3).map(|v| boss_forms(2, v)[0].species).collect();
+        assert_eq!(beasts.len(), 3);
+    }
+
+    #[test]
+    fn everyone_stands_on_dry_land_once_and_where_the_story_has_them() {
+        for chapter in 0..=CHAPTERS.len() as u8 {
+            for village in 0..3 {
+                let mut story = at(chapter);
+                story.choices[usize::from(VILLAGE)] = Some(village);
+                let cast = story.cast();
+                for (i, n) in cast.iter().enumerate() {
+                    assert!(!world::deep_water(n.at), "{chapter}: {n:?}");
+                    // Not on top of each other.
+                    assert!(
+                        cast[i + 1..]
+                            .iter()
+                            .all(|o| world::distance(o.at, n.at) >= 20 && o.id != n.id),
+                        "{chapter}: {cast:?}"
+                    );
+                }
+                // The one the chapter is about is there, once.
+                if let Some(ch) = story.current() {
+                    let p = story.whereabouts(ch.speaker);
+                    let there = people_near(p, 200, &story)
+                        .iter()
+                        .filter(|n| n.role == Role::Story(ch.speaker))
+                        .count();
+                    assert_eq!(there, 1, "chapter {chapter}");
+                    // Away from home, nobody is at home.
+                    let home = speaker_at(ch.speaker);
+                    if world::distance(home, p) > 400 {
+                        assert!(
+                            people_near(home, 200, &story)
+                                .iter()
+                                .all(|n| n.role != Role::Story(ch.speaker)),
+                            "chapter {chapter}"
+                        );
+                    }
+                }
             }
         }
-        // Away between his chapters, by his grandmother at the end.
-        assert!(rival(2).is_none() && rival(0).is_none());
-        assert!(rival(10).is_some() && rival(11).is_some());
+        // Nobody at the camp during the prologue.
+        let story = Story {
+            prologue: Prologue::Glow,
+            ..Story::default()
+        };
+        assert!(people_near([0, 0], 300, &story).is_empty());
+    }
+
+    #[test]
+    fn the_whole_script_is_written_in_every_language() {
+        use crate::tales::{choice_label, goal, line, scene};
+        use crate::text::Lang;
+        let good = |s: &str, lang: Lang| {
+            assert!(
+                s.chars().count() > 12 && !s.contains('…') || s.len() > 30,
+                "{s}"
+            );
+            assert!(s.chars().count() < 460, "too long to follow: {s}");
+            // In French, a space that does not break before « : ; ! ? ».
+            if lang == Lang::Fr {
+                for c in [" :", " ;", " !", " ?", "« ", " »"] {
+                    assert!(!s.contains(c), "{s}");
+                }
+            }
+        };
+        for lang in Lang::ALL {
+            for (c, ch) in (0u8..).zip(&CHAPTERS) {
+                let role = Role::Story(ch.speaker);
+                good(goal(&at(c), lang), lang);
+                if ch.need != Need::Nothing {
+                    good(&line(role, Line::Ask(c), lang), lang);
+                }
+                match ch.need {
+                    Need::Choice(k) => {
+                        for option in 0..3 {
+                            good(&line(role, Line::Chosen(k, option), lang), lang);
+                        }
+                    }
+                    _ => good(&line(role, Line::Thanks(c), lang), lang),
+                }
+            }
+            for k in 0..CHOICES as u8 {
+                for option in 0..3 {
+                    // Short enough for a button, one thumb, large text.
+                    let label = choice_label(k, option, lang);
+                    assert!((5..=32).contains(&label.chars().count()), "{label}");
+                    good(&scene(Scene::Weighed(k, option), lang), lang);
+                }
+            }
+            for sp in [Speaker::Tama, Speaker::Rongo, Speaker::Hine] {
+                good(&scene(Scene::Ally(sp), lang), lang);
+            }
+            for p in Path::ALL {
+                good(&scene(Scene::Rival(p), lang), lang);
+                good(&scene(Scene::Curator(p), lang), lang);
+            }
+            for helped in 0..3 {
+                good(&scene(Scene::Bonds { species: 9, helped }, lang), lang);
+            }
+        }
     }
 
     #[test]
     fn the_story_so_far_can_be_read_again() {
         use crate::tales::{chapter_label, recap};
         use crate::text::Lang;
-        assert!(recap(0, Lang::Fr).is_empty());
-        assert_eq!(chapter_label(0, Lang::Fr), "Chapitre 1 / 11");
-        assert_eq!(chapter_label(2, Lang::Es), "Capítulo 3 / 11");
-        assert_eq!(chapter_label(11, Lang::En), "Epilogue");
-        let all = recap(11, Lang::En);
-        assert_eq!(all.len(), CHAPTERS.len());
-        assert!(all[0].starts_with("Grandma Aroha") && all[1].starts_with("Kaï"));
-        assert!(all.iter().all(|l| l.len() > 60));
+        assert_eq!(chapter_label(&at(0), Lang::Fr), "Acte I · Chapitre 1 / 21");
+        assert_eq!(chapter_label(&at(5), Lang::Es), "Acto II · Capítulo 6 / 21");
+        assert_eq!(chapter_label(&at(20), Lang::En), "Act V · Chapter 21 / 21");
+        assert_eq!(chapter_label(&at(21), Lang::En), "Epilogue");
+        let mut game = crate::Game::new(1);
+        assert!(recap(&game, Lang::Fr).is_empty());
+        game.story = at(21);
+        // A game that skipped the choices tells what it knows.
+        assert_eq!(recap(&game, Lang::En).len(), CHAPTERS.len() - 5);
+        game.story.choices = [Some(1); CHOICES];
+        let all = recap(&game, Lang::En);
+        assert_eq!(all.len(), 2 + CHAPTERS.len() + game.epilogue().len());
+        assert!(all[2].starts_with("Grandma Aroha") && all[3].starts_with("Maël"));
+        assert!(all.iter().all(|l| l.len() > 50));
     }
 
     #[test]
-    fn a_story_saved_before_kai_goes_on_where_it_was() {
-        let old = |chapter: u8| -> Story {
-            serde_json::from_str(&format!("{{\"chapter\":{chapter},\"chats\":3}}")).unwrap()
+    fn a_story_saved_by_an_older_version_goes_on_where_it_was() {
+        let old = |chapter: u8, version: &str| -> Story {
+            let s: Story =
+                serde_json::from_str(&format!("{{\"chapter\":{chapter},\"chats\":3{version}}}"))
+                    .unwrap();
+            s.upgraded()
         };
-        // Tama, Lila, Rongo, Hine, the Keeper, Mamie Aroha's finale, the end.
-        let now: Vec<u8> = (0..8).map(|c| old(c).upgraded().chapter).collect();
-        assert_eq!(now, [0, 2, 3, 5, 6, 8, 10, 11]);
-        for (c, &n) in now.iter().enumerate().skip(1).take(6) {
-            let before = [
-                Speaker::Tama,
-                Speaker::Lila,
-                Speaker::Rongo,
-                Speaker::Hine,
-                Speaker::Keeper,
-                Speaker::Aroha,
-            ][c - 1];
-            assert_eq!(CHAPTERS[usize::from(n)].speaker, before);
-        }
+        // The first version: Tama, Lila, Rongo, Hine, the Keeper, the end.
+        let now: Vec<u8> = (0..8).map(|c| old(c, "").chapter).collect();
+        assert_eq!(now, [0, 2, 3, 6, 7, 10, 11, 11]);
+        // The second, with its rival: the same people, in the same order.
+        let now: Vec<u8> = (0..12).map(|c| old(c, ",\"version\":2").chapter).collect();
+        assert_eq!(now, [0, 1, 2, 3, 4, 6, 7, 8, 10, 11, 11, 11]);
+        // The prologue is behind them, and no chapter is played twice for its reward.
+        assert_eq!(old(3, "").prologue, Prologue::Done);
         // A new story is already in this version, and stays as it is.
         let new = Story::default();
         assert_eq!(new.clone().upgraded(), new);
-        let later = Story {
-            chapter: 4,
-            ..Story::default()
-        };
-        let back: Story = serde_json::from_str(&serde_json::to_string(&later).unwrap()).unwrap();
+        let back: Story = serde_json::from_str(&serde_json::to_string(&at(4)).unwrap()).unwrap();
         assert_eq!(back.upgraded().chapter, 4);
     }
 
@@ -1174,10 +1551,10 @@ mod tests {
         assert!(buildings(&village).len() >= 8);
         for sp in [
             Speaker::Tama,
-            Speaker::Lila,
+            Speaker::Serena,
             Speaker::Rongo,
             Speaker::Hine,
-            Speaker::Keeper,
+            Speaker::Oran,
         ] {
             let at = speaker_at(sp);
             let near = npcs_near(at, 50);

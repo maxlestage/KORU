@@ -144,7 +144,7 @@ section de chaque réglage ; `play(choice)` joue un choix) avec les mots de l'in
 **L'histoire** aussi (`KoruState.story` : titre et chapitre, ce qu'il faut faire, et tout
 ce qui a été dit, pour « Relire l'histoire » ; `storyDone`), la contrée (`zoneName`), le
 rythme du texte (`textDelayMs`) et, pour chaque créature, son sexe en signe et en mot
-(`sexSymbol`, `sexName`), son expérience et, contre Kaï, son équipe en mots (`rivalTeam`) :
+(`sexSymbol`, `sexName`), son expérience et, contre Maël, son équipe en mots (`rivalTeam`) :
 le pont les envoyait déjà, `KoruKit` ne les lisait pas. **Les effets** de chaque commande
 (`KoruGame.effects` : mouvements, cœurs et étincelles, attaques qui volent, vibrations),
 décidés par Rust comme pour le site : `KoruHaptics.feel(effects, enabled:)` fait
@@ -374,7 +374,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   suit plus le personnage dans le monde ; on peut toutes les ranger. Sa carte affiche
   « 📦 Rangé ».
 - **De l'argent et des marchands** : on gagne des pièces 🪙 en calmant une créature
-  sauvage (5 + son niveau, le double contre Kaï) et à chaque quête finie (30). Dans
+  sauvage (5 + son niveau, le double contre Maël) et à chaque quête finie (30). Dans
   chaque village et chaque ville, une personne tient boutique (« 🪙 Boutique de… ») :
   près d'elle, des boutons « Acheter » (les trois baies, les tisanes et la graine d'éveil
   à 300 pièces, selon les pièces qu'on a) ;
@@ -383,13 +383,13 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   sont sauvegardées (`Game::coins`, `Command::Buy`, `Command::Sell`).
 - **Trois modes de jeu** : le réglage « Mode de jeu » propose Doux (les créatures
   sauvages frappent doucement), Normal et Difficile : les créatures sauvages et celles de
-  Kaï ont plus de niveaux (aucun de plus au début, un peu plus à chaque palier, jusqu'à 3
+  Maël ont plus de niveaux (aucun de plus au début, un peu plus à chaque palier, jusqu'à 3
   à partir du niveau 8 : `hard_levels`) et frappent plus fort, mais chaque gain de pièces est
   multiplié par 1,5 (`settings::Mode`, `Settings::hard`). Le mode est sauvegardé ; le site
-  et iOS l'affichent. Sauf le premier combat contre Kaï, fait pour être gagné, qui
+  et iOS l'affichent. Sauf le premier combat contre Maël, fait pour être gagné, qui
   garde ses niveaux dans tous les modes : en Difficile, sa créature de niveau 7 ne pouvait
   pas être battue par celle du départ, et l'histoire s'arrêtait au chapitre 2. Le duel avec
-  Kaï ne passe en premier que face à ses vrais niveaux (`DUEL_MARGIN`). En Difficile, en
+  Maël ne passe en premier que face à ses vrais niveaux (`DUEL_MARGIN`). En Difficile, en
   n'appuyant que sur le premier bouton, une partie finit maintenant l'histoire en 510
   appuis environ (370 en Normal, 335 en Doux).
 - **Des services et des duels** : dans chaque village et ville, une personne demande un
@@ -506,7 +506,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   insécable : la ponctuation ne se retrouve jamais seule en début de ligne. Un test relit
   les textes du jeu et du site pour que cela tienne.
 - **« Ton aventure », d'un coup d'œil** : en bas du sac, sept lignes disent où l'on en est
-  (« 📖 Histoire : Chapitre 4 / 11 », « 🤝 Espèces amies : 120 / 151 », lieux de la vallée,
+  (« 📖 Histoire : Acte I · Chapitre 4 / 21 », « 🤝 Espèces amies : 120 / 151 », lieux de la vallée,
   quêtes, services rendus, duels gagnés, badges d'arène) : utile pour reprendre une partie
   après une pause. Le texte vient du cœur (`text::adventure`), le site et iOS
   (`KoruState.adventure`) l'affichent.
@@ -633,9 +633,9 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   du feu pour une tisane, le potager qui mûrit pendant qu'on marche, plonger en eau
   profonde, « Avancer tout seul » pour une main qui se fatigue, la grande carte en un
   appui, racheter au même prix, se reposer au campement, caresser ses créatures, les
-  trois dresseurs avant le champion d'une arène. Hors de leur chapitre, les sept
+  trois dresseurs avant le champion d'une arène. Hors de leur chapitre, les huit
   personnes de l'histoire disent **trois choses chacune**, tour à tour (`Line::Chat`
-  porte le compte des conversations) : Kaï avoue que Mamie Aroha le trouve impatient,
+  porte le compte des conversations) : Maël avoue que Mamie Aroha le trouve impatient,
   Hine conseille d'écouter son corps, Rongo parle du phare de Port-Koru… Les dresseurs
   qui proposent un duel ont **chacun leur façon** de défier et de féliciter, parmi
   quatre (« On s'entraîne ensemble ? Personne ne perd rien, promis. », « Tu as gagné, et
@@ -649,7 +649,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   permet de la garder (« Garder la partie dans un fichier », `koru-partie-2026-12-09.json`)
   pour la reprendre sur un autre téléphone ou ordinateur, ou après avoir vidé le
   navigateur ; rien n'est envoyé sur Internet. « Reprendre une partie depuis un fichier »
-  la lit et la décrit d'abord en une ligne (« Chapitre 3 / 11 · Koruval niv. 17 · 2 badges ·
+  la lit et la décrit d'abord en une ligne (« Acte II · Chapitre 9 / 21 · Koruval niv. 17 · 2 badges ·
   1 espèce amie », `text::save_summary`) ; « Non, garder la partie en cours » vient en
   premier, puis « Jouer cette partie (elle remplace celle en cours) ». Un fichier qui
   n'est pas une partie, ou qui vient d'une version plus récente, est refusé sans rien
@@ -657,7 +657,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Une nouvelle partie demande d'abord** : « Nouvelle partie » ne s'efface plus par un
   second appui au même endroit (un tremblement, un spasme suffisaient à perdre toute la
   partie). Le bouton laisse place à ce qui serait effacé (« La partie en cours sera
-  effacée : Chapitre 5 / 11 · Koruval niv. 4 · 1 badge · 1 espèce amie », avec le conseil
+  effacée : Acte I · Chapitre 5 / 21 · Koruval niv. 4 · 1 badge · 1 espèce amie », avec le conseil
   de la garder d'abord dans un fichier), puis à « Non, garder la partie en cours », en
   premier, et « Oui, effacer et recommencer ». Le monde en 3D montre aussitôt la
   nouvelle partie.
@@ -814,42 +814,81 @@ et, dans le navigateur, des rides et des reflets suivent le courant.
 
 ### L'histoire et les gens du monde
 
-**Le réveil du Grand Koru** ([`story.rs`](game/core/src/story.rs), textes dans
-[`tales.rs`](game/core/src/tales.rs)) : la vieille fougère du cœur de la vallée ne se
-déroule plus. Mamie Aroha, au campement, envoie le joueur à la rencontre des gens du pays ;
-son petit-fils **Kaï, le rival**, veut le réveiller le premier et barre la route quatre
-fois. Onze chapitres, chacun demandant quelque chose qu'on fait de toute façon en jouant :
+**Les Chroniques de l'Éveil** ([`story.rs`](game/core/src/story.rs) pour les règles,
+[`script.rs`](game/core/src/script.rs) pour toutes les répliques en français, anglais et
+espagnol, [`tales.rs`](game/core/src/tales.rs) pour les lire) : un prologue, vingt et un
+chapitres en cinq actes, six choix et trois fins, d'après le cahier des charges 2.0.
 
-| Chapitre | Qui | Où | Ce qu'il faut |
+**Le prologue** : au bord du campement, une lueur bat au pied d'une pierre gravée. Koruval
+est là, blessé : il ne peut pas se lever seul. Trois façons de l'aider, aucune mauvaise ;
+puis on touche le symbole ensemble, la Trame s'éveille, et Koruval suit. Quatre ou cinq
+appuis sur le premier bouton (« ➜ Vers la lueur », un choix, « ✔ C'est décidé », « ✋ Toucher le
+symbole »). Les parties d'avant ne le rejouent pas (`Game::begin` le commence,
+`Game::new` est la partie juste après).
+
+| Acte | Chapitre | Qui | Ce qu'il faut |
 |---|---|---|---|
-| 1 | Mamie Aroha | le campement | lui parler |
-| 2 | **Kaï**, le rival | la prairie | le battre (1 créature, niv. 4, choisie faible face à la créature de tête) |
-| 3 | Tama, le meunier | le village de **Brumeval**, au sud-ouest | une créature d'eau |
-| 4 | Lila, la cartographe | sa maison isolée sur la colline, à l'est | avoir vu le lac |
-| 5 | **Kaï** | à l'ouest de chez Lila | le battre (2 créatures, niv. 9–10) |
-| 6 | Le capitaine Rongo | la ville de **Port-Koru**, loin à l'ouest | une créature de tête niveau 12 |
-| 7 | Hine, la guérisseuse | le village de **Pierrefeu**, au nord | huit espèces amies |
-| 8 | **Kaï** | au sud de Pierrefeu | le battre (3 créatures, niv. 15–16) |
-| 9 | Le Gardien | sa cabane sur la route du sommet | une créature qui a évolué |
-| 10 | **Kaï** | sous la cabane du Gardien | le battre (3 créatures, niv. 21–23) |
-| 11 | Mamie Aroha | le campement, avec Kaï | le dénouement |
+| **I. L'Éveil** | 1 | Mamie Aroha, au campement | lui parler |
+| | 2 | **Maël**, le rival, dans la prairie | le battre (1 créature, niv. 4, faible face à la tienne) |
+| | 3 | Tama, le meunier de **Brumeval** | une créature d'eau |
+| | 4 | **Séréna**, la cartographe, sur la colline de l'est | avoir vu le lac |
+| | 5 | Séréna, dans la grotte | calmer Lithor (2 formes, niv. 8–9) |
+| **II. Les Terres brisées** | 6 | Maël, à l'ouest de chez Séréna | le battre (2 créatures, niv. 9–10) |
+| | 7 | Le capitaine Rongo, à **Port-Koru** | une créature de tête niveau 12 |
+| | 8 | Hine, la guérisseuse de **Pierrefeu** | huit espèces amies |
+| | 9 | Hine | **choix** : le troupeau |
+| | 10 | Maël, au sud de Pierrefeu | le battre (3 créatures, niv. 15–16) |
+| **III. La Vérité enfouie** | 11 | **Oran**, sur la route du sommet | Koruval qui a évolué, dans l'équipe ou au refuge |
+| | 12 | Séréna, au sommet | calmer Arkhéon (2 formes, niv. 18–19) |
+| | 13 | **Le Conservateur**, aux falaises | **choix** : les archives |
+| **IV. Le Dernier Équilibre** | 14 | Maël | le battre (3 créatures, niv. 21–23) |
+| | 15 | Mamie Aroha | **choix** : le village à aider d'abord |
+| | 16 | Maël, au village choisi | calmer la bête du village (Ondrake, Fulgure ou Glacéron, niv. 23–24) |
+| | 17 | Séréna | **choix** : la balise |
+| | 18 | Oran, au Grand Koru | le retrouver ; ceux qu'on a aidés sont venus |
+| **V. L'Éveil de la Trame** | 19 | Le Conservateur | le battre (3 créatures, niv. 25–27) |
+| | 20 | Maël | calmer **Ruptéor** (3 formes, niv. 25–27) |
+| | 21 | Mamie Aroha | **choix** : ce que devient la Trame |
+
+**Les choix** (`Need::Choice`) : l'action de la scène, puis trois réponses. Toucher une
+réponse dit d'abord ce qu'elle entraîne ; il faut ensuite « ✔ C'est
+décidé », et « ↩ Réfléchir encore » ou « ↩ Répondre plus tard » sont toujours là. Une main qui glisse ne décide donc de rien. S'éloigner ferme la
+question, revenir la pose à nouveau, et « 🔊 Écouter » la relit. Rien n'est minuté.
+
+**Les trois fins** (`story::Path`) : la **Résonance partagée**, le **Gardiennage**, la
+**Libération**. Chacune s'ouvre avec deux réponses dans son sens au fil des actes, ou avec
+une seule et ce qu'on a fait à côté : trois personnes aidées pour la première, deux badges
+pour la deuxième, vingt espèces amies pour la troisième. Il y en a toujours au moins une d'ouverte. À partir de
+l'acte III, « Relire l'histoire » les montre avec ce qui les ouvre (« ✔ » quand c'est fait,
+`tales::paths`) : pas de condition cachée. L'épilogue raconte ce que deviennent les
+villages, Maël, Le Conservateur et les archives selon les choix, et chacun a ensuite
+quelque chose de nouveau à dire.
+
+**Les créatures à calmer** (`Need::Boss`) changent de forme pendant le combat
+(« Formes à calmer : ● ○ ») ; on ne peut pas les adopter. Perdre ramène au campement, sans
+rien retirer.
 
 **Le Grand Koru se voit** ([`great.rs`](game/view/src/great.rs)) : la fougère géante
 pousse au bord du campement, sur la droite du chemin de la prairie. Enroulée et terne au
-début, elle se déroule un peu à chaque chapitre, et s'ouvre, verte et lumineuse, avec des
-lucioles, quand l'histoire est finie (clé de dessin `great_koru:N`, la même pour le site et
-les applis).
+début, elle se déroule un peu à chaque chapitre, et s'ouvre, lumineuse, avec des lucioles,
+quand l'histoire est finie : verte et or, bleue ou couleur d'aube selon la fin (clé de
+dessin `great_koru:N` ou `great_koru:N:fin`, la même pour le site et les applis). La pierre
+au symbole reste à son pied (`sign:lit` pendant le prologue, `sign:dim` ensuite).
 
-**Les combats contre Kaï** : « ⚔ Défier Kaï » lance le combat ; il envoie ses créatures
+**Les combats contre Maël** : « ⚔ Défier Maël » lance le combat ; il envoie ses créatures
 l'une après l'autre (`Event::RivalSends`), chacune rapporte de l'expérience, et ses
-créatures sont ses amies : on ne peut pas les adopter. Pendant le combat, « Équipe de Kaï : ● ● ○ » remplace la jauge
+créatures sont ses amies : on ne peut pas les adopter. Pendant le combat, « Équipe de Maël : ● ● ○ » remplace la jauge
 de confiance (une pastille pleine par créature qui lui reste), et sa créature se tient
-devant lui, Kaï visible derrière. Perdre ne coûte rien (retour au
-campement, Kaï attend). Kaï grandit avec l'histoire, de la rivalité à l'amitié ; après le
+devant lui, Maël visible derrière. Perdre ne coûte rien (retour au
+campement, Maël attend). Il grandit avec l'histoire, de la rivalité à l'amitié ; après le
 dénouement il reste près de sa grand-mère, et propose une **revanche** à volonté (« ⚔ Revanche contre
-Kaï ») : sa dernière équipe, au niveau de la créature de tête, et une grande tisane et
-deux baies douces à chaque victoire. Les parties sauvegardées avant Kaï reprennent
-au même endroit de l'histoire (`Story::upgraded`).
+Maël ») : sa dernière équipe, au niveau de la créature de tête, et une grande tisane et
+deux baies douces à chaque victoire.
+
+**Les parties d'avant** reprennent au même endroit de l'histoire, sans rejouer un chapitre
+déjà récompensé (`Story::upgraded`, `STORY_VERSION` 3). Celles qui étaient au dénouement ou
+qui l'avaient passé reprennent à l'acte III. Si elles n'ont pas fait les premiers choix, les
+trois fins leur sont ouvertes.
 
 **Jouer d'une main** : quand la prochaine personne de l'histoire est loin, le bouton
 **« ➜ Vers Tama (150 m) »** (`Command::Follow`) fait marcher vers elle, 80 m par touche,
@@ -858,21 +897,21 @@ sans joystick, et s'arrête juste devant ; si un chapitre demande d'abord de voi
 grotte voisine : le lac n'était jamais vu et le bouton disparaissait).
 
 **Toute l'histoire d'un seul doigt** : appuyer seulement sur le premier bouton (celui sous
-le pouce, le premier allumé au balayage) fait jouer les onze chapitres, en 500 appuis
+le pouce, le premier allumé au balayage) fait jouer le prologue et les vingt et un chapitres, en 550 appuis
 environ, sans perdre encore et encore. Avant, « Explorer » passait toujours devant : on
 explorait sans fin, et l'histoire ne dépassait pas le chapitre 2. Maintenant :
 - quand le chapitre peut avancer tout de suite, son bouton passe devant « Explorer » ;
 - quand il attend quelque chose qu'un appui donne, ce bouton-là passe devant : « 📖 Chercher
   une créature d'eau » pour Tama (mène là où vit la première, la rivière), « En tête » pour
-  une créature qui a déjà le niveau demandé par Rongo, « Faire évoluer » pour le Gardien
+  une créature qui a déjà le niveau demandé par Rongo, « Faire évoluer » Koruval pour Oran
   (`Game::story_need_action`) ;
-- le duel avec Kaï passe devant une fois la créature de tête à trois niveaux au plus de sa
+- le duel avec Maël passe devant une fois la créature de tête à trois niveaux au plus de sa
   plus forte ; avant, explorer l'entraîne d'abord (sans ça, on pouvait perdre trente fois
   de suite contre lui). Il reste proposé juste en dessous ;
 - et quand il n'y a rien à explorer ici (au campement après une défaite, au bord du lac),
   « 📖 S'entraîner à la prairie » mène à la région voisine la plus douce où vivent des
   créatures (`Game::training_go`), à la place d'« Explorer » : la quête du moment et le
-  repos passent toujours devant. Avant, une partie sur trente retournait voir Kaï depuis le
+  repos passent toujours devant. Avant, une partie sur trente retournait voir Maël depuis le
   campement et perdait trois cents fois de suite, bloquée au chapitre 4.
 
 Un test joue ainsi trente parties jusqu'au bout, deux en mode difficile
@@ -909,8 +948,8 @@ tournait en boucle).
 **Le premier bouton dit pourquoi** : quand il passe devant ce que demande l'histoire, il
 l'explique. « 🛏 Se reposer » porte « énergie basse » sur sa petite ligne (comme l'efficacité
 d'une attaque), et « 🔊 Écouter » commence par la raison : « Une créature a peu d'énergie :
-repose-toi d'abord. », « Kaï est encore trop fort : entraîne-toi d'abord. »
-(`text::first_why`). Sans ça, on entendait « parle à Kaï » pendant que le bouton vert disait
+repose-toi d'abord. », « Maël est encore trop fort : entraîne-toi d'abord. »
+(`text::first_why`). Sans ça, on entendait « parle à Maël » pendant que le bouton vert disait
 autre chose.
 
 **Annuler une évolution** : évoluer ne se défaisait pas, et une main qui glisse sur le
@@ -925,7 +964,7 @@ la barre, et c'est une récompense rare) : juste après, « ↩ Annuler » (la c
 petite ligne) la remet dans le sac et rend la créature comme avant, niveau compris
 (`Command::UndoItem`). En combat, non : la créature sauvage a déjà joué son tour.
 
-Le bandeau indique le chapitre (« Chapitre 3 / 11 ») et **« Relire l'histoire »** déroule
+Le bandeau indique le chapitre (« Acte I · Chapitre 3 / 21 ») et **« Relire l'histoire »** déroule
 tout ce que les gens ont dit jusque-là, à son rythme (`tales::recap`) : rien n'est perdu
 si un message passe trop vite. Les applis reçoivent les mêmes lignes du jeu (`story.recap`).
 
@@ -998,10 +1037,10 @@ Swift (`KoruBeast.seek`).
   sac aussi : chaque objet dit son nom, combien il y en a et à quoi il sert (« Baie douce, 3.
   À offrir à une créature sauvage… », `text::item_spoken`) ; le sac reste ouvert.
   Et en haut de l'écran, « 🔊 Écouter » redit ce qu'il y a à faire maintenant : le chapitre,
-  la quête et les services demandés (« Le réveil du Grand Koru, Chapitre 1 / 11. Parle à Mamie
+  la quête et les services demandés (« Les Chroniques de l'Éveil, Acte I, Chapitre 1 / 21. Parle à Mamie
   Aroha, au campement… », `text::goals_spoken`, `goals_spoken` dans la ffi). En combat, il
   dit d'abord ce que montrent les barres : « Combat. Cendril, niveau 3. Énergie 10 sur 28.
-  Confiance 20 sur 100. Koruval, niveau 4. Énergie 30 sur 36. » (contre Kaï ou en duel, combien
+  Confiance 20 sur 100. Koruval, niveau 4. Énergie 30 sur 36. » (contre Maël ou en duel, combien
   de créatures il reste en face plutôt que la confiance). La page
   Accessibilité le dit dans la carte « Tout s'écoute ».
 - **Huit éléments** : végétal, pierre, lumière, eau, feu, air, **fée** et **glace**,

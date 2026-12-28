@@ -582,6 +582,11 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "listen" => ["🔊 Écouter", "🔊 Listen", "🔊 Escuchar"],
             "shelf_empty" => ["Aucune pour l'instant.", "None yet.", "Ninguna por ahora."],
             "rainbow" => ["🌈 Arc-en-ciel", "🌈 Rainbow", "🌈 Arcoíris"],
+            "story_paths" => [
+                "Les voies de la Trame",
+                "The ways of the Weave",
+                "Las vías de la Trama",
+            ],
             "story_recap" => [
                 "Relire l'histoire",
                 "Read the story again",
@@ -990,7 +995,8 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 46] = [
+pub const UI_KEYS: [&str; 47] = [
+    "story_paths",
     "story_recap",
     "coins",
     "badges",
@@ -1286,13 +1292,29 @@ pub fn goals_spoken(game: &Game, lang: Lang) -> String {
     if let Some(battle) = &game.battle {
         parts.push(battle_spoken(game, battle, lang));
     }
-    parts.extend(first_why(game, lang).map(String::from));
+    // A question of the story: asked again, or what the answer weighed would mean.
+    if let Some(c) = game.story.choosing {
+        parts.push(match (c.weighed, game.story.current()) {
+            (Some(option), _) => {
+                crate::tales::scene(crate::story::Scene::Weighed(c.choice, option), lang)
+            }
+            (None, Some(ch)) if game.story.prologue == crate::story::Prologue::Done => {
+                crate::tales::line(
+                    crate::story::Role::Story(ch.speaker),
+                    crate::story::Line::Ask(game.story.chapter),
+                    lang,
+                )
+            }
+            _ => crate::tales::scene(crate::story::Scene::Found, lang),
+        });
+    }
+    parts.extend(first_why(game, lang));
     if !game.story.done() {
         parts.push(format!(
             "{}, {}. {}",
             crate::tales::title(lang),
-            crate::tales::chapter_label(game.story.chapter, lang),
-            crate::tales::goal(game.story.chapter, lang)
+            crate::tales::chapter_label(&game.story, lang),
+            crate::tales::goal(&game.story, lang)
         ));
     }
     if let Some(q) = game.quests.active() {
@@ -1315,27 +1337,45 @@ pub fn goals_spoken(game: &Game, lang: Lang) -> String {
 }
 
 /// Why the first button (the green one, under the thumb) is not what the story asks,
-/// when it is not: resting before anything, training before Kaï. Said first by « 🔊
-/// Écouter », or the player hears « talk to Kaï » while the button says « rest ».
-pub fn first_why(game: &Game, lang: Lang) -> Option<&'static str> {
+/// when it is not: resting before anything, training before a battle of the story. Said
+/// first by « 🔊 Écouter », or the player hears « talk to Maël » while the button says
+/// « rest ».
+pub fn first_why(game: &Game, lang: Lang) -> Option<String> {
     let first = game.actions().into_iter().next()?;
     match first {
-        Command::Rest | Command::Shelter if game.worn() => Some(pick(
-            lang,
-            [
-                "Une créature a peu d'énergie\u{a0}: repose-toi d'abord.",
-                "A creature is low on energy: rest first.",
-                "Una criatura tiene poca energía: descansa primero.",
-            ],
-        )),
-        Command::Go { .. } if game.training_go().as_ref() == Some(&first) => Some(pick(
-            lang,
-            [
-                "Kaï est encore trop fort\u{a0}: entraîne-toi d'abord.",
-                "Kaï is still too strong: train first.",
-                "Kaï todavía es demasiado fuerte: entrena primero.",
-            ],
-        )),
+        Command::Rest | Command::Shelter if game.worn() => Some(
+            pick(
+                lang,
+                [
+                    "Une créature a peu d'énergie\u{a0}: repose-toi d'abord.",
+                    "A creature is low on energy: rest first.",
+                    "Una criatura tiene poca energía: descansa primero.",
+                ],
+            )
+            .into(),
+        ),
+        Command::Go { .. } if game.training_go().as_ref() == Some(&first) => {
+            let chapter = game.story.current()?;
+            if matches!(chapter.need, crate::story::Need::Boss(_)) {
+                return Some(
+                    pick(
+                        lang,
+                        [
+                            "La créature à calmer est encore trop forte\u{a0}: entraîne-toi d'abord.",
+                            "The creature to calm is still too strong: train first.",
+                            "La criatura que hay que calmar es aún demasiado fuerte: entrena primero.",
+                        ],
+                    )
+                    .into(),
+                );
+            }
+            let who = crate::tales::speaker(chapter.speaker, lang);
+            Some(match lang {
+                Lang::Fr => format!("{who} est encore trop fort\u{a0}: entraîne-toi d'abord."),
+                Lang::En => format!("{who} is still too strong: train first."),
+                Lang::Es => format!("{who} todavía es demasiado fuerte: entrena primero."),
+            })
+        }
         _ => None,
     }
 }
@@ -1365,16 +1405,8 @@ fn battle_spoken(game: &Game, battle: &crate::game::Battle, lang: Lang) -> Strin
         Some(rest) => {
             let left = rest.len() + usize::from(!wild.is_tired());
             let total = usize::from(battle.rival_total).max(rest.len() + 1);
-            let team = if battle.duel.is_some() {
-                ["Équipe adverse", "Opponent's team", "Equipo rival"]
-            } else {
-                ["Équipe de Kaï", "Kaï's team", "Equipo de Kaï"]
-            };
-            line.push_str(&format!(
-                " {}{} {left} {of} {total}.",
-                pick(lang, team),
-                colon(lang)
-            ));
+            let team = other_side(battle, lang);
+            line.push_str(&format!(" {}{} {left} {of} {total}.", team, colon(lang)));
         }
         None => line.push_str(&format!(" {trust} {} {of} 100.", battle.trust)),
     }
@@ -1444,7 +1476,7 @@ pub fn adventure(game: &Game, lang: Lang) -> Vec<String> {
         line(
             "📖",
             ["Histoire", "Story", "Historia"],
-            crate::tales::chapter_label(game.story.chapter, lang),
+            crate::tales::chapter_label(&game.story, lang),
         ),
         line(
             "🤝",
@@ -1552,11 +1584,11 @@ pub fn badges(game: &Game, lang: Lang) -> Vec<String> {
         .collect()
 }
 
-/// A saved game in one line, to know it before playing it: « Chapitre 3 / 11 · Moussik
+/// A saved game in one line, to know it before playing it: « Acte I · Chapitre 3 / 21 · Koruval
 /// niv. 12 · 2 badges · 14 espèces amies ». The site shows it before a game kept in a file
 /// takes the place of the one being played.
 pub fn save_summary(game: &Game, lang: Lang) -> String {
-    let mut parts = vec![crate::tales::chapter_label(game.story.chapter, lang)];
+    let mut parts = vec![crate::tales::chapter_label(&game.story, lang)];
     if let Some(c) = game.team.first() {
         let name = species(c.species, c.stage);
         let level = c.level;
@@ -1642,7 +1674,7 @@ pub fn favors(game: &Game, lang: Lang) -> Vec<String> {
 }
 
 /// Where someone lives, after their name: « à Port-Koru », « dans un village », « à la
-/// maison de Lila »; “in a house alone”; «en una casa aislada».
+/// maison de Séréna »; “in a house alone”; «en una casa aislada».
 fn at_place(place: &str, lang: Lang) -> String {
     let named = !["Un ", "Une ", "A ", "Una ", "La ", "The ", "El ", "L'"]
         .iter()
@@ -1662,8 +1694,29 @@ fn at_place(place: &str, lang: Lang) -> String {
     }
 }
 
-/// In a battle against Kaï: his team, a full dot for each creature still to play, an
-/// empty one for each tired ("Équipe de Kaï : ● ● ○"). None in other battles.
+/// Whose team the player faces: « Équipe de Maël », « Équipe adverse », or the forms a
+/// creature torn by the Weave goes through.
+fn other_side(battle: &crate::game::Battle, lang: Lang) -> String {
+    match battle.side() {
+        Side::Foe(sp) => {
+            let of = crate::tales::of(sp, lang);
+            match lang {
+                Lang::Fr => format!("Équipe {of}"),
+                Lang::En => format!("{of} team"),
+                Lang::Es => format!("Equipo {of}"),
+            }
+        }
+        Side::Boss => pick(
+            lang,
+            ["Formes à calmer", "Forms to calm", "Formas por calmar"],
+        )
+        .into(),
+        _ => pick(lang, ["Équipe adverse", "Opponent's team", "Equipo rival"]).into(),
+    }
+}
+
+/// In a battle against someone: their team, a full dot for each creature still to play, an
+/// empty one for each tired ("Équipe de Maël : ● ● ○"). None in other battles.
 pub fn rival_team(battle: &crate::game::Battle, lang: Lang) -> Option<String> {
     let rest = battle.rival.as_ref()?;
     let left = rest.len() + usize::from(!battle.wild.is_tired());
@@ -1672,18 +1725,9 @@ pub fn rival_team(battle: &crate::game::Battle, lang: Lang) -> Option<String> {
         .map(|i| if i < left { "●" } else { "○" })
         .collect();
     Some(format!(
-        "{} {}",
-        if battle.duel.is_some() {
-            pick(
-                lang,
-                ["Équipe adverse\u{a0}:", "Opponent's team:", "Equipo rival:"],
-            )
-        } else {
-            pick(
-                lang,
-                ["Équipe de Kaï\u{a0}:", "Kaï's team:", "Equipo de Kaï:"],
-            )
-        },
+        "{}{} {}",
+        other_side(battle, lang),
+        colon(lang).trim_end_matches(' '),
         dots.join(" ")
     ))
 }
@@ -2190,6 +2234,19 @@ fn arena_here_left(game: &Game) -> Option<u8> {
     Some(game.arena_left(champion.id))
 }
 
+/// « Parler à Le Conservateur » is « au Conservateur », « Vers Le… » « vers le… ».
+fn before_a_name(text: String) -> String {
+    [
+        (" à Le ", " au "),
+        (" Le ", " le "),
+        (" a El ", " al "),
+        (" El ", " el "),
+        (" The ", " the "),
+    ]
+    .into_iter()
+    .fold(text, |t, (from, to)| t.replacen(from, to, 1))
+}
+
 /// The label of a button.
 pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
     let creature = |slot: usize| {
@@ -2199,7 +2256,7 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             .unwrap_or("?")
     };
     match command {
-        // Kaï is too strong yet: the way to where creatures live says why.
+        // The battle of the story is too hard yet: the way to where creatures live says why.
         Command::Go { to } if game.training_go().as_ref() == Some(command) => {
             let text = format!(
                 "📖 {} {}",
@@ -2452,14 +2509,56 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             let (target, who) = game.story_target().unwrap_or(([0, 0], None));
             let name = match who {
                 Some(sp) => crate::tales::speaker(sp, lang).to_owned(),
+                None if game.story.prologue != crate::story::Prologue::Done => {
+                    pick(lang, ["la lueur", "the glow", "el resplandor"]).to_owned()
+                }
                 None => place(crate::world::region_at(target), lang).to_owned(),
             };
             let far = distance(game, target, lang);
-            format!(
+            let label = format!(
                 "➜ {} {name} ({far})",
                 pick(lang, ["Vers", "Towards", "Hacia"])
-            )
+            );
+            // Names of places keep their capital: « Vers Le lac » as on the map.
+            if who.is_some() {
+                before_a_name(label)
+            } else {
+                label
+            }
         }
+        Command::TouchSign => pick(
+            lang,
+            [
+                "✋ Toucher le symbole",
+                "✋ Touch the symbol",
+                "✋ Tocar el símbolo",
+            ],
+        )
+        .into(),
+        Command::Choose { option } => game
+            .story
+            .choosing
+            .map_or("?", |c| crate::tales::choice_label(c.choice, *option, lang))
+            .into(),
+        Command::Decide => pick(
+            lang,
+            ["✔ C'est décidé", "✔ That is my choice", "✔ Está decidido"],
+        )
+        .into(),
+        Command::Reconsider if game.story.choosing.is_some_and(|c| c.weighed.is_some()) => pick(
+            lang,
+            ["↩ Réfléchir encore", "↩ Think again", "↩ Pensarlo más"],
+        )
+        .into(),
+        Command::Reconsider => pick(
+            lang,
+            [
+                "↩ Répondre plus tard",
+                "↩ Answer later",
+                "↩ Responder más tarde",
+            ],
+        )
+        .into(),
         Command::Head { to } => {
             let Some(s) = game.heading().into_iter().find(|s| s.index == *to) else {
                 return "?".into();
@@ -2515,16 +2614,20 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
         Command::Talk { id } => {
             let npc = game.nearby_people().into_iter().find(|n| n.id == *id);
             let who = npc.map_or("?", |n| crate::tales::who(n.role, lang));
-            // Kaï in one of his chapters: a challenge, not a chat.
-            let challenge = npc.is_some_and(|n| {
-                game.story.current().is_some_and(|c| {
-                    matches!(c.need, crate::story::Need::Rival(_))
-                        && n.role == crate::story::Role::Story(c.speaker)
-                })
+            // Maël in one of his chapters: a challenge, not a chat. Or a creature to calm.
+            let need = npc.and_then(|n| {
+                game.story
+                    .current()
+                    .filter(|c| n.role == crate::story::Role::Story(c.speaker))
+                    .map(|c| c.need)
             });
+            let challenge = matches!(need, Some(crate::story::Need::Rival(_)));
+            if matches!(need, Some(crate::story::Need::Boss(_))) && game.lead().is_some() {
+                return format!("⚔ {} {who}", pick(lang, ["Aider", "Help", "Ayudar a"]));
+            }
             let rematch = game.story.done()
                 && npc.is_some_and(|n| {
-                    n.role == crate::story::Role::Story(crate::story::Speaker::Kai)
+                    n.role == crate::story::Role::Story(crate::story::Speaker::Mael)
                 })
                 && game.lead().is_some();
             if rematch {
@@ -2533,17 +2636,17 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                     pick(
                         lang,
                         [
-                            "Revanche contre Kaï",
-                            "Rematch with Kaï",
-                            "Revancha contra Kaï"
+                            "Revanche contre Maël",
+                            "Rematch with Maël",
+                            "Revancha contra Maël"
                         ]
                     )
                 )
             } else if challenge {
-                format!(
+                before_a_name(format!(
                     "⚔ {} {who}",
                     pick(lang, ["Défier", "Challenge", "Desafiar a"])
-                )
+                ))
             } else if let Some(n) =
                 npc.filter(|n| crate::story::arena_rank(n) == Some(crate::story::ARENA_CHAMPION))
             {
@@ -2608,10 +2711,10 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                     pick(lang, ["Boutique de", "Shop of", "Tienda de"])
                 )
             } else {
-                format!(
+                before_a_name(format!(
                     "{} {who}",
                     pick(lang, ["Parler à", "Talk to", "Hablar con"])
-                )
+                ))
             }
         }
         Command::Together { on: true } => pick(
@@ -2992,9 +3095,17 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             name(s, stage),
             pick(lang, ["sauvage", "(wild)", "salvaje"])
         ),
-        Side::Rival => match lang {
-            Lang::En => format!("Kaï's {}", name(s, stage)),
-            _ => format!("{} de Kaï", name(s, stage)),
+        Side::Foe(sp) => {
+            let of = crate::tales::of(sp, lang);
+            match lang {
+                Lang::En => format!("{of} {}", name(s, stage)),
+                _ => format!("{} {of}", name(s, stage)),
+            }
+        }
+        Side::Boss => match lang {
+            Lang::Fr => format!("{} de la Rupture", name(s, stage)),
+            Lang::En => format!("Rupture {}", name(s, stage)),
+            Lang::Es => format!("{} de la Ruptura", name(s, stage)),
         },
         Side::Duel => match lang {
             Lang::Fr => format!("{} adverse", name(s, stage)),
@@ -3016,16 +3127,29 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             Lang::En => format!("You find {}.", items(*count, *i, lang)),
             Lang::Es => format!("Encuentras {}.", items(*count, *i, lang)),
         },
-        Event::RivalSends { species: s, stage, level, duel: true } => match lang {
-            Lang::Fr => format!("Ton adversaire envoie {} (niv. {level})\u{a0}!", name(*s, *stage)),
-            Lang::En => format!("Your opponent sends out {} (lv. {level})!", name(*s, *stage)),
-            Lang::Es => format!("¡Tu rival saca a {} (nv. {level})!", name(*s, *stage)),
-        },
-        Event::RivalSends { species: s, stage, level, .. } => match lang {
-            Lang::Fr => format!("Kaï envoie {} (niv. {level})\u{a0}!", name(*s, *stage)),
-            Lang::En => format!("Kaï sends out {} (lv. {level})!", name(*s, *stage)),
-            Lang::Es => format!("¡Kaï saca a {} (nv. {level})!", name(*s, *stage)),
-        },
+        Event::RivalSends { species: s, stage, level, who, first } => {
+            let c = name(*s, *stage);
+            match (who, lang) {
+                (Side::Foe(sp), _) => {
+                    let who = crate::tales::speaker(*sp, lang);
+                    match lang {
+                        Lang::Fr => format!("{who} envoie {c} (niv. {level})\u{a0}!"),
+                        Lang::En => format!("{who} sends out {c} (lv. {level})!"),
+                        Lang::Es => format!("¡{who} saca a {c} (nv. {level})!"),
+                    }
+                }
+                (Side::Boss, Lang::Fr) if *first => format!("{c} surgit, fendu de lumière (niv. {level})\u{a0}!"),
+                (Side::Boss, Lang::En) if *first => format!("{c} rears up, split with light (lv. {level})!"),
+                (Side::Boss, Lang::Es) if *first => format!("¡{c} surge, hendido de luz (nv. {level})!"),
+                (Side::Boss, Lang::Fr) => format!("La Trame l'arrache à sa forme\u{a0}: {c} (niv. {level})\u{a0}!"),
+                (Side::Boss, Lang::En) => format!("The Weave tears it out of its shape: {c} (lv. {level})!"),
+                (Side::Boss, Lang::Es) => format!("La Trama lo arranca de su forma: ¡{c} (nv. {level})!"),
+                (_, Lang::Fr) => format!("Ton adversaire envoie {c} (niv. {level})\u{a0}!"),
+                (_, Lang::En) => format!("Your opponent sends out {c} (lv. {level})!"),
+                (_, Lang::Es) => format!("¡Tu rival saca a {c} (nv. {level})!"),
+            }
+        }
+        Event::Scene { scene } => crate::tales::scene(*scene, lang),
         Event::FoundMount { mount } => {
             let what: T3 = match mount {
                 crate::data::Mount::Horse => ["un cheval", "a horse", "un caballo"],
@@ -3089,9 +3213,22 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             (Side::Wild, Lang::Fr) => format!("{} est fatigué et se pose. Tends-lui la main\u{a0}!", name(*s, *stage)),
             (Side::Wild, Lang::En) => format!("{} is tired and settles down. Reach out to it!", name(*s, *stage)),
             (Side::Wild, Lang::Es) => format!("{} está cansado y se sienta. ¡Tiéndele la mano!", name(*s, *stage)),
-            (Side::Rival, Lang::Fr) => format!("{} est fatigué et retourne auprès de Kaï.", who(*side, *s, *stage)),
-            (Side::Rival, Lang::En) => format!("{} is tired and goes back to Kaï.", who(*side, *s, *stage)),
-            (Side::Rival, Lang::Es) => format!("{} está cansado y vuelve con Kaï.", who(*side, *s, *stage)),
+            (Side::Foe(sp), _) => {
+                // « auprès du Conservateur », "back to the Curator".
+                let curator = *sp == crate::story::Speaker::Curator;
+                let c = who(*side, *s, *stage);
+                let of = crate::tales::of(*sp, lang);
+                match lang {
+                    Lang::Fr => format!("{c} est fatigué et retourne auprès {of}."),
+                    Lang::En if curator => format!("{c} is tired and goes back to the Curator."),
+                    Lang::En => format!("{c} is tired and goes back to {}.", crate::tales::speaker(*sp, lang)),
+                    Lang::Es if curator => format!("{c} está cansado y vuelve con el Conservador."),
+                    Lang::Es => format!("{c} está cansado y vuelve con {}.", crate::tales::speaker(*sp, lang)),
+                }
+            }
+            (Side::Boss, Lang::Fr) => format!("La lumière vacille\u{a0}: {} s'épuise.", who(*side, *s, *stage)),
+            (Side::Boss, Lang::En) => format!("The light flickers: {} is wearing out.", who(*side, *s, *stage)),
+            (Side::Boss, Lang::Es) => format!("La luz vacila: {} se agota.", who(*side, *s, *stage)),
             (Side::Duel, Lang::Fr) => format!("{} est fatigué et retourne auprès de son ami.", who(*side, *s, *stage)),
             (Side::Duel, Lang::En) => format!("{} is tired and goes back to its friend.", who(*side, *s, *stage)),
             (Side::Duel, Lang::Es) => format!("{} está cansado y vuelve con su amigo.", who(*side, *s, *stage)),
@@ -3337,11 +3474,19 @@ pub fn describe(event: &Event, lang: Lang) -> String {
         ])
         .into(),
         Event::Said { role, line, .. } => crate::tales::line(*role, *line, lang),
-        Event::StoryAdvanced { chapter } => format!(
-            "📖 {} — {}",
-            crate::tales::title(lang),
-            crate::tales::goal(*chapter, lang)
-        ),
+        Event::StoryAdvanced { chapter } => {
+            let goal = crate::tales::chapter_goal(*chapter, lang);
+            // A new act: its name first.
+            match crate::story::ACTS.iter().position(|first| first == chapter) {
+                Some(act) => format!(
+                    "📖 {} {} — {}. {goal}",
+                    pick(lang, ["Acte", "Act", "Acto"]),
+                    ["I", "II", "III", "IV", "V"][act],
+                    crate::tales::act_name(act, lang),
+                ),
+                None => format!("📖 {goal}"),
+            }
+        }
         Event::Left => pick(lang, [
             "Vous vous éloignez tranquillement.",
             "You quietly walk away.",
@@ -3722,7 +3867,7 @@ mod tests {
         assert_eq!(
             save_summary(&game, Lang::Fr),
             format!(
-                "Chapitre 1 / {} · {lead} niv.\u{a0}{level} · 0\u{a0}badges · 1\u{a0}espèce amie",
+                "Acte I · Chapitre 1 / {} · {lead} niv.\u{a0}{level} · 0\u{a0}badges · 1\u{a0}espèce amie",
                 crate::story::CHAPTERS.len()
             )
         );
@@ -3790,8 +3935,8 @@ mod tests {
         );
         // The level written short, in words too.
         assert_eq!(
-            speakable_in("⚔ Kaï envoie Cendril (niv. 9)\u{a0}!", Lang::Fr),
-            "Kaï envoie Cendril (niveau 9) !"
+            speakable_in("⚔ Maël envoie Cendril (niv. 9)\u{a0}!", Lang::Fr),
+            "Maël envoie Cendril (niveau 9) !"
         );
         assert_eq!(
             speakable_in("Cendril (lv. 4) comes closer, curious!", Lang::En),
@@ -3988,8 +4133,8 @@ mod tests {
         assert!(spoken(&events, Lang::Fr).starts_with("Tu plonges"));
         assert_eq!(spoken(&events[..1], Lang::Fr), "");
         assert_eq!(
-            speakable("⚔ Kaï envoie Cendril (niv. 9)\u{a0}!"),
-            "Kaï envoie Cendril (niv. 9) !"
+            speakable("⚔ Maël envoie Cendril (niv. 9)\u{a0}!"),
+            "Maël envoie Cendril (niv. 9) !"
         );
         assert_eq!(
             speakable("Koruval utilise Charge (\u{2212}6)."),
@@ -4041,6 +4186,7 @@ mod tests {
                 rival: None,
                 rival_total: 0,
                 duel: None,
+                foe: None,
             });
             let lead = &game.team[game.lead().unwrap()];
             for (slot, m) in lead.moves.iter().enumerate() {

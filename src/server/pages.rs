@@ -723,9 +723,9 @@ fn game(ctx: &Ctx<'_>) -> Element {
 }
 
 /// The people of the story, in the order of [`Texts::story_people`].
-const STORY_PEOPLE: [koru_core::story::Speaker; 7] = {
+const STORY_PEOPLE: [koru_core::story::Speaker; 8] = {
     use koru_core::story::Speaker::*;
-    [Aroha, Kai, Tama, Lila, Rongo, Hine, Keeper]
+    [Aroha, Mael, Tama, Serena, Rongo, Hine, Oran, Curator]
 };
 
 /// The story: what it is about, and the people the player meets, with their portraits.

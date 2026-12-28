@@ -163,7 +163,7 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "name": text::species(b.wild.species, b.wild.stage), "level": b.wild.level,
             "hp": b.wild.hp, "max_hp": b.wild.max_hp(), "trust": b.trust, "resting": b.resting,
             "sex": b.wild.sex(), "sex_symbol": b.wild.sex().symbol(), "sex_name": sex_name(b.wild.sex(), g.lang),
-            // Against Kaï: his team, instead of the trust to win.
+            // Against Maël: his team, instead of the trust to win.
             "rival_team": text::rival_team(b, g.lang).unwrap_or_default(),
         })),
         // The bag, pocket by pocket, with what can be done with each thing now.
@@ -188,11 +188,13 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
             "title": format!(
                 "{} · {}",
                 koru_core::tales::title(g.lang),
-                koru_core::tales::chapter_label(game.story.chapter, g.lang)
+                koru_core::tales::chapter_label(&game.story, g.lang)
             ),
-            "goal": koru_core::tales::goal(game.story.chapter, g.lang),
+            "goal": koru_core::tales::goal(&game.story, g.lang),
             // What everyone said so far, to read again.
-            "recap": koru_core::tales::recap(game.story.chapter, g.lang),
+            "recap": koru_core::tales::recap(game, g.lang),
+            // The endings, and what opens each (from the third act on).
+            "paths": koru_core::tales::paths(game, g.lang),
         }),
         "story_done": game.story.done(),
         // What to do now (story, quest, favours), for « 🔊 Écouter » by the banner.
@@ -221,7 +223,7 @@ pub unsafe extern "C" fn koru_game_new(
             Ok(game) => game,
             Err(_) => return ptr::null_mut(),
         },
-        None => Game::new(seed),
+        None => Game::begin(seed),
     };
     Box::into_raw(Box::new(KoruGame {
         game,
@@ -358,14 +360,28 @@ mod tests {
         unsafe {
             let lang = CString::new("fr").unwrap();
             let game = koru_game_new(7, ptr::null(), lang.as_ptr());
-            let state = take(koru_game_state(game));
+            let mut state = take(koru_game_state(game));
             assert_eq!(state["place_name"], "Le campement");
+            // The prologue: one button after the other, up to Mamie Aroha.
+            assert!(
+                state["story"]["title"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("Prologue")
+            );
+            assert_eq!(state["story"]["recap"], serde_json::json!([]));
+            for kind in ["follow", "choose", "decide", "touch_sign"] {
+                assert_eq!(state["actions"][0]["command"]["type"], kind);
+                let first = state["actions"][0]["command"].to_string();
+                let first = CString::new(first).unwrap();
+                state = take(koru_game_apply(game, first.as_ptr()))["state"].take();
+            }
             // What the iOS kit reads (`KoruStory`, `storyDone`, `inBattle`, `textDelayMs`).
             assert!(
                 state["story"]["title"]
                     .as_str()
                     .unwrap()
-                    .ends_with("Chapitre 1 / 11")
+                    .ends_with("Chapitre 1 / 21")
             );
             assert!(
                 state["story"]["goal"]
@@ -373,7 +389,8 @@ mod tests {
                     .unwrap()
                     .contains("Mamie Aroha")
             );
-            assert_eq!(state["story"]["recap"], serde_json::json!([]));
+            assert_eq!(state["story"]["recap"].as_array().unwrap().len(), 2);
+            assert_eq!(state["story"]["paths"], serde_json::json!([]));
             assert_eq!(state["story_done"], false);
             // Each setting as the voice reads it (`KoruSettingRow.spoken`).
             let edge = state["settings_screen"]
@@ -459,14 +476,14 @@ mod tests {
                     .unwrap()
                     .starts_with("🔎 Où la trouver")
             );
-            // The story: its chapter, and nothing to read again yet.
+            // The story: its chapter, and the prologue to read again.
             assert!(
                 state["story"]["title"]
                     .as_str()
                     .unwrap()
-                    .ends_with("Chapitre 1 / 11")
+                    .ends_with("Chapitre 1 / 21")
             );
-            assert_eq!(state["story"]["recap"].as_array().unwrap().len(), 0);
+            assert_eq!(state["story"]["recap"].as_array().unwrap().len(), 2);
             assert_eq!(state["labels"]["story_recap"], "Relire l'histoire");
             let screen = state["settings_screen"].as_array().unwrap();
             assert_eq!(screen.len(), 17);
@@ -541,7 +558,7 @@ mod tests {
             // The adventure at a glance: seven lines, the story first.
             let adventure = state["adventure"].as_array().unwrap();
             assert_eq!(adventure.len(), 7);
-            assert_eq!(adventure[0], "📖 Histoire\u{a0}: Chapitre 1 / 11");
+            assert_eq!(adventure[0], "📖 Histoire\u{a0}: Acte I · Chapitre 1 / 21");
             assert!(
                 adventure[1]
                     .as_str()

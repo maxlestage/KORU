@@ -782,6 +782,9 @@ pub struct OpenStage {
     pub place: PlaceId,
     pub player: V3,
     pub team: Vec<Walker>,
+    /// The prologue: where Koruval lies wounded (it does not follow the player yet).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wounded: Option<V3>,
     pub wilds: Vec<Walker>,
     pub loot: Vec<Thing>,
     /// Where the battle takes place, the ally's spot, the wild creature and the camera.
@@ -821,10 +824,15 @@ pub fn open_stage(game: &Game) -> OpenStage {
     let player = on_ground(game.position);
     // Outside battles, only the creatures that are not put away follow the player; in a
     // battle the whole team is there.
+    let wounded = matches!(
+        game.story.prologue,
+        koru_core::story::Prologue::Glow | koru_core::story::Prologue::Care
+    )
+    .then(|| on_ground(koru_core::story::WOUNDED));
     let team = game
         .team
         .iter()
-        .filter(|c| game.battle.is_some() || !c.stowed)
+        .filter(|c| wounded.is_none() && (game.battle.is_some() || !c.stowed))
         .map(|c| Walker {
             id: 0,
             species: c.species.key(),
@@ -895,6 +903,7 @@ pub fn open_stage(game: &Game) -> OpenStage {
         place: game.place,
         player,
         team,
+        wounded,
         wilds,
         loot,
         battle,

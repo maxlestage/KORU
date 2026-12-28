@@ -173,8 +173,15 @@ pub fn model(key: &str) -> Option<Model> {
             environment: None,
         });
     }
-    if let Some(stage) = key.strip_prefix("great_koru:") {
-        return Some(crate::great::great_koru(stage.parse().ok()?));
+    if let Some(lit) = key.strip_prefix("sign:") {
+        return Some(crate::great::sign(lit == "lit"));
+    }
+    if let Some(at) = key.strip_prefix("great_koru:") {
+        let (stage, ending) = at.split_once(':').unwrap_or((at, "0"));
+        return Some(crate::great::great_koru(
+            stage.parse().ok()?,
+            ending.parse().ok()?,
+        ));
     }
     crate::model::particle(key)
 }
@@ -309,8 +316,13 @@ pub struct Director {
     /// The people around, and who the story leads to.
     people: Vec<koru_core::story::Npc>,
     story_speaker: Option<koru_core::story::Speaker>,
-    /// How far the story is (the Great Koru unfurls with it).
+    /// The prologue is being played: the ancient symbol glows.
+    story_prologue: bool,
+    /// The story's person now waits for a battle, not a chat.
+    story_duel: bool,
+    /// How far the story is (the Great Koru unfurls with it), and its ending.
     story_chapter: u8,
+    story_ending: u8,
     /// The people who wait for the player, and the marker over them: `gift` (a favour
     /// to do), `duel` (a duel or an arena challenge still to win).
     cues: BTreeMap<u32, &'static str>,
@@ -388,7 +400,10 @@ impl Director {
             touched: f64::NEG_INFINITY,
             people: Vec::new(),
             story_speaker: None,
+            story_prologue: false,
+            story_duel: false,
             story_chapter: 0,
+            story_ending: 0,
             cues: BTreeMap::new(),
             walking: false,
             swimming: false,
@@ -491,9 +506,17 @@ impl Director {
             .map(|w| format!("creature:{}:{}", w.species, w.stage))
             .collect();
         self.character = game.settings.character;
-        self.people = koru_core::story::people_near(game.position, 900, game.story.chapter);
-        self.story_speaker = game.story.current().map(|c| c.speaker);
+        self.people = koru_core::story::people_near(game.position, 900, &game.story);
+        // The story over, Maël is up for a rematch.
+        let current = game.story.current();
+        self.story_speaker = Some(current.map_or(koru_core::story::Speaker::Mael, |c| c.speaker));
+        self.story_duel = current.is_none_or(|c| {
+            use koru_core::story::Need;
+            matches!(c.need, Need::Rival(_) | Need::Boss(_))
+        });
+        self.story_prologue = game.story.prologue != koru_core::story::Prologue::Done;
         self.story_chapter = game.story.chapter;
+        self.story_ending = game.story.ending().map_or(0, |p| p as u8);
         self.cues = cues(game, &self.people);
         self.friends = game
             .journal
@@ -1447,18 +1470,16 @@ impl Director {
             p.creature = true;
             out.push(p);
             if let koru_core::story::Role::Story(sp) = n.role
-                && (Some(sp) == self.story_speaker
-                    || (sp == koru_core::story::Speaker::Kai
-                        && usize::from(self.story_chapter) >= koru_core::story::CHAPTERS.len()))
+                && Some(sp) == self.story_speaker
             {
                 let bob = if self.calm {
                     0.0
                 } else {
                     (tf * 2.2).sin() * 0.08
                 };
-                // A challenge (Kaï in one of his chapters, or once the story is over):
-                // crossed swords instead of the bubble.
-                let duel = sp == koru_core::story::Speaker::Kai;
+                // A challenge (Maël in one of his chapters, or once the story is over; the
+                // Curator; a creature to calm): crossed swords instead of the bubble.
+                let duel = self.story_duel;
                 out.push(draw(
                     if duel { "duel" } else { "talk" }.to_owned(),
                     add(at, [0.0, if duel { 2.45 } else { 2.15 } + bob, 0.0]),
@@ -1479,6 +1500,51 @@ impl Director {
                 ));
             }
         }
+        // The prologue: Koruval lies wounded by the ancient symbol, a glow beating slowly
+        // (still with "reduced motion"). The stone stays there afterwards.
+        {
+            let [x, z] = crate::great::SIGN;
+            let at = [x, ground_height(x, z), z];
+            let d = sub(at, eye);
+            if dot(d, d) < 90.0 * 90.0 {
+                let lit = self.story_prologue;
+                let key = if lit { "sign:lit" } else { "sign:dim" };
+                out.push(draw(
+                    key.to_owned(),
+                    at,
+                    [0.0, crate::great::SIGN_YAW, 0.0],
+                    1.0,
+                    tf,
+                ));
+            }
+            if let Some(at) = self.stage.as_ref().and_then(|s| s.wounded) {
+                let beat = if self.calm {
+                    0.5
+                } else {
+                    0.5 + 0.5 * (tf * 1.6).sin()
+                };
+                // Lying on its side, breathing.
+                let mut c = draw(
+                    format!("creature:{}:0", koru_core::SpeciesId::COMPANION.key()),
+                    add(at, [0.0, 0.22, 0.0]),
+                    [0.0, 215.0, 72.0],
+                    1.0 + 0.015 * beat,
+                    tf,
+                );
+                c.creature = true;
+                out.push(c);
+                for k in 0..5 {
+                    let a = k as f32 * std::f32::consts::TAU / 5.0;
+                    out.push(draw(
+                        "sparkle:still".to_owned(),
+                        add(at, [a.cos() * 0.75, 0.35 + 0.35 * beat, a.sin() * 0.75]),
+                        [0.0, a.to_degrees(), 0.0],
+                        0.7 + 0.6 * beat,
+                        tf,
+                    ));
+                }
+            }
+        }
         // The Great Koru, by the camp: as unfurled as the story is far along.
         {
             let [gx, gz] = koru_core::story::GREAT_KORU;
@@ -1487,13 +1553,12 @@ impl Director {
             let d = sub(at, eye);
             if dot(d, d) < 160.0 * 160.0 {
                 let stage = self.story_chapter.min(crate::great::STAGES);
-                out.push(draw(
-                    format!("great_koru:{stage}"),
-                    at,
-                    [0.0, 0.0, 0.0],
-                    1.0,
-                    tf,
-                ));
+                let key = if stage < crate::great::STAGES || self.story_ending == 0 {
+                    format!("great_koru:{stage}")
+                } else {
+                    format!("great_koru:{stage}:{}", self.story_ending)
+                };
+                out.push(draw(key, at, [0.0, 0.0, 0.0], 1.0, tf));
             }
         }
         // Over a creature already befriended, a small heart: no need to meet it again.
@@ -2296,20 +2361,20 @@ mod tests {
     fn crossed_swords_over_kai_when_talking_to_him_is_a_battle() {
         let mut game = Game::new(3);
         game.story.chapter = 1;
-        game.position = koru_core::story::rival_at(1);
+        game.position = koru_core::story::rival_at(1, 0);
         let mut d = Director::new();
         d.show(&game, Vec::new(), 0.0);
         d.step(0.1, 0.1, 0.6);
         let keys: Vec<String> = d.draws().into_iter().map(|x| x.key).collect();
         assert!(keys.iter().any(|k| k == "duel"), "{keys:?}");
         assert!(model("duel").is_some());
-        // Tama's chapter: the bubble over Tama, nothing over Kaï (gone ahead).
+        // Tama's chapter: the bubble over Tama, nothing over Maël (gone ahead).
         game.story.chapter = 2;
         game.position = koru_core::story::speaker_at(koru_core::story::Speaker::Tama);
         d.show(&game, Vec::new(), 0.2);
         d.step(0.3, 0.1, 0.6);
         let keys: Vec<String> = d.draws().into_iter().map(|x| x.key).collect();
-        // Swords only over the villagers who wait for a duel, none over Kaï.
+        // Swords only over the villagers who wait for a duel, none over Maël.
         let villagers = d.cues.values().filter(|c| **c == "duel").count();
         assert!(keys.iter().any(|k| k == "talk"));
         assert_eq!(keys.iter().filter(|k| *k == "duel").count(), villagers);

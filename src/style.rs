@@ -370,6 +370,7 @@ button{font:inherit;color:inherit}
 .page-hero--play .pill{margin-bottom:1rem}
 .game{display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem;max-width:42rem;margin:0 auto}
 .gquest{display:flex;gap:.75rem;align-items:flex-start;padding:.9rem 1rem;border-radius:var(--radius-sm);background:rgba(255,207,110,.1);border:1px solid rgba(255,207,110,.35);line-height:1.4}
+.gquest.is-later{display:none}
 .gquest--story{border-color:rgba(255,212,92,.45);background:linear-gradient(135deg,rgba(255,212,92,.12),transparent)}
 .gquest strong{color:var(--sun)}
 .gquest__icon{font-size:1.5rem;line-height:1}
@@ -457,6 +458,7 @@ button{font:inherit;color:inherit}
 .gbtn:hover{background:rgba(255,255,255,.16)}
 .gbtn--main{min-height:4.25rem;font-size:1.05rem;background:linear-gradient(135deg,#8af0ad,var(--fern) 50%,#3cbf77);color:#06231a;border-color:transparent}
 .gbtn--main .icon{color:#06231a}
+.gbtn--wide{grid-column:1/-1}
 .gbtn--main:hover{background:linear-gradient(135deg,#9af5ba,#7fe8a6 50%,#46c982)}
 .gchip{padding:.25rem .65rem;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--text);font-weight:700}
 .gsettings{display:flex;flex-wrap:wrap;gap:.6rem;padding-top:.5rem;border-top:1px solid var(--line)}
