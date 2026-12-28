@@ -43,7 +43,7 @@ typedef struct KoruImage KoruImage;
 /* The staging of the game now (JSON): place, actors, camera. */
 char *koru_game_stage(const KoruGame *game);
 
-/* A place ("Meadow"…), a creature ("fernu"…, stage 0 to 2) or a particle ("heart",
+/* A place ("Meadow"…), a creature ("koruval"…, stage 0 to 2) or a particle ("heart",
    "sparkle"). NULL when unknown. Free with koru_view_free. */
 KoruModel *koru_view_place(const char *place);
 KoruModel *koru_view_creature(const char *species, uint8_t stage);
@@ -151,7 +151,7 @@ void koru_director_stop_heading(KoruDirector *director);
 /* The joystick to the place of the little map in out[2] (0, 0 once there: settle).
    False when it goes nowhere. */
 bool koru_director_guide(KoruDirector *director, float *out);
-/* A model by its key ("creature:fernu:1", "life:rabbit", "sky:Meadow:dome"…). */
+/* A model by its key ("creature:koruval:1", "life:rabbit", "sky:Meadow:dome"…). */
 KoruModel *koru_view_model(const char *key);
 /* The whole valley with its land, in one model (for pictures; engines stream chunks). */
 KoruModel *koru_view_open_world(void);

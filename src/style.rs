@@ -181,29 +181,7 @@ button{font:inherit;color:inherit}
 .chip{display:inline-block;margin:.4rem 0 .5rem;padding:.2rem .7rem;border-radius:999px;font-size:.75rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;background:color-mix(in srgb,var(--c) 25%,transparent);color:color-mix(in srgb,var(--c) 70%,#fff)}
 .creature p{font-size:.92rem;color:var(--muted);line-height:1.45}
 
-/* Creature parts */
-.cr{overflow:visible}
-.cr__all{animation:breathe-y 3.4s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
-.cr__eye{transform-box:fill-box;transform-origin:center;animation:blink 5s infinite}
-.cr__eye+.cr__eye{animation-delay:.05s}
-.cr__shadow{transform-box:fill-box;transform-origin:center;animation:shadow 3.4s ease-in-out infinite}
-.cr__tail{transform-box:fill-box;transform-origin:0% 100%;animation:wag 1.8s ease-in-out infinite}
-.cr__ear{transform-box:fill-box;transform-origin:100% 100%;animation:ear 3s ease-in-out infinite}
-.cr__ear--r{transform-origin:0% 100%;animation-delay:-1.5s}
-.cr__leaf{transform-box:fill-box;transform-origin:50% 100%;animation:sway 2.6s ease-in-out infinite}
-.cr__leaf--2{animation-delay:-.8s}.cr__leaf--3{animation-delay:-1.6s}
-.cr__glow{transform-box:fill-box;transform-origin:center;animation:glow 2.2s ease-in-out infinite}
-.cr__wing{transform-box:fill-box;transform-origin:100% 50%;animation:flap .5s ease-in-out infinite alternate}
-.cr__wing--r{transform-origin:0% 50%}
-.cr__flame{transform-box:fill-box;transform-origin:50% 100%;animation:flicker .9s ease-in-out infinite alternate}
-.cr__flame--2{animation-duration:.6s}
-.cr__fin{transform-box:fill-box;transform-origin:100% 0%;animation:flap 1.2s ease-in-out infinite alternate}
-.cr__fin--r{transform-origin:0% 0%}
-.cr__bubble{transform-box:fill-box;transform-origin:center;animation:bubble 3s ease-in infinite}
-.cr__bubble--2{animation-delay:-1.4s}
-.cr__z{animation:zz 3s ease-in infinite}
-.cr__z--2{animation-delay:-1.5s}
-.cr__sleep{animation:snore 3s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.cr{object-fit:contain;transform-origin:50% 100%;animation:breathe-y 3.4s ease-in-out infinite}
 
 /* ---------- Companion ---------- */
 .companion{display:grid;gap:1.25rem;margin-top:2rem;padding:1.5rem;border-radius:calc(var(--radius) + .5rem);background:radial-gradient(70% 60% at 50% 30%,rgba(111,224,154,.22),transparent 70%),linear-gradient(160deg,#12403a,#0b2723);border:1px solid rgba(111,224,154,.35)}
@@ -781,17 +759,8 @@ html.calm .gstage:has(.gworld.is-live) .ghint,.game.is-calm .gstage:has(.gworld.
 @keyframes jiggle{25%{transform:rotate(-14deg)}50%{transform:rotate(10deg)}75%{transform:rotate(-6deg)}}
 @keyframes breathe{50%{box-shadow:0 10px 40px -6px rgba(111,224,154,.85)}}
 @keyframes breathe-rot{0%,100%{transform:rotate(0) scale(1)}50%{transform:rotate(-12deg) scale(1.06)}}
-@keyframes breathe-y{50%{transform:translateY(-3%) scale(1.02,.98)}}
-@keyframes shadow{50%{transform:scale(.85);opacity:.15}}
-@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
-@keyframes wag{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(10deg)}}
-@keyframes ear{0%,100%{transform:rotate(0)}50%{transform:rotate(-8deg)}}
+@keyframes breathe-y{50%{translate:0 -3%;scale:1.02 .98}}
 @keyframes glow{50%{transform:scale(1.18);opacity:.7}}
-@keyframes flap{from{transform:rotate(-12deg)}to{transform:rotate(14deg)}}
-@keyframes flicker{from{transform:scale(1,1) skewX(0)}to{transform:scale(.92,1.1) skewX(4deg)}}
-@keyframes bubble{0%{transform:translateY(0) scale(.6);opacity:0}30%{opacity:1}100%{transform:translateY(-30px) scale(1.1);opacity:0}}
-@keyframes zz{0%{transform:translate(0,0);opacity:0}30%{opacity:1}100%{transform:translate(8px,-18px);opacity:0}}
-@keyframes snore{50%{transform:scaleY(.7)}}
 @keyframes evolve{0%{transform:scale(1);filter:brightness(1)}30%{transform:scale(.7) rotate(-10deg);filter:brightness(3) drop-shadow(0 0 20px #fff)}60%{transform:scale(1.15) rotate(6deg);filter:brightness(1.6)}100%{transform:scale(1);filter:none}}
 @keyframes heart{0%{opacity:0;transform:translate(-50%,0) scale(.3)}25%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--x)),-120px) scale(1.2) rotate(15deg)}}
 @keyframes handswap{0%,40%{left:8%}50%,90%{left:46%}100%{left:8%}}

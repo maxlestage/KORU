@@ -38,14 +38,14 @@ static IMAGES: OnceLock<Vec<(&'static str, Vec<u8>)>> = OnceLock::new();
 fn game(shot: Shot) -> Game {
     let mut game = Game::new(11);
     game.quests.done = 4;
-    for (species, level) in [(SpeciesId::Ondo, 5), (SpeciesId::Braiso, 5)] {
+    for (species, level) in [(SpeciesId::NERION, 5), (SpeciesId::CENDRIL, 5)] {
         game.team.push(Creature::new(species, level));
     }
     let heart = |p: PlaceId| koru_core::world::region(p).center;
     match shot {
         Shot::Place(place) => {
             if place == PlaceId::Meadow {
-                for species in [SpeciesId::Lumi, SpeciesId::Plumo] {
+                for species in [SpeciesId::LUMINELLE, SpeciesId::AERION] {
                     game.team.push(Creature::new(species, 6));
                 }
             }
@@ -57,7 +57,7 @@ fn game(shot: Shot) -> Game {
             game.position = [330, 500];
         }
         Shot::Battle => {
-            // Braiso in front: its sparks glow in flight.
+            // Cendril in front: its sparks glow in flight.
             game.team.swap(0, 2);
             let _ = game.apply(Command::Go {
                 to: PlaceId::Meadow,
@@ -114,6 +114,19 @@ pub fn version() -> &'static str {
             .collect();
         super::version(&all)
     })
+}
+
+/// The portrait of a creature by its file name (`koruval-0.webp`), drawn when it is first
+/// asked for.
+pub fn portrait(file: &str) -> Option<&'static [u8]> {
+    static PORTRAITS: [[OnceLock<Vec<u8>>; 3]; SpeciesId::ALL.len()] =
+        [const { [const { OnceLock::new() }; 3] }; SpeciesId::ALL.len()];
+    let (key, stage) = file.strip_suffix(".webp")?.rsplit_once('-')?;
+    let n = SpeciesId::ALL.iter().position(|s| s.key() == key)?;
+    let stage: usize = stage.parse().ok().filter(|s| *s < 3)?;
+    Some(PORTRAITS[n][stage].get_or_init(|| {
+        koru_view::render::creature(SpeciesId::ALL[n], stage as u8, crate::art::PORTRAIT).to_webp()
+    }))
 }
 
 /// A picture by its name (`meadow`…), as PNG.

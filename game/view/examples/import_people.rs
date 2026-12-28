@@ -1458,7 +1458,7 @@ fn main() {
     let kits = PathBuf::from(
         std::env::args()
             .nth(1)
-            .unwrap_or_else(|| "/tmp/claude-0/assets".to_owned()),
+            .unwrap_or_else(|| "/tmp/koru-assets".to_owned()),
     );
     let out = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/people"));
     std::fs::create_dir_all(&out).unwrap();

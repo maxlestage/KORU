@@ -28,6 +28,7 @@
 //! - befriending is deterministic: the same gesture always earns the same trust;
 //! - evolution is never automatic: the player chooses the moment.
 
+pub mod content;
 pub mod creature;
 pub mod data;
 pub mod game;

@@ -231,7 +231,7 @@ mod tests {
 
     #[test]
     fn levels_go_past_thirty_up_to_five_hundred() {
-        let mut c = Creature::new(SpeciesId::Fernu, 30);
+        let mut c = Creature::new(SpeciesId::KORUVAL, 30);
         assert!(c.xp_left() > 0, "level 30 is no longer the top");
         c.gain_xp(10_000);
         assert!(c.level > 30, "{}", c.level);
@@ -246,7 +246,7 @@ mod tests {
                 assert!(top.stats().attack >= low.stats().attack, "{species:?}");
             }
         }
-        let mut top = Creature::new(SpeciesId::Fernu, MAX_LEVEL - 1);
+        let mut top = Creature::new(SpeciesId::KORUVAL, MAX_LEVEL - 1);
         top.gain_xp(u32::MAX / 2);
         assert_eq!(top.level, MAX_LEVEL);
         assert_eq!(top.xp_left(), 0);
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn grows_learns_and_evolves() {
-        let mut c = Creature::new(SpeciesId::Fernu, 1);
+        let mut c = Creature::new(SpeciesId::KORUVAL, 1);
         assert_eq!(c.moves, vec![MoveId::Bump, MoveId::LeafGust]);
         assert_eq!(c.hp, c.max_hp());
         let growth = c.gain_xp(500);
@@ -265,7 +265,7 @@ mod tests {
         assert!(c.evolve());
         assert_eq!(c.stage, 1);
         assert!(!c.evolve(), "stage 2 needs a higher level and bond");
-        let high = Creature::new(SpeciesId::Ondo, 20);
+        let high = Creature::new(SpeciesId::NERION, 20);
         assert_eq!(high.moves.len(), MAX_MOVES);
         assert!(high.moves.contains(&MoveId::Wave));
     }

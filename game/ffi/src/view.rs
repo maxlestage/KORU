@@ -34,7 +34,7 @@ pub unsafe extern "C" fn koru_view_place(place: *const c_char) -> *mut KoruModel
     )
 }
 
-/// A creature (`fernu`…) at a stage (0, 1 or 2). Null if unknown.
+/// A creature (`koruval`…) at a stage (0, 1 or 2). Null if unknown.
 ///
 /// # Safety
 /// `species` is a valid NUL-terminated string.
@@ -435,8 +435,8 @@ mod tests {
             assert_eq!(env[26], 50.0);
             koru_view_free(m);
 
-            let fernu = CString::new("fernu").unwrap();
-            let c = koru_view_creature(fernu.as_ptr(), 2);
+            let koruval = CString::new("koruval").unwrap();
+            let c = koru_view_creature(koruval.as_ptr(), 2);
             let mut info = [0f32; 6];
             assert!(koru_view_part_info(c, 0, info.as_mut_ptr()));
             assert!(!koru_view_environment(c, env.as_mut_ptr()));
@@ -451,7 +451,7 @@ mod tests {
                 "calm mode keeps decorations still"
             );
 
-            let name = CString::new("portrait:ondo:1").unwrap();
+            let name = CString::new("portrait:nerion:1").unwrap();
             let img = koru_view_image(name.as_ptr(), 64);
             assert_eq!(koru_view_image_size(img), 64);
             let mut px = vec![0u8; 64 * 64 * 4];
