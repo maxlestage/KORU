@@ -1090,42 +1090,40 @@ cornu aux ailes vertes et or. Les trois corps de chaque lignée sont choisis un 
 le registre, et sont toujours différents.
 
 **Les marques d'évolution** (`kin::mark`) rendent les formes évoluées spectaculaires :
-une **crinière de lames** de son élément autour de la tête (feuilles, flammes, cristaux,
-nageoires, plumes, rayons), de **grandes cornes** recourbées, une **couronne d'éclats**
-qui tourne autour de la tête, un **emblème** sur le dos (une fleur couleur de sang pour le
-végétal, des flammes, des cristaux, un éventail de plumes tranchantes…), **trois queues**
-en éventail, une **armure** (épaulières à pointe et plastron). Elles suivent **le style de
-l'élément**, pour que la forme ait un thème et non un tas d'accessoires : la marque
-signature au premier stade, puis une seconde qui va avec au dernier. Les cornes et la
-couronne remplacent ce que la créature portait sur la tête.
+une **crinière** de son élément autour de la tête (feuilles, flammes, cristaux, vagues,
+plumes, rayons, pétales), de **grandes cornes** recourbées, une **couronne de lumière** qui
+tourne autour de la tête, un **emblème** sur le dos (une grande fleur pour le végétal, des
+flammes, des cristaux, un éventail de plumes…), **trois queues** en éventail, une **armure**
+(épaulières rondes et plastron). Elles suivent **le style de l'élément**, pour que la forme
+ait un thème et non un tas d'accessoires : la marque signature au premier stade, puis une
+seconde qui va avec au dernier. Les cornes et la couronne remplacent ce que la créature
+portait sur la tête.
 
-**Des monstres, dès la première forme** : il n'y a plus de forme mignonne. Une créature qui
-vient d'éclore a déjà les yeux obliques à pupille fendue qui brillent (rouges pour l'air,
-verts pour le végétal, bleus pour l'eau…), la gueule béante aux dents longues et inégales,
-les griffes et les épines ; seule sa tête encore trop grosse dit qu'elle est jeune. Les
-seize corps sont faits pour faire peur (`kin_model.rs`) : la bête et le dragon ont un
-poitrail profond et une mâchoire pendante, l'oiseau hurle, bec ouvert sur des crocs, le
-poisson est un chasseur des abysses avec sa lanterne, le serpent déploie son capuchon, le
-spectre a de longs bras décharnés, la plante n'est qu'une gueule aux lianes griffues, les
-ailes sont déchirées. La peau est sombre et marbrée (`kin::vivid`, `finish`).
+**Attachantes, dès la première forme** (`kin_model.rs`, `charm.rs`) : une créature qui vient
+d'éclore a une grosse tête ronde, un petit museau clair, de courtes pattes, les joues roses
+et de très grands yeux vivants (un iris de la couleur de l'élément, une large pupille, deux
+reflets). Chaque espèce a son **caractère**, qui se lit dans ses yeux et sa bouche : douce,
+rieuse, curieuse ou brave. En grandissant, la tête s'affine, les pattes s'allongent, le
+regard se pose : la forme adulte est noble, jamais cauchemardesque. Les couleurs sont
+claires et franches (`kin::vivid`), sans taches sombres.
 
-**Ce qui les rend terribles** (`kin::dread`, `dread.rs`) : une évolution ajoute une horreur
-dans l'esprit de l'élément, la dernière une seconde, parmi celles que le corps peut porter :
-**des yeux de trop**, **une seconde gueule** ouverte sur le ventre, **les os à nu** (crâne et
-côtes), **des tentacules barbelés**, **deux faux** au-dessus des épaules, **des fissures qui
-brûlent de l'intérieur**. Une forme qui vient d'éclore n'en a aucune. Un test vérifie que
-chaque lignée en gagne une à chaque stade.
+**Leurs merveilles** (`kin::wonder`) : une évolution en ajoute une dans l'esprit de
+l'élément, la dernière une seconde, parmi celles que le corps peut porter : **des gouttes de
+lumière** sur le front, **un koru qui luit** sur le ventre, **une collerette de duvet**, **de
+longs rubans** qui flottent, **deux longues plumes** sur la tête, **une robe semée
+d'étoiles**. Une forme qui vient d'éclore n'en a aucune. Un test vérifie que chaque lignée en
+gagne une à chaque stade.
 
 **La dernière forme en impose** : elle est presque moitié plus grande (×1,22 puis ×1,42),
 porte un joyau au front et une **aura** : un cercle de lumière au sol qui tourne lentement
 et des éclats de son élément qui flottent autour d'elle. Les ailes sont une membrane de
-chauve-souris pour le feu, la pierre, l'eau et la glace, des plumes comme des lames pour les
-autres. Le mode calme arrête ces mouvements comme les autres. Presque toutes les lignées
-évoluent d'une manière unique (un test le vérifie). La description le raconte : « Sous sa
-dernière forme, il porte une crinière de lames et de grandes cornes. On y voit des yeux de
-trop et des tentacules barbelés. Une aura de feuilles l'entoure. »
+dragon pour le feu, la pierre, l'eau et la glace, des plumes pour les autres. Le mode calme
+arrête ces mouvements comme les autres. Presque toutes les lignées évoluent d'une manière
+unique (un test le vérifie). La description le raconte : « Sous sa dernière forme, il porte
+une crinière de feuilles et de grandes cornes. On y voit un koru qui luit sur le ventre et
+de longs rubans. Une aura de feuilles l'entoure. »
 
-**Un seul dessin par monstre** : les portraits de l'équipe, du bestiaire et du site sont
+**Un seul dessin par créature** : les portraits de l'équipe, du bestiaire et du site sont
 des images du modèle 3D lui-même (`render::creature`, fond transparent). Les applis les
 dessinent sur l'appareil (`portrait:koruval:2`) ; le site les sert à
 `/creatures/koruval-2.webp` (453 images, 15 Ko environ chacune), avec une empreinte dans

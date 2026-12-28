@@ -144,12 +144,8 @@ fn finish(parts: Vec<Part>, stage: u8) -> Model {
             for i in 0..p.mesh.positions.len() {
                 let v = p.mesh.positions[i];
                 let at = [v[0] + p.pivot[0], v[1] + p.pivot[1], v[2] + p.pivot[2]];
-                // Darker toward the ground, and a hide that has lived: blotches, large
-                // ones and small ones.
-                let blotch = (at[0] * 17.0 + 1.3).sin() * (at[1] * 21.0 + 0.7).sin()
-                    + (at[2] * 19.0 + at[1] * 9.0).sin() * 0.6
-                    + (at[0] * 47.0 - at[2] * 39.0).sin() * (at[1] * 43.0).sin() * 0.5;
-                let k = (0.58 + 0.44 * (at[1] / 1.05).clamp(0.0, 1.0)) * (0.88 + 0.13 * blotch);
+                // Softly darker toward the ground, bright on top.
+                let k = 0.8 + 0.26 * (at[1] / 1.0).clamp(0.0, 1.0);
                 let c = &mut p.mesh.colors[i];
                 if c[3] > 0.0 {
                     c[0] = (c[0] * k).min(1.0);

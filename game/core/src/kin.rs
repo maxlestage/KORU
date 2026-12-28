@@ -40,9 +40,9 @@ pub struct Look {
     /// The marks of its evolution, one bit each (see [`mark`]): a mane, great horns, a
     /// halo, an emblem on its back, three tails, armour. None when it hatches.
     pub marks: u8,
-    /// What makes it dreadful, one bit each (see [`dread`]): more eyes, a second mouth,
-    /// bare bones, tentacles, blades, burning cracks. None when it hatches.
-    pub dread: u8,
+    /// Its wonders, one bit each (see [`wonder`]): marks of light, a glowing koru,
+    /// a collar of down, ribbons, plumes, stars. None when it hatches.
+    pub wonders: u8,
     /// Its element, for the style of its marks (a mane of leaves, of flames…).
     pub element: Element,
 }
@@ -65,39 +65,39 @@ pub mod mark {
     pub const ALL: [u8; 6] = [MANE, HORNS, HALO, EMBLEM, TAILS, ARMOUR];
 }
 
-/// What makes an evolved form dreadful: one bit each in [`Look::dread`].
-pub mod dread {
-    /// A cluster of eyes around its own.
-    pub const EYES: u8 = 1;
-    /// A second mouth, open across its belly.
-    pub const MAW: u8 = 2;
-    /// A skull over its face, and its ribs outside.
-    pub const BONES: u8 = 4;
-    /// Barbed tentacles rising from its back.
-    pub const TENTACLES: u8 = 8;
-    /// Two scythes over its shoulders.
-    pub const BLADES: u8 = 16;
-    /// Cracks in its hide, burning from inside.
-    pub const CRACKS: u8 = 32;
-    pub const ALL: [u8; 6] = [EYES, MAW, BONES, TENTACLES, BLADES, CRACKS];
+/// The wonders of an evolved form: one bit each in [`Look::wonders`].
+pub mod wonder {
+    /// Drops of light on its brow.
+    pub const MARKS: u8 = 1;
+    /// A koru, the fern unrolling, glowing on its belly.
+    pub const KORU: u8 = 2;
+    /// A collar of down around its neck.
+    pub const COLLAR: u8 = 4;
+    /// Long ribbons floating from its back.
+    pub const RIBBONS: u8 = 8;
+    /// Two long plumes behind its head.
+    pub const PLUMES: u8 = 16;
+    /// A coat scattered with stars.
+    pub const STARS: u8 = 32;
+    pub const ALL: [u8; 6] = [MARKS, KORU, COLLAR, RIBBONS, PLUMES, STARS];
 }
 
-/// Whether a body of this plan can show a dread.
-fn can_dread(plan: Plan, d: u8) -> bool {
+/// Whether a body of this plan can show a wonder.
+fn can_show(plan: Plan, w: u8) -> bool {
     use Plan::*;
-    match d {
-        dread::MAW => matches!(plan, Biped | Golem | Bird | Moth),
-        dread::BLADES => !matches!(plan, Crab | Fish | Moth),
-        dread::BONES => !matches!(plan, Jelly | Sprout | Crab),
-        dread::TENTACLES => !matches!(plan, Jelly | Moth),
+    match w {
+        wonder::KORU => matches!(plan, Biped | Golem | Bird | Moth),
+        wonder::PLUMES => !matches!(plan, Crab | Fish | Moth),
+        wonder::COLLAR => matches!(plan, Beast | Biped | Bird | Dragon | Serpent | Golem | Bug),
+        wonder::RIBBONS => !matches!(plan, Jelly | Moth),
         _ => true,
     }
 }
 
 impl Look {
-    /// Whether it shows a dread.
-    pub fn dreads(&self, d: u8) -> bool {
-        self.dread & d != 0
+    /// Whether it shows a wonder.
+    pub fn shows(&self, w: u8) -> bool {
+        self.wonders & w != 0
     }
 
     /// Whether it wears a mark.
@@ -292,16 +292,17 @@ fn body_for(plan: Plan, had: u8) -> u8 {
         .unwrap_or(0)
 }
 
-/// A colour made deeper by `k`: darker, and a little more of its own hue (a pastel
-/// becomes the coat of a monster).
+/// A colour made livelier by `k`: a little more of its own hue, and never so dark that the
+/// shape of the creature is lost.
 fn vivid(colour: &str, k: f32) -> &'static str {
     let rgb =
         [1, 3, 5].map(|i| f32::from(u8::from_str_radix(&colour[i..i + 2], 16).unwrap_or(128)));
     let mean = (rgb[0] + rgb[1] + rgb[2]) / 3.0;
+    let lift = (88.0 - mean).max(0.0);
     let c: Vec<String> = rgb
         .iter()
         .map(|v| {
-            let v = (mean + (v - mean) * (1.0 + 0.25 * k)) * (1.0 - 0.45 * k);
+            let v = mean + (v - mean) * (1.0 + 0.25 * k) + lift;
             format!("{:02x}", v.round().clamp(0.0, 255.0) as u8)
         })
         .collect();
@@ -449,7 +450,7 @@ fn evolve(base: Look, [p1, p2]: [Plan; 2], element: Element, i: u16) -> [Look; 3
                 gained += 1;
             }
         }
-        // Deeper colours too, tinted by its own accent; here and there a belly of it.
+        // Richer colours too, tinted by its own accent; here and there a belly of it.
         look.colors[0] = vivid(
             blend(look.colors[0], look.colors[2], 0.12 * step as f32, 0.0),
             0.5,
@@ -493,25 +494,26 @@ fn evolve(base: Look, [p1, p2]: [Plan; 2], element: Element, i: u16) -> [Look; 3
         if look.has(mark::HORNS) || look.has(mark::HALO) {
             look.crest = 0;
         }
-        // And what makes it dreadful, in the spirit of its element: one thing, then a
-        // second; what it had it keeps, if its new body can show it.
-        let fears: [u8; 4] = match element {
-            Element::Plant => [dread::MAW, dread::TENTACLES, dread::EYES, dread::BLADES],
-            Element::Stone => [dread::CRACKS, dread::BONES, dread::MAW, dread::BLADES],
-            Element::Light => [dread::EYES, dread::CRACKS, dread::BLADES, dread::BONES],
-            Element::Water => [dread::TENTACLES, dread::EYES, dread::BONES, dread::MAW],
-            Element::Fire => [dread::CRACKS, dread::BLADES, dread::BONES, dread::MAW],
-            Element::Air => [dread::BLADES, dread::BONES, dread::EYES, dread::CRACKS],
-            Element::Fairy => [dread::EYES, dread::TENTACLES, dread::MAW, dread::BONES],
-            Element::Ice => [dread::BONES, dread::BLADES, dread::CRACKS, dread::EYES],
+        // And its wonders, in the spirit of its element: one, then a second; what it had it
+        // keeps, if its new body can show it.
+        use wonder::{COLLAR, KORU, MARKS, PLUMES, RIBBONS, STARS};
+        let liked: [u8; 4] = match element {
+            Element::Plant => [KORU, RIBBONS, MARKS, PLUMES],
+            Element::Stone => [MARKS, COLLAR, KORU, STARS],
+            Element::Light => [STARS, MARKS, PLUMES, COLLAR],
+            Element::Water => [RIBBONS, MARKS, STARS, KORU],
+            Element::Fire => [COLLAR, PLUMES, MARKS, KORU],
+            Element::Air => [PLUMES, COLLAR, RIBBONS, STARS],
+            Element::Fairy => [STARS, RIBBONS, KORU, COLLAR],
+            Element::Ice => [COLLAR, STARS, PLUMES, MARKS],
         };
-        let had = look.dread;
-        look.dread = 0;
-        let kept = fears.iter().filter(|d| had & **d != 0);
-        let next = fears.iter().cycle().skip(r(170, 4)).take(4);
-        for d in kept.chain(next).chain(&dread::ALL).copied() {
-            if (look.dread.count_ones() as usize) < step && can_dread(plan, d) {
-                look.dread |= d;
+        let had = look.wonders;
+        look.wonders = 0;
+        let kept = liked.iter().filter(|w| had & **w != 0);
+        let next = liked.iter().cycle().skip(r(170, 4)).take(4);
+        for w in kept.chain(next).chain(&wonder::ALL).copied() {
+            if (look.wonders.count_ones() as usize) < step && can_show(plan, w) {
+                look.wonders |= w;
             }
         }
         stages[step] = look;
@@ -670,7 +672,7 @@ fn build(i: u16, row: &Row) -> Kin {
         wings,
         back,
         pattern,
-        // No pastel, even when it hatches.
+        // Clear and lively from the start.
         colors: [
             vivid(row.colors[0], 0.55),
             vivid(row.colors[1], 0.5),
@@ -679,7 +681,7 @@ fn build(i: u16, row: &Row) -> Kin {
         plan: first,
         form: form_of(row.form),
         marks: 0,
-        dread: 0,
+        wonders: 0,
         element: row.element,
     };
     let (base, growth) = role_stats(row.role);
@@ -843,11 +845,11 @@ mod tests {
             assert_eq!(a.marks, 0);
             assert_eq!(b.marks.count_ones(), 1, "{}", k.species.key);
             assert_eq!(c.marks.count_ones(), 2, "{}", k.species.key);
-            // Dreadful too, more at each stage, in a way its body can show.
-            assert_eq!([a, b, c].map(|l| l.dread.count_ones()), [0, 1, 2]);
+            // Wonders too, more at each stage, in a way its body can show.
+            assert_eq!([a, b, c].map(|l| l.wonders.count_ones()), [0, 1, 2]);
             for l in [b, c] {
-                for d in dread::ALL {
-                    assert!(!l.dreads(d) || can_dread(l.plan, d), "{}", k.species.key);
+                for w in wonder::ALL {
+                    assert!(!l.shows(w) || can_show(l.plan, w), "{}", k.species.key);
                 }
             }
             for l in [b, c] {

@@ -9,10 +9,10 @@ use crate::anim::Anim;
 use crate::mesh::{Mesh, Place, Rgba, V3, glow, hex, koru_path, mix, rotate};
 use crate::model::Part;
 
-#[path = "dread.rs"]
-mod dread;
+#[path = "charm.rs"]
+mod charm;
 
-use dread::{blade, maw};
+use charm::{front, nose, petal, smile};
 
 /// Where the head and the body are, for what is worn on them.
 struct Frame {
@@ -52,8 +52,7 @@ struct Form {
 }
 
 thread_local! {
-    /// How grown the form being built is: 1 when it hatches, 3 for the last one. More
-    /// teeth, longer claws.
+    /// How grown the form being built is: 1 when it hatches, 3 for the last one.
     static TIER: std::cell::Cell<u8> = const { std::cell::Cell::new(1) };
 }
 
@@ -66,7 +65,18 @@ fn young(k: f32) -> f32 {
     if tier() == 1 { k } else { 0.0 }
 }
 
-/// The light in the eyes and the throat of a creature of this element.
+/// A colour in the shade, still of its own hue (never grey).
+fn deep(c: Rgba, k: f32) -> Rgba {
+    let shade = [c[0] * 0.42, c[1] * 0.4, c[2] * 0.5, c[3]];
+    mix(c, shade, k)
+}
+
+/// A colour in the light.
+fn pale(c: Rgba, k: f32) -> Rgba {
+    mix(c, [1.0, 0.98, 0.93, c[3]], k)
+}
+
+/// The light a creature of this element gives.
 fn light_of(element: Element) -> Rgba {
     glow(hex(match element {
         Element::Plant => "#c6ff2e",
@@ -80,73 +90,32 @@ fn light_of(element: Element) -> Rgba {
     }))
 }
 
-/// The mouth under the eyes, open on its teeth, wider at each stage. `spread` is how far
-/// its corners go, `z` the front of the head there.
+/// The mouth under the eyes. `spread` is how far its corners go, `z` the front of the head
+/// there.
 fn face(m: &mut Mesh, y: f32, spread: f32, z: f32) {
-    let k = f32::from(tier());
-    let w = spread * (0.95 + 0.12 * k);
-    let h = w * (0.26 + 0.09 * k);
-    maw(
-        m,
-        [0.0, y - h * 0.25, z - 0.015],
-        w,
-        h,
-        spread / 0.55,
-        THROAT.get(),
-    );
+    smile(m, [0.0, y, z - 0.012], spread * 0.62, spread / 0.55);
 }
 
-thread_local! {
-    /// The light in the throat of the one being built.
-    static THROAT: std::cell::Cell<Rgba> = const { std::cell::Cell::new([1.0, 0.5, 0.2, 0.0]) };
-}
-
-/// Claws at the tip of a foot or a hand at `at`, pointing forward and down (or straight
-/// down, for a hand).
+/// The toes of a foot or a hand at `at`: small round beans on the young, short blunt claws
+/// once grown.
 fn claws(m: &mut Mesh, at: V3, size: f32, down: bool) {
-    let ivory = hex("#fffdf2");
+    let ivory = hex("#fff6e4");
     for k in [-1.0f32, 0.0, 1.0] {
-        let angle = if down { 165.0 } else { -105.0 };
-        m.add(
-            &Mesh::cone(size * 0.3, size, hex("#d9d2c0"), ivory, 5),
-            Place::at([at[0] + k * size * 0.75, at[1], at[2]]).rot([angle, 0.0, k * -12.0]),
-        );
-    }
-}
-
-/// The eyes of a monster: slanted, glowing, a slit for a pupil, under a heavy brow.
-fn monster_eyes(
-    parts: &mut Vec<Part>,
-    [y, spread, z, size]: [f32; 4],
-    c: Colors,
-    element: Element,
-) {
-    let light = light_of(element);
-    let s = size * (1.12 - 0.04 * f32::from(tier()));
-    let brow = mix(c.body, hex(DARK), 0.5);
-    for (side, name, brow_name) in [(-1.0f32, "eye_l", "brow_l"), (1.0, "eye_r", "brow_r")] {
-        let at = [side * spread, y, z];
-        let mut eye = Mesh::default();
-        eye.add(
-            &Mesh::ellipsoid([s * 1.3, s * 0.82, s * 0.4], hex(DARK), 12),
-            Place::at([0.0; 3]),
-        );
-        eye.add(
-            &Mesh::ellipsoid([s * 1.08, s * 0.6, s * 0.4], light, 12),
-            Place::at([0.0, 0.0, -s * 0.14]),
-        );
-        eye.add(
-            &Mesh::ellipsoid([s * 0.17, s * 0.56, s * 0.2], hex("#05070c"), 8),
-            Place::at([0.0, 0.0, -s * 0.42]),
-        );
-        let placed = Mesh::default().with(&eye, Place::at(at).rot([0.0, 0.0, side * 16.0]));
-        let phase = if side < 0.0 { 0.0 } else { 0.02 };
-        parts.push(Part::moving(name, at, placed, Anim::Blink, phase, 1.0));
-        let ridge = Mesh::default().with(
-            &Mesh::ellipsoid([s * 1.5, s * 0.42, s * 0.6], brow, 10),
-            Place::at([at[0], y + s * 0.78, z - s * 0.3]).rot([0.0, 0.0, side * 25.0]),
-        );
-        parts.push(Part::fixed(brow_name, ridge));
+        let x = at[0] + k * size * 0.62;
+        if tier() == 1 {
+            ell(
+                m,
+                [size * 0.3, size * 0.26, size * 0.34],
+                ivory,
+                [x, at[1] - size * 0.12, at[2] + size * 0.12],
+            );
+        } else {
+            let angle = if down { 165.0 } else { -112.0 };
+            m.add(
+                &Mesh::cone(size * 0.27, size * 0.62, ivory, ivory, 7),
+                Place::at([x, at[1], at[2] + size * 0.1]).rot([angle, 0.0, k * -10.0]),
+            );
+        }
     }
 }
 
@@ -185,7 +154,7 @@ fn curve(a: V3, b: V3, c: V3, steps: usize) -> Vec<V3> {
 /// `angle` degrees from straight up toward the back.
 fn fin(length: f32, width: f32, color: Rgba, at: V3, angle: f32) -> Mesh {
     Mesh::default().with(
-        &blade(length, width, color),
+        &petal(length, width, color),
         Place::at(at).rot([0.0, 90.0, angle]),
     )
 }
@@ -195,20 +164,20 @@ fn fin(length: f32, width: f32, color: Rgba, at: V3, angle: f32) -> Mesh {
 pub(super) fn kin(look: &Look, stage: u8, parts: &mut Vec<Part>) {
     let c = Colors {
         body: hex(look.colors[0]),
-        // The pale bib of the young darkens on the evolved.
+        // A pale belly, a little less so on the evolved.
         belly: mix(
-            hex(look.colors[1]),
+            pale(hex(look.colors[1]), 0.25),
             hex(look.colors[0]),
-            0.25 + 0.2 * f32::from(stage.min(2)),
+            0.08 * f32::from(stage.min(2)),
         ),
         accent: hex(look.colors[2]),
     };
     let bits = |k: u8| f32::from((look.form >> (k * 2)) & 3) / 3.0;
     let grow = f32::from(stage);
     TIER.set(stage.min(2) + 1);
-    THROAT.set(light_of(look.element));
+    charm::MOOD.set(charm::Mood::of(look));
     // Grown up: past the baby's proportions, a smaller head, longer legs and body, a
-    // longer snout at each stage.
+    // longer muzzle at each stage.
     let form = Form {
         head: bits(0) - 0.45 * grow,
         legs: bits(1) + 0.35 * grow,
@@ -257,13 +226,15 @@ pub(super) fn kin(look: &Look, stage: u8, parts: &mut Vec<Part>) {
         tail(look, &frame, c, grow, parts);
     }
     marks(look, &frame, c, grow, &mut shape, parts);
-    dread::wear(look, &frame, c, &mut shape, parts);
-    let [y, spread, z, size] = frame.eyes;
+    charm::wear(look, &frame, c, &mut shape, parts);
+    if stage == 0 || look.element == Element::Fairy {
+        charm::cheeks(look, &frame, &mut shape);
+    }
     parts.insert(
         0,
         Part::moving("body", [0.0; 3], shape, Anim::Breathe, 0.0, 1.0),
     );
-    monster_eyes(parts, [y, spread, z, size], c, look.element);
+    charm::eyes(parts, frame.eyes, c, look);
     if stage >= 2 {
         aura(look, &frame, c, parts);
     }
@@ -332,40 +303,50 @@ fn blob(look: &Look, c: Colors, m: &mut Mesh) -> Frame {
         }
         6 => {
             m.add(
-                &Mesh::cone(0.05, 0.13, hex("#ffb347"), hex("#ffd27a"), 8),
-                Place::at([0.0, eye_y - 0.08, eye_z - 0.02]).rot([-90.0, 0.0, 0.0]),
+                &Mesh::cone(0.045, 0.09, hex("#ffb347"), hex("#ffd27a"), 8),
+                Place::at([0.0, eye_y - 0.06, eye_z - 0.02]).rot([-90.0, 0.0, 0.0]),
             );
         }
         _ => {}
     }
-    // Thorns out of its back, and two arms of claws.
-    let thorn = mix(c.body, hex(DARK), 0.35);
-    for k in 0..7 {
-        let a = std::f32::consts::PI * (0.12 + 0.76 * k as f32 / 6.0);
-        m.add(
-            &Mesh::cone(0.055, 0.2 + 0.05 * (k % 2) as f32, thorn, c.accent, 5),
-            Place::at([
-                a.cos() * radii[0] * 0.85,
-                lift + centre + a.sin() * radii[1] * 0.85,
-                0.06,
-            ])
-            .rot([22.0, 0.0, a.to_degrees() - 90.0]),
-        );
+    // Once grown, a ridge of soft leaves over its back.
+    if tier() >= 2 {
+        for k in 0..5 {
+            let a = std::f32::consts::PI * (0.22 + 0.56 * k as f32 / 4.0);
+            m.add(
+                &petal(0.2 + 0.05 * (k % 2) as f32, 0.075, c.accent),
+                Place::at([
+                    a.cos() * radii[0] * 0.85,
+                    lift + centre + a.sin() * radii[1] * 0.85,
+                    0.1,
+                ])
+                .rot([30.0, 0.0, a.to_degrees() - 90.0]),
+            );
+        }
     }
+    // Two short arms, held in front.
     for side in [-1.0f32, 1.0] {
         let hand = [
-            side * (radii[0] + 0.05),
-            lift + centre - radii[1] * 0.35,
-            -radii[2] * 0.95,
+            side * radii[0] * 0.92,
+            lift + centre - radii[1] * 0.36,
+            -radii[2] * 0.72,
         ];
         let path = curve(
-            [side * radii[0] * 0.8, lift + centre, -0.05],
-            [side * (radii[0] + 0.2), lift + centre, -0.12],
+            [
+                side * radii[0] * 0.86,
+                lift + centre - radii[1] * 0.1,
+                -0.05,
+            ],
+            [
+                side * (radii[0] + 0.07),
+                lift + centre - radii[1] * 0.2,
+                -0.12,
+            ],
             hand,
             6,
         );
-        limb(m, &path, 0.07, 0.045, c.body);
-        claws(m, [hand[0], hand[1] - 0.02, hand[2] - 0.02], 0.085, true);
+        limb(m, &path, 0.07, 0.06, c.body);
+        ball(m, 0.066, pale(c.body, 0.18), hand);
     }
     if !floating {
         for side in [-1.0f32, 1.0] {
@@ -378,109 +359,74 @@ fn blob(look: &Look, c: Colors, m: &mut Mesh) -> Frame {
             );
         }
     }
-    face(m, lift + eye_y - 0.14, radii[0] * 0.55, eye_z - 0.03);
     let body = [0.0, lift + centre, 0.0];
+    let (eye_y, spread) = (lift + eye_y, radii[0] * 0.4);
+    if !matches!(look.body, 6) {
+        let y = eye_y - 0.13;
+        smile(
+            m,
+            [0.0, y, front(body, radii, 0.0, y) - 0.03],
+            0.075,
+            radii[0],
+        );
+    }
     Frame {
         head: [0.0, lift + top - radii[1], 0.0],
         head_r: radii,
         body,
         body_r: radii,
         tail: [0.0, lift + centre - radii[1] * 0.3, radii[2] * 0.9],
-        eyes: [lift + eye_y, radii[0] * 0.3, eye_z, 0.055],
+        eyes: [eye_y, spread, front(body, radii, spread, eye_y), 0.052],
         shadow: if floating { 0.24 } else { 0.42 },
     }
 }
 
-/// A head with a snout, at `head` (radius `r`), its nose toward −Z. Once evolved: long
-/// jaws, open on rows of teeth.
+/// A head with a muzzle, at `head` (radius `r`), its nose toward −Z: round with a tiny
+/// muzzle on the young, longer once evolved. Where its eyes go.
 fn snout_head(m: &mut Mesh, c: Colors, head: V3, r: f32, snout: f32) -> [f32; 4] {
-    // The skull, a little flat, and its brow.
+    let skull = [r * 1.05, r * 0.95, r];
+    m.add(&Mesh::ellipsoid(skull, c.body, SEG), Place::at(head));
+    let grown = f32::from(tier() - 1);
+    let snout = snout.clamp(0.0, 1.5);
+    let len = r * (0.36 + 0.13 * grown) + 0.035 * snout * (0.5 + 0.5 * grown);
+    // The muzzle, pale, with round cheeks under the nose.
+    let at = [head[0], head[1] - r * 0.34, head[2] - r * 0.72];
+    let wide = r * (0.44 - 0.03 * grown);
+    let muzzle = pale(mix(c.belly, c.body, 0.1), 0.1);
     m.add(
-        &Mesh::ellipsoid([r, r * 0.88, r], c.body, SEG),
-        Place::at(head),
+        &Mesh::ellipsoid([wide, r * 0.3, len], muzzle, 18),
+        Place::at(at),
     );
-    let len = r * 0.62 + 0.1 * snout.clamp(0.0, 1.5);
-    let jaw = [head[0], head[1] - r * 0.22, head[2] - r * 0.72];
-    // The upper jaw, the mouth and the lower jaw, a little open.
-    ell(m, [r * 0.5, r * 0.26, len], c.body, jaw);
-    let gape = r * (0.1 + 0.08 * f32::from(tier()));
-    ell(
-        m,
-        [r * 0.38, r * 0.12 + gape * 0.6, len * 0.8],
-        hex("#2a0710"),
-        [jaw[0], jaw[1] - r * 0.22 - gape * 0.4, jaw[2] + 0.03],
-    );
-    ell(
-        m,
-        [r * 0.16, r * 0.06, len * 0.7],
-        mix(THROAT.get(), hex("#7a1024"), 0.75),
-        [jaw[0], jaw[1] - r * 0.3 - gape * 0.7, jaw[2] - 0.01],
-    );
-    m.add(
-        &Mesh::ellipsoid(
-            [r * 0.42, r * 0.14, len * 0.92],
-            mix(c.belly, c.body, 0.4),
-            12,
-        ),
-        Place::at([jaw[0], jaw[1] - r * 0.38 - gape, jaw[2] + 0.02]).rot([
-            -9.0 - 7.0 * f32::from(tier()),
-            0.0,
-            0.0,
-        ]),
-    );
-    // Nostrils.
-    for side in [-1.0f32, 1.0] {
+    // The bridge between the eyes, in the colour of its coat.
+    if grown > 0.0 {
         ell(
             m,
-            [0.016, 0.012, 0.016],
-            hex(DARK),
-            [
-                jaw[0] + side * r * 0.2,
-                jaw[1] + r * 0.16,
-                jaw[2] - len * 0.86,
-            ],
+            [wide * 0.62, r * 0.2, len * 0.86],
+            c.body,
+            [at[0], at[1] + r * 0.17, at[2] + 0.004],
         );
     }
-    // Teeth: down the sides of the upper jaw, two fangs up from the lower one.
-    let ivory = hex("#fffdf2");
-    let last = tier() >= 2;
-    for side in [-1.0f32, 1.0] {
-        for k in 0..5 {
-            let t = k as f32 / 4.0;
-            // Around the tip of the jaw.
-            let (x, z) = (r * 0.44 * (0.45 + 0.55 * t), len * (0.88 - 0.75 * t));
-            let long = r * if k == 1 {
-                if last { 0.62 } else { 0.45 }
-            } else {
-                0.26 + 0.05 * (k % 2) as f32
-            };
-            m.add(
-                &Mesh::cone(0.013, long, ivory, ivory, 5),
-                Place::at([jaw[0] + side * x, jaw[1] - r * 0.16, jaw[2] - z])
-                    .rot([180.0, 0.0, 0.0]),
-            );
-        }
-        for (k, (dx, back)) in [(0.17f32, 0.86f32), (0.29, 0.62), (0.35, 0.36)]
-            .into_iter()
-            .enumerate()
-        {
-            m.add(
-                &Mesh::cone(0.013, r * if k == 1 { 0.45 } else { 0.3 }, ivory, ivory, 5),
-                Place::at([
-                    jaw[0] + side * r * dx,
-                    jaw[1] - r * 0.34 - gape * (1.0 + 0.9 * back),
-                    jaw[2] - len * back,
-                ]),
-            );
-        }
-    }
-    [head[1] + r * 0.2, r * 0.46, head[2] - r * 0.86, 0.044]
+    let tip = at[2] - len;
+    nose(
+        m,
+        [at[0], at[1] + r * 0.15, tip + len * 0.1],
+        r * (0.15 - 0.012 * grown),
+    );
+    let y = at[1] - r * 0.07;
+    smile(
+        m,
+        [at[0], y, front(at, [wide, r * 0.3, len], 0.0, y) - 0.004],
+        wide * 0.62,
+        wide * wide / len,
+    );
+    let (spread, y) = (r * 0.5, head[1] + r * 0.12);
+    [y, spread, front(head, skull, spread, y), r * 0.2]
 }
 
 /// Four legs under a body at height `by`: strong shoulders and thighs, limbs that bend,
 /// paws with long claws. `fore` and `back` are where they stand.
 fn strong_legs(m: &mut Mesh, c: Colors, by: f32, leg: f32, fore: f32, back: f32) {
-    let dark = mix(c.body, hex(DARK), 0.28);
+    let dark = deep(c.body, 0.2);
     for side in [-1.0f32, 1.0] {
         let x = side * 0.15;
         // A fore leg: the shoulder, then down through the knee to the paw.
@@ -518,23 +464,22 @@ fn strong_legs(m: &mut Mesh, c: Colors, by: f32, leg: f32, fore: f32, back: f32)
     }
 }
 
-/// A beast on four legs: a deep chest and lean haunches, legs that bend, claws, a spine of
-/// spikes, a neck carrying long jaws.
+/// A beast on four legs: a round chest, soft paws, a head carried high; short and stocky
+/// when young, long and proud once grown.
 fn beast(c: Colors, f: Form, m: &mut Mesh) -> Frame {
-    let leg = 0.22 + 0.1 * f.legs.clamp(0.0, 1.4);
-    let long = f.long.clamp(0.0, 1.4);
+    let leg = 0.22 + 0.1 * f.legs.clamp(0.0, 1.4) - young(0.08);
+    let long = f.long.clamp(0.0, 1.4) - young(0.7);
     let br = [0.21, 0.2, 0.36 + 0.07 * long];
     let by = leg + 0.19;
     let body = [0.0, by, 0.06];
-    let dark = mix(c.body, hex(DARK), 0.28);
     // The chest forward, the haunches behind, the waist between.
-    ell(m, [0.2, 0.23, 0.2], c.body, [0.0, by + 0.02, -0.14]);
-    ell(m, [0.15, 0.15, 0.2 + 0.05 * long], c.body, [0.0, by, 0.1]);
+    ell(m, [0.2, 0.22, 0.2], c.body, [0.0, by + 0.02, -0.14]);
+    ell(m, [0.17, 0.17, 0.2 + 0.05 * long], c.body, [0.0, by, 0.1]);
     ell(
         m,
-        [0.18, 0.18, 0.17],
+        [0.19, 0.19, 0.18],
         c.body,
-        [0.0, by + 0.01, 0.3 + 0.05 * long],
+        [0.0, by + 0.01, 0.28 + 0.06 * long],
     );
     ell(
         m,
@@ -542,108 +487,102 @@ fn beast(c: Colors, f: Form, m: &mut Mesh) -> Frame {
         c.belly,
         [0.0, by - 0.13, 0.06],
     );
-    let back = 0.3 + 0.05 * long;
+    // A pale bib.
+    ell(m, [0.135, 0.17, 0.1], c.belly, [0.0, by + 0.01, -0.265]);
+    let back = 0.28 + 0.06 * long;
     strong_legs(m, c, by, leg, -0.16, back);
     // The neck, up and forward to the head.
-    let r = 0.15 + 0.03 * f.head.clamp(0.0, 1.0) + young(0.05);
-    let head = [0.0, by + 0.3, -0.36 - r * 0.4];
+    let r = 0.16 + 0.03 * f.head.clamp(0.0, 1.0) + young(0.085);
+    let head = [0.0, by + 0.3 + young(0.05), -0.3 - r * 0.4 + young(0.07)];
     limb(
         m,
         &[
-            [0.0, by + 0.1, -0.22],
+            [0.0, by + 0.08, -0.18],
             [0.0, head[1] - r * 0.3, head[2] + r * 0.4],
         ],
-        0.13,
-        0.11,
+        0.15,
+        0.115,
         c.body,
     );
     let eyes = snout_head(m, c, head, r, f.snout);
-    // Spikes down the spine.
-    for k in 0..6 {
-        let t = k as f32 / 5.0;
-        let z = -0.2 + (back + 0.32) * t;
-        let y = by + 0.2 - 0.05 * (2.0 * t - 0.6).abs();
-        m.add(
-            &Mesh::cone(0.035, 0.12 - 0.04 * t, dark, c.accent, 5),
-            Place::at([0.0, y, z]).rot([28.0, 0.0, 0.0]),
-        );
+    // A ridge of soft leaves down its spine, once grown.
+    if tier() >= 2 {
+        for k in 0..5 {
+            let t = k as f32 / 4.0;
+            let z = -0.12 + (back + 0.2) * t;
+            m.add(
+                &petal(0.15 - 0.05 * t, 0.045, c.accent),
+                Place::at([0.0, by + 0.165, z]).rot([42.0, 0.0, 0.0]),
+            );
+        }
     }
     Frame {
         head,
         head_r: [r; 3],
         body,
         body_r: br,
-        tail: [0.0, by + 0.05, 0.06 + br[2] * 1.05],
+        tail: [0.0, by + 0.05, back + 0.14],
         eyes,
-        shadow: 0.5,
+        shadow: 0.44 + 0.03 * f32::from(tier() - 1),
     }
 }
 
-/// Standing up: a great lizard on thick legs, leaning forward, clawed
-/// arms, plates down its belly and its back, a heavy tail, long jaws.
+/// Standing up on two legs: a round belly, short arms and a big tail to sit on; tall and
+/// broad-shouldered once grown.
 fn biped(c: Colors, f: Form, m: &mut Mesh) -> Frame {
-    let leg = 0.22 + 0.08 * f.legs.clamp(0.0, 1.4);
+    let leg = 0.22 + 0.08 * f.legs.clamp(0.0, 1.4) - young(0.09);
     let long = f.long.clamp(0.0, 1.4);
-    let br = [0.23, 0.27 + 0.04 * long, 0.21];
+    let br = [0.23, 0.27 + 0.04 * long - young(0.03), 0.21];
     let by = leg + br[1] * 0.92;
     let body = [0.0, by, -0.02];
-    let dark = mix(c.body, hex(DARK), 0.28);
-    let plate = mix(c.belly, c.body, 0.25);
-    // The trunk, leaning forward; plates down its belly.
+    let shade = deep(c.body, 0.18);
     m.add(
         &Mesh::ellipsoid(br, c.body, SEG),
-        Place::at(body).rot([-10.0, 0.0, 0.0]),
+        Place::at(body).rot([-6.0, 0.0, 0.0]),
     );
-    for k in 0..5 {
-        let dy = br[1] * (0.5 - 0.27 * k as f32);
-        let u = (1.0 - (dy / br[1]).powi(2)).max(0.0).sqrt();
-        m.add(
-            &Mesh::ellipsoid([br[0] * 0.62 * u.max(0.5), 0.05, 0.05], plate, 10),
-            Place::at([0.0, by + dy, body[2] - br[2] * u * 0.95 - dy * 0.17]),
-        );
-    }
+    // A pale belly, round, with two soft folds once grown.
+    m.add(
+        &Mesh::ellipsoid([br[0] * 0.74, br[1] * 0.8, br[2] * 0.6], c.belly, 20),
+        Place::at([0.0, by - 0.02, body[2] - br[2] * 0.47]).rot([-6.0, 0.0, 0.0]),
+    );
+    let strong = f32::from(tier() - 1) * 0.012;
     for side in [-1.0f32, 1.0] {
-        let x = side * 0.16;
-        // A leg: a thick thigh, the shin, a foot with three claws.
+        let x = side * 0.14;
+        // A leg: a round thigh, the shin, a soft foot.
         m.add(
-            &Mesh::ellipsoid([0.11, 0.18, 0.15], dark, 12),
-            Place::at([x * 1.08, leg * 0.85 + 0.04, 0.03]).rot([-18.0, 0.0, 0.0]),
+            &Mesh::ellipsoid([0.105, 0.15 + strong, 0.13], shade, 14),
+            Place::at([x * 1.1, leg * 0.8 + 0.03, 0.02]).rot([-14.0, 0.0, 0.0]),
         );
         limb(
             m,
-            &curve(
-                [x, leg * 0.7, -0.03],
-                [x, leg * 0.4, 0.07],
-                [x, 0.07, 0.0],
-                6,
-            ),
+            &[[x, leg * 0.7, 0.0], [x, 0.07, 0.0]],
             0.075,
-            0.05,
+            0.06,
             c.body,
         );
-        ell(m, [0.085, 0.05, 0.14], dark, [x, 0.05, -0.07]);
-        claws(m, [x, 0.045, -0.19], 0.07, false);
-        // An arm: the shoulder, the elbow, a hand of claws.
-        let shoulder = [side * (br[0] + 0.02), by + br[1] * 0.45, -0.06];
-        ball(m, 0.1, dark, shoulder);
-        let hand = [side * (br[0] + 0.03), by - 0.02, -0.27];
+        ell(m, [0.09, 0.055, 0.135], shade, [x, 0.055, -0.06]);
+        claws(m, [x, 0.045, -0.17], 0.065, false);
+        // An arm: the shoulder, the elbow, a round hand.
+        let shoulder = [side * (br[0] - 0.02), by + br[1] * 0.45, -0.05];
+        ball(m, 0.075 + strong, c.body, shoulder);
+        let hand = [side * (br[0] - 0.01), by - 0.03, -0.24];
         limb(
             m,
-            &curve(shoulder, [side * (br[0] + 0.12), by + 0.02, -0.06], hand, 6),
-            0.065,
+            &curve(shoulder, [side * (br[0] + 0.08), by + 0.03, -0.08], hand, 6),
+            0.06 + strong * 0.5,
             0.045,
             c.body,
         );
-        ball(m, 0.055, dark, hand);
-        claws(m, [hand[0], hand[1] - 0.03, hand[2] - 0.03], 0.065, true);
+        ball(m, 0.056, shade, hand);
+        claws(m, [hand[0], hand[1] - 0.03, hand[2] - 0.035], 0.05, true);
     }
-    // The neck and the head, carried forward.
-    let r = 0.16 + 0.03 * f.head.clamp(0.0, 1.0) + young(0.05);
-    let head = [0.0, by + br[1] + r * 0.62, -0.14];
+    // The neck and the head.
+    let r = 0.17 + 0.03 * f.head.clamp(0.0, 1.0) + young(0.085);
+    let head = [0.0, by + br[1] + r * 0.6 - young(0.03), -0.1];
     limb(
         m,
         &[
-            [0.0, by + br[1] * 0.6, -0.06],
+            [0.0, by + br[1] * 0.6, -0.04],
             [0.0, head[1] - r * 0.3, head[2] + r * 0.3],
         ],
         0.14,
@@ -651,29 +590,28 @@ fn biped(c: Colors, f: Form, m: &mut Mesh) -> Frame {
         c.body,
     );
     let eyes = snout_head(m, c, head, r, f.snout);
-    // The heavy tail, down to the ground behind it.
-    let root = [0.0, by - br[1] * 0.55, br[2] * 0.7];
-    let tip = [0.06, 0.1, br[2] + 0.62];
-    let path = curve(root, [0.0, by - br[1] * 0.9, br[2] + 0.3], tip, 10);
+    // The big tail, down to the ground behind it.
+    let root = [0.0, by - br[1] * 0.5, br[2] * 0.6];
+    let end = 0.52 - young(0.14);
+    let tip = [0.08, 0.13, br[2] + end];
+    let path = curve(root, [0.0, by - br[1] * 1.0, br[2] + end * 0.5], tip, 10);
     m.add(
-        &Mesh::tube(&path, |t| 0.12 * (1.0 - t) + 0.025, |_| c.body, 8),
+        &Mesh::tube(&path, |t| 0.125 * (1.0 - t) + 0.035, |_| c.body, 9),
         Place::at([0.0; 3]),
     );
-    // Plates down its back and its tail.
-    for k in 0..7 {
-        let t = k as f32 / 6.0;
-        let (at, lean) = if t < 0.5 {
-            let dy = br[1] * (0.75 - 2.6 * t);
+    ball(m, 0.036, c.body, tip);
+    // Soft leaves down its back, once grown.
+    if tier() >= 2 {
+        for k in 0..5 {
+            let t = k as f32 / 4.0;
+            let dy = br[1] * (0.75 - 1.15 * t);
             let u = (1.0 - (dy / br[1]).powi(2)).max(0.0).sqrt();
-            ([0.0, by + dy, body[2] + br[2] * u * 0.92 + dy * 0.17], 55.0)
-        } else {
-            let p = path[((t - 0.5) * 2.0 * 8.0) as usize + 1];
-            ([p[0], p[1] + 0.08 * (1.0 - t) + 0.02, p[2]], 20.0)
-        };
-        m.add(
-            &Mesh::cone(0.04, 0.13 - 0.07 * t, dark, c.accent, 5),
-            Place::at(at).rot([lean, 0.0, 0.0]),
-        );
+            m.add(
+                &petal(0.17 - 0.06 * t, 0.055, c.accent),
+                Place::at([0.0, by + dy, body[2] + br[2] * u * 0.88 + dy * 0.1])
+                    .rot([58.0, 0.0, 0.0]),
+            );
+        }
     }
     Frame {
         head,
@@ -682,197 +620,174 @@ fn biped(c: Colors, f: Form, m: &mut Mesh) -> Frame {
         body_r: br,
         tail: tip,
         eyes,
-        shadow: 0.5,
+        shadow: 0.46,
     }
 }
 
-/// A bird of prey: strong legs and talons, a hooked beak, a crest swept back,
-/// great wings open, a long fan of a tail.
+/// A bird: a round breast, a small beak, a crest; a ball of down with tiny wings when
+/// young, great wings and a long train once grown.
 fn bird(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
-    let horn = hex("#3b3440");
-    let dark = mix(c.body, hex(DARK), 0.28);
-    let leg = 0.2 + 0.08 * f.legs.clamp(0.0, 1.4);
-    let br = [0.2, 0.27, 0.23 + 0.04 * f.long.clamp(0.0, 1.4)];
+    let horn = hex("#f0a23c");
+    let shade = deep(c.body, 0.18);
+    let leg = 0.18 + 0.08 * f.legs.clamp(0.0, 1.4) - young(0.07);
+    let br = [
+        0.2 + young(0.03),
+        0.26 - young(0.02),
+        0.22 + 0.04 * f.long.clamp(0.0, 1.4),
+    ];
     let body = [0.0, leg + br[1] * 0.9, 0.04];
     m.add(
         &Mesh::ellipsoid(br, c.body, SEG),
-        Place::at(body).rot([-22.0, 0.0, 0.0]),
+        Place::at(body).rot([-18.0, 0.0, 0.0]),
     );
-    // Ragged feathers down its breast.
-    for k in 0..4 {
-        let dy = br[1] * (0.62 - 0.3 * k as f32);
-        for x in [-0.09f32, 0.0, 0.09] {
-            m.add(
-                &blade(0.17, 0.06, c.belly),
-                Place::at([
-                    x,
-                    body[1] + dy,
-                    body[2] - br[2] * 0.86 - dy * 0.36 + x * x * 3.0,
-                ])
-                .rot([166.0, 0.0, x * -90.0]),
+    // A pale breast.
+    m.add(
+        &Mesh::ellipsoid([br[0] * 0.78, br[1] * 0.8, br[2] * 0.6], c.belly, 20),
+        Place::at([0.0, body[1] - 0.01, body[2] - br[2] * 0.46]).rot([-18.0, 0.0, 0.0]),
+    );
+    for side in [-1.0f32, 1.0] {
+        let x = side * 0.1;
+        // Feathered thighs, slender legs, small toes.
+        ell(m, [0.08, 0.11, 0.09], shade, [x, leg + 0.05, 0.06]);
+        limb(m, &[[x, leg, 0.06], [x, 0.03, 0.02]], 0.026, 0.024, horn);
+        for k in [-1.0f32, 0.0, 1.0] {
+            limb(
+                m,
+                &[[x, 0.028, 0.02], [x + k * 0.045, 0.018, -0.085]],
+                0.02,
+                0.013,
+                horn,
             );
         }
     }
-    for side in [-1.0f32, 1.0] {
-        let x = side * 0.11;
-        // Feathered thighs, scaled legs, talons.
-        ell(m, [0.09, 0.15, 0.11], dark, [x, leg + 0.04, 0.08]);
-        limb(
-            m,
-            &[[x, leg - 0.04, 0.08], [x, 0.05, 0.02]],
-            0.035,
-            0.03,
-            horn,
-        );
-        claws(m, [x, 0.05, -0.02], 0.085, false);
-        m.add(
-            &Mesh::cone(0.022, 0.07, horn, hex("#fffdf2"), 5),
-            Place::at([x, 0.05, 0.05]).rot([105.0, 0.0, 0.0]),
-        );
-    }
-    // The neck and a small fierce head.
-    let r = 0.13 + 0.02 * f.head.clamp(0.0, 1.0) + young(0.04);
-    let head = [0.0, body[1] + br[1] + r * 0.75, -0.14];
+    // The neck and a round head.
+    let r = 0.15 + 0.02 * f.head.clamp(0.0, 1.0) + young(0.07);
+    let head = [
+        0.0,
+        body[1] + br[1] + r * (0.62 + 0.12 * grow) - young(0.05),
+        -0.1,
+    ];
     limb(
         m,
         &[
-            [0.0, body[1] + br[1] * 0.6, -0.06],
+            [0.0, body[1] + br[1] * 0.5, -0.03],
             [0.0, head[1] - r * 0.3, head[2] + r * 0.2],
         ],
-        0.11,
-        0.09,
+        0.13,
+        0.1,
         c.body,
     );
     m.add(
-        &Mesh::ellipsoid([r, r * 0.9, r * 1.05], c.body, SEG),
+        &Mesh::ellipsoid([r, r * 0.95, r], c.body, SEG),
         Place::at(head),
     );
-    // A hooked beak, screaming: the upper part arched, its tip turned down; the lower one
-    // hanging open; between them the throat, a tongue, and teeth no bird should have.
-    let root = [0.0, head[1] - r * 0.05, head[2] - r * 0.7];
-    let reach = 0.17 + 0.05 * f.snout.clamp(0.0, 1.5) + 0.015 * f32::from(tier());
-    let upper = curve(
-        root,
-        [0.0, root[1] + r * 0.18, root[2] - reach * 0.8],
-        [0.0, root[1] - r * 0.42, root[2] - reach * 1.05],
-        9,
+    // Pale cheeks around a small curved beak.
+    ell(
+        m,
+        [r * 0.72, r * 0.5, r * 0.5],
+        c.belly,
+        [0.0, head[1] - r * 0.32, head[2] - r * 0.52],
     );
-    let (amber, tip) = (hex("#c98a2e"), horn);
+    let root = [0.0, head[1] - r * 0.14, head[2] - r * 0.9];
+    let reach = r * (0.42 + 0.14 * grow) + 0.02 * f.snout.clamp(0.0, 1.5);
+    let upper = curve(
+        [root[0], root[1], root[2] + r * 0.12],
+        [0.0, root[1] + r * 0.06, root[2] - reach * 0.7],
+        [0.0, root[1] - r * 0.2, root[2] - reach],
+        8,
+    );
+    let light = pale(horn, 0.35);
     m.add(
         &Mesh::tube(
             &upper,
-            move |t| r * 0.46 * (1.0 - t).powf(0.7) + 0.004,
-            move |t| mix(amber, tip, t),
+            move |t| r * 0.2 * (1.0 - t).powf(0.6) + 0.004,
+            move |t| mix(horn, light, t),
             10,
         ),
         Place::at([0.0; 3]),
     );
     m.add(
-        &Mesh::cone(r * 0.34, reach * 0.85, amber, tip, 8),
-        Place::at([0.0, root[1] - r * 0.42, root[2] + 0.01]).rot([-128.0, 0.0, 0.0]),
+        &Mesh::ellipsoid([r * 0.15, r * 0.075, reach * 0.55], deep(horn, 0.2), 10),
+        Place::at([0.0, root[1] - r * 0.19, root[2] - reach * 0.12]).rot([-12.0, 0.0, 0.0]),
     );
-    ell(
-        m,
-        [r * 0.3, r * 0.34, reach * 0.42],
-        hex("#2a0710"),
-        [0.0, root[1] - r * 0.34, root[2] - reach * 0.2],
-    );
-    let ivory = hex("#fff8e2");
-    for side in [-1.0f32, 1.0] {
-        for k in 0..4 {
-            let t = k as f32 / 3.0;
-            m.add(
-                &Mesh::cone(0.012, r * (0.34 - 0.1 * t), ivory, ivory, 5),
-                Place::at([
-                    side * r * (0.38 - 0.24 * t),
-                    root[1] - r * (0.2 - 0.12 * t),
-                    root[2] - reach * (0.2 + 0.55 * t),
-                ])
-                .rot([178.0, 0.0, 0.0]),
-            );
-        }
-    }
     // A crest of feathers swept back.
-    for (k, tilt) in [(-1.0f32, -18.0f32), (0.0, 0.0), (1.0, 18.0)] {
+    for (k, tilt) in [(-1.0f32, -22.0f32), (0.0, 0.0), (1.0, 22.0)] {
         m.add(
-            &blade(
-                0.2 + 0.04 * grow,
+            &petal(
+                0.15 + 0.06 * grow - 0.02 * k.abs(),
                 0.045,
-                if k == 0.0 { c.accent } else { dark },
+                if k == 0.0 { c.accent } else { shade },
             ),
-            Place::at([k * 0.035, head[1] + r * 0.6, head[2] + r * 0.2]).rot([55.0, 0.0, tilt]),
-        );
-    }
-    // A long fan of a tail.
-    for k in -2..=2 {
-        let k = k as f32;
-        m.add(
-            &blade(
-                0.36 + 0.05 * grow - 0.03 * k.abs(),
-                0.06,
-                if k == 0.0 { c.accent } else { dark },
-            ),
-            Place::at([k * 0.03, body[1] - br[1] * 0.45, body[2] + br[2] * 0.75]).rot([
-                72.0,
+            Place::at([k * 0.035, head[1] + r * 0.75, head[2] + r * 0.1]).rot([
+                30.0 + 8.0 * grow,
                 0.0,
-                k * 13.0,
+                -tilt,
             ]),
         );
     }
-    // Great wings, open.
+    // A fan of a tail, a long train once grown.
+    for k in -2..=2 {
+        let k = k as f32;
+        m.add(
+            &petal(
+                0.2 + 0.13 * grow - 0.025 * k.abs(),
+                0.055 + 0.01 * grow,
+                if k.abs() == 1.0 { c.accent } else { shade },
+            ),
+            Place::at([k * 0.03, body[1] - br[1] * 0.4, body[2] + br[2] * 0.7]).rot([
+                74.0,
+                0.0,
+                k * 14.0,
+            ]),
+        );
+    }
+    // The wings.
     for (side, name) in [(-1.0f32, "wing_l"), (1.0, "wing_r")] {
-        let base = [side * br[0] * 0.75, body[1] + br[1] * 0.45, body[2] + 0.06];
-        let wing = feather_wing(side, base, 0.55 + 0.1 * grow, c.body, c.accent);
+        let base = [side * br[0] * 0.8, body[1] + br[1] * 0.4, body[2] + 0.04];
+        let wing = feather_wing(side, base, 0.32 + 0.19 * grow, c.body, c.accent);
         parts.push(Part::moving(name, base, wing, Anim::Flap, 0.0, side * 0.7));
     }
+    let (spread, y) = (r * 0.52, head[1] + r * 0.16);
     Frame {
         head,
         head_r: [r; 3],
         body,
         body_r: br,
         tail: [0.0, body[1] - br[1] * 0.4, body[2] + br[2] * 0.9],
-        eyes: [head[1] + r * 0.2, r * 0.55, head[2] - r * 0.78, 0.04],
-        shadow: 0.44,
+        eyes: [y, spread, front(head, [r, r * 0.95, r], spread, y), r * 0.2],
+        shadow: 0.4,
     }
 }
 
 /// A fish swimming in the air: fins, a tail that beats, a round mouth.
 fn fish(look: &Look, c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
     let y = 0.56;
-    let br = [0.17, 0.25, 0.38 + 0.08 * f.long];
+    let br = [
+        0.19 + young(0.03),
+        0.24,
+        0.38 + 0.08 * f.long.clamp(-0.5, 1.4) - young(0.09),
+    ];
     let body = [0.0, y, 0.0];
     m.add(&Mesh::ellipsoid(br, c.body, SEG), Place::at(body));
     ell(
         m,
-        [br[0] * 0.8, br[1] * 0.55, br[2] * 0.8],
+        [br[0] * 0.86, br[1] * 0.6, br[2] * 0.86],
         c.belly,
-        [0.0, y - br[1] * 0.45, -0.02],
+        [0.0, y - br[1] * 0.36, -0.03],
     );
-    // A jaw too big for it, thrust forward, and teeth like needles.
-    let grown = f32::from(tier());
-    let gape = 0.075 + 0.022 * grown;
-    maw(
-        m,
-        [0.0, y - 0.09, -br[2] * 0.93],
-        0.12 + 0.015 * grown,
-        gape,
-        0.16,
-        THROAT.get(),
-    );
-    m.add(
-        &Mesh::ellipsoid([0.15, 0.07, 0.17], mix(c.body, hex(DARK), 0.3), 14),
-        Place::at([0.0, y - 0.13 - gape, -br[2] * 0.72]).rot([14.0, 0.0, 0.0]),
-    );
+    // A small pouting mouth, with round lips.
+    let my = y - 0.075;
+    smile(m, [0.0, my, front(body, br, 0.0, my) - 0.012], 0.06, 0.12);
     if tier() >= 2 {
-        // The light it hunts with, at the end of a rod.
+        // A little lamp of its own, at the end of a stalk.
         let rod = curve(
             [0.0, y + br[1] * 0.8, -br[2] * 0.35],
-            [0.0, y + br[1] + 0.24, -br[2] * 0.7],
-            [0.0, y + br[1] * 0.55, -br[2] - 0.22],
+            [0.0, y + br[1] + 0.22, -br[2] * 0.6],
+            [0.0, y + br[1] + 0.06, -br[2] - 0.1],
             10,
         );
-        limb(m, &rod, 0.018, 0.009, mix(c.body, hex(DARK), 0.4));
-        ball(m, 0.045, THROAT.get(), rod[10]);
+        limb(m, &rod, 0.016, 0.009, deep(c.body, 0.25));
+        ball(m, 0.042, light_of(look.element), rod[10]);
     }
     // Stripes go round it.
     if look.pattern == 2 {
@@ -904,7 +819,7 @@ fn fish(look: &Look, c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Ve
     for (side, name) in [(-1.0f32, "fin_l"), (1.0, "fin_r")] {
         let base = [side * br[0] * 0.9, y - 0.06, -0.06];
         let mesh = Mesh::default().with(
-            &blade(0.16, 0.07, c.accent),
+            &petal(0.16, 0.07, c.accent),
             Place::at(base).rot([20.0, 0.0, side * -70.0]),
         );
         parts.push(Part::moving(name, base, mesh, Anim::Sway, 0.0, side * 2.0));
@@ -919,12 +834,17 @@ fn fish(look: &Look, c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Ve
     }
     parts.push(Part::moving("tail", tail, fan, Anim::Wag, 0.0, 1.4));
     Frame {
-        head: [0.0, y, -br[2] * 0.5],
-        head_r: [br[0], br[1], br[2] * 0.5],
+        head: body,
+        head_r: br,
         body,
         body_r: br,
         tail,
-        eyes: [y + 0.09, 0.105, -br[2] * 0.74, 0.052],
+        eyes: [
+            y + 0.055,
+            br[0] * 0.6,
+            front(body, br, br[0] * 0.6, y + 0.055),
+            0.05,
+        ],
         shadow: 0.26,
     }
 }
@@ -942,8 +862,12 @@ fn serpent(look: &Look, c: Colors, f: Form, m: &mut Mesh) -> Frame {
             [r * a.sin(), 0.09 + 0.1 * s, r * a.cos()]
         })
         .collect();
-    let r = 0.14 + 0.04 * f.head;
-    let head = [0.0, 0.6 + 0.1 * f.long, -0.14];
+    let r = 0.15 + 0.03 * f.head.clamp(0.0, 1.0) + young(0.06);
+    let head = [
+        0.0,
+        0.58 + 0.1 * f.long.clamp(0.0, 1.4) - young(0.06),
+        -0.14,
+    ];
     let end = *path.last().expect("a coil");
     path.extend(
         curve(end, [0.0, end[1] + 0.25, end[2] - 0.08], head, 10)
@@ -966,41 +890,24 @@ fn serpent(look: &Look, c: Colors, f: Form, m: &mut Mesh) -> Frame {
         ),
         Place::at([0.0; 3]),
     );
-    // A hood spread behind its head, and the jaws of a viper.
-    let hood = if tier() >= 2 { 0.13 } else { 0.07 };
-    for (dx, k) in [(1.0f32, 1.0f32), (-1.0, 1.0)] {
-        m.add(
-            &Mesh::ellipsoid([hood * k, r * 1.7, 0.035], c.body, 14),
-            Place::at([dx * hood * 0.6, head[1] - r * 1.0, head[2] + r * 0.75]).rot([
-                12.0,
-                0.0,
-                dx * -14.0,
-            ]),
-        );
-        m.add(
-            &Mesh::ellipsoid([hood * 0.55, r * 1.2, 0.03], c.accent, 12),
-            Place::at([
-                dx * hood * 0.9,
-                head[1] - r * 1.0,
-                head[2] + r * 0.72 - 0.012,
-            ])
-            .rot([12.0, 0.0, dx * -14.0]),
-        );
+    // Two round fins behind its head, like a collar, once grown.
+    if tier() >= 2 {
+        let fan = 0.07 + 0.02 * f32::from(tier());
+        for side in [-1.0f32, 1.0] {
+            for (k, color) in [(1.0f32, c.accent), (0.62, c.belly)] {
+                m.add(
+                    &Mesh::ellipsoid([fan * k, r * 1.05 * k, 0.03], color, 14),
+                    Place::at([
+                        side * (r * 0.75 + fan * 0.35),
+                        head[1] - r * 0.75,
+                        head[2] + r * 0.6 - 0.014 * (1.0 - k) * 2.0,
+                    ])
+                    .rot([10.0, 0.0, side * -22.0]),
+                );
+            }
+        }
     }
-    let eyes = snout_head(m, c, head, r, 0.4 + f.snout * 0.5);
-    // A forked tongue.
-    for side in [-1.0f32, 1.0] {
-        limb(
-            m,
-            &[
-                [0.0, head[1] - r * 0.5, head[2] - r * 1.3],
-                [side * 0.03, head[1] - r * 0.55, head[2] - r * 2.1],
-            ],
-            0.01,
-            0.006,
-            hex("#ff5a7a"),
-        );
-    }
+    let eyes = snout_head(m, c, head, r, f.snout * 0.5);
     Frame {
         head,
         head_r: [r, r * 0.8, r * 1.15],
@@ -1030,22 +937,18 @@ fn bug(c: Colors, f: Form, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
         );
     }
     let thorax = [0.0, 0.32 + lift, -0.08];
-    ell(m, [0.15, 0.13, 0.13], mix(c.body, hex(DARK), 0.2), thorax);
-    let r = 0.16 + 0.04 * f.head;
-    let head = [0.0, 0.38 + lift, -0.22 - r * 0.6];
+    ell(m, [0.15, 0.13, 0.13], deep(c.body, 0.15), thorax);
+    let r = 0.17 + 0.03 * f.head.clamp(0.0, 1.0) + young(0.05);
+    let head = [0.0, 0.38 + lift + young(0.03), -0.2 - r * 0.6];
     m.add(&Mesh::sphere(r, c.body, SEG), Place::at(head));
-    face(m, head[1] - r * 0.3, r * 0.6, head[2] - r * 0.8);
-    let legs = mix(c.body, hex(DARK), 0.5);
-    // Two mandibles, closing in front of its mouth.
-    for side in [-1.0f32, 1.0] {
-        let bite = curve(
-            [side * r * 0.75, head[1] - r * 0.45, head[2] - r * 0.6],
-            [side * r * 1.5, head[1] - r * 0.6, head[2] - r * 1.6],
-            [side * r * 0.2, head[1] - r * 0.75, head[2] - r * 2.0],
-            8,
-        );
-        limb(m, &bite, 0.045, 0.006, mix(legs, c.accent, 0.25));
-    }
+    ell(
+        m,
+        [r * 0.66, r * 0.46, r * 0.4],
+        c.belly,
+        [0.0, head[1] - r * 0.42, head[2] - r * 0.6],
+    );
+    face(m, head[1] - r * 0.42, r * 0.6, head[2] - r * 0.98);
+    let legs = deep(c.body, 0.35);
     for side in [-1.0f32, 1.0] {
         for (k, z) in [-0.12f32, 0.02, 0.18].into_iter().enumerate() {
             let spread = 0.04 * (k as f32 - 1.0);
@@ -1053,18 +956,14 @@ fn bug(c: Colors, f: Form, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
                 m,
                 &[
                     [side * 0.12, thorax[1] - 0.02, z],
-                    [side * 0.3, thorax[1] + 0.12, z + spread],
-                    [side * 0.46, 0.02, z + spread * 3.0],
+                    [side * 0.26, thorax[1] + 0.02, z + spread],
+                    [side * 0.34, 0.035, z + spread * 3.0],
                 ],
-                0.032,
-                0.012,
+                0.04,
+                0.03,
                 legs,
             );
-            // A thorn at each knee.
-            m.add(
-                &Mesh::cone(0.022, 0.12, legs, c.accent, 5),
-                Place::at([side * 0.3, thorax[1] + 0.12, z + spread]).rot([0.0, 0.0, side * -25.0]),
-            );
+            ball(m, 0.04, c.accent, [side * 0.34, 0.035, z + spread * 3.0]);
         }
     }
     // Antennae.
@@ -1081,7 +980,7 @@ fn bug(c: Colors, f: Form, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
             &Mesh::tube(&path, |_| 0.012, |_| legs, 5),
             Place::at([0.0; 3]),
         );
-        ball(&mut m2, 0.022, glow(c.accent), path[8]);
+        ball(&mut m2, 0.034, glow(pale(c.accent, 0.2)), path[8]);
     }
     parts.push(Part::moving("antennae", crown, m2, Anim::Sway, 0.3, 1.5));
     Frame {
@@ -1090,7 +989,12 @@ fn bug(c: Colors, f: Form, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
         body: abdomen,
         body_r: ar,
         tail: [0.0, abdomen[1], abdomen[2] + ar[2]],
-        eyes: [head[1] + r * 0.1, r * 0.45, head[2] - r * 0.86, 0.046],
+        eyes: [
+            head[1] + r * 0.16,
+            r * 0.5,
+            front(head, [r; 3], r * 0.5, head[1] + r * 0.16),
+            r * 0.2,
+        ],
         shadow: 0.44,
     }
 }
@@ -1112,13 +1016,14 @@ fn crab(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> F
         for z in [-0.04f32, 0.08, 0.2] {
             limb(
                 m,
-                &[
+                &curve(
                     [side * br[0] * 0.8, y - 0.02, z],
-                    [side * (br[0] + 0.16), y + 0.12, z + 0.03],
-                    [side * (br[0] + 0.3), 0.02, z + 0.1],
-                ],
-                0.038,
-                0.022,
+                    [side * (br[0] + 0.2), y + 0.2, z + 0.03],
+                    [side * (br[0] + 0.2), 0.02, z + 0.08],
+                    8,
+                ),
+                0.045,
+                0.032,
                 legs,
             );
         }
@@ -1127,25 +1032,26 @@ fn crab(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> F
             m,
             &[
                 [side * 0.09, y + br[1] * 0.6, -0.14],
-                [side * 0.11, y + 0.3, -0.18],
+                [side * 0.12, y + 0.3, -0.17],
             ],
             0.025,
             0.022,
             c.body,
         );
     }
-    face(m, y - 0.02, 0.19, -br[2] + 0.02);
-    // Thorns all along the edge of the shell.
+    face(m, y + 0.01, 0.13, 0.04 - br[2] - 0.004);
+    // Round bumps all along the edge of the shell.
     for k in 0..9 {
         let a = std::f32::consts::PI * (k as f32 / 8.0);
-        let at = [
-            a.cos() * br[0] * 0.92,
-            y + br[1] * 0.45,
-            0.04 + a.sin() * br[2] * 0.8,
-        ];
-        m.add(
-            &Mesh::cone(0.035, 0.12 + 0.03 * grow, legs, c.accent, 5),
-            Place::at(at).rot([a.sin() * 45.0, 0.0, -a.cos() * 60.0]),
+        ball(
+            m,
+            0.042 + 0.008 * grow,
+            c.accent,
+            [
+                a.cos() * br[0] * 0.86,
+                y + br[1] * 0.5,
+                0.06 + a.sin() * br[2] * 0.75,
+            ],
         );
     }
     // The claws, which snap.
@@ -1155,31 +1061,19 @@ fn crab(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> F
         let hand = [side * (br[0] * 0.85), y + 0.08, -0.4];
         let mut claw = Mesh::default();
         limb(&mut claw, &[shoulder, hand], 0.04, 0.035, legs);
+        // A round pincer, like a mitten: its palm, its big finger and its thumb.
         claw.add(
-            &Mesh::ellipsoid([0.1 * big, 0.08 * big, 0.12 * big], c.accent, 12),
+            &Mesh::ellipsoid([0.105 * big, 0.095 * big, 0.115 * big], c.accent, 14),
             Place::at(hand),
         );
-        claw.add(
-            &Mesh::cone(
-                0.045 * big,
-                0.14 * big,
-                c.accent,
-                mix(c.accent, c.belly, 0.4),
-                8,
-            ),
-            Place::at([hand[0], hand[1] + 0.04 * big, hand[2] - 0.08 * big]).rot([-70.0, 0.0, 0.0]),
-        );
-        claw.add(
-            &Mesh::cone(
-                0.035 * big,
-                0.11 * big,
-                c.accent,
-                mix(c.accent, c.belly, 0.4),
-                8,
-            ),
-            Place::at([hand[0], hand[1] - 0.03 * big, hand[2] - 0.08 * big])
-                .rot([-110.0, 0.0, 0.0]),
-        );
+        let tip = pale(c.accent, 0.35);
+        for (up, long, tilt) in [(0.05f32, 0.1f32, 24.0f32), (-0.045, 0.075, -22.0)] {
+            claw.add(
+                &Mesh::ellipsoid([0.06 * big, 0.042 * big, long * big], tip, 12),
+                Place::at([hand[0], hand[1] + up * big, hand[2] - 0.11 * big])
+                    .rot([tilt, 0.0, 0.0]),
+            );
+        }
         parts.push(Part::moving(
             name,
             shoulder,
@@ -1195,7 +1089,7 @@ fn crab(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> F
         body,
         body_r: br,
         tail: [0.0, y, br[2]],
-        eyes: [y + 0.33, 0.11, -0.2, 0.048],
+        eyes: [y + 0.33, 0.12, -0.2, 0.048],
         shadow: 0.62,
     }
 }
@@ -1219,22 +1113,16 @@ fn jelly(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> 
     let rim = y - dr[1] * 0.75;
     for i in 0..14 {
         let a = i as f32 / 14.0 * std::f32::consts::TAU;
-        m.add(
-            &Mesh::cone(
-                0.055,
-                0.2 + 0.04 * (i % 2) as f32,
-                mix(c.body, hex(DARK), 0.25),
-                c.accent,
-                5,
-            ),
-            Place::at([a.cos() * dr[0] * 0.84, rim + 0.05, a.sin() * dr[2] * 0.84]).rot([
-                180.0 - a.sin() * 24.0,
-                0.0,
-                -a.cos() * 24.0,
-            ]),
+        ball(
+            m,
+            0.06 + 0.012 * (i % 2) as f32,
+            pale(c.accent, 0.2),
+            [a.cos() * dr[0] * 0.8, rim + 0.05, a.sin() * dr[2] * 0.8],
         );
     }
-    face(m, y - 0.1, 0.18, -dr[2] * 0.93);
+    let dome = [0.0, y, 0.0];
+    let my = y - 0.08;
+    smile(m, [0.0, my, front(dome, dr, 0.0, my) - 0.006], 0.07, dr[0]);
     // The tentacles, in two bunches that wave out of step.
     for (k, name) in [(0usize, "tentacles"), (1, "tentacles_2")] {
         let mut t = Mesh::default();
@@ -1279,7 +1167,7 @@ fn jelly(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> 
         body: [0.0, y, 0.0],
         body_r: dr,
         tail: [0.0, rim, 0.2],
-        eyes: [y + 0.04, 0.11, -dr[2] * 0.9, 0.05],
+        eyes: [y + 0.05, 0.13, front(dome, dr, 0.13, y + 0.05), 0.052],
         shadow: 0.26,
     }
 }
@@ -1294,8 +1182,8 @@ fn golem(c: Colors, f: Form, m: &mut Mesh) -> Frame {
         &rock([br[0] * 0.65, br[1] * 0.55, 0.1], c.belly),
         Place::at([0.0, 0.46, -br[2] * 0.7]),
     );
-    let r = 0.16 + 0.04 * f.head;
-    let head = [0.0, body[1] + br[1] + r * 0.6, -0.05];
+    let r = 0.19 + 0.03 * f.head.clamp(0.0, 1.0) + young(0.05);
+    let head = [0.0, body[1] + br[1] + r * 0.5, -0.07];
     m.add(&rock([r, r * 0.9, r * 0.9], c.body), Place::at(head));
     let fist = mix(c.body, c.accent, 0.3);
     for side in [-1.0f32, 1.0] {
@@ -1330,23 +1218,28 @@ fn golem(c: Colors, f: Form, m: &mut Mesh) -> Frame {
             );
         }
     }
-    face(m, head[1] - r * 0.4, r * 0.6, head[2] - r * 0.87);
-    // Splinters of rock all over its shoulders and its fists.
-    let shard = mix(c.body, hex(DARK), 0.35);
+    face(m, head[1] - r * 0.36, r * 0.6, head[2] - r * 0.86);
+    // Moss on its shoulders and its head, and a sprig growing there.
+    let moss = mix(c.accent, hex("#7cc46a"), 0.6);
     for side in [-1.0f32, 1.0] {
-        for (x, y, z, tilt, long) in [
-            (0.36f32, 0.68f32, 0.02f32, 42.0f32, 0.2f32),
-            (0.3, 0.74, 0.12, 24.0, 0.24),
-            (0.46, 0.56, 0.05, 68.0, 0.16),
-            (0.5, 0.25, -0.02, 85.0, 0.13),
-            (0.47, 0.2, -0.15, 60.0, 0.12),
-        ] {
-            m.add(
-                &Mesh::cone(0.05, long, shard, c.accent, 5).faceted(),
-                Place::at([side * x, y, z]).rot([10.0, 0.0, side * -tilt]),
-            );
-        }
-        claws(m, [side * (br[0] + 0.12), 0.12, -0.16], 0.08, false);
+        ell(
+            m,
+            [0.15, 0.07, 0.15],
+            moss,
+            [side * (br[0] - 0.05), body[1] + br[1] * 0.66, 0.0],
+        );
+    }
+    ell(
+        m,
+        [r * 0.72, r * 0.3, r * 0.7],
+        moss,
+        [0.0, head[1] + r * 0.72, head[2] + 0.02],
+    );
+    for side in [-1.0f32, 1.0] {
+        m.add(
+            &petal(0.13, 0.045, moss),
+            Place::at([0.0, head[1] + r * 0.92, head[2]]).rot([0.0, 0.0, side * 34.0]),
+        );
     }
     Frame {
         head,
@@ -1354,7 +1247,7 @@ fn golem(c: Colors, f: Form, m: &mut Mesh) -> Frame {
         body,
         body_r: br,
         tail: [0.0, 0.4, br[2]],
-        eyes: [head[1] + 0.0, r * 0.4, head[2] - r * 0.86, 0.04],
+        eyes: [head[1] + r * 0.12, r * 0.48, head[2] - r * 0.8, r * 0.18],
         shadow: 0.5,
     }
 }
@@ -1381,46 +1274,37 @@ fn sprout(c: Colors, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
             root,
         );
     }
-    // All mouth.
-    maw(
+    let body = [0.0, y, 0.0];
+    ell(
         m,
-        [0.0, y - 0.05, -0.285],
-        0.2 + 0.015 * grow,
-        0.1 + 0.02 * grow,
-        0.26,
-        THROAT.get(),
+        [br[0] * 0.6, br[1] * 0.42, 0.08],
+        c.belly,
+        [0.0, y - 0.09, -br[2] * 0.76],
     );
+    let my = y - 0.05;
+    smile(m, [0.0, my, front(body, br, 0.0, my) - 0.014], 0.08, br[0]);
     let crown = [0.0, y + br[1] - 0.02, 0.0];
     let mut top = Mesh::default();
     let n = 5 + 2 * grow as usize;
     for k in 0..n {
         let turn = k as f32 / n as f32 * 360.0;
         top.add(
-            &blade(0.36 + 0.05 * grow, 0.075, c.accent),
+            &petal(0.36 + 0.05 * grow, 0.075, c.accent),
             Place::at(crown).rot([-46.0, turn, 0.0]),
         );
     }
-    // Thorny vines, reaching out from its sides.
+    // Two arms, each a stem and its leaf, held out for a hug.
     for side in [-1.0f32, 1.0] {
         let path = curve(
-            [side * 0.22, y, 0.0],
-            [side * 0.5, y + 0.02, -0.02],
-            [side * (0.42 + 0.03 * grow), y + 0.3 + 0.05 * grow, -0.18],
-            10,
+            [side * 0.25, y, -0.04],
+            [side * 0.38, y - 0.02, -0.08],
+            [side * (0.42 + 0.03 * grow), y + 0.1 + 0.03 * grow, -0.12],
+            8,
         );
-        limb(m, &path, 0.045, 0.012, root);
-        for i in [3usize, 5, 7, 9] {
-            m.add(
-                &Mesh::cone(0.016, 0.07, root, hex("#fff8e2"), 4),
-                Place::at(path[i]).rot([0.0, 0.0, side * (-120.0 + 14.0 * i as f32)]),
-            );
-        }
-        ell(m, [0.05, 0.05, 0.05], c.accent, path[10]);
-        claws(
-            m,
-            [path[10][0], path[10][1] + 0.02, path[10][2] - 0.04],
-            0.07,
-            false,
+        limb(m, &path, 0.035, 0.022, c.body);
+        m.add(
+            &petal(0.19 + 0.04 * grow, 0.075, c.accent),
+            Place::at(path[7]).rot([-14.0, 0.0, side * -38.0]),
         );
     }
     parts.push(Part::moving("leaves", crown, top, Anim::Sway, 0.2, 1.4));
@@ -1430,7 +1314,7 @@ fn sprout(c: Colors, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
         body: [0.0, y, 0.0],
         body_r: br,
         tail: [0.0, y, br[2]],
-        eyes: [y + 0.15, 0.11, -0.225, 0.045],
+        eyes: [y + 0.07, 0.13, front(body, br, 0.13, y + 0.07), 0.05],
         shadow: 0.36,
     }
 }
@@ -1450,39 +1334,36 @@ fn frog(c: Colors, f: Form, m: &mut Mesh) -> Frame {
     for side in [-1.0f32, 1.0] {
         ball(m, 0.1, c.body, [side * 0.15, 0.48, -0.17]);
     }
-    // A mouth from ear to ear.
-    let grown = f32::from(tier());
-    maw(
-        m,
-        [0.0, 0.3, -0.335],
-        0.21,
-        0.055 + 0.022 * grown,
-        0.27,
-        THROAT.get(),
-    );
-    // Warts that grew into thorns.
-    for (x, z, long) in [
-        (0.0f32, 0.0f32, 0.16f32),
-        (0.15, 0.06, 0.13),
-        (-0.15, 0.06, 0.13),
-        (0.08, 0.2, 0.14),
-        (-0.08, 0.2, 0.14),
-        (0.24, 0.16, 0.1),
-        (-0.24, 0.16, 0.1),
+    // A smile from ear to ear.
+    smile(m, [0.0, 0.32, -0.355], 0.15, 0.27);
+    // Round spots on its back; a leaf there, once grown.
+    let spot = pale(c.accent, 0.1);
+    for (x, z, s) in [
+        (0.0f32, 0.02f32, 0.06f32),
+        (0.15, 0.06, 0.05),
+        (-0.15, 0.06, 0.05),
+        (0.08, 0.2, 0.045),
+        (-0.08, 0.2, 0.045),
+        (0.24, 0.14, 0.035),
+        (-0.24, 0.14, 0.035),
     ] {
-        let top = (1.0 - (x / br[0]).powi(2) - ((z - 0.0) / (br[2] * 1.1)).powi(2))
+        let top = (1.0 - (x / br[0]).powi(2) - (z / br[2]).powi(2))
             .max(0.05)
             .sqrt();
-        m.add(
-            &Mesh::cone(
-                0.04,
-                long * (0.7 + 0.2 * grown),
-                mix(c.body, hex(DARK), 0.3),
-                c.accent,
-                5,
-            ),
-            Place::at([x, body[1] + br[1] * top * 0.93, body[2] + z]).rot([20.0, 0.0, -x * 130.0]),
+        ell(
+            m,
+            [s, s * 0.42, s],
+            spot,
+            [x, body[1] + br[1] * top * 0.96, body[2] + z],
         );
+    }
+    if tier() >= 2 {
+        for side in [-1.0f32, 0.0, 1.0] {
+            m.add(
+                &petal(0.18 + 0.03 * f32::from(tier()), 0.07, c.accent),
+                Place::at([side * 0.05, 0.4, 0.14]).rot([40.0, 0.0, side * -38.0]),
+            );
+        }
     }
     let leg = mix(c.body, c.accent, 0.25);
     for side in [-1.0f32, 1.0] {
@@ -1510,7 +1391,7 @@ fn frog(c: Colors, f: Form, m: &mut Mesh) -> Frame {
         body,
         body_r: br,
         tail: [0.0, 0.2, br[2]],
-        eyes: [0.5, 0.15, -0.255, 0.056],
+        eyes: [0.5, 0.15, -0.255, 0.054],
         shadow: 0.46,
     }
 }
@@ -1521,42 +1402,39 @@ fn wisp(c: Colors, f: Form, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
     let r = 0.26 + 0.04 * f.head;
     let head = [0.0, 0.7, 0.0];
     m.add(&Mesh::sphere(r, c.body, SEG), Place::at(head));
-    // Long arms with no flesh on them, and hands of claws.
-    let arm = mix(c.body, hex(DARK), 0.4);
+    // Two small hands, floating beside it.
     for side in [-1.0f32, 1.0] {
-        let hand = [side * (r + 0.12), head[1] - r * 1.1, -0.3];
-        let path = curve(
-            [side * r * 0.7, head[1] - r * 0.6, 0.0],
-            [side * (r + 0.26), head[1] - r * 0.5, -0.06],
-            hand,
-            8,
+        let hand = [side * (r + 0.09), head[1] - r * 0.62, -0.14];
+        ell(m, [0.062, 0.07, 0.055], pale(c.body, 0.3), hand);
+        ell(
+            m,
+            [0.022, 0.034, 0.024],
+            pale(c.body, 0.3),
+            [hand[0] - side * 0.045, hand[1] + 0.035, hand[2] - 0.02],
         );
-        limb(m, &path, 0.05, 0.022, arm);
-        ball(m, 0.04, arm, hand);
-        claws(m, [hand[0], hand[1] - 0.01, hand[2] - 0.03], 0.11, true);
     }
-    // A shroud in rags, all around it.
+    // A skirt of petals, all around it.
     for k in 0..9 {
-        let a = std::f32::consts::PI * (0.12 + 0.76 * k as f32 / 8.0);
-        let long = 0.34 + 0.09 * ((k * 5) % 3) as f32 + 0.04 * f32::from(tier());
+        let a = std::f32::consts::TAU * k as f32 / 9.0;
         m.add(
-            &blade(long, 0.085, mix(c.body, hex(DARK), 0.2)),
-            Place::at([a.cos() * r * 0.75, head[1] - r * 0.35, a.sin() * r * 0.75]).rot([
-                180.0 - a.sin() * 14.0,
+            &petal(
+                0.26 + 0.04 * f32::from(tier()),
+                0.1,
+                if k % 2 == 0 { c.belly } else { c.body },
+            ),
+            Place::at([a.cos() * r * 0.6, head[1] - r * 0.5, a.sin() * r * 0.6]).rot([
+                180.0 - a.sin() * 22.0,
                 0.0,
-                -a.cos() * 16.0,
+                -a.cos() * 22.0,
             ]),
         );
     }
-    // A mouth that splits its face.
-    let gape = r * (0.26 + 0.07 * f32::from(tier()));
-    maw(
+    let my = head[1] - r * 0.24;
+    smile(
         m,
-        [0.0, head[1] - r * 0.38, -r * 0.93],
-        r * 0.66,
-        gape,
+        [0.0, my, front(head, [r; 3], 0.0, my) - 0.006],
+        r * 0.3,
         r,
-        THROAT.get(),
     );
     let base = [0.0, head[1] - r * 0.6, r * 0.3];
     let path = curve(
@@ -1594,41 +1472,33 @@ fn wisp(c: Colors, f: Form, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
         body: head,
         body_r: [r; 3],
         tail: base,
-        eyes: [head[1] + r * 0.05, r * 0.38, -r * 0.88, 0.055],
+        eyes: [
+            head[1] + r * 0.14,
+            r * 0.46,
+            front(head, [r; 3], r * 0.46, head[1] + r * 0.14),
+            r * 0.19,
+        ],
         shadow: 0.24,
     }
 }
 
 /// On four legs, a long neck and tail, horns, spikes along its back and bat wings.
 fn dragon(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
-    let leg = 0.22 + 0.08 * f.legs.clamp(0.0, 1.4);
-    let long = f.long.clamp(0.0, 1.4);
+    let leg = 0.22 + 0.08 * f.legs.clamp(0.0, 1.4) - young(0.07);
+    let long = f.long.clamp(0.0, 1.4) - young(0.8);
     let br = [0.22, 0.21, 0.32 + 0.06 * long];
     let by = leg + br[1] * 0.85;
     let body = [0.0, by, 0.08];
-    let dark = mix(c.body, hex(DARK), 0.28);
     // A great chest, a lean waist, strong haunches.
     let (fore, back) = (0.08 - br[2] * 0.68, 0.08 + br[2] * 0.72);
-    ell(m, [0.23, 0.26, 0.22], c.body, [0.0, by + 0.03, fore + 0.02]);
-    ell(m, [0.16, 0.16, br[2] * 0.8], c.body, [0.0, by, 0.1]);
+    ell(m, [0.21, 0.23, 0.21], c.body, [0.0, by + 0.03, fore + 0.02]);
+    ell(m, [0.175, 0.175, br[2] * 0.8], c.body, [0.0, by, 0.1]);
     ell(m, [0.19, 0.19, 0.18], c.body, [0.0, by, back]);
     strong_legs(m, c, by, leg, fore, back);
-    // Scales overlapping down its throat and its chest.
-    let scale = mix(c.belly, hex(DARK), 0.15);
-    for k in 0..6 {
-        let t = k as f32 / 5.0;
-        m.add(
-            &blade(0.16, 0.15 - 0.05 * (1.0 - t), scale),
-            Place::at([
-                0.0,
-                by + 0.28 - 0.36 * t,
-                fore - 0.15 - 0.08 * (t * 3.1).sin(),
-            ])
-            .rot([170.0 - 26.0 * t, 0.0, 0.0]),
-        );
-    }
-    let r = 0.16 + 0.03 * f.head.clamp(0.0, 1.0) + young(0.04);
-    let head = [0.0, by + 0.42, -br[2] - 0.08];
+    // A pale breast.
+    ell(m, [0.15, 0.19, 0.12], c.belly, [0.0, by + 0.02, fore - 0.1]);
+    let r = 0.17 + 0.03 * f.head.clamp(0.0, 1.0) + young(0.075);
+    let head = [0.0, by + 0.42 - young(0.04), -br[2] - 0.04 + young(0.05)];
     limb(
         m,
         &curve(
@@ -1641,37 +1511,43 @@ fn dragon(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) ->
         0.1,
         c.body,
     );
-    let eyes = snout_head(m, c, head, r, 0.7 + f.snout * 0.5);
+    let eyes = snout_head(m, c, head, r, 0.4 + f.snout * 0.5);
     for side in [-1.0f32, 1.0] {
         m.add(
-            &Mesh::cone(0.04, 0.2 + 0.05 * grow, dark, hex("#e6dcc0"), 6),
-            Place::at([side * r * 0.5, head[1] + r * 0.7, head[2] + r * 0.3]).rot([
-                40.0,
+            &Mesh::cone(
+                0.036,
+                0.1 + 0.07 * grow,
+                pale(c.accent, 0.3),
+                hex("#fff4dc"),
+                8,
+            ),
+            Place::at([side * r * 0.45, head[1] + r * 0.8, head[2] + r * 0.2]).rot([
+                30.0,
                 0.0,
                 side * -20.0,
             ]),
         );
     }
-    // Spikes from the nape to the tail.
-    for k in 0..8 {
-        let t = k as f32 / 7.0;
-        let z = -br[2] * 0.75 + t * (br[2] * 1.75 + 0.05);
-        let y = by + 0.24 + 0.13 * (1.0 - t * 2.6).max(0.0) - 0.05 * (t * 3.0 - 1.2).abs().min(1.0);
+    // Soft leaves from the nape to the tail.
+    for k in 0..6 {
+        let t = k as f32 / 5.0;
+        let z = -br[2] * 0.62 + t * (br[2] * 1.55);
+        let y = by + 0.19 + 0.1 * (1.0 - t * 2.6).max(0.0) - 0.03 * t;
         m.add(
-            &Mesh::cone(0.042, 0.19 - 0.08 * t, dark, c.accent, 5),
-            Place::at([0.0, y, z]).rot([34.0, 0.0, 0.0]),
+            &petal(0.13 + 0.03 * grow - 0.05 * t, 0.045, c.accent),
+            Place::at([0.0, y, z]).rot([44.0, 0.0, 0.0]),
         );
     }
-    // Bat wings, greater at each stage.
+    // Wings, greater at each stage.
     for (side, name) in [(-1.0f32, "wing_l"), (1.0, "wing_r")] {
         let base = [side * br[0] * 0.6, by + br[1] * 0.7, body[2] - 0.05];
-        let span = 0.44 + 0.17 * grow;
+        let span = 0.3 + 0.24 * grow;
         let wing = bat_wing(
             side,
             base,
             span,
             mix(c.accent, c.body, 0.15),
-            mix(c.body, hex(DARK), 0.3),
+            deep(c.body, 0.21),
         );
         parts.push(Part::moving(name, base, wing, Anim::Flap, 0.0, side * 0.6));
     }
@@ -1683,9 +1559,9 @@ fn dragon(c: Colors, f: Form, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) ->
         [0.1, 0.06, root[2] + 0.5],
         10,
     );
-    let mut t = Mesh::tube(&path, |s| 0.12 * (1.0 - s) + 0.015, |_| c.body, 8);
+    let mut t = Mesh::tube(&path, |s| 0.11 * (1.0 - s) + 0.02, |_| c.body, 8);
     t.add(
-        &blade(0.24, 0.09, mix(c.accent, hex(DARK), 0.2)),
+        &petal(0.24, 0.09, deep(c.accent, 0.14)),
         Place::at(path[9]).rot([96.0, 10.0, 0.0]),
     );
     parts.push(Part::moving("tail", root, t, Anim::Wag, 0.2, 1.0));
@@ -1736,42 +1612,30 @@ fn turtle(c: Colors, f: Form, m: &mut Mesh) -> Frame {
             claws(m, [x, 0.035, z - 0.08], 0.06, false);
         }
     }
-    let r = 0.15 + 0.03 * f.head;
-    let head = [0.0, 0.33, -sr[2] - r * 0.6];
+    let r = 0.16 + 0.03 * f.head.clamp(0.0, 1.0) + young(0.065);
+    let head = [0.0, 0.36 + young(0.03), -sr[2] - r * 0.45];
     ell(m, [0.09, 0.08, 0.14], skin, [0.0, 0.27, -sr[2] + 0.04]);
-    // The jaws of a snapping turtle, and a shell of spikes.
     let hide = Colors { body: skin, ..c };
     let eyes = snout_head(m, hide, head, r, f.snout * 0.4);
-    let spike = mix(c.body, hex(DARK), 0.4);
-    for (x, z, long) in [
-        (0.0f32, -0.16f32, 0.2f32),
-        (0.0, 0.02, 0.25),
-        (0.0, 0.2, 0.2),
-        (0.18, -0.1, 0.17),
-        (-0.18, -0.1, 0.17),
-        (0.2, 0.12, 0.19),
-        (-0.2, 0.12, 0.19),
-        (0.3, 0.02, 0.13),
-        (-0.3, 0.02, 0.13),
-    ] {
-        let up = (1.0 - (x / sr[0]).powi(2) - (z / sr[2]).powi(2))
-            .max(0.02)
-            .sqrt();
-        m.add(
-            &Mesh::cone(
-                0.055,
-                long * (0.75 + 0.18 * f32::from(tier())),
-                spike,
-                c.accent,
-                6,
-            )
-            .faceted(),
-            Place::at([x, shell[1] + sr[1] * up * 0.92, shell[2] + z]).rot([
-                z * 70.0,
-                0.0,
-                -x * 130.0,
-            ]),
-        );
+    // Crystals growing on its shell, once grown.
+    if tier() >= 2 {
+        let big = 0.7 + 0.2 * f32::from(tier());
+        for (x, z, long) in [
+            (0.0f32, 0.0f32, 0.17f32),
+            (0.1, 0.1, 0.12),
+            (-0.1, 0.1, 0.12),
+            (0.07, -0.1, 0.1),
+            (-0.07, -0.1, 0.1),
+        ] {
+            m.add(
+                &Mesh::cone(0.05, long * big, c.accent, pale(c.accent, 0.6), 6).faceted(),
+                Place::at([x, shell[1] + sr[1] * 0.9, shell[2] + z]).rot([
+                    z * 160.0,
+                    0.0,
+                    -x * 200.0,
+                ]),
+            );
+        }
     }
     m.add(
         &Mesh::cone(0.05, 0.12, skin, skin, 6),
@@ -1792,87 +1656,48 @@ fn turtle(c: Colors, f: Form, m: &mut Mesh) -> Frame {
 fn moth(look: &Look, c: Colors, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) -> Frame {
     let body = [0.0, 0.55, 0.05];
     ell(m, [0.13, 0.22, 0.13], c.body, body);
+    // A collar of down.
     for i in 0..8 {
         let a = i as f32 / 8.0 * std::f32::consts::TAU;
-        m.add(
-            &blade(0.16, 0.05, mix(c.belly, hex(DARK), 0.25)),
-            Place::at([a.cos() * 0.1, 0.72, 0.05 + a.sin() * 0.1]).rot([
-                a.sin() * 60.0,
-                0.0,
-                -a.cos() * 60.0,
-            ]),
+        ball(
+            m,
+            0.065,
+            pale(c.belly, 0.4),
+            [a.cos() * 0.1, 0.71, 0.03 + a.sin() * 0.1],
         );
     }
-    let r = 0.15;
-    let head = [0.0, 0.84, -0.02];
+    let r = 0.17 + young(0.02);
+    let head = [0.0, 0.86, -0.03];
     m.add(&Mesh::sphere(r, c.body, SEG), Place::at(head));
-    face(m, head[1] - r * 0.35, r * 0.6, head[2] - r * 0.85);
-    let spot = if look.pattern == 0 {
-        THROAT.get()
-    } else {
-        glow(mix(c.belly, THROAT.get(), 0.5))
-    };
+    face(m, head[1] - r * 0.34, r * 0.55, head[2] - r * 0.93);
+    // Big round wings, painted: a border, a paler heart, a spot of light.
+    let spot = glow(pale(mix(c.belly, light_of(look.element), 0.35), 0.2));
+    let edge = deep(c.accent, 0.35);
     for (side, name) in [(-1.0f32, "wing_l"), (1.0, "wing_r")] {
         let base = [side * 0.08, 0.62, 0.1];
-        let big = 1.0 + 0.12 * grow;
+        let big = 1.0 + 0.16 * grow;
         let mut wing = Mesh::default();
-        let upper = [side * 0.32 * big, 0.78, 0.12];
-        // Torn wings: their edges in points, their veins dark.
-        let vein = mix(c.accent, hex(DARK), 0.65);
-        let rag = |tips: &[[f32; 2]], skin: Rgba, z: f32, wing: &mut Mesh| {
-            let at = |p: [f32; 2]| [side * p[0] * big, 0.62 + (p[1] - 0.62) * big, z];
-            let root = [side * 0.06, 0.62, 0.11];
-            let mut outline = vec![root];
-            for (k, tip) in tips.iter().enumerate() {
-                outline.push(at(*tip));
-                if let Some(next) = tips.get(k + 1) {
-                    let mid = [
-                        (tip[0] + next[0]) * 0.5 * 0.8,
-                        0.62 + ((tip[1] + next[1]) * 0.5 - 0.62) * 0.8,
-                    ];
-                    outline.push(at(mid));
-                }
+        let mut pane = |x: f32, y: f32, w: f32, h: f32, tilt: f32, fill: Rgba| {
+            let at = |z: f32| [side * x * big, 0.62 + (y - 0.62) * big, z];
+            for (k, color, z) in [
+                (1.0f32, edge, 0.125f32),
+                (0.86, fill, 0.125),
+                (0.56, pale(fill, 0.4), 0.125),
+            ] {
+                // Each layer smaller and thicker: seen from both sides.
+                let thick = 0.012 + 0.012 * (1.0 - k);
+                wing.add(
+                    &Mesh::ellipsoid([w * k * big, h * k * big, thick], color, 18),
+                    Place::at(at(z)).rot([0.0, 0.0, side * tilt]),
+                );
             }
-            wing.add(&Mesh::skin(&outline, skin), Place::at([0.0; 3]));
-            for tip in tips {
-                limb(wing, &[root, at(*tip)], 0.018, 0.005, vein);
-            }
+            wing.add(
+                &Mesh::ellipsoid([w * 0.22 * big, w * 0.22 * big, 0.026], spot, 10),
+                Place::at(at(0.125)),
+            );
         };
-        rag(
-            &[
-                [0.2, 1.12],
-                [0.44, 1.14],
-                [0.63, 0.98],
-                [0.68, 0.78],
-                [0.56, 0.62],
-            ],
-            c.accent,
-            0.12,
-            &mut wing,
-        );
-        rag(
-            &[
-                [0.52, 0.52],
-                [0.5, 0.36],
-                [0.36, 0.22],
-                [0.2, 0.16],
-                [0.12, 0.34],
-            ],
-            mix(c.accent, c.body, 0.45),
-            0.135,
-            &mut wing,
-        );
-        // An eye on each upper wing, front and back.
-        for dz in [-0.012f32, 0.012] {
-            wing.add(
-                &Mesh::ellipsoid([0.1, 0.075, 0.012], spot, 10),
-                Place::at([upper[0] + side * 0.05, upper[1] + 0.02, upper[2] + dz]),
-            );
-            wing.add(
-                &Mesh::ellipsoid([0.022, 0.07, 0.014], hex("#05070c"), 8),
-                Place::at([upper[0] + side * 0.05, upper[1] + 0.02, upper[2] + dz * 1.2]),
-            );
-        }
+        pane(0.36, 0.84, 0.3, 0.2, 34.0, c.accent);
+        pane(0.29, 0.44, 0.19, 0.2, -34.0, mix(c.accent, c.body, 0.4));
         parts.push(Part::moving(name, base, wing, Anim::Flap, 0.0, side * 0.7));
     }
     // Feathered antennae.
@@ -1890,7 +1715,7 @@ fn moth(look: &Look, c: Colors, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) 
             Place::at([0.0; 3]),
         );
         feelers.add(
-            &blade(0.12, 0.04, c.belly),
+            &petal(0.12, 0.04, c.belly),
             Place::at(path[3]).rot([0.0, 0.0, side * -60.0]),
         );
     }
@@ -1908,23 +1733,22 @@ fn moth(look: &Look, c: Colors, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) 
         body,
         body_r: [0.13, 0.22, 0.13],
         tail: [0.0, 0.4, 0.12],
-        eyes: [head[1] + 0.01, 0.07, head[2] - r * 0.85, 0.042],
+        eyes: [
+            head[1] + r * 0.12,
+            r * 0.5,
+            front(head, [r; 3], r * 0.5, head[1] + r * 0.12),
+            r * 0.2,
+        ],
         shadow: 0.26,
     }
 }
 
-/// Thorns on the head of the ones with nothing there.
+/// A tuft on the head of the ones with nothing there.
 fn tuft(f: &Frame, c: Colors, m: &mut Mesh) {
-    for (k, tilt) in [(-1.0f32, 24.0f32), (0.0, 0.0), (1.0, -24.0)] {
+    for (k, tilt) in [(-1.0f32, 30.0f32), (0.0, 0.0), (1.0, -30.0)] {
         m.add(
-            &Mesh::cone(
-                0.035,
-                0.16 - k.abs() * 0.03,
-                mix(c.body, hex(DARK), 0.35),
-                c.accent,
-                5,
-            ),
-            Place::at([k * 0.055, f.top() - 0.03, f.head[2]]).rot([28.0, 0.0, tilt]),
+            &petal(0.15 - k.abs() * 0.03, 0.045, c.accent),
+            Place::at([k * 0.03, f.top() - 0.03, f.head[2]]).rot([-14.0, 0.0, tilt]),
         );
     }
 }
@@ -1975,7 +1799,7 @@ fn back(look: &Look, f: &Frame, c: Colors, m: &mut Mesh) {
             for i in 0..9 {
                 let a = std::f32::consts::PI * (0.15 + 0.7 * i as f32 / 8.0);
                 m.add(
-                    &Mesh::cone(0.06, 0.18, mix(c.accent, c.body, 0.3), c.accent, 6),
+                    &petal(0.19, 0.06, mix(c.accent, c.body, 0.2)),
                     Place::at([
                         o[0] + a.cos() * r[0] * 0.8,
                         o[1] + a.sin() * r[1] * 0.9,
@@ -2013,16 +1837,45 @@ fn ears(look: &Look, f: &Frame, c: Colors, parts: &mut Vec<Part>) {
             f.top() - 0.06,
             f.head[2],
         ];
-        // They all point: torn blades, or long horns of flesh.
+        let inner = pale(mix(c.belly, hex("#ff9db0"), 0.45), 0.1);
         let ear = match look.ears {
+            // Leaves.
             1 => Some(Mesh::default().with(
-                &blade(0.32, 0.08, c.accent),
-                Place::at(base).rot([10.0, 0.0, side * -42.0]),
+                &petal(0.27, 0.085, c.accent),
+                Place::at(base).rot([6.0, 0.0, side * -44.0]),
             )),
-            2 | 3 => Some(Mesh::default().with(
-                &Mesh::cone(0.065, 0.27, c.body, mix(c.accent, hex(DARK), 0.35), 5),
-                Place::at(base).rot([14.0, 0.0, side * -34.0]),
-            )),
+            // Round ones, pink inside.
+            2 => {
+                let at = [base[0] + side * 0.03, base[1] + 0.06, base[2]];
+                Some(
+                    Mesh::default()
+                        .with(
+                            &Mesh::ellipsoid([0.09, 0.095, 0.045], c.body, 14),
+                            Place::at(at),
+                        )
+                        .with(
+                            &Mesh::ellipsoid([0.058, 0.062, 0.03], inner, 12),
+                            Place::at([at[0], at[1], at[2] - 0.026]),
+                        ),
+                )
+            }
+            // Pointed ones, like a fox's.
+            3 => {
+                let turn = [4.0, 0.0, side * -24.0];
+                Some(
+                    Mesh::default()
+                        .with(
+                            &Mesh::cone(0.085, 0.22, c.body, deep(c.body, 0.3), 12),
+                            Place::at(base).rot(turn).scale([1.0, 1.0, 0.55]),
+                        )
+                        .with(
+                            &Mesh::cone(0.052, 0.15, inner, inner, 10),
+                            Place::at([base[0], base[1] + 0.012, base[2] - 0.026])
+                                .rot(turn)
+                                .scale([1.0, 1.0, 0.5]),
+                        ),
+                )
+            }
             _ => None,
         };
         if let Some(ear) = ear {
@@ -2044,7 +1897,7 @@ fn crest(look: &Look, f: &Frame, grow: f32, parts: &mut Vec<Part>) {
             accent,
             8,
         )),
-        2 => Some(blade(0.26 + 0.04 * grow, 0.07, accent)),
+        2 => Some(petal(0.26 + 0.04 * grow, 0.07, accent)),
         3 => Some(Mesh::cone(
             0.1,
             0.26,
@@ -2086,7 +1939,7 @@ fn crest(look: &Look, f: &Frame, grow: f32, parts: &mut Vec<Part>) {
     }
 }
 
-/// A bat's wing from the shoulder `base`: spars, and a skin between them, scalloped
+/// A wing of skin from the shoulder `base`: spars, and a skin between them, scalloped
 /// between their tips.
 fn bat_wing(side: f32, base: V3, span: f32, skin: Rgba, spar: Rgba) -> Mesh {
     let at = |out: f32, up: f32, back: f32| {
@@ -2133,7 +1986,7 @@ fn feather_wing(side: f32, base: V3, span: f32, feather: Rgba, tip: Rgba) -> Mes
         let length = span * (1.0 - 0.38 * t);
         let colour = mix(feather, tip, 0.25 + 0.5 * (1.0 - t));
         wing.add(
-            &blade(length, span * 0.13, colour),
+            &petal(length, span * 0.13, colour),
             Place::at([
                 base[0],
                 base[1] - 0.02 * k as f32,
@@ -2155,8 +2008,8 @@ fn feather_wing(side: f32, base: V3, span: f32, feather: Rgba, tip: Rgba) -> Mes
     wing
 }
 
-/// Wings at the sides of the body, greater at each stage: a bat's skin for fire, stone,
-/// water and ice, ragged feathers like blades for the others.
+/// Wings at the sides of the body, greater at each stage: a dragon's skin for fire, stone,
+/// water and ice, feathers for the others.
 fn wings(look: &Look, f: &Frame, c: Colors, grow: f32, parts: &mut Vec<Part>) {
     if look.wings == 0 {
         return;
@@ -2176,7 +2029,7 @@ fn wings(look: &Look, f: &Frame, c: Colors, grow: f32, parts: &mut Vec<Part>) {
                 base,
                 span,
                 mix(c.accent, c.body, 0.15),
-                mix(c.body, hex(DARK), 0.3),
+                deep(c.body, 0.21),
             ),
             _ => feather_wing(side, base, span, color, c.accent),
         };
@@ -2238,29 +2091,25 @@ fn aura(look: &Look, f: &Frame, c: Colors, parts: &mut Vec<Part>) {
     parts.push(Part::moving("jewel", brow, jewel, Anim::Twinkle, 0.0, 1.0));
 }
 
-/// A knot of bone and thorns, at the end of a tail.
-fn mace(c: Colors) -> Mesh {
-    let dark = mix(c.body, hex(DARK), 0.4);
-    let mut m = Mesh::ellipsoid([0.09, 0.09, 0.09], dark, 8).faceted();
-    for (x, y) in [
-        (0.0f32, 0.0f32),
-        (70.0, 0.0),
-        (-70.0, 0.0),
-        (90.0, 90.0),
-        (90.0, -90.0),
-        (40.0, 50.0),
-        (40.0, -50.0),
-        (110.0, 0.0),
-    ] {
-        m.add(
-            &Mesh::cone(0.035, 0.2, dark, hex("#fff8e2"), 5),
-            Place::at([0.0; 3]).rot([x, y, 0.0]),
+/// A soft pompon, at the end of a tail.
+fn pompon(c: Colors) -> Mesh {
+    let down = pale(c.belly, 0.3);
+    let mut m = Mesh::sphere(0.1, down, 12);
+    for k in 0..10 {
+        let a = k as f32 * 2.399_963;
+        let y = 1.0 - (k as f32 + 0.5) / 5.0;
+        let s = (1.0 - y * y).sqrt();
+        ball(
+            &mut m,
+            0.045,
+            if k % 3 == 0 { c.accent } else { down },
+            [a.cos() * s * 0.075, y * 0.075, a.sin() * s * 0.075],
         );
     }
     m
 }
 
-/// The tail: a koru curl, a mace, a flame or a fin.
+/// The tail: a koru curl, a pompon, a flame or a fin.
 fn tail(look: &Look, f: &Frame, c: Colors, grow: f32, parts: &mut Vec<Part>) {
     let back = f.tail;
     let mesh = match look.tail {
@@ -2277,7 +2126,7 @@ fn tail(look: &Look, f: &Frame, c: Colors, grow: f32, parts: &mut Vec<Part>) {
             ))
         }
         2 => Some(Mesh::default().with(
-            &mace(c),
+            &pompon(c),
             Place::at([back[0], back[1] + 0.05, back[2] + 0.12]),
         )),
         3 => Some(Mesh::default().with(
@@ -2329,7 +2178,7 @@ fn piece(element: Element, c: Colors, length: f32) -> (Mesh, Anim) {
     let w = length * 0.3;
     match element {
         Element::Plant => (
-            blade(length, w, mix(c.accent, hex("#1f6b3a"), 0.5)),
+            petal(length, w, mix(c.accent, hex("#4fae5a"), 0.4)),
             Anim::Sway,
         ),
         Element::Fire => (
@@ -2346,8 +2195,8 @@ fn piece(element: Element, c: Colors, length: f32) -> (Mesh, Anim) {
             Mesh::cone(
                 w * 0.8,
                 length,
-                mix(c.body, hex("#7f8ea0"), 0.4),
-                c.accent,
+                mix(c.body, hex("#b9c4d2"), 0.4),
+                pale(c.accent, 0.4),
                 6,
             )
             .faceted(),
@@ -2365,10 +2214,10 @@ fn piece(element: Element, c: Colors, length: f32) -> (Mesh, Anim) {
             Anim::Twinkle,
         ),
         Element::Water => (
-            blade(length, w * 1.1, mix(c.accent, hex("#14598f"), 0.4)),
+            petal(length, w * 1.1, mix(c.accent, hex("#3a9be0"), 0.35)),
             Anim::Sway,
         ),
-        Element::Air => (blade(length, w, mix(c.body, hex(DARK), 0.45)), Anim::Sway),
+        Element::Air => (petal(length, w, pale(c.accent, 0.25)), Anim::Sway),
         Element::Light => (
             Mesh::cone(
                 w * 0.6,
@@ -2380,7 +2229,7 @@ fn piece(element: Element, c: Colors, length: f32) -> (Mesh, Anim) {
             Anim::Twinkle,
         ),
         Element::Fairy => (
-            blade(length, w, mix(c.accent, hex("#a01478"), 0.5)),
+            petal(length, w, mix(c.accent, hex("#ff9ad0"), 0.45)),
             Anim::Sway,
         ),
     }
@@ -2423,7 +2272,7 @@ fn fan(
     (m, anim)
 }
 
-/// The marks of an evolved form: a mane, great horns, a crown of shards, an emblem on its back,
+/// The marks of an evolved form: a mane, great horns, a crown of light, an emblem on its back,
 /// armour (three tails are drawn with the tail).
 fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut Vec<Part>) {
     let big = 1.0 + 0.15 * grow;
@@ -2465,12 +2314,12 @@ fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut
         } else {
             (35.0, 145.0, 5)
         };
-        // A plant's emblem is a flower the colour of blood.
+        // A plant's emblem is a big pink flower.
         let (element, colors) = match look.element {
             Element::Plant => (
                 Element::Fairy,
                 Colors {
-                    accent: hex("#c4163a"),
+                    accent: hex("#ff86b4"),
                     ..c
                 },
             ),
@@ -2508,8 +2357,8 @@ fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut
         let mut horns = Mesh::default();
         // In proportion to its head.
         let big = big * (hr[0] / 0.22).clamp(0.8, 1.1);
-        let root = mix(c.body, hex(super::DARK), 0.35);
-        let tip = mix(c.accent, hex("#fff4e0"), 0.55);
+        let root = pale(c.accent, 0.1);
+        let tip = hex("#fff4e0");
         for side in [-1.0f32, 1.0] {
             let base = [
                 h[0] + side * hr[0] * 0.42,
@@ -2533,7 +2382,7 @@ fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut
             horns.add(
                 &Mesh::tube(
                     &path,
-                    move |t| 0.07 * big * (1.0 - t * 0.92),
+                    move |t| 0.056 * big * (1.0 - t * 0.85),
                     move |t| {
                         // Rings along it.
                         let ring = if ((t * 7.0).fract()) < 0.18 {
@@ -2541,7 +2390,7 @@ fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut
                         } else {
                             0.0
                         };
-                        mix(mix(root, tip, t), hex(super::DARK), ring)
+                        deep(mix(root, tip, t), ring)
                     },
                     8,
                 ),
@@ -2551,7 +2400,7 @@ fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut
         m.add(&horns, Place::at([0.0; 3]));
     }
     if look.has(mark::HALO) {
-        // A crown of shards floating around the top of its head, turning slowly.
+        // A crown of light floating around the top of its head, turning slowly.
         let centre = [h[0], f.top() + 0.05, h[2]];
         let radius = hr[0].max(0.12) * 1.15;
         let light = light_of(look.element);
@@ -2559,25 +2408,28 @@ fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut
         let n = 9;
         for k in 0..n {
             let a = k as f32 / n as f32 * std::f32::consts::TAU;
-            let long = 0.17 + 0.07 * ((k * 4) % 3) as f32;
+            let long = 0.11 + 0.04 * ((k * 4) % 3) as f32;
             halo.add(
-                &Mesh::cone(0.028, long, mix(c.accent, hex(DARK), 0.3), light, 4).faceted(),
+                &petal(long, 0.034, light),
                 Place::at([a.cos() * radius, 0.0, a.sin() * radius]).rot([
                     a.sin() * 24.0,
                     0.0,
                     -a.cos() * 24.0,
                 ]),
             );
-            halo.add(
-                &Mesh::cone(0.028, 0.06, mix(c.accent, hex(DARK), 0.3), light, 4).faceted(),
-                Place::at([a.cos() * radius, 0.0, a.sin() * radius]).rot([180.0, 0.0, 0.0]),
+            let b = a + 0.5 / n as f32 * std::f32::consts::TAU;
+            ball(
+                &mut halo,
+                0.02,
+                pale(light, 0.4),
+                [b.cos() * radius, 0.03, b.sin() * radius],
             );
         }
         let halo = Mesh::default().with(&halo, Place::at(centre).rot([-12.0, 0.0, 0.0]));
         parts.push(Part::moving("halo", centre, halo, Anim::Spin, 0.0, 0.3));
     }
     if look.has(mark::ARMOUR) {
-        // Plates on the shoulders, each with a spike, and a breastplate.
+        // Round plates on the shoulders, each with a stud, and a breastplate.
         let (b, br) = (f.body, f.body_r);
         let metal = mix(c.accent, hex("#e8eef5"), 0.45);
         for side in [-1.0f32, 1.0] {
@@ -2590,13 +2442,11 @@ fn marks(look: &Look, f: &Frame, c: Colors, grow: f32, m: &mut Mesh, parts: &mut
                 &Mesh::ellipsoid([br[0] * 0.42, br[1] * 0.26, br[2] * 0.42], metal, 10).faceted(),
                 Place::at(at),
             );
-            m.add(
-                &Mesh::cone(0.035, 0.12 * big, metal, c.accent, 6),
-                Place::at([at[0] + side * br[0] * 0.15, at[1] + br[1] * 0.18, at[2]]).rot([
-                    0.0,
-                    0.0,
-                    side * -35.0,
-                ]),
+            ball(
+                m,
+                0.032 * big,
+                c.accent,
+                [at[0] + side * br[0] * 0.16, at[1] + br[1] * 0.2, at[2]],
             );
         }
         m.add(

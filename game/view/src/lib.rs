@@ -41,7 +41,7 @@ pub const CREATURES_VERSION: u32 = {
         include_bytes!("../../core/src/kin.rs"),
         include_bytes!("model.rs"),
         include_bytes!("kin_model.rs"),
-        include_bytes!("dread.rs"),
+        include_bytes!("charm.rs"),
         include_bytes!("render.rs"),
     ];
     let mut h: u32 = 0x811c_9dc5;

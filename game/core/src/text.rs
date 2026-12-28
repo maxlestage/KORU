@@ -326,11 +326,7 @@ pub fn place_story(p: PlaceId, lang: Lang) -> &'static str {
 fn plan_noun(plan: crate::kin::Plan) -> T3 {
     use crate::kin::Plan::*;
     match plan {
-        Blob => [
-            "une masse de crocs",
-            "a mass of fangs",
-            "una masa de colmillos",
-        ],
+        Blob => ["une boule de duvet", "a ball of down", "una bola de plumón"],
         Beast => ["une bête", "a beast", "una bestia"],
         Biped => [
             "un saurien dressé",
@@ -345,33 +341,33 @@ fn plan_noun(plan: crate::kin::Plan) -> T3 {
         Jelly => ["une méduse", "a jellyfish", "una medusa"],
         Golem => ["un colosse", "a colossus", "un coloso"],
         Sprout => [
-            "une plante carnivore",
-            "a carnivorous plant",
-            "una planta carnívora",
+            "une plante aux bras ouverts",
+            "a plant with open arms",
+            "una planta de brazos abiertos",
         ],
         Frog => ["une grenouille", "a frog", "una rana"],
-        Wisp => ["un spectre", "a wraith", "un espectro"],
+        Wisp => ["un esprit", "a spirit", "un espíritu"],
         Dragon => ["un dragon", "a dragon", "un dragón"],
         Turtle => ["une tortue", "a turtle", "una tortuga"],
         Moth => [
-            "un papillon de nuit géant",
-            "a giant moth",
-            "una polilla gigante",
+            "un grand papillon",
+            "a great butterfly",
+            "una gran mariposa",
         ],
     }
 }
 
 /// What its last form wears, in a few sentences: « Sous sa dernière forme, il porte une
-/// crinière de lames et de grandes cornes. On y voit une gueule ouverte sur le ventre et
-/// des tentacules barbelés. » Empty without marks.
+/// crinière de feuilles et de grandes cornes. On y voit un koru qui luit sur le ventre et
+/// de longs rubans. » Empty without marks.
 fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
     use crate::data::Element;
-    use crate::kin::{dread, mark};
+    use crate::kin::{mark, wonder};
     let emblem: [&'static str; 3] = match look.element {
         Element::Plant => [
-            "une fleur couleur de sang sur le dos",
-            "a blood-red flower on its back",
-            "una flor color de sangre en el lomo",
+            "une grande fleur sur le dos",
+            "a big flower on its back",
+            "una gran flor en el lomo",
         ],
         Element::Fire => [
             "des flammes sur le dos",
@@ -389,9 +385,9 @@ fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
             "aletas en el lomo",
         ],
         Element::Air => [
-            "un éventail de plumes tranchantes",
-            "a fan of razor feathers",
-            "un abanico de plumas cortantes",
+            "un éventail de plumes sur le dos",
+            "a fan of feathers on its back",
+            "un abanico de plumas en el lomo",
         ],
         Element::Light => [
             "des rayons sur le dos",
@@ -399,19 +395,51 @@ fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
             "rayos en el lomo",
         ],
         Element::Fairy => [
-            "des lames roses sur le dos",
-            "pink blades on its back",
-            "cuchillas rosas en el lomo",
+            "des pétales roses sur le dos",
+            "pink petals on its back",
+            "pétalos rosas en el lomo",
         ],
     };
     let names: [(u8, [&'static str; 3]); 6] = [
         (
             mark::MANE,
-            [
-                "une crinière de lames",
-                "a mane of blades",
-                "una melena de cuchillas",
-            ],
+            match look.element {
+                Element::Plant => [
+                    "une crinière de feuilles",
+                    "a mane of leaves",
+                    "una melena de hojas",
+                ],
+                Element::Fire => [
+                    "une crinière de flammes",
+                    "a mane of flames",
+                    "una melena de llamas",
+                ],
+                Element::Stone | Element::Ice => [
+                    "une crinière de cristal",
+                    "a mane of crystal",
+                    "una melena de cristal",
+                ],
+                Element::Water => [
+                    "une crinière de vagues",
+                    "a mane of waves",
+                    "una melena de olas",
+                ],
+                Element::Air => [
+                    "une crinière de plumes",
+                    "a mane of feathers",
+                    "una melena de plumas",
+                ],
+                Element::Light => [
+                    "une crinière de rayons",
+                    "a mane of rays",
+                    "una melena de rayos",
+                ],
+                Element::Fairy => [
+                    "une crinière de pétales",
+                    "a mane of petals",
+                    "una melena de pétalos",
+                ],
+            },
         ),
         (
             mark::HORNS,
@@ -420,54 +448,62 @@ fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
         (
             mark::HALO,
             [
-                "une couronne d'éclats",
-                "a crown of shards",
-                "una corona de esquirlas",
+                "une couronne de lumière",
+                "a crown of light",
+                "una corona de luz",
             ],
         ),
         (mark::EMBLEM, emblem),
         (mark::TAILS, ["trois queues", "three tails", "tres colas"]),
         (mark::ARMOUR, ["une armure", "armour", "una armadura"]),
     ];
-    let fears: [(u8, [&'static str; 3]); 6] = [
+    let wonders: [(u8, [&'static str; 3]); 6] = [
         (
-            dread::EYES,
-            ["des yeux de trop", "too many eyes", "demasiados ojos"],
-        ),
-        (
-            dread::MAW,
+            wonder::MARKS,
             [
-                "une seconde gueule ouverte sur le ventre",
-                "a second mouth gaping on its belly",
-                "una segunda boca abierta en el vientre",
+                "des gouttes de lumière sur le front",
+                "drops of light on its brow",
+                "gotas de luz en la frente",
             ],
         ),
         (
-            dread::BONES,
-            ["les os à nu", "bare bones", "los huesos al aire"],
-        ),
-        (
-            dread::TENTACLES,
+            wonder::KORU,
             [
-                "des tentacules barbelés",
-                "barbed tentacles",
-                "tentáculos con púas",
+                "un koru qui luit sur le ventre",
+                "a koru glowing on its belly",
+                "un koru que brilla en el vientre",
             ],
         ),
         (
-            dread::BLADES,
+            wonder::COLLAR,
             [
-                "deux faux au-dessus des épaules",
-                "two scythes over its shoulders",
-                "dos guadañas sobre los hombros",
+                "une collerette de duvet",
+                "a collar of down",
+                "un collar de plumón",
             ],
         ),
         (
-            dread::CRACKS,
+            wonder::RIBBONS,
             [
-                "des fissures qui brûlent de l'intérieur",
-                "cracks burning from inside",
-                "grietas que arden por dentro",
+                "de longs rubans qui flottent",
+                "long floating ribbons",
+                "largas cintas que flotan",
+            ],
+        ),
+        (
+            wonder::PLUMES,
+            [
+                "deux longues plumes sur la tête",
+                "two long plumes on its head",
+                "dos largas plumas en la cabeza",
+            ],
+        ),
+        (
+            wonder::STARS,
+            [
+                "une robe semée d'étoiles",
+                "a coat scattered with stars",
+                "un pelaje sembrado de estrellas",
             ],
         ),
     ];
@@ -479,7 +515,7 @@ fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
                 .collect()
         };
     let worn = pick(&names, &|m| look.has(m));
-    let shown = pick(&fears, &|d| look.dreads(d));
+    let shown = pick(&wonders, &|w| look.shows(w));
     if worn.is_empty() {
         return [String::new(), String::new(), String::new()];
     }
@@ -508,7 +544,7 @@ fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
         Element::Water => ["d'eau", "of water", "de agua"],
         Element::Air => ["de plumes", "of feathers", "de plumas"],
         Element::Light => ["de lumière", "of light", "de luz"],
-        Element::Fairy => ["de pétales noirs", "of black petals", "de pétalos negros"],
+        Element::Fairy => ["de pétales", "of petals", "de pétalos"],
     };
     [
         format!(
