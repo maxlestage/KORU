@@ -128,8 +128,10 @@ pub(super) fn smile(m: &mut Mesh, at: V3, w: f32, round: f32) {
 /// the rest: none on the young, calm and sure of itself once grown.
 pub(super) fn eyes(parts: &mut Vec<Part>, [y, spread, z, size]: [f32; 4], c: Colors, look: &Look) {
     let grown = usize::from(tier().clamp(1, 3) - 1);
-    let s = size * [1.75, 1.62, 1.5][grown];
-    let spread = spread.max(s * 1.08);
+    // Bigger or smaller, close or wide apart: its own gaze.
+    let own = usize::from(look.number % 5);
+    let s = size * [1.75, 1.62, 1.5][grown] * [1.0, 0.8, 1.14, 0.9, 0.7][own];
+    let spread = (spread * [1.0, 1.1, 1.0, 0.8, 1.2][own]).max(s * 1.08);
     let iris = iris_of(look);
     let mood = MOOD.get();
     for (side, name, lid) in [(-1.0f32, "eye_l", "lid_l"), (1.0, "eye_r", "lid_r")] {
@@ -201,19 +203,19 @@ pub(super) fn eyes(parts: &mut Vec<Part>, [y, spread, z, size]: [f32; 4], c: Col
     }
 }
 
-/// The colour of its iris: warm and deep, after its element.
+/// The colour of its iris: warm and deep, its own, and never the one of its coat.
 fn iris_of(look: &Look) -> Rgba {
-    use koru_core::data::Element::*;
-    hex(match look.element {
-        Plant => "#3f9b3a",
-        Stone => "#b5702a",
-        Light => "#d89a12",
-        Water => "#1f7fd0",
-        Fire => "#d8541e",
-        Air => "#5a78c8",
-        Fairy => "#b04bc0",
-        Ice => "#2fa3c4",
-    })
+    const IRIS: [&str; 11] = [
+        "#3f9b3a", "#b5702a", "#d89a12", "#1f7fd0", "#d8541e", "#5a78c8", "#b04bc0", "#2fa3c4",
+        "#c8385a", "#7a5ad8", "#6a4a34",
+    ];
+    let body = hex(look.colors[0]);
+    let far = |c: Rgba| (0..3).map(|k| (c[k] - body[k]).abs()).sum::<f32>();
+    let n = usize::from(look.number) * 7;
+    let mut choices = (0..IRIS.len()).map(|k| hex(IRIS[(n + k) % IRIS.len()]));
+    choices
+        .find(|c| far(*c) > 0.55)
+        .unwrap_or_else(|| hex(IRIS[n % IRIS.len()]))
 }
 
 /// Pink cheeks, under its eyes.

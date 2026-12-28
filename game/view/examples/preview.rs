@@ -135,25 +135,22 @@ fn main() {
         target: [0.0, 0.8, 0.0],
         fov: 38.0,
     };
-    // The built species: three of each plan of body (a blob, a beast, a biped, a bird, a
-    // fish, a snake, a bug, a crab, a jellyfish, a golem, a bulb, a frog, a spirit, a
-    // dragon, a turtle, a butterfly), at their second stage.
-    let (cell, cols, rows) = (180u32, 8u32, 6u32);
+    // The built species: three of each of the thirty-two bodies, at their second stage.
+    let (cell, cols, rows) = (180u32, 12u32, 8u32);
     let picks: Vec<SpeciesId> = koru_core::kin::Plan::ALL
         .iter()
         .flat_map(|plan| {
             koru_core::kin::all()
                 .iter()
                 .filter(move |k| k.stages[1].plan == *plan)
-                .step_by(4)
                 .take(3)
                 .map(|k| k.species.id)
         })
         .collect();
     let mut sheet = vec![0u8; (cell * cols * cell * rows * 4) as usize];
     let close = Camera {
-        position: [0.0, 0.85, -2.6],
-        target: [0.0, 0.55, 0.0],
+        position: [0.0, 1.05, -3.3],
+        target: [0.0, 0.76, 0.0],
         fov: 40.0,
     };
     for (n, species) in picks.into_iter().take((cols * rows) as usize).enumerate() {

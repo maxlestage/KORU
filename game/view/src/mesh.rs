@@ -434,6 +434,41 @@ impl Mesh {
         m.orient()
     }
 
+    /// A flat plate facing −Z and +Z, cut along `outline` (every point of it in sight of its
+    /// middle: a star, a wheel, a heart…), `depth` thick, its rim of another colour.
+    pub fn plate(outline: &[[f32; 2]], depth: f32, color: Rgba, rim: Rgba) -> Mesh {
+        let mut m = Mesh::default();
+        let n = outline.len();
+        let k = 1.0 / n.max(1) as f32;
+        let heart = outline
+            .iter()
+            .fold([0.0f32; 2], |s, p| [s[0] + p[0] * k, s[1] + p[1] * k]);
+        for side in [-1.0f32, 1.0] {
+            let z = side * depth * 0.5;
+            let normal = [0.0, 0.0, side];
+            let centre = m.push([heart[0], heart[1], z], normal, color);
+            for p in outline {
+                m.push([p[0], p[1], z], normal, color);
+            }
+            for i in 0..n as u32 {
+                m.tri(centre, centre + 1 + i, centre + 1 + (i + 1) % n as u32);
+            }
+        }
+        for i in 0..n {
+            let (p, q) = (outline[i], outline[(i + 1) % n]);
+            let normal = normalize([q[1] - p[1], p[0] - q[0], 0.0]);
+            let out = normal[0] * (p[0] - heart[0]) + normal[1] * (p[1] - heart[1]);
+            let normal = mul(normal, if out < 0.0 { -1.0 } else { 1.0 });
+            let a = m.push([p[0], p[1], -depth * 0.5], normal, rim);
+            m.push([p[0], p[1], depth * 0.5], normal, rim);
+            m.push([q[0], q[1], -depth * 0.5], normal, rim);
+            m.push([q[0], q[1], depth * 0.5], normal, rim);
+            m.tri(a, a + 1, a + 2);
+            m.tri(a + 2, a + 1, a + 3);
+        }
+        m.orient()
+    }
+
     /// A thin skin seen from both sides (a bat's wing, a fin): a fan from `points[0]`
     /// through the others, in order.
     pub fn skin(points: &[V3], color: Rgba) -> Mesh {

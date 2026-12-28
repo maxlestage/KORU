@@ -286,9 +286,10 @@ pub fn creature(species: koru_core::SpeciesId, stage: u8, size: u32) -> Image {
         .parts
         .retain(|p| p.name != "shadow" && p.name != "motes" && !p.name.starts_with("aura"));
     let place = Place::at([0.0; 3]).rot([0.0, 27.0, 0.0]);
-    // The camera, far enough to flatten nothing, fits the box around all its points.
+    // The camera, far enough to flatten nothing, fits the box around all its points; its
+    // magic plays around it, in the margin.
     let (mut low, mut high) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
-    for part in &model.parts {
+    for part in model.parts.iter().filter(|p| p.name != "magic") {
         let p = pose(part.anim, part.phase, part.amount, 0.0);
         for v in &part.mesh.positions {
             let w = rotate(add(posed(*v, &p), part.pivot), place.euler);
@@ -305,7 +306,7 @@ pub fn creature(species: koru_core::SpeciesId, stage: u8, size: u32) -> Image {
         position: [middle[0], middle[1] - 0.5, -away],
         target: [middle[0], middle[1], 0.0],
         // Its nearest points look larger: a margin for them.
-        fov: 2.0 * (half * 1.12 / away).atan().to_degrees(),
+        fov: 2.0 * (half * 1.16 / away).atan().to_degrees(),
     };
     let instance = Instance {
         model: &model,

@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 
 use crate::data::{Element, PlaceId, Rarity, SpeciesId};
 use crate::kin::Plan;
+use crate::sign::{Head, Sign};
 
 const SPECIES: &str = include_str!("../content/especes.csv");
 
@@ -66,6 +67,9 @@ pub struct Row {
     pub traits: [u8; 6],
     /// Head, legs, length, snout.
     pub form: [u8; 4],
+    /// Its face, and its two signs: no other species has the same first one.
+    pub head: Head,
+    pub signs: [Sign; 2],
     /// Body, belly and accent.
     pub colors: [&'static str; 3],
     pub homes: Vec<PlaceId>,
@@ -122,7 +126,7 @@ impl std::fmt::Display for ContentError {
 
 impl std::error::Error for ContentError {}
 
-const COLUMNS: usize = 15;
+const COLUMNS: usize = 17;
 
 fn family(s: &str) -> Option<Family> {
     Some(match s {
@@ -192,6 +196,22 @@ fn plan(s: &str) -> Option<Plan> {
         "Dragon" => Plan::Dragon,
         "Tortue" => Plan::Turtle,
         "Papillon" => Plan::Moth,
+        "Longcou" => Plan::LongNeck,
+        "Phoque" => Plan::Seal,
+        "Escargot" => Plan::Snail,
+        "Pieuvre" => Plan::Octopus,
+        "Raie" => Plan::Ray,
+        "Champignon" => Plan::Mushroom,
+        "Nuage" => Plan::Cloud,
+        "Chenille" => Plan::Caterpillar,
+        "Manchot" => Plan::Penguin,
+        "Chauvesouris" => Plan::Bat,
+        "Scorpion" => Plan::Scorpion,
+        "Cactus" => Plan::Cactus,
+        "Herisson" => Plan::Hedgehog,
+        "Kangourou" => Plan::Hopper,
+        "Etoile" => Plan::Star,
+        "Totem" => Plan::Totem,
         _ => return None,
     })
 }
@@ -280,27 +300,34 @@ fn read_row(line: usize, text: &'static str) -> Result<Row, ContentError> {
         .and_then(|p| p.try_into().ok())
         .filter(|[a, b, c]: &[Plan; 3]| a != b && b != c && a != c)
         .ok_or_else(|| wrong("formes", c[7]))?;
-    let colors: [&'static str; 3] = c[10]
+    let colors: [&'static str; 3] = c[12]
         .split(' ')
         .collect::<Vec<_>>()
         .try_into()
         .ok()
         .filter(|l: &[&str; 3]| l.iter().all(|c| colour(c)))
-        .ok_or_else(|| wrong("couleurs", c[10]))?;
-    let homes: Vec<PlaceId> = c[11]
+        .ok_or_else(|| wrong("couleurs", c[12]))?;
+    let signs: [Sign; 2] = c[11]
+        .split(' ')
+        .map(Sign::read)
+        .collect::<Option<Vec<_>>>()
+        .and_then(|s| s.try_into().ok())
+        .filter(|[a, b]: &[Sign; 2]| a.kind != b.kind && a.spot != b.spot)
+        .ok_or_else(|| wrong("signes", c[11]))?;
+    let homes: Vec<PlaceId> = c[13]
         .split_whitespace()
         .map(place)
         .collect::<Option<_>>()
-        .ok_or_else(|| wrong("lieux", c[11]))?;
+        .ok_or_else(|| wrong("lieux", c[13]))?;
     let fits = if rarity == Rarity::Legendary {
         homes.is_empty()
     } else {
         homes.len() == 2 && homes[0] != homes[1]
     };
     if !fits {
-        return Err(wrong("lieux", c[11]));
+        return Err(wrong("lieux", c[13]));
     }
-    for (column, text) in [("fr", c[12]), ("en", c[13]), ("es", c[14])] {
+    for (column, text) in [("fr", c[14]), ("en", c[15]), ("es", c[16])] {
         if !text.ends_with('.') {
             return Err(wrong(column, text));
         }
@@ -314,12 +341,14 @@ fn read_row(line: usize, text: &'static str) -> Result<Row, ContentError> {
         rarity,
         role: role(c[6]).ok_or_else(|| wrong("role", c[6]))?,
         plans,
-        traits: digits(c[8], [3, 4, 5, 2, 3, 2]).ok_or_else(|| wrong("traits", c[8]))?,
+        traits: digits(c[8], [3, 4, 5, 2, 3, 9]).ok_or_else(|| wrong("traits", c[8]))?,
         form: digits(c[9], [3; 4]).ok_or_else(|| wrong("proportions", c[9]))?,
+        head: Head::read(c[10]).ok_or_else(|| wrong("tete", c[10]))?,
+        signs,
         colors,
         homes,
         // French keeps its colon on the line of the word before it.
-        about: [leak(c[12].replace(" :", "\u{a0}:")), c[13], c[14]],
+        about: [leak(c[14].replace(" :", "\u{a0}:")), c[15], c[16]],
     })
 }
 
@@ -478,12 +507,14 @@ mod tests {
             other => panic!("{other}"),
         };
         assert_eq!(
-            column(&with("Bete>Debout>Colosse", "Bete>Bete>Colosse")),
+            column(&with("Bete>Debout>Dragon", "Bete>Bete>Dragon")),
             "formes"
         );
         assert_eq!(column(&with("#8fcf6a", "#8fcf6")), "couleurs");
         assert_eq!(column(&with("Meadow Grove", "Meadow Moon")), "lieux");
-        assert_eq!(column(&with(";120001;", ";190001;")), "traits");
+        assert_eq!(column(&with(";Rongeur;", ";Dent;")), "tete");
+        assert_eq!(column(&with("Trefle@tete", "Trefle@nez")), "signes");
+        assert_eq!(column(&with(";1200", ";1900")), "traits");
         assert!(matches!(
             with("KOR-002", "KOR-003")[0],
             ContentError::Number { .. }
@@ -494,7 +525,7 @@ mod tests {
         ));
         assert!(matches!(
             with(";Roceron;Terrestre;", ";Roceron;")[0],
-            ContentError::Columns { found: 14, .. }
+            ContentError::Columns { found: 16, .. }
         ));
         // One species less: told for the register and for its family.
         let less = with("KOR-151;", "# KOR-151;");
