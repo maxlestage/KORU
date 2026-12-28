@@ -78,7 +78,11 @@ final class KoruKitTests: XCTestCase {
         XCTAssertEqual(diagonal.y, 0, accuracy: 0.001)
         XCTAssertEqual(after.speechLang, "fr-FR")
         // Every species says where to find it, the unseen ones too.
-        XCTAssertTrue(after.bestiary?.allSatisfy { ($0.habitat ?? "").hasPrefix("🔎 Où la trouver") } ?? false)
+        // The companion alone is met nowhere else, and says so.
+        let habitats = try XCTUnwrap(after.bestiary).map { $0.habitat ?? "" }
+        XCTAssertEqual(habitats.count, 151)
+        XCTAssertEqual(habitats.filter { $0.hasPrefix("🔎 Où la trouver") }.count, 150)
+        XCTAssertEqual(habitats.filter { $0.hasPrefix("🔎 Compagnon unique") }.count, 1)
         // One tap to go and look for one not befriended yet.
         XCTAssertEqual(after.label("seek"), "🧭 Chercher")
         let unknown = try XCTUnwrap(after.bestiary?.first { !$0.befriended })
