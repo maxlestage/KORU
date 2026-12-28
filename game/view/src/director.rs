@@ -106,7 +106,7 @@ pub fn lod(name: &str) -> u8 {
 }
 
 /// A model by its key: `person:37:walk5` (the character, its pose: `idle`, `walk` or
-/// `jog` and the frame), `creature:fernu:1`, `mount:horse`, `item:sweet_berry`, `life:rabbit`,
+/// `jog` and the frame), `creature:koruval:1`, `mount:horse`, `item:sweet_berry`, `life:rabbit`,
 /// `sky:Meadow:dome` (or `sun`, `clouds`; `sky:Meadow:dome:18` at a step of the day), or a particle (`heart`, `leaf`, `leaf:burst`…),
 /// or a marker that stays put (`talk`, `duel`, `heart:still`).
 pub fn model(key: &str) -> Option<Model> {
@@ -2617,9 +2617,9 @@ mod tests {
     fn the_whole_team_fights_in_an_arc_and_the_aimed_one_is_hit() {
         let mut game = Game::new(5);
         for sp in [
-            koru_core::SpeciesId::Ondo,
-            koru_core::SpeciesId::Braiso,
-            koru_core::SpeciesId::Plumo,
+            koru_core::SpeciesId::NERION,
+            koru_core::SpeciesId::CENDRIL,
+            koru_core::SpeciesId::PLUMAL,
         ] {
             game.team.push(koru_core::Creature::new(sp, 6));
         }
@@ -2822,7 +2822,7 @@ mod tests {
         }
         let draws = d.draws();
         assert!(draws.iter().take(3).all(|x| x.far));
-        assert!(draws.iter().any(|x| x.key == "creature:fernu:0"));
+        assert!(draws.iter().any(|x| x.key == "creature:koruval:0"));
         assert!(draws.iter().any(|x| x.key.starts_with("person:")));
         assert!(draws.iter().any(|x| x.key.starts_with("life:")));
         // The Great Koru by the camp, curled up at the start.

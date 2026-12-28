@@ -352,8 +352,8 @@ pub static FR: Texts = Texts {
 
     creatures_eyebrow: "Créatures",
     creatures_title: "Des compagnons qui grandissent avec toi",
-    creatures_lead: "Dix des 493 créatures du jeu, chacune en trois stades d'évolution\u{a0}: à toi de découvrir les autres en explorant.",
-    companion_title: "Essaie avec Fernu",
+    creatures_lead: "Dix des 151 créatures du jeu, chacune en trois formes\u{a0}: à toi de découvrir les autres en explorant.",
+    companion_title: "Essaie avec Koruval",
     companion_text: "Une seule main suffit\u{a0}: touche les boutons pour gagner sa confiance et le faire évoluer.",
     pet: "Caresser",
     evolve: "Faire évoluer",
@@ -749,7 +749,7 @@ pub static FR: Texts = Texts {
     },
 
     nf_title: "Cette page s'est perdue dans la forêt",
-    nf_text: "Fernu a cherché partout, mais cette adresse n'existe pas.",
+    nf_text: "Koruval a cherché partout, mais cette adresse n'existe pas.",
     nf_back: "Retour à l'accueil",
     off_title: "La forêt est hors ligne",
     off_text: "Tu n'as pas de réseau et cette page n'est pas gardée sur ton appareil. L'accueil et les pages déjà vues marchent sans connexion.",
@@ -893,8 +893,8 @@ pub static EN: Texts = Texts {
 
     creatures_eyebrow: "Creatures",
     creatures_title: "Companions that grow with you",
-    creatures_lead: "Ten of the 493 creatures of the game, each with three stages of evolution: discover the others as you explore.",
-    companion_title: "Try it with Fernu",
+    creatures_lead: "Ten of the 151 creatures of the game, each with three stages of evolution: discover the others as you explore.",
+    companion_title: "Try it with Koruval",
     companion_text: "One hand is enough: tap the buttons to earn its trust and help it evolve.",
     pet: "Pet",
     evolve: "Evolve",
@@ -1278,7 +1278,7 @@ pub static EN: Texts = Texts {
     },
 
     nf_title: "This page got lost in the forest",
-    nf_text: "Fernu looked everywhere, but this address does not exist.",
+    nf_text: "Koruval looked everywhere, but this address does not exist.",
     nf_back: "Back to home",
     off_title: "The forest is offline",
     off_text: "You have no network and this page is not saved on your device. The home page and the pages already seen work without a connection.",
@@ -1422,8 +1422,8 @@ pub static ES: Texts = Texts {
 
     creatures_eyebrow: "Criaturas",
     creatures_title: "Compañeros que crecen contigo",
-    creatures_lead: "Diez de las 493 criaturas del juego, cada una con tres etapas de evolución: descubre las demás explorando.",
-    companion_title: "Pruébalo con Fernu",
+    creatures_lead: "Diez de las 151 criaturas del juego, cada una con tres etapas de evolución: descubre las demás explorando.",
+    companion_title: "Pruébalo con Koruval",
     companion_text: "Basta una sola mano: toca los botones para ganarte su confianza y hacerlo evolucionar.",
     pet: "Acariciar",
     evolve: "Evolucionar",
@@ -1819,7 +1819,7 @@ pub static ES: Texts = Texts {
     },
 
     nf_title: "Esta página se perdió en el bosque",
-    nf_text: "Fernu buscó por todas partes, pero esta dirección no existe.",
+    nf_text: "Koruval buscó por todas partes, pero esta dirección no existe.",
     nf_back: "Volver al inicio",
     off_title: "El bosque está sin conexión",
     off_text: "No tienes red y esta página no está guardada en tu dispositivo. El inicio y las páginas ya vistas funcionan sin conexión.",

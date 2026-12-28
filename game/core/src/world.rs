@@ -120,11 +120,11 @@ impl Biome {
         use crate::data::Element::*;
         match self {
             Biome::Plains => [Plant, Air],
-            Biome::Forest => [Plant, Fire],
+            Biome::Forest => [Plant, Fairy],
             Biome::Hills => [Stone, Fire],
             Biome::Lakes => [Water, Light],
             Biome::Mountains => [Stone, Air],
-            Biome::Snow => [Light, Air],
+            Biome::Snow => [Ice, Light],
         }
     }
 }

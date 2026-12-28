@@ -3,7 +3,7 @@
 
 use paquets::prelude::*;
 
-use crate::art::{CREATURES, creature, icon};
+use crate::art::{creature_now, icon};
 use crate::i18n::Lang;
 
 /// Every island, by the name given to [`island`].
@@ -64,11 +64,11 @@ pub fn calm(props: &str) -> Node {
 
 // ----- Companion -----------------------------------------------------------------------
 
-/// Fernu, the companion of the home page: petting it builds the bond, a strong enough
+/// Koruval, the companion of the home page: petting it builds the bond, a strong enough
 /// bond lets it evolve. Everything is one tap with one thumb.
 pub fn companion(props: &str) -> Node {
     let t = lang(props).texts();
-    let fernu = &CREATURES[0];
+    let koruval = koru_core::SpeciesId::KORUVAL;
     let bond = use_state(0u32);
     let stage = use_state(0usize);
     let hearts = use_state(0u32);
@@ -91,7 +91,7 @@ pub fn companion(props: &str) -> Node {
                     div()
                         .class("companion__creature")
                         .attr_dyn("data-evolve", move || evolving.get().to_string())
-                        .html_dyn(move || creature(fernu, stage.get(), "cr--big").to_string()),
+                        .html_dyn(move || creature_now(koruval, stage.get(), "cr--big")),
                 )
                 .child(div().class("companion__hearts").children_dyn(move || {
                     let n = hearts.get();
@@ -115,7 +115,9 @@ pub fn companion(props: &str) -> Node {
                 .class("companion__info")
                 .child(
                     p().class("companion__name")
-                        .child(strong().text(fernu.name))
+                        .child(strong().text_dyn(move || {
+                            koru_core::text::species(koruval, stage.get() as u8).to_owned()
+                        }))
                         .child(
                             span()
                                 .class("companion__mood")

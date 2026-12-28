@@ -23,7 +23,7 @@ pub enum Role {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Actor {
     pub role: Role,
-    /// The species key (`fernu`…), as in `koru_view_creature`.
+    /// The species key (`koruval`…), as in `koru_view_creature`.
     pub species: &'static str,
     pub stage: u8,
     pub position: V3,
@@ -330,14 +330,14 @@ mod tests {
         let s = stage(&game);
         assert_eq!(s.place, PlaceId::Camp);
         assert_eq!(s.actors.len(), 1);
-        assert_eq!(s.actors[0].species, "fernu");
+        assert_eq!(s.actors[0].species, "koruval");
         for species in [
-            koru_core::SpeciesId::Ondo,
-            koru_core::SpeciesId::Lumi,
-            koru_core::SpeciesId::Plumo,
-            koru_core::SpeciesId::Pebbo,
-            koru_core::SpeciesId::Braiso,
-            koru_core::SpeciesId::Ondo,
+            koru_core::SpeciesId::NERION,
+            koru_core::SpeciesId::LUMINELLE,
+            koru_core::SpeciesId::PLUMAL,
+            koru_core::SpeciesId::LITHOR,
+            koru_core::SpeciesId::CENDRIL,
+            koru_core::SpeciesId::NERION,
         ] {
             game.team.push(koru_core::Creature::new(species, 3));
         }
@@ -395,7 +395,7 @@ mod tests {
         let bite = effects(&[
             Event::Fished { catch: Catch::Bite },
             Event::Encounter {
-                species: koru_core::SpeciesId::Ondo,
+                species: koru_core::SpeciesId::NERION,
                 level: 3,
             },
         ]);

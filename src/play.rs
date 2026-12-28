@@ -21,7 +21,7 @@ pub const KEPT_KEY: &str = "koru-save-kept";
 
 /// How many lines of the story stay on screen.
 const LOG: usize = 5;
-/// The bestiary, a page at a time: 493 cards were some 60 000 pixels to scroll through
+/// The bestiary, a page at a time: 151 cards were some 60 000 pixels to scroll through
 /// with one hand before the settings, and 24 000 elements for the phone to hold.
 const BEAST_PAGE: usize = 24;
 
@@ -33,9 +33,9 @@ fn game_lang(lang: Lang) -> GameLang {
     }
 }
 
-/// The drawing of a species of the game.
+/// The portrait of a species of the game.
 fn art(species: koru_core::SpeciesId, stage: u8, class: &str) -> String {
-    koru_view::creature_svg(species, stage, class)
+    crate::art::creature_now(species, usize::from(stage), class)
 }
 
 fn bar(class: &str, value: u32, max: u32, label: &str) -> String {
@@ -1403,7 +1403,7 @@ pub fn play(props: &str) -> Node {
                         format!("{} ({known}/{})", t.play_bestiary, koru_core::SpeciesId::ALL.len())
                     })
                 }))
-                // The shelves: 493 species are not all to scroll through with one hand.
+                // The shelves: 151 species are not all to scroll through with one hand.
                 .child(
                     div().class("gshelves").attr("role", "group").attr("aria-label", t.play_bestiary).children(
                         koru_core::Shelf::ALL
@@ -2467,7 +2467,7 @@ mod tests {
         );
         // Words stay words.
         assert_eq!(lead_emoji("Explorer"), None);
-        assert_eq!(lead_emoji("Tisane → Fernu"), None);
+        assert_eq!(lead_emoji("Tisane → Koruval"), None);
         assert_eq!(lead_emoji("Acheter : baie douce · 10 🪙"), None);
         assert_eq!(lead_emoji("🪙"), None);
     }

@@ -78,7 +78,7 @@ fn posed_normal(n: V3, pose: &[f32; 9]) -> V3 {
     ))
 }
 
-/// Draws `instances` from `camera` at `time` seconds.
+/// Draws `instances` from `camera` at `time` seconds, under the sky.
 pub fn render(
     env: &Environment,
     camera: &Camera,
@@ -86,6 +86,18 @@ pub fn render(
     width: u32,
     height: u32,
     time: f32,
+) -> Image {
+    draw(env, camera, instances, [width, height], time, true)
+}
+
+/// The same; without `sky`, what nothing covers is left transparent.
+fn draw(
+    env: &Environment,
+    camera: &Camera,
+    instances: &[Instance<'_>],
+    [width, height]: [u32; 2],
+    time: f32,
+    sky: bool,
 ) -> Image {
     let (w, h) = (width as usize, height as usize);
     let mut color = vec![[0.0f32; 3]; w * h];
@@ -249,11 +261,78 @@ pub fn render(
     }
     let rgba = color
         .iter()
-        .flat_map(|c| [to_u8(c[0]), to_u8(c[1]), to_u8(c[2]), 255])
+        .zip(&depth)
+        .flat_map(|(c, d)| {
+            let alpha = if sky || d.is_finite() { 255 } else { 0 };
+            [to_u8(c[0]), to_u8(c[1]), to_u8(c[2]), alpha]
+        })
         .collect();
     Image {
         width,
         height,
+        rgba,
+    }
+}
+
+/// The portrait of a creature at a stage: its 3D model, whole, a little turned, seen from
+/// low down, on a transparent square of `size` pixels.
+pub fn creature(species: koru_core::SpeciesId, stage: u8, size: u32) -> Image {
+    let env = crate::world::place(koru_core::PlaceId::Meadow)
+        .environment
+        .expect("a place has its light");
+    let mut model = crate::model::creature(species, stage);
+    // The creature alone: neither its shadow nor what turns around it.
+    model
+        .parts
+        .retain(|p| p.name != "shadow" && p.name != "motes" && !p.name.starts_with("aura"));
+    let place = Place::at([0.0; 3]).rot([0.0, 27.0, 0.0]);
+    // The camera, far enough to flatten nothing, fits the box around all its points.
+    let (mut low, mut high) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
+    for part in &model.parts {
+        let p = pose(part.anim, part.phase, part.amount, 0.0);
+        for v in &part.mesh.positions {
+            let w = rotate(add(posed(*v, &p), part.pivot), place.euler);
+            for (k, x) in [w[0], w[1]].into_iter().enumerate() {
+                low[k] = low[k].min(x);
+                high[k] = high[k].max(x);
+            }
+        }
+    }
+    let middle = [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0];
+    let half = ((high[0] - low[0]).max(high[1] - low[1]) / 2.0).max(0.1);
+    let away = 7.0;
+    let camera = Camera {
+        position: [middle[0], middle[1] - 0.5, -away],
+        target: [middle[0], middle[1], 0.0],
+        // Its nearest points look larger: a margin for them.
+        fov: 2.0 * (half * 1.12 / away).atan().to_degrees(),
+    };
+    let instance = Instance {
+        model: &model,
+        place,
+        effect: None,
+    };
+    // Drawn twice as large, then halved: smooth edges.
+    let big = draw(&env, &camera, &[instance], [size * 2; 2], 0.0, false);
+    let mut rgba = Vec::with_capacity((size * size * 4) as usize);
+    for y in 0..size {
+        for x in 0..size {
+            let mut sum = [0u32; 4];
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let i = (((y * 2 + dy) * size * 2 + x * 2 + dx) * 4) as usize;
+                let a = u32::from(big.rgba[i + 3]);
+                for (k, s) in sum.iter_mut().take(3).enumerate() {
+                    *s += u32::from(big.rgba[i + k]) * a;
+                }
+                sum[3] += a;
+            }
+            let a = sum[3].max(1);
+            rgba.extend([sum[0] / a, sum[1] / a, sum[2] / a, sum[3] / 4].map(|v| v as u8));
+        }
+    }
+    Image {
+        width: size,
+        height: size,
         rgba,
     }
 }
@@ -598,7 +677,7 @@ mod tests {
         let game = Game::new(1);
         let s = stage::stage(&game);
         let place = world::place(PlaceId::Camp);
-        let fernu = model::creature(koru_core::SpeciesId::Fernu, 0);
+        let koruval = model::creature(koru_core::SpeciesId::KORUVAL, 0);
         let instances = vec![
             Instance {
                 model: &place,
@@ -606,7 +685,7 @@ mod tests {
                 effect: None,
             },
             Instance {
-                model: &fernu,
+                model: &koruval,
                 place: Place::at(s.actors[0].position).rot([0.0, s.actors[0].yaw, 0.0]),
                 effect: None,
             },
@@ -619,7 +698,7 @@ mod tests {
             160,
             1.0,
         );
-        // Fernu's green stands in the middle of the picture.
+        // Koruval's green stands in the middle of the picture.
         let centre = &img.rgba[((100 * 90 + 45) * 4)..((100 * 90 + 45) * 4 + 3)];
         assert!(centre[1] > centre[0] && centre[1] > centre[2], "{centre:?}");
     }

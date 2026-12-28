@@ -1,11 +1,19 @@
-//! The 2D interface: panels, buttons, gauges and the portraits of the creatures (the same
-//! drawings as the website), rasterised to RGBA in Rust for the engine to show.
+//! The 2D interface: panels, buttons, gauges and the portraits of the creatures (their 3D
+//! models, as on the website), drawn to RGBA in Rust for the engine to show.
 
-#[cfg(feature = "images")]
 #[cfg(feature = "images")]
 use resvg::tiny_skia::{Pixmap, Transform};
 #[cfg(feature = "images")]
 use resvg::usvg::{Options, Resolvers, Tree};
+
+/// A species and its stage, as `<species>:<stage>`.
+#[cfg(feature = "images")]
+fn creature_of(name: &str) -> Option<(koru_core::SpeciesId, u8)> {
+    let mut parts = name.split(':');
+    let species = crate::species(parts.next()?)?;
+    let stage: u8 = parts.next().unwrap_or("0").parse().ok()?;
+    Some((species, stage.min(2)))
+}
 
 /// An image: `width × height` pixels, RGBA with straight alpha, rows from the top.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,6 +49,30 @@ impl Image {
             self.width,
             self.height,
             image::ExtendedColorType::Rgb8,
+        );
+        out
+    }
+
+    /// As WebP without loss but for the last bits of each colour, which nobody sees: half
+    /// the weight of a PNG, transparency included.
+    #[cfg(feature = "images")]
+    pub fn to_webp(&self) -> Vec<u8> {
+        let rgba: Vec<u8> = self
+            .rgba
+            .chunks(4)
+            .flat_map(|p| {
+                if p[3] == 0 {
+                    return [0; 4];
+                }
+                [p[0] & 0xf8 | 4, p[1] & 0xf8 | 4, p[2] & 0xf8 | 4, p[3]]
+            })
+            .collect();
+        let mut out = Vec::new();
+        let _ = image::codecs::webp::WebPEncoder::new_lossless(&mut out).encode(
+            &rgba,
+            self.width,
+            self.height,
+            image::ExtendedColorType::Rgba8,
         );
         out
     }
@@ -122,19 +154,37 @@ pub fn image(name: &str, size: u32) -> Option<Image> {
     }
     // A species not met yet: its shape alone, dark and see-through.
     if let Some(rest) = name.strip_prefix("silhouette:") {
-        let mut parts = rest.split(':');
-        let species = crate::species(parts.next()?)?;
-        let stage: usize = parts.next().unwrap_or("0").parse().ok()?;
-        let svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">{}</svg>"#,
-            crate::creature_svg_body(species, stage.min(2) as u8)
-        );
-        let mut img = rasterise(&svg, size.clamp(16, 1024));
+        let (species, stage) = creature_of(rest)?;
+        let mut img = crate::render::creature(species, stage, size.clamp(16, 512));
         for p in img.rgba.chunks_mut(4) {
             p[0] = 0;
             p[1] = 0;
             p[2] = 0;
             p[3] = (u16::from(p[3]) * 150 / 255) as u8;
+        }
+        return Some(img);
+    }
+    // A creature: its 3D model, in a halo of its colour.
+    if let Some(rest) = name.strip_prefix("portrait:") {
+        let (species, stage) = creature_of(rest)?;
+        let size = size.clamp(16, 512);
+        let mut img = crate::render::creature(species, stage, size);
+        let halo = crate::mesh::hex(crate::creature_colors(species).0);
+        let half = size as f32 / 2.0;
+        for (i, p) in img.rgba.chunks_mut(4).enumerate() {
+            let (x, y) = (i as u32 % size, i as u32 / size);
+            let far = (x as f32 + 0.5 - half).hypot(y as f32 + 0.5 - half);
+            // Under the creature: a disc at a quarter of its strength, with a soft edge.
+            let under = 0.25 * (half * 0.967 - far + 0.5).clamp(0.0, 1.0);
+            let over = f32::from(p[3]) / 255.0;
+            let alpha = over + under * (1.0 - over);
+            if alpha > 0.0 {
+                for k in 0..3 {
+                    let c = f32::from(p[k]) * over + halo[k] * 255.0 * under * (1.0 - over);
+                    p[k] = (c / alpha).round() as u8;
+                }
+                p[3] = (alpha * 255.0).round() as u8;
+            }
         }
         return Some(img);
     }
@@ -179,17 +229,7 @@ pub fn image(name: &str, size: u32) -> Option<Image> {
         "button_main_contrast" => {
             rounded("#ffe14d", "#ffffff", "").replace("stroke-width=\"2\"", "stroke-width=\"5\"")
         }
-        _ => {
-            let mut parts = name.strip_prefix("portrait:")?.split(':');
-            let key = parts.next()?;
-            let stage: usize = parts.next().unwrap_or("0").parse().ok()?;
-            let species = crate::species(key)?;
-            format!(
-                r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><circle cx="60" cy="60" r="58" fill="{}" fill-opacity="0.25"/>{}</svg>"##,
-                crate::creature_colors(species).0,
-                crate::creature_svg_body(species, stage.min(2) as u8)
-            )
-        }
+        _ => return None,
     };
     Some(rasterise(&svg, size.clamp(16, 1024)))
 }
@@ -212,7 +252,7 @@ mod tests {
         }
         assert!(image("portrait:nobody:0", 64).is_none());
         // Before it is met: the same shape, dark and see-through, without the halo.
-        let shadow = image("silhouette:ondo:0", 96).unwrap();
+        let shadow = image("silhouette:nerion:0", 96).unwrap();
         let shape = shadow.rgba.chunks(4).filter(|p| p[3] > 0);
         assert!(shape.clone().count() > 1500);
         assert!(
@@ -220,7 +260,7 @@ mod tests {
                 .clone()
                 .all(|p| p[0] == 0 && p[1] == 0 && p[2] == 0 && p[3] <= 150)
         );
-        let halo = image("portrait:ondo:0", 96).unwrap();
+        let halo = image("portrait:nerion:0", 96).unwrap();
         assert!(halo.rgba.chunks(4).filter(|p| p[3] > 0).count() > shape.count());
         assert!(image("silhouette:nobody:0", 64).is_none());
         let img = image("logo", 32).unwrap();

@@ -120,6 +120,10 @@ pub async fn export(out: &Path, base_path: &str, site_url: Option<String>) -> io
             .iter()
             .map(|n| format!("/people/{n}.jpg")),
     );
+    // The creatures' portraits.
+    for species in koru_core::SpeciesId::ALL {
+        files.extend((0..3).map(|stage| crate::art::portrait_path(species, stage)));
+    }
     for file in files {
         write(&file, &get(file.clone(), 200).await?)?;
     }

@@ -550,6 +550,29 @@ pub fn koru_path(size: f32, turns: f32, steps: usize) -> Vec<V3> {
     path
 }
 
+/// A quick hash for the keys of [`Mesh::simplified`] (numbers made here, never chosen by
+/// anyone: no need for a hash that resists attacks).
+#[derive(Default)]
+struct Quick(u64);
+
+impl std::hash::Hasher for Quick {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ u64::from(*b)).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+    fn write_u128(&mut self, n: u128) {
+        self.write_u64(n as u64);
+        self.write_u64((n >> 64) as u64);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -652,28 +675,5 @@ mod tests {
             rotate([1.0, 0.0, 0.0], [0.0, 0.0, 90.0]),
             [0.0, 1.0, 0.0]
         ));
-    }
-}
-
-/// A quick hash for the keys of [`Mesh::simplified`] (numbers made here, never chosen by
-/// anyone: no need for a hash that resists attacks).
-#[derive(Default)]
-struct Quick(u64);
-
-impl std::hash::Hasher for Quick {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for b in bytes {
-            self.0 = (self.0.rotate_left(5) ^ u64::from(*b)).wrapping_mul(0x517c_c1b7_2722_0a95);
-        }
-    }
-    fn write_u64(&mut self, n: u64) {
-        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x517c_c1b7_2722_0a95);
-    }
-    fn write_u128(&mut self, n: u128) {
-        self.write_u64(n as u64);
-        self.write_u64((n >> 64) as u64);
     }
 }

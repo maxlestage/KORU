@@ -190,7 +190,7 @@ pub fn arena_team(npc: &Npc, lead_level: u16) -> Vec<crate::Creature> {
             let species = list
                 .get(pick as usize)
                 .copied()
-                .unwrap_or(SpeciesId::Braiso);
+                .unwrap_or(SpeciesId::CENDRIL);
             let level =
                 (base + u16::from(rank) + k as u16 + if rank == ARENA_CHAMPION { 2 } else { 0 })
                     .clamp(2, crate::data::MAX_LEVEL);
@@ -842,28 +842,33 @@ pub fn rival_team(n: u8, lead: crate::data::Element) -> Vec<crate::Creature> {
             })
             .nth(skip)
             .or_else(|| SpeciesId::ALL.into_iter().find(|s| s.def().element == e))
-            .unwrap_or(SpeciesId::Braiso)
+            .unwrap_or(SpeciesId::CENDRIL)
     };
     let list: Vec<(SpeciesId, u8)> = match n {
         0 => {
             let easy = SpeciesId::ALL
                 .into_iter()
-                .find(|s| {
+                .filter(|s| {
                     let d = s.def();
                     d.second.is_none()
                         && d.rarity == Rarity::Common
                         && effectiveness(Some(lead), d.element) == Effect::Strong
                 })
-                .unwrap_or(SpeciesId::Braiso);
+                // The least tough of them: a battle to be won, in every mode.
+                .min_by_key(|s| {
+                    let base = s.def().base;
+                    base.hp + base.defense
+                })
+                .unwrap_or(SpeciesId::CENDRIL);
             vec![(easy, 4)]
         }
         1 => vec![
-            (SpeciesId::Braiso, 9),
+            (SpeciesId::CENDRIL, 9),
             (pick(Element::Fairy, None, Rarity::Common, 1), 10),
         ],
         2 => vec![
             (pick(Element::Ice, None, Rarity::Uncommon, 0), 15),
-            (SpeciesId::Braiso, 16),
+            (SpeciesId::CENDRIL, 16),
             (
                 pick(Element::Fairy, Some(Element::Plant), Rarity::Common, 0),
                 16,
@@ -872,14 +877,14 @@ pub fn rival_team(n: u8, lead: crate::data::Element) -> Vec<crate::Creature> {
         _ => vec![
             (pick(Element::Air, None, Rarity::Rare, 0), 21),
             (pick(Element::Fairy, None, Rarity::Rare, 0), 22),
-            (SpeciesId::Braiso, 23),
+            (SpeciesId::CENDRIL, 23),
         ],
     };
     list.into_iter()
         .map(|(s, level)| {
             let mut c = crate::Creature::new(s, u16::from(level));
-            // Braiso has grown with him.
-            if s == SpeciesId::Braiso && level >= 9 {
+            // Cendril has grown with him.
+            if s == SpeciesId::CENDRIL && level >= 9 {
                 c.stage = if level >= 16 { 2 } else { 1 };
             }
             c.sex = Some(crate::creature::Sex::of(s, 0.37));

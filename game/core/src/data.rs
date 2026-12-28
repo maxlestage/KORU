@@ -355,80 +355,108 @@ impl Pocket {
 
 // ----- Species -------------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum SpeciesId {
-    Fernu,
-    Pebbo,
-    Lumi,
-    Ondo,
-    Braiso,
-    Plumo,
-    Glimmi,
-    Ruisso,
-    Mousso,
-    Ventou,
-    /// One of the 140 species built from their number (see [`crate::kin`]).
-    Kin(u16),
+/// A species, by its line in the register (`content/especes.csv`). Saves keep its number,
+/// `KOR-001` to `KOR-151`, which never changes; those of the first version of the game (the
+/// 493 species of before) are read as the closest one of today ([`crate::content::former`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SpeciesId(u8);
+
+/// The ones the places, the quests and the story call by name.
+impl SpeciesId {
+    pub const BRINDOR: SpeciesId = SpeciesId(0);
+    pub const CENDRIL: SpeciesId = SpeciesId(4);
+    pub const NIVOR: SpeciesId = SpeciesId(15);
+    pub const TARGOL: SpeciesId = SpeciesId(22);
+    pub const MYCELIS: SpeciesId = SpeciesId(31);
+    pub const VIRDEL: SpeciesId = SpeciesId(33);
+    pub const LUMINELLE: SpeciesId = SpeciesId(40);
+    pub const NERION: SpeciesId = SpeciesId(44);
+    pub const SELUNE: SpeciesId = SpeciesId(55);
+    pub const NAUTREL: SpeciesId = SpeciesId(61);
+    pub const AERION: SpeciesId = SpeciesId(66);
+    pub const CORVANE: SpeciesId = SpeciesId(68);
+    pub const PLUMAL: SpeciesId = SpeciesId(70);
+    pub const HELIANE: SpeciesId = SpeciesId(75);
+    pub const CELUNE: SpeciesId = SpeciesId(78);
+    pub const LITHOR: SpeciesId = SpeciesId(84);
+    pub const STALAGOR: SpeciesId = SpeciesId(96);
+    pub const ECHORYN: SpeciesId = SpeciesId(118);
+    pub const KORUVAL: SpeciesId = SpeciesId(149);
+    pub const ORIGINEA: SpeciesId = SpeciesId(150);
+    /// The companion of the start: one of a kind, never met in the wild.
+    pub const COMPANION: SpeciesId = SpeciesId::KORUVAL;
 }
 
 impl SpeciesId {
-    /// The 493 species of the game: the ten drawn by hand, then the 483 others.
-    pub const ALL: [SpeciesId; 493] = {
-        let mut all = [SpeciesId::Fernu; 493];
-        let named = [
-            SpeciesId::Fernu,
-            SpeciesId::Pebbo,
-            SpeciesId::Lumi,
-            SpeciesId::Ondo,
-            SpeciesId::Braiso,
-            SpeciesId::Plumo,
-            SpeciesId::Glimmi,
-            SpeciesId::Ruisso,
-            SpeciesId::Mousso,
-            SpeciesId::Ventou,
-        ];
+    /// Exactly 151: variants, forms and evolutions are never new species.
+    pub const COUNT: usize = 151;
+
+    /// Every species, in order.
+    pub const ALL: [SpeciesId; SpeciesId::COUNT] = {
+        let mut all = [SpeciesId(0); SpeciesId::COUNT];
         let mut i = 0;
-        while i < named.len() {
-            all[i] = named[i];
+        while i < all.len() {
+            all[i] = SpeciesId(i as u8);
             i += 1;
-        }
-        let mut k = 0;
-        while k < crate::kin::COUNT as usize {
-            all[named.len() + k] = SpeciesId::Kin(k as u16);
-            k += 1;
         }
         all
     };
 
-    /// Its number in the bestiary, from 1: the ten drawn by hand, then the others.
+    /// Its number in the bestiary, from 1.
     pub fn number(self) -> u16 {
-        match self {
-            SpeciesId::Kin(k) => 11 + k,
-            named => SpeciesId::ALL[..10]
-                .iter()
-                .position(|s| *s == named)
-                .map_or(0, |i| i as u16 + 1),
-        }
+        u16::from(self.0) + 1
+    }
+
+    /// The species of this number, from 1 to 151.
+    pub fn from_number(number: u16) -> Option<SpeciesId> {
+        SpeciesId::ALL
+            .get(usize::from(number).checked_sub(1)?)
+            .copied()
     }
 
     pub fn def(self) -> &'static Species {
-        match self {
-            SpeciesId::Kin(i) => &crate::kin::kin(i).species,
-            _ => SPECIES
-                .iter()
-                .find(|s| s.id == self)
-                .expect("every species is defined"),
-        }
+        &crate::kin::kin(self).species
     }
 
-    /// One of the ten drawn by hand.
-    pub fn is_named(self) -> bool {
-        !matches!(self, SpeciesId::Kin(_))
-    }
-
-    /// A stable key for the engine's assets (`fernu`, `ondo`…).
+    /// A stable key for the engine's assets and the addresses (`koruval`, `nerion`…).
     pub fn key(self) -> &'static str {
         self.def().key
+    }
+}
+
+impl std::fmt::Display for SpeciesId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "KOR-{:03}", self.number())
+    }
+}
+
+impl Serialize for SpeciesId {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for SpeciesId {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<SpeciesId, D::Error> {
+        /// `"KOR-045"`, or as the first version wrote them: `"Ondo"`, `{"Kin": 12}`.
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Saved {
+            Name(String),
+            Former {
+                #[serde(rename = "Kin")]
+                kin: u16,
+            },
+        }
+        let saved = Saved::deserialize(d)?;
+        let found = match &saved {
+            Saved::Name(n) => match n.strip_prefix("KOR-") {
+                Some(number) => number.parse().ok().and_then(SpeciesId::from_number),
+                None => crate::content::former_named(n),
+            },
+            Saved::Former { kin } => crate::content::former(10 + usize::from(*kin)),
+        };
+        found.ok_or_else(|| serde::de::Error::custom("unknown species"))
     }
 }
 
@@ -487,191 +515,6 @@ pub struct Species {
     /// How often a creature of this species is male, female or both (weights).
     pub sexes: [u8; 3],
 }
-
-const fn stats(hp: u16, attack: u16, defense: u16, speed: u16) -> Stats {
-    Stats {
-        hp,
-        attack,
-        defense,
-        speed,
-    }
-}
-
-/// Most species: as many males as females, and a few that are both.
-const SEXES: [u8; 3] = [45, 45, 10];
-
-pub const SPECIES: [Species; 10] = [
-    Species {
-        id: SpeciesId::Fernu,
-        key: "fernu",
-        element: Element::Plant,
-        second: None,
-        rarity: Rarity::Common,
-        base: stats(24, 11, 11, 10),
-        growth: stats(4, 2, 2, 2),
-        learnset: &[
-            (1, MoveId::Bump),
-            (1, MoveId::LeafGust),
-            (5, MoveId::Cheer),
-            (12, MoveId::FernStorm),
-        ],
-        favorite: ItemId::SweetBerry,
-        sexes: SEXES,
-    },
-    Species {
-        id: SpeciesId::Pebbo,
-        key: "pebbo",
-        element: Element::Stone,
-        second: None,
-        rarity: Rarity::Common,
-        base: stats(28, 10, 14, 6),
-        growth: stats(5, 2, 3, 1),
-        learnset: &[
-            (1, MoveId::Bump),
-            (1, MoveId::Pebble),
-            (5, MoveId::Guard),
-            (12, MoveId::Landslide),
-        ],
-        favorite: ItemId::SourBerry,
-        sexes: [25, 25, 50],
-    },
-    Species {
-        id: SpeciesId::Lumi,
-        key: "lumi",
-        element: Element::Light,
-        second: Some(Element::Fairy),
-        rarity: Rarity::Uncommon,
-        base: stats(20, 12, 9, 13),
-        growth: stats(3, 3, 2, 3),
-        learnset: &[
-            (1, MoveId::Bump),
-            (1, MoveId::Glow),
-            (5, MoveId::Cheer),
-            (12, MoveId::Prism),
-        ],
-        favorite: ItemId::SweetBerry,
-        sexes: SEXES,
-    },
-    Species {
-        id: SpeciesId::Ondo,
-        key: "ondo",
-        element: Element::Water,
-        second: None,
-        rarity: Rarity::Common,
-        base: stats(26, 11, 12, 8),
-        growth: stats(4, 2, 2, 2),
-        learnset: &[
-            (1, MoveId::Bump),
-            (1, MoveId::Splash),
-            (5, MoveId::Guard),
-            (12, MoveId::Wave),
-        ],
-        favorite: ItemId::SourBerry,
-        sexes: SEXES,
-    },
-    Species {
-        id: SpeciesId::Braiso,
-        key: "braiso",
-        element: Element::Fire,
-        second: None,
-        rarity: Rarity::Common,
-        base: stats(22, 13, 9, 11),
-        growth: stats(3, 3, 2, 2),
-        learnset: &[
-            (1, MoveId::Bump),
-            (1, MoveId::Spark),
-            (5, MoveId::Cheer),
-            (12, MoveId::Blaze),
-        ],
-        favorite: ItemId::SpicyBerry,
-        sexes: SEXES,
-    },
-    Species {
-        id: SpeciesId::Plumo,
-        key: "plumo",
-        element: Element::Air,
-        second: None,
-        rarity: Rarity::Common,
-        base: stats(21, 11, 10, 14),
-        growth: stats(3, 2, 2, 3),
-        learnset: &[
-            (1, MoveId::Bump),
-            (1, MoveId::Breeze),
-            (5, MoveId::Guard),
-            (12, MoveId::Gale),
-        ],
-        favorite: ItemId::SweetBerry,
-        sexes: SEXES,
-    },
-    Species {
-        id: SpeciesId::Glimmi,
-        key: "glimmi",
-        element: Element::Light,
-        second: Some(Element::Ice),
-        rarity: Rarity::Uncommon,
-        base: stats(19, 13, 8, 14),
-        growth: stats(3, 3, 2, 3),
-        learnset: &[
-            (1, MoveId::Bump),
-            (1, MoveId::Glow),
-            (5, MoveId::Guard),
-            (12, MoveId::Prism),
-        ],
-        favorite: ItemId::SweetBerry,
-        sexes: [40, 40, 20],
-    },
-    Species {
-        id: SpeciesId::Ruisso,
-        key: "ruisso",
-        element: Element::Water,
-        second: None,
-        rarity: Rarity::Common,
-        base: stats(25, 12, 10, 11),
-        growth: stats(4, 2, 2, 2),
-        learnset: &[
-            (1, MoveId::Bump),
-            (1, MoveId::Splash),
-            (5, MoveId::Cheer),
-            (12, MoveId::Wave),
-        ],
-        favorite: ItemId::SpicyBerry,
-        sexes: SEXES,
-    },
-    Species {
-        id: SpeciesId::Mousso,
-        key: "mousso",
-        element: Element::Stone,
-        second: Some(Element::Plant),
-        rarity: Rarity::Uncommon,
-        base: stats(30, 9, 15, 5),
-        growth: stats(5, 2, 3, 1),
-        learnset: &[
-            (1, MoveId::Bump),
-            (1, MoveId::Pebble),
-            (5, MoveId::Guard),
-            (12, MoveId::Landslide),
-        ],
-        favorite: ItemId::SweetBerry,
-        sexes: [30, 30, 40],
-    },
-    Species {
-        id: SpeciesId::Ventou,
-        key: "ventou",
-        element: Element::Air,
-        second: None,
-        rarity: Rarity::Common,
-        base: stats(20, 11, 9, 15),
-        growth: stats(3, 2, 2, 3),
-        learnset: &[
-            (1, MoveId::Bump),
-            (1, MoveId::Breeze),
-            (5, MoveId::Cheer),
-            (12, MoveId::Gale),
-        ],
-        favorite: ItemId::SourBerry,
-        sexes: SEXES,
-    },
-];
 
 /// The level and the bond needed to reach stage 1, then stage 2.
 pub const EVOLUTION: [(u8, u8); 2] = [(6, 25), (14, 60)];
@@ -778,9 +621,9 @@ pub const PLACES: [Place; 8] = [
         id: PlaceId::Meadow,
         neighbors: &[PlaceId::Camp, PlaceId::River, PlaceId::Grove],
         wild: &[
-            (SpeciesId::Pebbo, 2, 3),
-            (SpeciesId::Lumi, 2, 3),
-            (SpeciesId::Ventou, 2, 4),
+            (SpeciesId::BRINDOR, 2, 3),
+            (SpeciesId::LITHOR, 2, 3),
+            (SpeciesId::LUMINELLE, 2, 4),
         ],
         items: &[
             ItemId::SweetBerry,
@@ -794,7 +637,7 @@ pub const PLACES: [Place; 8] = [
     Place {
         id: PlaceId::River,
         neighbors: &[PlaceId::Meadow, PlaceId::Cave],
-        wild: &[(SpeciesId::Ondo, 3, 5), (SpeciesId::Ruisso, 3, 5)],
+        wild: &[(SpeciesId::NERION, 3, 5), (SpeciesId::NAUTREL, 3, 5)],
         items: &[ItemId::SourBerry, ItemId::Tea, ItemId::AwakeningSeed],
         camp: false,
         zone: Zone::FernGlade,
@@ -804,9 +647,9 @@ pub const PLACES: [Place; 8] = [
         id: PlaceId::Grove,
         neighbors: &[PlaceId::Meadow, PlaceId::Cave, PlaceId::Lake],
         wild: &[
-            (SpeciesId::Braiso, 4, 6),
-            (SpeciesId::Plumo, 4, 6),
-            (SpeciesId::Mousso, 4, 6),
+            (SpeciesId::CENDRIL, 4, 6),
+            (SpeciesId::PLUMAL, 4, 6),
+            (SpeciesId::VIRDEL, 4, 6),
         ],
         items: &[ItemId::SweetBerry, ItemId::Tea, ItemId::AwakeningSeed],
         camp: false,
@@ -817,11 +660,10 @@ pub const PLACES: [Place; 8] = [
         id: PlaceId::Cave,
         neighbors: &[PlaceId::River, PlaceId::Grove, PlaceId::Cliffs],
         wild: &[
-            (SpeciesId::Ondo, 6, 9),
-            (SpeciesId::Braiso, 6, 9),
-            (SpeciesId::Pebbo, 6, 9),
-            (SpeciesId::Mousso, 6, 9),
-            (SpeciesId::Glimmi, 6, 9),
+            (SpeciesId::CENDRIL, 6, 9),
+            (SpeciesId::LITHOR, 6, 9),
+            (SpeciesId::MYCELIS, 6, 9),
+            (SpeciesId::STALAGOR, 6, 9),
         ],
         items: &[ItemId::Tea, ItemId::GreatTea, ItemId::SpicyBerry],
         camp: false,
@@ -832,9 +674,9 @@ pub const PLACES: [Place; 8] = [
         id: PlaceId::Cliffs,
         neighbors: &[PlaceId::Cave, PlaceId::Lake, PlaceId::Summit],
         wild: &[
-            (SpeciesId::Plumo, 8, 11),
-            (SpeciesId::Pebbo, 8, 11),
-            (SpeciesId::Ventou, 8, 11),
+            (SpeciesId::AERION, 8, 11),
+            (SpeciesId::CORVANE, 8, 11),
+            (SpeciesId::TARGOL, 8, 11),
         ],
         items: &[ItemId::SourBerry, ItemId::Tea],
         camp: false,
@@ -845,10 +687,10 @@ pub const PLACES: [Place; 8] = [
         id: PlaceId::Lake,
         neighbors: &[PlaceId::Grove, PlaceId::Cliffs],
         wild: &[
-            (SpeciesId::Lumi, 7, 10),
-            (SpeciesId::Ondo, 8, 11),
-            (SpeciesId::Glimmi, 7, 10),
-            (SpeciesId::Ruisso, 8, 11),
+            (SpeciesId::LUMINELLE, 7, 10),
+            (SpeciesId::NERION, 8, 11),
+            (SpeciesId::SELUNE, 7, 10),
+            (SpeciesId::NAUTREL, 8, 11),
         ],
         items: &[ItemId::SweetBerry, ItemId::Tea, ItemId::AwakeningSeed],
         // A second camp: never a long walk back to rest.
@@ -860,10 +702,9 @@ pub const PLACES: [Place; 8] = [
         id: PlaceId::Summit,
         neighbors: &[PlaceId::Cliffs],
         wild: &[
-            (SpeciesId::Plumo, 11, 15),
-            (SpeciesId::Lumi, 11, 15),
-            (SpeciesId::Braiso, 11, 15),
-            (SpeciesId::Ventou, 11, 15),
+            (SpeciesId::NIVOR, 11, 15),
+            (SpeciesId::HELIANE, 11, 15),
+            (SpeciesId::CELUNE, 11, 15),
         ],
         items: &[ItemId::GreatTea, ItemId::SpicyBerry, ItemId::AwakeningSeed],
         camp: false,

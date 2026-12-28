@@ -416,26 +416,27 @@ mod tests {
             assert_eq!(state["raining"], false);
             assert_eq!(state["rainbow"], false);
             assert_eq!(state["team_size"], 7);
-            assert_eq!(state["bestiary"].as_array().unwrap().len(), 493);
+            assert_eq!(state["bestiary"].as_array().unwrap().len(), 151);
             assert!(state["team"][0]["xp_next"].as_u64().unwrap() > 0);
             assert!(
                 state["team"][0]["spoken"]
                     .as_str()
                     .unwrap()
-                    .starts_with("Fernu, niveau ")
+                    .starts_with("Koruval, niveau ")
             );
             assert!(["♂", "♀", "⚥"].contains(&state["team"][0]["sex_symbol"].as_str().unwrap()));
             assert_eq!(state["bestiary"][1]["name"], "Créature inconnue n°\u{a0}2");
             // The shelves: unknown, friend; and their words, « Toutes » first.
             assert_eq!(state["bestiary"][1]["shelf"], "unknown");
-            assert_eq!(state["bestiary"][0]["shelf"], "friends");
+            // The companion is a friend from the start, at its own number.
+            assert_eq!(state["bestiary"][149]["shelf"], "friends");
             assert_eq!(state["shelves"][0]["key"], "all");
             assert_eq!(state["shelves"][3]["label"], "À trouver");
             assert!(
-                state["bestiary"][0]["spoken"]
+                state["bestiary"][149]["spoken"]
                     .as_str()
                     .unwrap()
-                    .starts_with("Fernu.")
+                    .starts_with("Koruval.")
             );
             assert_eq!(state["labels"]["listen"], "🔊 Écouter");
             assert!(
