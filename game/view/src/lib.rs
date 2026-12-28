@@ -11,6 +11,7 @@ pub mod chunk;
 pub mod director;
 pub mod great;
 pub mod life;
+pub mod likeness;
 pub mod map;
 pub mod mesh;
 pub mod model;
@@ -36,12 +37,17 @@ pub fn species(key: &str) -> Option<SpeciesId> {
 /// the website adds it to the addresses of their portraits, so that a browser never keeps
 /// an old one.
 pub const CREATURES_VERSION: u32 = {
-    let sources: [&[u8]; 6] = [
+    let sources: [&[u8]; 11] = [
         include_bytes!("../../core/content/especes.csv"),
         include_bytes!("../../core/src/kin.rs"),
         include_bytes!("model.rs"),
         include_bytes!("kin_model.rs"),
         include_bytes!("charm.rs"),
+        include_bytes!("bodies.rs"),
+        include_bytes!("heads.rs"),
+        include_bytes!("signs.rs"),
+        include_bytes!("magic.rs"),
+        include_bytes!("../../core/src/sign.rs"),
         include_bytes!("render.rs"),
     ];
     let mut h: u32 = 0x811c_9dc5;

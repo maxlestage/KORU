@@ -354,12 +354,32 @@ fn plan_noun(plan: crate::kin::Plan) -> T3 {
             "a great butterfly",
             "una gran mariposa",
         ],
+        LongNeck => [
+            "une bête au long cou",
+            "a long-necked beast",
+            "una bestia de cuello largo",
+        ],
+        Seal => ["un phoque", "a seal", "una foca"],
+        Snail => ["un escargot", "a snail", "un caracol"],
+        Octopus => ["une pieuvre", "an octopus", "un pulpo"],
+        Ray => ["une raie", "a ray", "una raya"],
+        Mushroom => ["un champignon", "a mushroom", "una seta"],
+        Cloud => ["un nuage vivant", "a living cloud", "una nube viva"],
+        Caterpillar => ["une chenille", "a caterpillar", "una oruga"],
+        Penguin => ["un manchot", "a penguin", "un pingüino"],
+        Bat => ["une chauve-souris", "a bat", "un murciélago"],
+        Scorpion => ["un scorpion", "a scorpion", "un escorpión"],
+        Cactus => ["un cactus", "a cactus", "un cactus"],
+        Hedgehog => ["un hérisson", "a hedgehog", "un erizo"],
+        Hopper => ["un kangourou", "a kangaroo", "un canguro"],
+        Star => ["une étoile", "a star", "una estrella"],
+        Totem => ["un totem", "a totem", "un tótem"],
     }
 }
 
 /// What its last form wears, in a few sentences: « Sous sa dernière forme, il porte une
 /// crinière de feuilles et de grandes cornes. On y voit un koru qui luit sur le ventre et
-/// de longs rubans. » Empty without marks.
+/// de longs rubans. »
 fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
     use crate::data::Element;
     use crate::kin::{mark, wonder};
@@ -516,9 +536,6 @@ fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
         };
     let worn = pick(&names, &|m| look.has(m));
     let shown = pick(&wonders, &|w| look.shows(w));
-    if worn.is_empty() {
-        return [String::new(), String::new(), String::new()];
-    }
     let list = |of: &[[&str; 3]], l: usize, and: &str| -> String {
         let words: Vec<&str> = of.iter().map(|n| n[l]).collect();
         match words.split_last() {
@@ -527,44 +544,141 @@ fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
             None => String::new(),
         }
     };
-    // The aura of a last form, of its element.
-    let aura = match look.element {
-        Element::Plant => ["de feuilles", "of leaves", "de hojas"],
-        Element::Fire => ["de flammes", "of flames", "de llamas"],
-        Element::Stone => [
-            "d'éclats de pierre",
-            "of shards of stone",
-            "de esquirlas de piedra",
-        ],
-        Element::Ice => [
-            "de cristaux de glace",
-            "of ice crystals",
-            "de cristales de hielo",
-        ],
-        Element::Water => ["d'eau", "of water", "de agua"],
-        Element::Air => ["de plumes", "of feathers", "de plumas"],
-        Element::Light => ["de lumière", "of light", "de luz"],
-        Element::Fairy => ["de pétales", "of petals", "de pétalos"],
+    // What it wears, then what is seen on it, each only if there is something to tell.
+    let some = |of: &[[&str; 3]], l: usize, and: &str, before: &str| -> String {
+        if of.is_empty() {
+            String::new()
+        } else {
+            format!(" {before} {}.", list(of, l, and))
+        }
     };
     [
         format!(
-            " Sous sa dernière forme, il porte {}. On y voit {}. Une aura {} l'entoure.",
-            list(&worn, 0, "et"),
-            list(&shown, 0, "et"),
-            aura[0]
+            "{}{} Un cercle magique tourne à ses pieds.",
+            some(&worn, 0, "et", "Sous sa dernière forme, il porte"),
+            some(&shown, 0, "et", "On y voit")
         ),
         format!(
-            " In its last form, it wears {}. It shows {}. An aura {} surrounds it.",
-            list(&worn, 1, "and"),
-            list(&shown, 1, "and"),
-            aura[1]
+            "{}{} A magic circle turns at its feet.",
+            some(&worn, 1, "and", "In its last form, it wears"),
+            some(&shown, 1, "and", "It shows")
         ),
         format!(
-            " En su última forma, lleva {}. Se le ven {}. Lo rodea un aura {}.",
-            list(&worn, 2, "y"),
-            list(&shown, 2, "y"),
-            aura[2]
+            "{}{} Un círculo mágico gira a sus pies.",
+            some(&worn, 2, "y", "En su última forma, lleva"),
+            some(&shown, 2, "y", "Se le ven")
         ),
+    ]
+}
+
+/// What it is known by: « On le reconnaît à un croissant de lune sur la tête, puis à des
+/// cristaux sur le dos. »
+fn signs_sentence(look: &crate::kin::Look) -> [String; 3] {
+    let [a, b] = look.signs.map(|s| s.words());
+    [
+        format!("On le reconnaît à {}, puis à {}.", a[0], b[0]),
+        format!("It is known by {}, and later by {}.", a[1], b[1]),
+        format!("Se le reconoce por {} y luego por {}.", a[2], b[2]),
+    ]
+}
+
+/// What each enchantment ([`crate::kin::Look::magic`]) shows.
+const MAGIC: [[&str; 3]; crate::kin::ENCHANTMENTS as usize] = [
+    [
+        "de la poussière d'étoiles qui monte en spirale",
+        "stardust rising in a spiral",
+        "polvo de estrellas que sube en espiral",
+    ],
+    [
+        "des lucioles qui ne le quittent jamais",
+        "fireflies that never leave it",
+        "luciérnagas que nunca lo dejan",
+    ],
+    [
+        "de petits mondes qui tournent autour de lui",
+        "little worlds that turn around it",
+        "pequeños mundos que giran a su alrededor",
+    ],
+    [
+        "une aurore boréale qui flotte derrière lui",
+        "northern lights floating behind it",
+        "una aurora boreal que flota detrás de él",
+    ],
+    [
+        "des papillons de lumière",
+        "butterflies of light",
+        "mariposas de luz",
+    ],
+    [
+        "sa propre rune qui danse autour de lui",
+        "its own rune dancing around it",
+        "su propia runa que baila a su alrededor",
+    ],
+    [
+        "une porte de lumière qui s'ouvre derrière lui",
+        "a gate of light opening behind it",
+        "una puerta de luz que se abre detrás de él",
+    ],
+    [
+        "des cristaux qui flottent dans l'air",
+        "crystals floating in the air",
+        "cristales que flotan en el aire",
+    ],
+    [
+        "des anneaux de lumière qui se croisent",
+        "rings of light that cross",
+        "anillos de luz que se cruzan",
+    ],
+    [
+        "une constellation au-dessus de lui",
+        "a constellation above it",
+        "una constelación sobre él",
+    ],
+    ["des feux follets", "will-o'-the-wisps", "fuegos fatuos"],
+    [
+        "des plumes de lumière qui tombent sans fin",
+        "feathers of light that never stop falling",
+        "plumas de luz que caen sin fin",
+    ],
+    [
+        "une ronde de pétales",
+        "a dance of petals",
+        "una ronda de pétalos",
+    ],
+    [
+        "des bulles où brille une étincelle",
+        "bubbles with a spark in each",
+        "burbujas con una chispa dentro",
+    ],
+    [
+        "deux grands koru de lumière qui se déroulent",
+        "two great koru of light unrolling",
+        "dos grandes koru de luz que se despliegan",
+    ],
+    [
+        "des éclairs qui sautent sans faire mal",
+        "lightning that leaps and never hurts",
+        "relámpagos que saltan sin hacer daño",
+    ],
+    [
+        "toutes les phases de la lune",
+        "all the phases of the moon",
+        "todas las fases de la luna",
+    ],
+    [
+        "un lotus de lumière qui éclot sous lui",
+        "a lotus of light blooming under it",
+        "un loto de luz que florece bajo él",
+    ],
+];
+
+/// The magic of a species: « Sa magie : des lucioles qui ne le quittent jamais. »
+fn magic_sentence(look: &crate::kin::Look) -> [String; 3] {
+    let [fr, en, es] = MAGIC[look.magic()];
+    [
+        format!("Sa magie\u{a0}: {fr}."),
+        format!("Its magic: {en}."),
+        format!("Su magia: {es}."),
     ]
 }
 
@@ -3860,9 +3974,14 @@ pub fn species_story(s: SpeciesId, lang: Lang) -> &'static str {
                 };
                 let habit = habits[usize::from(k.habit % 4)];
                 let grows = evolution_sentence(k.stages.map(|l| l.plan));
+                let known = signs_sentence(&k.stages[0]);
+                let magic = magic_sentence(&k.stages[0]);
                 let worn = marks_sentence(&k.stages[2]);
                 let story = |l: usize| -> &'static str {
-                    let text = format!("{} {} {}{}", k.about[l], habit[l], grows[l], worn[l]);
+                    let text = format!(
+                        "{} {} {} {} {}{}",
+                        k.about[l], known[l], magic[l], habit[l], grows[l], worn[l]
+                    );
                     Box::leak(text.into_boxed_str())
                 };
                 [story(0), story(1), story(2)]
@@ -3881,13 +4000,15 @@ mod tests {
         assert!(
             koruval.starts_with("Créature liée à l'Éveil, trouvée blessée")
                 && koruval.contains("il devient un saurien dressé, puis un dragon.")
-                && koruval.ends_with("Une aura de feuilles l'entoure."),
+                && koruval.ends_with("Un cercle magique tourne à ses pieds."),
             "{koruval}"
         );
         for k in crate::kin::all() {
             let story = species_story(k.species.id, Lang::Fr);
             assert!(
-                story.contains("Sous sa dernière forme, il porte "),
+                story.contains("On le reconnaît à ")
+                    && story.contains("Sa magie\u{a0}: ")
+                    && story.ends_with("Un cercle magique tourne à ses pieds."),
                 "{story}"
             );
         }

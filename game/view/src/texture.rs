@@ -248,7 +248,7 @@ mod tests {
         }
         for s in SpeciesId::ALL {
             let img = image(&format!("portrait:{}:2", s.key()), 128).unwrap();
-            assert!(img.rgba.chunks(4).filter(|p| p[3] > 200).count() > 2000);
+            assert!(img.rgba.chunks(4).filter(|p| p[3] > 200).count() > 1500);
         }
         assert!(image("portrait:nobody:0", 64).is_none());
         // Before it is met: the same shape, dark and see-through, without the halo.

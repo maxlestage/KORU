@@ -1058,17 +1058,39 @@ Swift (`KoruBeast.seek`).
 - **Le registre est un fichier de données**,
   [`especes.csv`](game/core/content/especes.csv) : une ligne par espèce, avec son numéro,
   son nom, sa famille, ses éléments, sa rareté, son rôle (robuste, rapide, forte,
-  équilibrée, soutien), ses trois corps, ce qu'elle porte, ses proportions, ses couleurs,
+  équilibrée, soutien), ses trois corps, sa tête, ses deux signes, ce qu'elle porte, ses
+  proportions, ses couleurs,
   ses lieux de vie et sa description en trois langues. [`content.rs`](game/core/src/content.rs)
   le lit et le contrôle : numéro manquant ou en double, nom en double, mot inconnu,
   couleur fausse, texte vide, nombre d'espèces d'une famille… sont refusés par les tests,
   avec la ligne et la colonne. [`kin.rs`](game/core/src/kin.rs) en tire les
   statistiques (selon le rôle et la rareté), les attaques et les formes ; le même
   « look » donne le modèle 3D (`kin_model.rs`), d'où vient aussi le portrait.
-- **Seize plans du corps**, pour qu'elles ne se ressemblent pas : boule, bête à quatre
-  pattes, bipède, oiseau, poisson, serpent enroulé, insecte à six pattes, crabe à pinces,
-  méduse, golem de pierre, bulbe sur racines, grenouille, esprit flottant, petit dragon
-  ailé, tortue, papillon.
+- **Aucune ne ressemble à une autre.** Chaque lignée se reconnaît du premier coup d'œil,
+  et elle garde ce qui la fait reconnaître toute sa vie :
+  - **trente-deux corps** : boule, bête à quatre pattes, bipède, oiseau, poisson, serpent,
+    insecte, crabe, méduse, colosse, bulbe, grenouille, esprit, dragon, tortue, papillon,
+    long cou, phoque, escargot, pieuvre, raie, champignon, nuage, chenille, manchot,
+    chauve-souris, scorpion, cactus, hérisson, kangourou, étoile et totem. Chacun est
+    **taillé de plusieurs façons** selon l'espèce (`Look::cut`) : ailes de papillon rondes,
+    à longues queues ou en feuilles, coquille en spirale ou en tour, pelage lisse, laineux,
+    en bandes d'armure, en écailles, à longs poils ou à piquants… ;
+  - **dix-huit têtes** : museau, chat, chouette, trompe, bec, groin, requin-marteau,
+    axolotl, tamanoir… ;
+  - **deux signes** ([`sign.rs`](game/core/src/sign.rs)) : une horloge de sable sur le dos,
+    un phare sur la tête, une île flottante… quatre-vingt-trois en tout. Le premier est
+    là dès l'éclosion et **aucune autre espèce ne porte le même** ;
+  - **dix robes** et des couleurs choisies pour que deux espèces de même corps n'aient
+    jamais la même.
+- **Toutes sont magiques** ([`magic.rs`](game/view/src/magic.rs)), dès l'éclosion : une
+  **rune de lumière** que nulle autre n'a, et l'un de dix-huit **enchantements** qui joue
+  autour d'elle (lucioles, aurore boréale, constellation, petits mondes, porte de lumière,
+  phases de la lune, lotus…), dans une lumière à elle, plus riche à chaque évolution. La
+  dernière forme se tient dans son **cercle magique**, tracé avec sa rune.
+- **C'est vérifié par l'image** ([`likeness.rs`](game/view/src/likeness.rs)) : un test
+  dessine les 453 formes, les ramène à la même taille et compare leur silhouette et leurs
+  couleurs deux à deux ; il échoue si deux d'entre elles se ressemblent.
+  `cargo run --release -p koru-view --example likeness` donne la liste des plus proches.
 - **Les parties commencées avant continuent** : le jeu avait 493 espèces ; chacune
   devient l'une des 151, toujours la même et toujours du même élément (`FORMER` dans
   `content.rs`), avec son niveau et son lien. La sauvegarde est passée à la
@@ -1079,7 +1101,7 @@ Swift (`KoruBeast.seek`).
 - **Mâle ♂, femelle ♀ ou les deux ⚥** : chaque créature a le sien, tiré selon son
   espèce (les créatures de pierre sont plus souvent les deux). Il s'affiche partout
   (combat, équipe, refuge) ; les anciennes sauvegardes en reçoivent un au chargement.
-![Trois espèces de chacun des seize plans du corps](game/view/previews/kin-sheet.png)
+![Trois espèces de chacun des trente-deux corps](game/view/previews/kin-sheet.png)
 
 **De vraies évolutions**, dans l'esprit des grands jeux de créatures (sans en copier
 aucune) : chaque évolution est une **transformation**, pas une créature qui grossit.
@@ -1101,27 +1123,27 @@ portait sur la tête.
 
 **Attachantes, dès la première forme** (`kin_model.rs`, `charm.rs`) : une créature qui vient
 d'éclore a une grosse tête ronde, un petit museau clair, de courtes pattes, les joues roses
-et de très grands yeux vivants (un iris de la couleur de l'élément, une large pupille, deux
-reflets). Chaque espèce a son **caractère**, qui se lit dans ses yeux et sa bouche : douce,
+et de très grands yeux vivants (un iris à elle, une large pupille, deux
+reflets), à la taille et à l'écart de chaque espèce. Chaque espèce a son **caractère**, qui se lit dans ses yeux et sa bouche : douce,
 rieuse, curieuse ou brave. En grandissant, la tête s'affine, les pattes s'allongent, le
 regard se pose : la forme adulte est noble, jamais cauchemardesque. Les couleurs sont
 claires et franches (`kin::vivid`), sans taches sombres.
 
-**Leurs merveilles** (`kin::wonder`) : une évolution en ajoute une dans l'esprit de
-l'élément, la dernière une seconde, parmi celles que le corps peut porter : **des gouttes de
+**Leurs merveilles** (`kin::wonder`) : la dernière évolution en ajoute une dans l'esprit de
+l'élément, parmi celles que le corps peut porter : **des gouttes de
 lumière** sur le front, **un koru qui luit** sur le ventre, **une collerette de duvet**, **de
 longs rubans** qui flottent, **deux longues plumes** sur la tête, **une robe semée
-d'étoiles**. Une forme qui vient d'éclore n'en a aucune. Un test vérifie que chaque lignée en
-gagne une à chaque stade.
+d'étoiles**. Les deux premières formes n'en ont aucune. Un test vérifie que chaque lignée en
+gagne une à sa dernière forme.
 
 **La dernière forme en impose** : elle est presque moitié plus grande (×1,22 puis ×1,42),
-porte un joyau au front et une **aura** : un cercle de lumière au sol qui tourne lentement
-et des éclats de son élément qui flottent autour d'elle. Les ailes sont une membrane de
+et son **cercle magique** tourne lentement au sol, un polygone de lumière où sa rune revient
+à chaque pointe. Les ailes sont une membrane de
 dragon pour le feu, la pierre, l'eau et la glace, des plumes pour les autres. Le mode calme
 arrête ces mouvements comme les autres. Presque toutes les lignées évoluent d'une manière
 unique (un test le vérifie). La description le raconte : « Sous sa dernière forme, il porte
 une crinière de feuilles et de grandes cornes. On y voit un koru qui luit sur le ventre et
-de longs rubans. Une aura de feuilles l'entoure. »
+de longs rubans. Un cercle magique tourne à ses pieds. »
 
 **Un seul dessin par créature** : les portraits de l'équipe, du bestiaire et du site sont
 des images du modèle 3D lui-même (`render::creature`, fond transparent). Les applis les

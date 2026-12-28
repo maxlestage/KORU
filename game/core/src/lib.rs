@@ -37,6 +37,7 @@ pub mod quest;
 pub mod rng;
 mod script;
 pub mod settings;
+pub mod sign;
 pub mod story;
 pub mod tales;
 pub mod text;

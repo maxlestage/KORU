@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 
 use crate::content::{Family, Role, Row};
 use crate::data::{Element, ItemId, MoveId, PlaceId, Rarity, Species, SpeciesId, Stats};
+use crate::sign::{Head, Sign, Spot};
 
 /// The shape of a species, for the engines to draw it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +46,16 @@ pub struct Look {
     pub wonders: u8,
     /// Its element, for the style of its marks (a mane of leaves, of flames…).
     pub element: Element,
+    /// Its face: the same all its life.
+    pub head: Head,
+    /// What it is known by, no other species like it (see [`crate::sign`]).
+    pub signs: [Sign; 2],
+    /// Its number in the register: its eyes, the cut of its horns and of its mane, how
+    /// stout and how tall it is.
+    pub number: u16,
+    /// Its rank among all the forms that have the same body, from 0: the cut of that body
+    /// (its wings, its coils, its arms…), so that two of them seldom share one.
+    pub cut: u8,
 }
 
 /// The marks an evolved form wears, what makes it striking: one bit each in
@@ -86,15 +97,38 @@ pub mod wonder {
 fn can_show(plan: Plan, w: u8) -> bool {
     use Plan::*;
     match w {
-        wonder::KORU => matches!(plan, Biped | Golem | Bird | Moth),
-        wonder::PLUMES => !matches!(plan, Crab | Fish | Moth),
-        wonder::COLLAR => matches!(plan, Beast | Biped | Bird | Dragon | Serpent | Golem | Bug),
-        wonder::RIBBONS => !matches!(plan, Jelly | Moth),
+        wonder::KORU => matches!(plan, Biped | Golem | Bird | Moth | Hopper | Penguin),
+        wonder::PLUMES => !matches!(plan, Crab | Fish | Moth | Ray | Mushroom | Snail),
+        wonder::COLLAR => matches!(
+            plan,
+            Beast
+                | Biped
+                | Bird
+                | Dragon
+                | Serpent
+                | Golem
+                | Bug
+                | LongNeck
+                | Hopper
+                | Seal
+                | Penguin
+                | Bat
+        ),
+        wonder::RIBBONS => !matches!(plan, Jelly | Moth | Octopus | Snail),
         _ => true,
     }
 }
 
+/// How many enchantments there are ([`Look::magic`]).
+pub const ENCHANTMENTS: u16 = 18;
+
 impl Look {
+    /// The enchantment that plays around it from the day it hatches, below
+    /// [`ENCHANTMENTS`]: never the same as its neighbours in the register.
+    pub fn magic(&self) -> usize {
+        usize::from((self.number * 7 + self.number / ENCHANTMENTS) % ENCHANTMENTS)
+    }
+
     /// Whether it shows a wonder.
     pub fn shows(&self, w: u8) -> bool {
         self.wonders & w != 0
@@ -109,14 +143,57 @@ impl Look {
 /// Whether a body of this plan, with this look, can wear a mark.
 fn can_wear(plan: Plan, look: &Look, m: u8) -> bool {
     use Plan::*;
+    use Spot::*;
+    // Not where it wears one of its signs.
+    let taken = |spots: &[Spot]| look.signs.iter().any(|s| spots.contains(&s.spot));
+    if match m {
+        mark::MANE => taken(&[Behind]),
+        mark::HORNS => taken(&[Top]),
+        mark::HALO => taken(&[Top, Above, Behind]),
+        mark::EMBLEM => taken(&[Back]),
+        mark::TAILS => taken(&[Tail]),
+        mark::ARMOUR => taken(&[Neck, Sides]),
+        _ => false,
+    } {
+        return false;
+    }
     match m {
-        mark::MANE => !matches!(plan, Moth | Jelly | Fish | Bug | Sprout),
-        mark::HORNS => !matches!(plan, Jelly | Sprout),
-        mark::EMBLEM => plan != Moth,
+        mark::MANE => !matches!(
+            plan,
+            Moth | Jelly
+                | Fish
+                | Bug
+                | Sprout
+                | Ray
+                | Mushroom
+                | Cactus
+                | Hedgehog
+                | Star
+                | Snail
+                | Totem
+                | Scorpion
+        ),
+        mark::HORNS => !matches!(plan, Jelly | Sprout | Ray | Mushroom | Star | Snail | Cloud),
+        mark::EMBLEM => !matches!(plan, Moth | Snail | Hedgehog | Ray | Mushroom),
         mark::TAILS => plan.wears().tail && look.tail != 0,
         mark::ARMOUR => matches!(
             plan,
-            Beast | Biped | Golem | Dragon | Crab | Turtle | Frog | Serpent | Blob | Bird
+            Beast
+                | Biped
+                | Golem
+                | Dragon
+                | Crab
+                | Turtle
+                | Frog
+                | Serpent
+                | Blob
+                | Bird
+                | LongNeck
+                | Seal
+                | Hopper
+                | Penguin
+                | Totem
+                | Scorpion
         ),
         _ => true,
     }
@@ -141,10 +218,26 @@ pub enum Plan {
     Dragon,
     Turtle,
     Moth,
+    LongNeck,
+    Seal,
+    Snail,
+    Octopus,
+    Ray,
+    Mushroom,
+    Cloud,
+    Caterpillar,
+    Penguin,
+    Bat,
+    Scorpion,
+    Cactus,
+    Hedgehog,
+    Hopper,
+    Star,
+    Totem,
 }
 
 impl Plan {
-    pub const ALL: [Plan; 16] = [
+    pub const ALL: [Plan; 32] = [
         Plan::Blob,
         Plan::Beast,
         Plan::Biped,
@@ -161,6 +254,22 @@ impl Plan {
         Plan::Dragon,
         Plan::Turtle,
         Plan::Moth,
+        Plan::LongNeck,
+        Plan::Seal,
+        Plan::Snail,
+        Plan::Octopus,
+        Plan::Ray,
+        Plan::Mushroom,
+        Plan::Cloud,
+        Plan::Caterpillar,
+        Plan::Penguin,
+        Plan::Bat,
+        Plan::Scorpion,
+        Plan::Cactus,
+        Plan::Hedgehog,
+        Plan::Hopper,
+        Plan::Star,
+        Plan::Totem,
     ];
 
     /// What a body of this plan shows of a look's features.
@@ -190,27 +299,30 @@ impl Plan {
             Dragon => t(true, false, false, false, false, true, false),
             Turtle => t(false, false, false, false, true, false, false),
             Moth => t(false, false, false, false, false, false, false),
+            LongNeck | Hopper => t(true, true, true, true, true, true, true),
+            Seal | Caterpillar => t(true, true, false, false, true, false, true),
+            Snail => t(false, false, false, false, false, false, false),
+            Octopus | Mushroom | Cactus | Star => t(false, true, false, false, false, true, false),
+            Ray | Totem => t(false, true, false, false, false, false, false),
+            Cloud | Penguin => t(false, true, false, false, false, false, true),
+            Bat => t(true, true, false, false, false, false, false),
+            Scorpion => t(false, true, false, false, true, false, false),
+            Hedgehog => t(true, false, false, false, false, false, false),
         }
     }
 
     /// Whether it floats above the ground (and the water) rather than standing.
     pub fn floats(self) -> bool {
-        matches!(self, Plan::Fish | Plan::Jelly | Plan::Wisp | Plan::Moth)
-    }
-
-    /// The plans that suit a shape of body (`Look::body`).
-    fn of_body(body: u8) -> &'static [Plan] {
-        use Plan::*;
-        match body {
-            1 => &[Biped, Sprout, Bird, Blob, Golem, Frog],
-            2 => &[Golem, Crab, Turtle, Bug],
-            3 => &[Jelly, Wisp, Moth, Fish],
-            4 => &[Blob, Beast, Sprout, Moth, Bird],
-            5 => &[Beast, Frog, Turtle, Bug, Crab, Serpent],
-            6 => &[Bird, Moth, Dragon],
-            7 => &[Serpent, Biped, Fish, Dragon, Beast],
-            _ => &[Blob, Beast, Biped, Frog, Bug, Sprout, Bird],
-        }
+        matches!(
+            self,
+            Plan::Fish
+                | Plan::Jelly
+                | Plan::Wisp
+                | Plan::Moth
+                | Plan::Ray
+                | Plan::Cloud
+                | Plan::Bat
+        )
     }
 }
 
@@ -235,7 +347,6 @@ impl Wears {
             Gain::Back => self.back,
             Gain::Tail => self.tail,
             Gain::Ears => self.ears,
-            Gain::Pattern => self.pattern,
         }
     }
 }
@@ -282,16 +393,6 @@ fn form_parts(form: u8) -> [u8; 4] {
     [0, 1, 2, 3].map(|k| (form >> (k * 2)) & 3)
 }
 
-/// A shape of body (`Look::body`) that suits a plan, the one it had if it suits.
-fn body_for(plan: Plan, had: u8) -> u8 {
-    if Plan::of_body(had).contains(&plan) {
-        return had;
-    }
-    (0..8)
-        .find(|b| Plan::of_body(*b).contains(&plan))
-        .unwrap_or(0)
-}
-
 /// A colour made livelier by `k`: a little more of its own hue, and never so dark that the
 /// shape of the creature is lost.
 fn vivid(colour: &str, k: f32) -> &'static str {
@@ -336,18 +437,9 @@ enum Gain {
     Tail,
     /// Ears that point.
     Ears,
-    /// Marks on its coat.
-    Pattern,
 }
 
-const GAINS: [Gain; 6] = [
-    Gain::Wings,
-    Gain::Crest,
-    Gain::Back,
-    Gain::Tail,
-    Gain::Ears,
-    Gain::Pattern,
-];
+const GAINS: [Gain; 5] = [Gain::Wings, Gain::Crest, Gain::Back, Gain::Tail, Gain::Ears];
 
 /// Gives a look what it gains; false if it had it already (big wings stay big).
 fn gain(
@@ -397,7 +489,6 @@ fn gain(
             };
         }
         Gain::Ears => look.ears = if look.ears == 3 { 1 } else { 3 },
-        Gain::Pattern => look.pattern = (look.pattern + 1) % 3,
     }
     *look != before
 }
@@ -435,7 +526,6 @@ fn evolve(base: Look, [p1, p2]: [Plan; 2], element: Element, i: u16) -> [Look; 3
     for (step, plan) in [(1, p1), (2, p2)] {
         let mut look = stages[step - 1];
         look.plan = plan;
-        look.body = body_for(plan, look.body);
         look.form = grow(&look, step);
         // Two things it gains that its new body shows, then one more: not a heap of
         // parts, a form; the next stage goes on with the next ones of its order.
@@ -446,7 +536,13 @@ fn evolve(base: Look, [p1, p2]: [Plan; 2], element: Element, i: u16) -> [Look; 3
             if gained == many {
                 break;
             }
-            if wears.shows(*g) && gain(&mut look, *g, element, &r, 120 + step as u64) {
+            let free = !look.signs.iter().any(|s| match g {
+                Gain::Crest => matches!(s.spot, Spot::Top | Spot::Above),
+                Gain::Back => s.spot == Spot::Back,
+                Gain::Tail => s.spot == Spot::Tail,
+                _ => false,
+            });
+            if free && wears.shows(*g) && gain(&mut look, *g, element, &r, 120 + step as u64) {
                 gained += 1;
             }
         }
@@ -494,8 +590,7 @@ fn evolve(base: Look, [p1, p2]: [Plan; 2], element: Element, i: u16) -> [Look; 3
         if look.has(mark::HORNS) || look.has(mark::HALO) {
             look.crest = 0;
         }
-        // And its wonders, in the spirit of its element: one, then a second; what it had it
-        // keeps, if its new body can show it.
+        // And for its last form a wonder, in the spirit of its element.
         use wonder::{COLLAR, KORU, MARKS, PLUMES, RIBBONS, STARS};
         let liked: [u8; 4] = match element {
             Element::Plant => [KORU, RIBBONS, MARKS, PLUMES],
@@ -512,7 +607,7 @@ fn evolve(base: Look, [p1, p2]: [Plan; 2], element: Element, i: u16) -> [Look; 3
         let kept = liked.iter().filter(|w| had & **w != 0);
         let next = liked.iter().cycle().skip(r(170, 4)).take(4);
         for w in kept.chain(next).chain(&wonder::ALL).copied() {
-            if (look.wonders.count_ones() as usize) < step && can_show(plan, w) {
+            if (look.wonders.count_ones() as usize) < step - 1 && can_show(plan, w) {
                 look.wonders |= w;
             }
         }
@@ -635,11 +730,21 @@ pub fn wild_table(place: PlaceId) -> Vec<(SpeciesId, u8, u8, u32)> {
 pub fn all() -> &'static [Kin] {
     static ALL: OnceLock<Vec<Kin>> = OnceLock::new();
     ALL.get_or_init(|| {
-        crate::content::register()
+        let mut all: Vec<Kin> = crate::content::register()
             .iter()
             .enumerate()
             .map(|(i, row)| build(i as u16, row))
-            .collect()
+            .collect();
+        let mut met = [0u8; Plan::ALL.len()];
+        for stage in 0..3 {
+            for kin in &mut all {
+                let look = &mut kin.stages[stage];
+                let n = &mut met[look.plan as usize];
+                look.cut = *n;
+                *n += 1;
+            }
+        }
+        all
     })
 }
 
@@ -664,8 +769,19 @@ fn build(i: u16, row: &Row) -> Kin {
     let r = |n: u64, k: usize| roll(i, n, k);
     let [ears, tail, crest, wings, back, pattern] = row.traits;
     let [first, then, last] = row.plans;
+    // Nothing else where it wears a sign.
+    let worn = |spots: &[Spot], v: u8| {
+        if row.signs.iter().any(|s| spots.contains(&s.spot)) {
+            0
+        } else {
+            v
+        }
+    };
+    let crest = worn(&[Spot::Top, Spot::Above], crest);
+    let tail = worn(&[Spot::Tail], tail);
+    let back = worn(&[Spot::Back], back);
     let look = Look {
-        body: body_for(first, 0),
+        body: r(7, 8) as u8,
         ears,
         tail,
         crest,
@@ -683,6 +799,10 @@ fn build(i: u16, row: &Row) -> Kin {
         marks: 0,
         wonders: 0,
         element: row.element,
+        head: row.head,
+        signs: row.signs,
+        number: i + 1,
+        cut: 0,
     };
     let (base, growth) = role_stats(row.role);
     // The companion is hurt when it is found: as strong as a common one.
@@ -819,6 +939,34 @@ mod tests {
     }
 
     #[test]
+    fn no_two_species_look_alike() {
+        let all = all();
+        for (n, a) in all.iter().enumerate() {
+            let [first, second] = a.stages[0].signs;
+            assert_ne!(first.kind, second.kind, "{}", a.species.key);
+            // It keeps its face and its signs whatever body it takes.
+            for l in a.stages {
+                assert_eq!((l.head, l.signs), (a.stages[0].head, [first, second]));
+            }
+            for b in &all[n + 1..] {
+                let names = format!("{} {}", a.species.key, b.species.key);
+                assert_ne!(first, b.stages[0].signs[0], "{names}");
+                for (x, y) in a.stages.iter().zip(b.stages) {
+                    // The same body at the same age: never the same face with the same
+                    // sign, nor the same colours.
+                    if x.plan == y.plan {
+                        let same = usize::from(x.head == y.head)
+                            + usize::from(x.pattern == y.pattern)
+                            + usize::from(x.signs[0].kind == y.signs[0].kind) * 2
+                            + usize::from(x.colors[0] == y.colors[0]) * 2;
+                        assert!(same <= 1, "{names} {:?}", x.plan);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn every_line_takes_new_forms_each_its_own_way() {
         let all = all();
         let mut ways = std::collections::HashSet::new();
@@ -840,13 +988,13 @@ mod tests {
             );
             assert_ne!(a.colors, b.colors, "{}", k.species.key);
             assert_ne!(b.colors[0], c.colors[0], "{}", k.species.key);
-            // Marks: none when it hatches, one at the first evolution, two at the last,
-            // all of them ones its body can wear.
+            // Marks: none when it hatches, at most one at the first evolution and two at the
+            // last, ones its body can wear and never over its own signs.
             assert_eq!(a.marks, 0);
-            assert_eq!(b.marks.count_ones(), 1, "{}", k.species.key);
-            assert_eq!(c.marks.count_ones(), 2, "{}", k.species.key);
-            // Wonders too, more at each stage, in a way its body can show.
-            assert_eq!([a, b, c].map(|l| l.wonders.count_ones()), [0, 1, 2]);
+            assert!(b.marks.count_ones() <= 1, "{}", k.species.key);
+            assert!(c.marks.count_ones() <= 2, "{}", k.species.key);
+            // A wonder at the last one, that its body can show.
+            assert_eq!([a, b, c].map(|l| l.wonders.count_ones()), [0, 0, 1]);
             for l in [b, c] {
                 for w in wonder::ALL {
                     assert!(!l.shows(w) || can_show(l.plan, w), "{}", k.species.key);
@@ -858,10 +1006,7 @@ mod tests {
                 }
             }
             marked.insert(c.marks);
-            for l in k.stages {
-                assert!(Plan::of_body(l.body).contains(&l.plan) || l.plan == a.plan);
-                assert_eq!(look(k.species.id, 2), c);
-            }
+            assert_eq!(look(k.species.id, 2), c);
             chains.insert((a.plan as u8, b.plan as u8, c.plan as u8));
             // Its way, colours aside: the bodies and what changes at each step.
             let strip = |l: Look| {
