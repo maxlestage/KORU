@@ -13,7 +13,7 @@ koru-art = { path = "../art" }
 serde.workspace = true
 serde_json.workspace = true
 resvg = { version = "0.51", default-features = false, optional = true }
-image = { version = "0.25", default-features = false, features = ["jpeg"], optional = true }
+image = { version = "0.25", default-features = false, features = ["jpeg", "webp"], optional = true }
 
 [features]
 default = ["images"]
@@ -21,4 +21,4 @@ default = ["images"]
 images = ["dep:resvg", "dep:image"]
 
 [dev-dependencies]
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

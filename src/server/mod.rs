@@ -161,6 +161,14 @@ fn picture(site: &Site, req: &Request) -> Response {
     }
 }
 
+/// `/creatures/{species}-{stage}.webp`: the portrait of a creature.
+fn creature(site: &Site, req: &Request) -> Response {
+    match gallery::portrait(req.path().rsplit('/').next().unwrap_or("")) {
+        Some(webp) => asset("image/webp", webp.to_vec()),
+        None => not_found(site, req),
+    }
+}
+
 /// `/people/…`: the characters' data and textures for the browser, and the sheet of their
 /// portraits for the picker (`/people/everyone.jpg`).
 fn people(site: &Site, req: &Request) -> Response {
@@ -308,6 +316,7 @@ pub fn app(site: Arc<Site>) -> App {
     route(&mut app, "/assets/og.png", &site, png);
     route(&mut app, "/icons/:file", &site, png);
     route(&mut app, "/assets/3d/:file", &site, picture);
+    route(&mut app, "/creatures/:file", &site, creature);
     route(&mut app, "/people/:file", &site, people);
     route(&mut app, "/favicon.ico", &site, png);
     route(&mut app, "/sitemap.xml", &site, sitemap);

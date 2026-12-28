@@ -5,7 +5,7 @@ use paquets::active::Prefetch;
 use paquets::prelude::*;
 
 use super::{REPO, Site, pwa};
-use crate::art::{self, CREATURES, Seeded, icon, logo_mark};
+use crate::art::{self, SHOWN, Seeded, icon, logo_mark};
 use crate::i18n::{Lang, LongPage, Texts};
 use crate::routes::{Page as PageKind, Route, base, link};
 
@@ -464,10 +464,7 @@ fn site_footer(ctx: &Ctx<'_>) -> Node {
                             ),
                     ),
             )
-            .child(raw(
-                "footer__crew",
-                koru_view::creature_svg(koru_core::SpeciesId::Fernu, 1, ""),
-            ))
+            .child(raw("footer__crew", art::creature(SHOWN[0], 1, "")))
             .into(),
     ])
 }
@@ -628,7 +625,7 @@ fn hero(ctx: &Ctx<'_>) -> Element {
                     span()
                         .style(format!("--d:{d}"))
                         .class(class)
-                        .html(art::creature(&CREATURES[i], 0, ""))
+                        .html(art::creature(SHOWN[i], 0, ""))
                 })),
         )
         .child(
@@ -787,23 +784,25 @@ fn creatures(ctx: &Ctx<'_>) -> Element {
                 ))
                 .child(
                     ul().class("creatures")
-                        .children(CREATURES.iter().enumerate().map(|(i, c)| {
+                        .children(SHOWN.into_iter().enumerate().map(|(i, c)| {
                             let gl = match ctx.lang() {
                                 Lang::Fr => koru_core::text::Lang::Fr,
                                 Lang::En => koru_core::text::Lang::En,
                                 Lang::Es => koru_core::text::Lang::Es,
                             };
-                            let species =
-                                koru_view::species(c.key).unwrap_or(koru_core::SpeciesId::Fernu);
-                            let kind = koru_core::text::kind(species, gl);
-                            let text = koru_core::text::species_story(species, gl);
+                            let kind = koru_core::text::kind(c, gl);
+                            let text = koru_core::text::species_story(c, gl);
                             li().class("creature")
                                 .attr("data-reveal", "zoom")
-                                .style(format!("--c:{};{}", c.colors.0, delay(i)))
+                                .style(format!(
+                                    "--c:{};{}",
+                                    koru_view::creature_colors(c).0,
+                                    delay(i)
+                                ))
                                 .html(format!(
                                     r#"{}<h3>{}</h3><span class="chip">{}</span><p>{}</p>"#,
                                     art::creature(c, 0, ""),
-                                    c.name,
+                                    koru_core::text::species(c, 0),
                                     escape(&kind),
                                     escape(text)
                                 ))
@@ -939,10 +938,7 @@ fn access(ctx: &Ctx<'_>) -> Element {
                             .child(span().text(t.hand_left))
                             .child(span().text(t.hand_right)),
                     )
-                    .child(raw(
-                        "phone__creature",
-                        koru_view::creature_svg(koru_core::SpeciesId::Fernu, 1, ""),
-                    ))
+                    .child(raw("phone__creature", art::creature(SHOWN[0], 1, "")))
                     .child(div().class("phone__pad").children((0..4).map(|_| el("i"))))
                     .child(div().class("phone__thumb")),
             ),
@@ -1172,7 +1168,7 @@ fn cta(ctx: &Ctx<'_>) -> Element {
                     div()
                         .class("cta__crew")
                         .attr("aria-hidden", "true")
-                        .children(CREATURES.iter().enumerate().map(|(i, c)| {
+                        .children(SHOWN.into_iter().enumerate().map(|(i, c)| {
                             span()
                                 .style(format!("--i:{i}"))
                                 .html(art::creature(c, 0, ""))
@@ -1242,13 +1238,7 @@ fn long_page(ctx: &Ctx<'_>, page: &LongPage, creature: usize) -> Page {
                 div()
                     .class("wrap")
                     // Evolved, in its new form (the same drawing as in the game).
-                    .child(raw("", {
-                        let c = &CREATURES[creature];
-                        koru_view::species(c.key).map_or_else(
-                            || art::creature(c, 1, ""),
-                            |s| koru_view::creature_svg(s, 1, ""),
-                        )
-                    }))
+                    .child(raw("", art::creature(SHOWN[creature], 1, "")))
                     .child(h1().class("grad").text(page.title))
                     .child(p().text(page.intro)),
             ),
@@ -1331,7 +1321,7 @@ pub fn not_found(ctx: &Ctx<'_>) -> Page {
     let content = main().child(
         div()
             .class("wrap nf")
-            .child(raw("", art::creature(&CREATURES[0], 0, "")))
+            .child(raw("", art::creature(SHOWN[0], 0, "")))
             .child(h1().class("grad").text(t.nf_title))
             .child(p().text(t.nf_text))
             .child(
@@ -1351,7 +1341,7 @@ fn offline(ctx: &Ctx<'_>) -> Page {
     let content = main().child(
         div()
             .class("wrap nf")
-            .child(raw("", art::creature(&CREATURES[0], 0, "")))
+            .child(raw("", art::creature(SHOWN[0], 0, "")))
             .child(h1().class("grad").text(t.off_title))
             .child(p().text(t.off_text))
             .child(
@@ -1443,7 +1433,7 @@ pub fn language_picker(site: &Site, origin: &str, target: &str) -> Page {
     let content = main().child(
         div()
             .class("wrap nf")
-            .child(raw("", art::creature(&CREATURES[0], 0, "")))
+            .child(raw("", art::creature(SHOWN[0], 0, "")))
             .child(h1().class("grad").text("KORU"))
             .child(p().text(Lang::ALL.map(|l| l.texts().choose_language).join(" · ")))
             .child(div().class("nf__langs").children(Lang::ALL.map(|l| {

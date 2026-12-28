@@ -3,9 +3,70 @@
 
 use std::fmt::Write;
 
-pub use koru_art::{CREATURES, Creature, app_icon, creature, creature_body, koru_path, logo_mark};
+use koru_core::SpeciesId;
 
-/// The Open Graph image (1200 × 630): a landscape, the logo and the creatures.
+pub use koru_art::{app_icon, koru_path, logo_mark};
+
+/// The creatures the site shows, the companion first: ten of the 151, of every element.
+pub const SHOWN: [SpeciesId; 10] = [
+    SpeciesId::KORUVAL,
+    SpeciesId::CENDRIL,
+    SpeciesId::NERION,
+    SpeciesId::LUMINELLE,
+    SpeciesId::NIVOR,
+    SpeciesId::AERION,
+    SpeciesId::MYCELIS,
+    SpeciesId::SELUNE,
+    SpeciesId::STALAGOR,
+    SpeciesId::ECHORYN,
+];
+
+/// The side of the creatures' portraits, in pixels.
+pub const PORTRAIT: u32 = 224;
+
+/// The portrait of a creature at a stage: a picture of its 3D model, the same as in the
+/// game, drawn by the server (`/creatures/koruval-0.webp`). What is around it says its name.
+pub fn creature(species: SpeciesId, stage: usize, class: &str) -> String {
+    picture(species, stage, class, r#"loading="lazy" decoding="async""#)
+}
+
+/// The same in the game and the islands, which draw it again at each tap: at once, so that
+/// it never blinks.
+pub fn creature_now(species: SpeciesId, stage: usize, class: &str) -> String {
+    picture(species, stage, class, r#"decoding="sync""#)
+}
+
+fn picture(species: SpeciesId, stage: usize, class: &str, loading: &str) -> String {
+    format!(
+        r#"<img class="cr {class}" src="{}" width="{PORTRAIT}" height="{PORTRAIT}" alt="" {loading}/>"#,
+        crate::routes::link(&format!(
+            "{}?v={:08x}",
+            portrait_path(species, stage),
+            koru_view::CREATURES_VERSION
+        ))
+    )
+}
+
+/// The address of a portrait, without the base path nor its version.
+pub fn portrait_path(species: SpeciesId, stage: usize) -> String {
+    format!("/creatures/{}-{}.webp", species.key(), stage.min(2))
+}
+
+/// Where the creatures stand on the Open Graph image: the corner and the side of each.
+pub fn og_crew() -> impl Iterator<Item = (SpeciesId, usize, i32, i32, u32)> {
+    // Behind first, so that the companion stands in front.
+    [
+        (SHOWN[4], 2, 470, 40, 250),
+        (SHOWN[1], 2, 850, 30, 330),
+        (SHOWN[2], 2, 440, 330, 280),
+        (SHOWN[5], 1, 930, 340, 260),
+        (SHOWN[0], 2, 620, 170, 440),
+    ]
+    .into_iter()
+}
+
+/// The Open Graph image (1200 × 630): a landscape and the logo; the creatures of
+/// [`og_crew`] are drawn over it.
 pub fn og_image() -> String {
     let mut s = String::from(
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2a3a"/><stop offset="0.6" stop-color="#174a45"/><stop offset="1" stop-color="#f3a86b"/></linearGradient><linearGradient id="fg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d6ffc9"/><stop offset="1" stop-color="#4fcf8a"/></linearGradient></defs><rect width="1200" height="630" fill="url(#sky)"/><circle cx="930" cy="190" r="120" fill="#ffd27a" opacity="0.9"/><path d="M0 470 C200 380 380 430 600 400 S1000 340 1200 420 V630 H0z" fill="#1d5c4b"/><path d="M0 540 C250 480 450 520 700 500 S1050 470 1200 520 V630 H0z" fill="#123f35"/>"##,
@@ -15,15 +76,6 @@ pub fn og_image() -> String {
         r##"<g transform="translate(120 120) scale(3.4)"><path d="{}" fill="none" stroke="url(#fg)" stroke-width="9" stroke-linecap="round"/><circle cx="47" cy="40" r="5.5" fill="#ffd27a"/></g>"##,
         koru_path(47.0, 40.0, 28.0, 2.1)
     );
-    for (i, c) in CREATURES.iter().enumerate() {
-        let x = 470 + (i as i32 % 3) * 230 - if i >= 3 { 115 } else { 0 };
-        let y = if i < 3 { 300 } else { 430 };
-        let _ = write!(
-            s,
-            r#"<g transform="translate({x} {y}) scale(1.4)">{}</g>"#,
-            creature_body(c, 0)
-        );
-    }
     s.push_str("</svg>");
     s
 }
@@ -188,11 +240,10 @@ mod tests {
 
     #[test]
     fn drawings_are_well_formed() {
-        for c in &CREATURES {
+        for c in SHOWN {
             for stage in 0..3 {
-                let svg = creature(c, stage, "");
-                assert!(svg.starts_with("<svg") && svg.ends_with("</svg>"));
-                assert!(!svg.contains("NaN"));
+                let img = creature(c, stage, "");
+                assert!(img.contains(&format!("/creatures/{}-{stage}.webp?v=", c.key())));
             }
         }
         assert!(koru_path(50.0, 50.0, 20.0, 2.0).starts_with('M'));

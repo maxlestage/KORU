@@ -21,9 +21,9 @@ pensé dès le premier jour pour les personnes hémiplégiques.
 |---|---|
 | 🦀 **Rust uniquement** | Pages, textes, styles, illustrations, icônes, manifeste et service worker sont écrits en Rust, avec [Paquets](https://github.com/maxlestage/Paquets). Aucun fichier HTML, CSS ou JavaScript écrit à la main. |
 | 📱 **Mobile d'abord** | Conçu pour un téléphone tenu d'une main : navigation en bas de l'écran, cibles tactiles de 48 px minimum, aucun défilement horizontal (vérifié de 320 à 1 440 px). **Texte agrandi à 200 %** (le réglage de taille du texte d'Android) : rien ne sort de l'écran ni n'est coupé sur les quinze pages, ni dans le sac, la grande carte ou un combat ; les cartes du bestiaire et les liens du pied de page passent sur une colonne, et la barre du bas, comme celle des applis iOS, garde sa taille pour que ses quatre noms restent entiers. |
-| ✨ **Très animé** | Paysage en couches avec parallaxe, lucioles, nuages, fougères qui se déroulent, créatures qui clignent des yeux, respirent et sautillent, révélations au défilement, compteurs, cartes qui s'inclinent, défilant, diagramme animé, frise qui se dessine… |
+| ✨ **Très animé** | Paysage en couches avec parallaxe, lucioles, nuages, fougères qui se déroulent, créatures qui respirent et bondissent, révélations au défilement, compteurs, cartes qui s'inclinent, défilant, diagramme animé, frise qui se dessine… |
 | 🧘 **Animations maîtrisées** | Le réglage « réduire les animations » est respecté, et un bouton met tout en pause (choix retenu par le navigateur). |
-| 🏝️ **Îlots WebAssembly** | Fernu, le compagnon interactif, et l'interrupteur d'animations sont des composants Rust rendus par le serveur puis hydratés dans le navigateur. |
+| 🏝️ **Îlots WebAssembly** | Koruval, le compagnon interactif, et l'interrupteur d'animations sont des composants Rust rendus par le serveur puis hydratés dans le navigateur. |
 | 📲 **PWA** | Installable sur l'écran d'accueil, utilisable hors ligne, un manifeste par langue. Icônes PNG dessinées en Rust (resvg). |
 | 🌍 **Trois langues** | Français, anglais, espagnol. Une traduction incomplète ne compile pas. |
 | 🎞️ **Fluide sur un téléphone** | Le monde ouvert ne dessine que ce qui est à l'écran ; au-delà de 24 m, les arbres et rochers passent à une copie allégée (cinq fois moins de triangles), sans contour, et les contours s'arrêtent à 38 m ; les créatures lointaines se fondent dans la brume. Au campement, une image passe de 1 044 à 393 appels de dessin et de 3,1 à 0,7 million de triangles. La netteté s'adapte si le téléphone peine, la terre se charge par petits morceaux. Le joystick fait marcher le personnage à chaque image, plus vite poussé plus loin, avec élan et arrêt en douceur (`koru_director_drive`, `koru_director_settle`). |
@@ -37,8 +37,8 @@ pensé dès le premier jour pour les personnes hémiplégiques.
 | [`src/i18n.rs`](src/i18n.rs) | tous les textes, en français, anglais et espagnol |
 | [`src/server/pages.rs`](src/server/pages.rs) | les pages : en-tête, barre du bas, menu, accueil, pages légales, pied de page |
 | [`src/style.rs`](src/style.rs) | la feuille de style, mobile d'abord, et toutes les animations |
-| [`src/art.rs`](src/art.rs) | le logo koru, les créatures, le paysage et les icônes (SVG générés en Rust) |
-| [`src/islands.rs`](src/islands.rs) | les îlots interactifs (Fernu, interrupteur d'animations) |
+| [`src/art.rs`](src/art.rs) | le logo koru, le paysage et les icônes (SVG générés en Rust), les portraits des créatures |
+| [`src/islands.rs`](src/islands.rs) | les îlots interactifs (Koruval, interrupteur d'animations) |
 | [`src/client/`](src/client) | le module WebAssembly : révélations, parallaxe, compteurs, menu |
 | [`src/server/`](src/server) | le serveur Paquets, les icônes PNG, l'export statique |
 | [`tests/`](tests) | chaque page dans chaque langue, les fichiers de la PWA, l'export sous `/KORU` |
@@ -188,13 +188,13 @@ données : le WebGL du site se contente d'afficher.
 
 | Partie | Fichier |
 |---|---|
-| Les dix créatures en 3D low-poly, trois stades chacune, avec leurs parties animées (yeux, queue en koru, ailes, flammes, oreilles-feuilles), et le personnage du joueur (jambes et bras qui balancent en marchant) | [`model.rs`](game/view/src/model.rs) |
-| Les 483 espèces construites, une par plan du corps (bête, poisson, serpent, crabe, méduse, golem, dragon…) avec ce qu'elles portent (oreilles, crête, ailes, dos, queue, motifs) | [`kin_model.rs`](game/view/src/kin_model.rs) |
+| Le modèle 3D d'une créature à chacune de ses trois formes, avec ses parties animées, et le personnage du joueur (jambes et bras qui balancent en marchant) | [`model.rs`](game/view/src/model.rs) |
+| Les corps des 151 espèces, un par plan du corps (bête, poisson, serpent, crabe, méduse, golem, dragon…) avec ce qu'elles portent (oreilles, crête, ailes, dos, queue, motifs) | [`kin_model.rs`](game/view/src/kin_model.rs) |
 | Les huit lieux : relief, fougères koru, arbres, rivière, lac, cristaux, lucioles, nuages, ciel, lumière, brouillard | [`world.rs`](game/view/src/world.rs) |
 | Les animations (respiration, clignement, battements d'ailes, flammes, saut, secousse, évolution) | [`anim.rs`](game/view/src/anim.rs) |
 | La mise en scène (qui est où, la caméra) et les effets de chaque événement (cœurs, étincelles, vibrations) | [`stage.rs`](game/view/src/stage.rs) |
 | **Le directeur du monde ouvert**, commun au navigateur et aux applis : déplacements de l'équipe et des créatures, caméra, lumière de la région, projectiles et éclats, faune, herbe autour du joueur, style de chaque pièce, et sens d'un toucher sur l'écran | [`director.rs`](game/view/src/director.rs) |
-| L'interface 2D : panneaux, boutons, jauges et portraits (les mêmes dessins que le site) | [`texture.rs`](game/view/src/texture.rs) |
+| L'interface 2D : panneaux, boutons, jauges et portraits (les mêmes que sur le site) | [`texture.rs`](game/view/src/texture.rs) |
 | Un moteur de rendu de prévisualisation, sans GPU, avec le même éclairage « toon » que le shader | [`render.rs`](game/view/src/render.rs) |
 
 Aperçus (rendus par `cargo run --release -p koru-view --example preview`, aussi
@@ -205,24 +205,24 @@ téléchargeables depuis chaque exécution de la CI) :
 | ![La prairie](game/view/previews/place-meadow.png) | ![Le lac aux lucioles](game/view/previews/place-lake.png) | ![Un combat à la rivière](game/view/previews/battle.png) |
 | ![Le campement](game/view/previews/place-camp.png) | ![La rivière](game/view/previews/place-river.png) | ![Une équipe de sept](game/view/previews/team-of-seven.png) |
 
-![Fernu](game/view/previews/creature-fernu.png)
-![Braiso](game/view/previews/creature-braiso.png)
-![Plumo](game/view/previews/creature-plumo.png)
+![Koruval, ses trois formes](game/view/previews/creature-koruval.png)
+![Cendril, ses trois formes](game/view/previews/creature-cendril.png)
+![Nérion, ses trois formes](game/view/previews/creature-nerion.png)
 
 ### Le monde
 
 | Zone | Lieux | Créatures |
 |---|---|---|
-| La Clairière des fougères | campement, prairie, rivière, clairière, grotte | Pebbo, Lumi, Ondo, Braiso, Plumo |
-| Les Hauts Vents (après une évolution) | falaises, lac aux lucioles (second campement), sommet | Plumo, Pebbo, Lumi, Ondo, Braiso |
+| La Clairière des fougères | campement, prairie, rivière, clairière, grotte | Brindor, Lithor, Luminelle, Nérion, Nautrel, Cendril, Plumal, Virdel, Mycélis, Stalagor |
+| Les Hauts Vents (après une évolution) | falaises, lac aux lucioles (second campement), sommet | Aérion, Corvane, Targol, Luminelle, Nérion, Sélune, Nautrel, Nivor, Héliane, Célune |
 
 Vingt-quatre quêtes : dix de « Premiers pas » au « Journal complet » (six espèces amies), puis
 celles des villages, « Un coup de main » (un service rendu), « Une tisane chaude » et « Premier duel », puis le
-carnet continue pour celles et ceux qui veulent tout découvrir : 12, 25, 50, 100, 200 et
-300 espèces, jusqu'à « Ami de toutes les créatures » (les 493), avec des graines d'éveil et
+carnet continue pour celles et ceux qui veulent tout découvrir : 12, 25, 50, 75, 100 et
+125 espèces, jusqu'à « Ami de toutes les créatures » (les 151), avec des graines d'éveil et
 de grandes tisanes de plus en plus nombreuses. Entre-temps, « Le bon voisin » (un service
-dans chacun des trois villages et villes, après 50 espèces) et « Le premier badge » (une arène gagnée, après 100 espèces), puis les arènes continuent :
-« Trois badges » (après 200 espèces) et « Le tour des arènes » (huit badges, après 300). Les quêtes
+dans chacun des trois villages et villes, après 50 espèces) et « Le premier badge » (une arène gagnée, après 75 espèces), puis les arènes continuent :
+« Trois badges » (après 100 espèces) et « Le tour des arènes » (huit badges, après 125). Les quêtes
 qui comptent montrent où l'on en est (« 8 / 12 », « 2 / 3 »). Une partie commencée avant ces
 quêtes reprend juste après sa dernière quête finie (`Quests::list`). Le simulateur
 d'équilibre (`examples/balance.rs`) va maintenant aussi au village rendre service et
@@ -252,20 +252,18 @@ dont le badge reste à gagner ; rien quand la personne ou les dresseurs sont dé
 portée, leurs boutons sont là. Une marque qui tomberait sous une lettre de la boussole
 (N, E, S, O) est dessinée juste à côté, à la même distance du centre
 (`clear_of_compass` dans koru-view : le site et iOS reçoivent ce même dessin).
-Quand une quête demande une espèce (« Le chant de la rivière » : Ondo, « Lumières de la
-nuit » : Lumi), un bouton « 📜 Chercher Ondo » mène là où elle vit, comme « Chercher » du
+Quand une quête demande une espèce (« Le chant de la rivière » : Nérion, « Lumières de la
+nuit » : Luminelle), un bouton « 📜 Chercher Nérion » mène là où elle vit, comme « Chercher » du
 carnet ; quand elle demande un lieu et que les lieux sont rangés sous « Voyager », le
 prochain lieu sur le chemin reste parmi les boutons (du lac, « Aller aux falaises », puis
 « Aller au sommet » ; `Game::quest_way`, de voisin en voisin). Le simulateur finit ainsi
 15 quêtes en moyenne au lieu de 9 en 900 appuis, et ne reste plus bloqué avant le sommet.
-Et l'espèce qu'une quête demande se montre souvent là où elle vit : parmi les quelque
-150 espèces de la prairie ou du lac, Lumi ne venait qu'une créature sur trente, et une
-partie sur vingt-cinq attendait encore Lumi au bout de 900 appuis ; tant que « Lumières
-de la nuit » la demande, c'est une sur quatre (`Game::populate`), et seulement dans ses
-lieux. Le simulateur n'attend plus Lumi que dans 2 parties sur 300, au lieu de 12.
-Le texte de la quête nomme le lieu où mène son bouton : « Lie-toi d'amitié avec Lumi, de
+Et l'espèce qu'une quête demande se montre souvent là où elle vit : tant que « Lumières
+de la nuit » demande Luminelle, c'est une créature sur quatre (`Game::populate`), et
+seulement dans ses lieux.
+Le texte de la quête nomme le lieu où mène son bouton : « Lie-toi d'amitié avec Luminelle, de
 la prairie au lac aux lucioles » (avant, il ne disait que le lac, alors que « 📜 Chercher
-Lumi » s'arrêtait dans la prairie, plus proche) ; un test le vérifie pour chaque quête
+Luminelle » s'arrêtait dans la prairie, plus proche) ; un test le vérifie pour chaque quête
 d'espèce, dans les trois langues.
 
 ### Le monde ouvert
@@ -338,19 +336,19 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   l'équipe qui ne sont pas fatiguées attaquent, chacune à son tour (la première avec
   l'attaque choisie, les autres avec leur meilleure), rangées en arc autour de la
   créature sauvage, hors du champ de la caméra. **La créature sauvage en vise une** :
-  « Foneo sauvage vise Braiso : Petit coup (−4) », et c'est celle-là qui est secouée.
+  « Brindor sauvage vise Cendril : Petit coup (−4) », et c'est celle-là qui est secouée.
   Les autres donnent **un coup de pouce** à celle de devant pour faire baisser
-  l'énergie de l'adversaire : « Braiso donne un coup de pouce : Flammèche (−3) ».
+  l'énergie de l'adversaire : « Cendril donne un coup de pouce : Flammèche (−3) ».
   Toutes gagnent de l'expérience ; « Un seul à la fois » ne fait jouer que celle de
   devant, « Envoyer » change celle qui est devant.
 - **Percuter un monstre, c'est le combattre** : marcher ou rouler dans une créature
   sauvage (à moins de 1,8 m sur le trajet, ou en la touchant à l'écran) lance le combat
-  (« 💥 Tu percutes Foneo ! Il veut se battre. ») ; à cheval ou en quad, on descend
+  (« 💥 Tu percutes Brindor ! Il veut se battre. ») ; à cheval ou en quad, on descend
   d'abord. Celle qu'on vient de quitter ne se relance pas aussitôt.
 - **Une entrée en combat** : un « ! » jaillit au-dessus de la créature, la caméra
   tourne et plonge d'en haut jusque derrière l'équipe, des étoiles s'entrechoquent
   entre les deux camps ; sur le site, des bandes dorées balaient l'écran avec un grand
-  « ! », puis un bandeau « Fernu ⚔ Foneo » où les deux noms arrivent chacun de son côté.
+  « ! », puis un bandeau « Koruval ⚔ Brindor » où les deux noms arrivent chacun de son côté.
   Rien de tout cela en mode calme.
 - **L'adversaire toujours en vue** : pendant un combat, la caméra vise la créature
   sauvage, et rien ne passe devant elle : les autres créatures, gens, objets et montures
@@ -385,7 +383,8 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   sont sauvegardées (`Game::coins`, `Command::Buy`, `Command::Sell`).
 - **Trois modes de jeu** : le réglage « Mode de jeu » propose Doux (les créatures
   sauvages frappent doucement), Normal et Difficile : les créatures sauvages et celles de
-  Kaï ont 3 niveaux de plus et frappent plus fort, mais chaque gain de pièces est
+  Kaï ont plus de niveaux (aucun de plus au début, un peu plus à chaque palier, jusqu'à 3
+  à partir du niveau 8 : `hard_levels`) et frappent plus fort, mais chaque gain de pièces est
   multiplié par 1,5 (`settings::Mode`, `Settings::hard`). Le mode est sauvegardé ; le site
   et iOS l'affichent. Sauf le premier combat contre Kaï, fait pour être gagné, qui
   garde ses niveaux dans tous les modes : en Difficile, sa créature de niveau 7 ne pouvait
@@ -467,8 +466,8 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   « 60 mètres », « 1,2 km » « 1,2 kilomètres » (metres, metros…), un « m » seul pouvant
   être lu comme une lettre ; partout où la voix lit (ce qui se passe, « Écouter » de la
   quête, du sac, du carnet, « Réécouter ») : « mûre après 200 mètres de marche »
-  (`text::speakable_in`). Le niveau abrégé aussi : « Foneo (niv. 3) s'approche » se dit
-  « Foneo (niveau 3) s'approche » (level, nivel). Et les progressions : « (1 / 3) » ou
+  (`text::speakable_in`). Le niveau abrégé aussi : « Brindor (niv. 3) s'approche » se dit
+  « Brindor (niveau 3) s'approche » (level, nivel). Et les progressions : « (1 / 3) » ou
   « (2/3) » se disent « 1 sur 3 » (of, de), jamais « deux tiers » ni « barre oblique »,
   « Chapitre 1 sur 11 » pour l'histoire. Les choses comptées s'accordent : « 🎁 Donner
   2 × baie douce à Camille » se dit « Donner 2 baies douces à Camille » (sweet berries,
@@ -507,7 +506,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   insécable : la ponctuation ne se retrouve jamais seule en début de ligne. Un test relit
   les textes du jeu et du site pour que cela tienne.
 - **« Ton aventure », d'un coup d'œil** : en bas du sac, sept lignes disent où l'on en est
-  (« 📖 Histoire : Chapitre 4 / 11 », « 🤝 Espèces amies : 120 / 493 », lieux de la vallée,
+  (« 📖 Histoire : Chapitre 4 / 11 », « 🤝 Espèces amies : 120 / 151 », lieux de la vallée,
   quêtes, services rendus, duels gagnés, badges d'arène) : utile pour reprendre une partie
   après une pause. Le texte vient du cœur (`text::adventure`), le site et iOS
   (`KoruState.adventure`) l'affichent.
@@ -611,7 +610,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Moins de batterie, moins de chaleur** : le monde 3D ne se redessine qu'à 30 images
   par seconde quand quelque chose bouge (marche, combat, caméra, un doigt sur l'écran),
   15 juste après, 10 quand tout est immobile depuis quelques secondes, et plus du tout
-  quand il est hors de l'écran ; la netteté baisse si un appareil peine. Les 493 dessins
+  quand il est hors de l'écran ; la netteté baisse si un appareil peine. Les dessins
   du bestiaire ne s'animent plus (3 600 animations tournaient en continu sous le jeu),
   ne sont dessinés que quand on les voit, et les décorations de la page s'arrêtent
   pendant qu'on joue. La partie n'est plus enregistrée à chaque pas : toutes les
@@ -624,7 +623,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Une évolution qu'on voit** : la créature s'élève, tourne et brille, son ancienne et sa
   nouvelle forme alternent de plus en plus vite dans un anneau de lumière, puis la
   nouvelle jaillit dans une gerbe d'étoiles ; la caméra s'approche et tourne autour,
-  du côté opposé au personnage. Sur le site, un éclair blanc et « Fernu ✨ Fernel ». En
+  du côté opposé au personnage. Sur le site, un éclair blanc et « Koruval ✨ Koruval Alpha ». En
   mode calme : seulement le changement et quelques étincelles.
 - **Des gens partout** : en plus des villages, des voyageurs parcourent tout le monde,
   environ un tous les 45 m (jamais dans l'eau ni collés au campement) ; on peut leur
@@ -650,7 +649,7 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
   permet de la garder (« Garder la partie dans un fichier », `koru-partie-2026-12-09.json`)
   pour la reprendre sur un autre téléphone ou ordinateur, ou après avoir vidé le
   navigateur ; rien n'est envoyé sur Internet. « Reprendre une partie depuis un fichier »
-  la lit et la décrit d'abord en une ligne (« Chapitre 3 / 11 · Fernu niv. 17 · 2 badges ·
+  la lit et la décrit d'abord en une ligne (« Chapitre 3 / 11 · Koruval niv. 17 · 2 badges ·
   1 espèce amie », `text::save_summary`) ; « Non, garder la partie en cours » vient en
   premier, puis « Jouer cette partie (elle remplace celle en cours) ». Un fichier qui
   n'est pas une partie, ou qui vient d'une version plus récente, est refusé sans rien
@@ -658,13 +657,13 @@ positions sont en décimètres entiers : les mêmes gestes donnent toujours la m
 - **Une nouvelle partie demande d'abord** : « Nouvelle partie » ne s'efface plus par un
   second appui au même endroit (un tremblement, un spasme suffisaient à perdre toute la
   partie). Le bouton laisse place à ce qui serait effacé (« La partie en cours sera
-  effacée : Chapitre 5 / 11 · Fernu niv. 4 · 1 badge · 1 espèce amie », avec le conseil
+  effacée : Chapitre 5 / 11 · Koruval niv. 4 · 1 badge · 1 espèce amie », avec le conseil
   de la garder d'abord dans un fichier), puis à « Non, garder la partie en cours », en
   premier, et « Oui, effacer et recommencer ». Le monde en 3D montre aussitôt la
   nouvelle partie.
 - **Ces messages s'écoutent** : avec « Lire à voix haute », la voix dit la partie trouvée
   dans un fichier, un fichier refusé, et ce que « Nouvelle partie » effacerait
-  (« Chapitre 5 sur 11, Fernu niveau 4, 1 badge… » : « niv. » se dit « niveau » même
+  (« Chapitre 5 sur 11, Koruval niveau 4, 1 badge… » : « niv. » se dit « niveau » même
   quand il ne se coupe pas de son nombre), et « Réécouter » les redit. La carte « Un
   appui raté se répare » de l'accueil le dit aussi.
 
@@ -964,17 +963,17 @@ Swift (`KoruBeast.seek`).
   remplacement (la créature sauvage joue son tour), déplacer les autres est libre.
 - **Le refuge** accueille les autres ; hors combat, une créature y va ou en revient d'un
   geste.
-- **Le bestiaire** liste les 493 espèces : inconnue (silhouette, avec son numéro :
+- **Le bestiaire** liste les 151 espèces : inconnue (silhouette, avec son numéro :
   « Créature inconnue n° 12 », pour que les boutons « Chercher » et « Écouter » de chacune
   aient un nom différent au lecteur d'écran, et la voix dit « numéro 12 » ;
   `SpeciesId::number`, `text::unknown_numbered`), vue ou amie, avec sa
   description, son ou ses éléments, sa rareté (★ peu commune, ★★ rare, ★★★ légendaire)
   et combien voyagent avec le joueur. **Quatre étagères** au-dessus de la liste, « Toutes »,
   « Amies », « Vues » et « À trouver », chacune avec son nombre, pour ne pas faire défiler
-  493 espèces d'une main (`Shelf`, `Shelf::keeps` dans le cœur ; la ffi donne `shelf` à chaque
+  151 espèces d'une main (`Shelf`, `Shelf::keeps` dans le cœur ; la ffi donne `shelf` à chaque
   espèce et la liste `shelves` ; site et iOS). Sur le site, une étagère montre
-  **24 cartes à la fois**, puis « Voir la suite (469) » en ajoute 24 (`BEAST_PAGE`) ; changer
-  d'étagère repart des 24 premières. Avant, « Toutes » posait les 493 cartes sous le jeu :
+  **24 cartes à la fois**, puis « Voir la suite (127) » en ajoute 24 (`BEAST_PAGE`) ; changer
+  d'étagère repart des 24 premières. Avant, « Toutes » posait toutes les cartes sous le jeu :
   60 000 pixels à faire défiler avant les réglages et 25 000 éléments pour le téléphone ; la
   page en fait maintenant 10 500 et 2 600. Et au-dessus du jeu, à côté de « 🔊 Écouter »,
   un bouton **« Réglages »** mène d'un appui aux réglages d'accessibilité (sous l'équipe et
@@ -994,15 +993,15 @@ Swift (`KoruBeast.seek`).
   a son bouton **« 🔊 Écouter »** : la voix lit son nom, son élément, sa description et où la
   trouver (une silhouette garde son nom secret), pour qui a du mal à lire
   (`text::beast_spoken`, `spoken` dans la ffi). Les créatures de l'équipe et du refuge ont le
-  même bouton : la voix dit ce que montrent les jauges (« Fernu, niveau 4, femelle. Végétal.
+  même bouton : la voix dit ce que montrent les jauges (« Koruval, niveau 4, femelle. Végétal.
   Énergie 36 sur 36. Lien 0 sur 100. Expérience 0 sur 30. », `text::creature_spoken`). Le
   sac aussi : chaque objet dit son nom, combien il y en a et à quoi il sert (« Baie douce, 3.
   À offrir à une créature sauvage… », `text::item_spoken`) ; le sac reste ouvert.
   Et en haut de l'écran, « 🔊 Écouter » redit ce qu'il y a à faire maintenant : le chapitre,
   la quête et les services demandés (« Le réveil du Grand Koru, Chapitre 1 / 11. Parle à Mamie
   Aroha, au campement… », `text::goals_spoken`, `goals_spoken` dans la ffi). En combat, il
-  dit d'abord ce que montrent les barres : « Combat. Braiso, niveau 3. Énergie 10 sur 28.
-  Confiance 20 sur 100. Fernu, niveau 4. Énergie 30 sur 36. » (contre Kaï ou en duel, combien
+  dit d'abord ce que montrent les barres : « Combat. Cendril, niveau 3. Énergie 10 sur 28.
+  Confiance 20 sur 100. Koruval, niveau 4. Énergie 30 sur 36. » (contre Kaï ou en duel, combien
   de créatures il reste en face plutôt que la confiance). La page
   Accessibilité le dit dans la carte « Tout s'écoute ».
 - **Huit éléments** : végétal, pierre, lumière, eau, feu, air, **fée** et **glace**,
@@ -1011,22 +1010,33 @@ Swift (`KoruBeast.seek`).
 - **La rareté** : la plupart sont communes, certaines peu communes ou rares (et plus
   fortes) ; les **légendaires** ne se rencontrent qu'en plongeant ou très loin du
   campement.
-- **493 espèces en tout.** Dix sont dessinées à la main : Fernu, Pebbo, Lumi, Ondo,
-  Braiso, Plumo, Glimmi (papillon de nuit lanterne), Ruisso (loutre), Mousso (hérisson
-  moussu) et Ventou (boule de duvet de pissenlit). Les **483 autres** sont construites
-  par [`kin.rs`](game/core/src/kin.rs) à partir de leur numéro, toujours de la même
-  façon : élément (autant d'espèces pour chacun), silhouette (ronde, ovale, rocher,
-  flottante, duvet, trapue, oiseau, allongée), **plan du corps** (seize, pour qu'elles ne
-  se ressemblent pas : boule, bête à quatre pattes, bipède, oiseau, poisson, serpent
-  enroulé, insecte à six pattes, crabe à pinces, méduse, golem de pierre, bulbe sur
-  racines, grenouille, esprit flottant, petit dragon ailé, tortue, papillon ; choisi selon
-  la silhouette et l'élément), proportions (tête, pattes, longueur, museau), oreilles,
-  crête, ailes, dos (piquants, carapace, mousse), queue, motifs et couleurs ; trois noms d'évolution, une description
-  en français, anglais et espagnol, des statistiques, des attaques de son élément, ses
-  deux lieux de vie et ses sexes. Le même « look » donne leur modèle 3D (`model.rs`) et
-  leur portrait 2D (`koru-art`). Dans chaque lieu, les espèces dessinées à la main
-  restent plus fréquentes. **Cinq créatures
-  sauvages** se promènent dans chaque région ouverte (le campement reste calme).
+- **151 espèces, ni une de plus ni une de moins**, de KOR-001 Brindor à KOR-151 Originéa,
+  en huit familles (terrestres 28, végétales 16, aquatiques 22, aériennes 18, minérales
+  15, élémentaires 18, mystérieuses 14, anciennes 20). Une évolution est une forme de
+  l'espèce, jamais une espèce de plus : elle garde son nom et gagne un rang (Koruval,
+  Koruval Alpha, Koruval Titan). **Koruval** (KOR-150) est le compagnon du début, et il
+  est unique : on ne le croise jamais à l'état sauvage.
+- **Le registre est un fichier de données**,
+  [`especes.csv`](game/core/content/especes.csv) : une ligne par espèce, avec son numéro,
+  son nom, sa famille, ses éléments, sa rareté, son rôle (robuste, rapide, forte,
+  équilibrée, soutien), ses trois corps, ce qu'elle porte, ses proportions, ses couleurs,
+  ses lieux de vie et sa description en trois langues. [`content.rs`](game/core/src/content.rs)
+  le lit et le contrôle : numéro manquant ou en double, nom en double, mot inconnu,
+  couleur fausse, texte vide, nombre d'espèces d'une famille… sont refusés par les tests,
+  avec la ligne et la colonne. [`kin.rs`](game/core/src/kin.rs) en tire les
+  statistiques (selon le rôle et la rareté), les attaques et les formes ; le même
+  « look » donne le modèle 3D (`kin_model.rs`), d'où vient aussi le portrait.
+- **Seize plans du corps**, pour qu'elles ne se ressemblent pas : boule, bête à quatre
+  pattes, bipède, oiseau, poisson, serpent enroulé, insecte à six pattes, crabe à pinces,
+  méduse, golem de pierre, bulbe sur racines, grenouille, esprit flottant, petit dragon
+  ailé, tortue, papillon.
+- **Les parties commencées avant continuent** : le jeu avait 493 espèces ; chacune
+  devient l'une des 151, toujours la même et toujours du même élément (`FORMER` dans
+  `content.rs`), avec son niveau et son lien. La sauvegarde est passée à la
+  version 2 ; un test reprend une vraie partie de la version 1.
+- **Cinq créatures sauvages** se promènent dans chaque région ouverte (le campement reste
+  calme). Celles qui sont propres au lieu sont les plus fréquentes, puis les communes, les
+  peu communes et les rares.
 - **Mâle ♂, femelle ♀ ou les deux ⚥** : chaque créature a le sien, tiré selon son
   espèce (les créatures de pierre sont plus souvent les deux). Il s'affiche partout
   (combat, équipe, refuge) ; les anciennes sauvegardes en reçoivent un au chargement.
@@ -1035,72 +1045,58 @@ Swift (`KoruBeast.seek`).
 **De vraies évolutions**, dans l'esprit des grands jeux de créatures (sans en copier
 aucune) : chaque évolution est une **transformation**, pas une créature qui grossit.
 Toutes les lignées **changent de corps** en évoluant, chacune à sa façon
-([`kin.rs`](game/core/src/kin.rs), `evolve` et `hand_stage`), Fernu le starter compris :
-la pousse devient un renard de feuilles à crinière, puis un grand gardien de la forêt
-debout, une grande fleur rose dans le dos et trois queues enroulées. Un caillou devient un crabe
-cuirassé puis un colosse à cornes (Pebbo), une goutte un poisson puis un dragon à
-nageoires (Ondo), une flamme une bête à crinière de feu puis un dragon cornu en armure
-(Braiso), un hérisson une tortue fleurie puis une bête en armure (Mousso), un duvet un
-papillon puis un oiseau auréolé (Ventou)… Pour les 483 espèces construites, **chaque
-évolution donne un nouveau plan du corps** : trois corps différents par lignée, parmi
-près de 300 chemins (un caillou peut devenir une tortue puis un dragon, une méduse un
-serpent puis un bipède…).
+([`kin.rs`](game/core/src/kin.rs), `evolve`), Koruval le compagnon compris : la petite bête
+à queue de fougère se dresse en saurien à crinière de feuilles, puis devient un dragon
+cornu aux ailes vertes et or. Les trois corps de chaque lignée sont choisis un à un dans
+le registre, et sont toujours différents.
 
 **Les marques d'évolution** (`kin::mark`) rendent les formes évoluées spectaculaires :
-une **crinière** de son élément autour de la tête (feuilles, flammes, cristaux,
-nageoires, plumes, rayons, pétales), de **grandes cornes** recourbées, un **halo** de
-lumière qui tourne au-dessus de la tête, un **emblème** sur le dos (une fleur pour le
-végétal, des flammes, des cristaux, un éventail de plumes…), **trois queues** en
-éventail, une **armure** (épaulières à pointe et plastron). Elles suivent **le style de
+une **crinière de lames** de son élément autour de la tête (feuilles, flammes, cristaux,
+nageoires, plumes, rayons), de **grandes cornes** recourbées, une **couronne d'éclats**
+qui tourne autour de la tête, un **emblème** sur le dos (une fleur couleur de sang pour le
+végétal, des flammes, des cristaux, un éventail de plumes tranchantes…), **trois queues**
+en éventail, une **armure** (épaulières à pointe et plastron). Elles suivent **le style de
 l'élément**, pour que la forme ait un thème et non un tas d'accessoires : la marque
-signature au premier stade (crinière pour le feu et le végétal, armure pour la pierre,
-halo pour la lumière et les fées, emblème pour l'eau, l'air et la glace), puis une
-seconde qui va avec au dernier (des cornes sur la crinière de feu, des cristaux sur
-l'armure…). Les cornes et le halo remplacent ce que la créature portait sur la tête.
+signature au premier stade, puis une seconde qui va avec au dernier. Les cornes et la
+couronne remplacent ce que la créature portait sur la tête.
 
-**Elles grandissent vraiment** : à chaque stade la tête rapetisse, les pattes, le corps
-et le museau s'allongent (du bébé rond à la forme adulte), les yeux sont un peu plus
-petits et, au dernier stade, des **sourcils** leur donnent un regard décidé. Les cornes
-sont épaisses, annelées, recourbées vers l'arrière ; les dragons ont de vraies **ailes
-de chauve-souris** à membrane découpée. Une ou deux parties nouvelles apparaissent
-(ailes, crête, dos, queue, oreilles, motifs), la couleur d'accent change puis le corps
-fonce, teinté par elle, et la créature grandit nettement (×1,2 puis ×1,4).
+**Des monstres, dès la première forme** : il n'y a plus de forme mignonne. Une créature qui
+vient d'éclore a déjà les yeux obliques à pupille fendue qui brillent (rouges pour l'air,
+verts pour le végétal, bleus pour l'eau…), la gueule béante aux dents longues et inégales,
+les griffes et les épines ; seule sa tête encore trop grosse dit qu'elle est jeune. Les
+seize corps sont faits pour faire peur (`kin_model.rs`) : la bête et le dragon ont un
+poitrail profond et une mâchoire pendante, l'oiseau hurle, bec ouvert sur des crocs, le
+poisson est un chasseur des abysses avec sa lanterne, le serpent déploie son capuchon, le
+spectre a de longs bras décharnés, la plante n'est qu'une gueule aux lianes griffues, les
+ailes sont déchirées. La peau est sombre et marbrée (`kin::vivid`, `finish`).
 
-**Des monstres, pas des peluches** : seul le premier stade reste rond et mignon. Dès la
-première évolution, la créature a un visage de monstre : des yeux obliques qui brillent,
-à pupille fendue, sous de lourdes arcades, et une gueule pleine de dents (des crocs aux
-coins pour la dernière forme) ; plus de joues roses, plus de mèche, des oreilles pointues.
-Les corps les plus ronds sont refaits (`kin_model.rs`) :
+**Ce qui les rend terribles** (`kin::dread`, `dread.rs`) : une évolution ajoute une horreur
+dans l'esprit de l'élément, la dernière une seconde, parmi celles que le corps peut porter :
+**des yeux de trop**, **une seconde gueule** ouverte sur le ventre, **les os à nu** (crâne et
+côtes), **des tentacules barbelés**, **deux faux** au-dessus des épaules, **des fissures qui
+brûlent de l'intérieur**. Une forme qui vient d'éclore n'en a aucune. Un test vérifie que
+chaque lignée en gagne une à chaque stade.
 
-- la **bête** (`great_beast`) : poitrail profond, taille fine, pattes qui plient,
-  griffes, épines le long de l'échine, long museau ouvert sur des rangées de dents ;
-- le **bipède** devient un grand lézard debout (`kaiju`) : cuisses épaisses, bras
-  griffus, plaques sur le ventre et dans le dos, lourde queue jusqu'au sol ;
-- l'**oiseau** devient un rapace (`raptor`) : serres, bec crochu, crête couchée, grandes
-  ailes ouvertes, longue queue en éventail.
+**La dernière forme en impose** : elle est presque moitié plus grande (×1,22 puis ×1,42),
+porte un joyau au front et une **aura** : un cercle de lumière au sol qui tourne lentement
+et des éclats de son élément qui flottent autour d'elle. Les ailes sont une membrane de
+chauve-souris pour le feu, la pierre, l'eau et la glace, des plumes comme des lames pour les
+autres. Le mode calme arrête ces mouvements comme les autres. Presque toutes les lignées
+évoluent d'une manière unique (un test le vérifie). La description le raconte : « Sous sa
+dernière forme, il porte une crinière de lames et de grandes cornes. On y voit des yeux de
+trop et des tentacules barbelés. Une aura de feuilles l'entoure. »
 
-Les couleurs pastel des jeunes deviennent franches et sombres (`kin::vivid`), le ventre
-clair fonce. Les portraits 2D ont le même visage (`monster_face`).
+**Un seul dessin par monstre** : les portraits de l'équipe, du bestiaire et du site sont
+des images du modèle 3D lui-même (`render::creature`, fond transparent). Les applis les
+dessinent sur l'appareil (`portrait:koruval:2`) ; le site les sert à
+`/creatures/koruval-2.webp` (453 images, 15 Ko environ chacune), avec une empreinte dans
+l'adresse (`CREATURES_VERSION`) pour qu'un navigateur ne garde jamais un ancien portrait.
+Hors ligne, le site montre ceux qu'il a déjà affichés.
 
-**La dernière forme en impose** : plus de joues roses mais une bouche ferme et deux
-crocs, des yeux qui brillent sous de lourdes paupières obliques, un joyau au front, et
-une **aura** : un cercle de lumière au sol qui tourne lentement et des éclats de son
-élément (flammes, feuilles, cristaux, plumes…) qui flottent autour d'elle. Dès la
-première évolution, les ailes deviennent de **grandes ailes** de son élément : membrane
-de chauve-souris pour le feu, la pierre, l'eau et la glace, longues plumes en éventail
-pour les autres. Les portraits 2D ont la même aura, et la description la dit (« Une
-aura de feuilles l'entoure. »). Le mode calme arrête ces mouvements comme les autres. Presque
-toutes les lignées évoluent d'une manière unique (un test le vérifie). Le modèle 3D, le
-portrait 2D (crinière, cornes, halo et emblème), la description (« En évoluant, il
-devient une bête, puis un être debout. Sous sa dernière forme, il porte une fleur sur
-le dos et trois queues. ») et les pages du site suivent la même forme.
+![Les espèces 1 à 76, trois formes chacune](game/view/previews/evolutions-1.png)
+![Les espèces 77 à 151, trois formes chacune](game/view/previews/evolutions-2.png)
 
-![Les lignées dessinées puis des lignées construites, trois stades chacune](game/view/previews/evolutions.png)
-
-**Le soin des créatures** : de grands yeux dessinés (iris de la couleur de la créature,
-pupille, deux reflets), un reflet brillant et doux sur le corps, une petite mèche et des
-coussinets pour les espèces construites ; en 2D, les mêmes yeux, un contour doux et un
-modelé. En combat, la caméra se rapproche pour bien les voir.
+En combat, la caméra se rapproche pour bien les voir.
 
 - **La barre d'expérience** se voit en combat sous la créature de tête, et dans l'équipe.
 - **La Graine d'éveil** : on la trouve par terre (prairie, rivière, clairière, lac,

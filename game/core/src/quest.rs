@@ -29,13 +29,13 @@ pub enum QuestId {
     ArenaTrio,
     ArenaTour,
     /// The journal goes on, for players who want to befriend every species: 12, 25,
-    /// 50, 100, 200, 300 and all 493, each with a bigger gift.
+    /// 50, 75, 100, 125 and all 151, each with a bigger gift.
     Journal12,
     Journal25,
     Journal50,
+    Journal75,
     Journal100,
-    Journal200,
-    Journal300,
+    Journal125,
     EveryFriend,
 }
 
@@ -81,7 +81,7 @@ pub const QUESTS: [QuestDef; 24] = [
     },
     QuestDef {
         id: QuestId::RiverSong,
-        goal: Goal::Befriend(Some(SpeciesId::Ondo)),
+        goal: Goal::Befriend(Some(SpeciesId::NERION)),
         reward: &[(ItemId::SourBerry, 3)],
     },
     QuestDef {
@@ -106,7 +106,7 @@ pub const QUESTS: [QuestDef; 24] = [
     },
     QuestDef {
         id: QuestId::NightLights,
-        goal: Goal::Befriend(Some(SpeciesId::Lumi)),
+        goal: Goal::Befriend(Some(SpeciesId::LUMINELLE)),
         reward: &[(ItemId::SweetBerry, 3), (ItemId::Tea, 2)],
     },
     QuestDef {
@@ -155,8 +155,8 @@ pub const QUESTS: [QuestDef; 24] = [
         reward: &[(ItemId::AwakeningSeed, 1), (ItemId::GreatTea, 3)],
     },
     QuestDef {
-        id: QuestId::Journal100,
-        goal: Goal::Journal(100),
+        id: QuestId::Journal75,
+        goal: Goal::Journal(75),
         reward: &[(ItemId::AwakeningSeed, 4), (ItemId::GreatTea, 4)],
     },
     QuestDef {
@@ -165,8 +165,8 @@ pub const QUESTS: [QuestDef; 24] = [
         reward: &[(ItemId::AwakeningSeed, 1), (ItemId::GreatTea, 2)],
     },
     QuestDef {
-        id: QuestId::Journal200,
-        goal: Goal::Journal(200),
+        id: QuestId::Journal100,
+        goal: Goal::Journal(100),
         reward: &[(ItemId::AwakeningSeed, 5), (ItemId::GreatTea, 5)],
     },
     QuestDef {
@@ -175,8 +175,8 @@ pub const QUESTS: [QuestDef; 24] = [
         reward: &[(ItemId::AwakeningSeed, 3), (ItemId::GreatTea, 3)],
     },
     QuestDef {
-        id: QuestId::Journal300,
-        goal: Goal::Journal(300),
+        id: QuestId::Journal125,
+        goal: Goal::Journal(125),
         reward: &[(ItemId::AwakeningSeed, 6), (ItemId::GreatTea, 6)],
     },
     QuestDef {
@@ -214,9 +214,9 @@ const FIRST_LIST: [QuestId; 15] = [
     QuestId::Journal12,
     QuestId::Journal25,
     QuestId::Journal50,
+    QuestId::Journal75,
     QuestId::Journal100,
-    QuestId::Journal200,
-    QuestId::Journal300,
+    QuestId::Journal125,
     QuestId::EveryFriend,
 ];
 
@@ -237,10 +237,10 @@ const VILLAGE_LIST: [QuestId; 19] = [
     QuestId::Journal25,
     QuestId::Journal50,
     QuestId::GoodNeighbour,
-    QuestId::Journal100,
+    QuestId::Journal75,
     QuestId::FirstBadge,
-    QuestId::Journal200,
-    QuestId::Journal300,
+    QuestId::Journal100,
+    QuestId::Journal125,
     QuestId::EveryFriend,
 ];
 
@@ -261,11 +261,11 @@ const ARENA_LIST: [QuestId; 21] = [
     QuestId::Journal25,
     QuestId::Journal50,
     QuestId::GoodNeighbour,
-    QuestId::Journal100,
+    QuestId::Journal75,
     QuestId::FirstBadge,
-    QuestId::Journal200,
+    QuestId::Journal100,
     QuestId::ArenaTrio,
-    QuestId::Journal300,
+    QuestId::Journal125,
     QuestId::ArenaTour,
     QuestId::EveryFriend,
 ];

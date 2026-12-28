@@ -611,9 +611,9 @@ fn villager(seed: u8, lang: Lang) -> &'static str {
             "Dicen que la abuela Aroha conoce cada helecho del valle.",
         ],
         [
-            "Ma grand-mère avait une Ondo. Elle chantait sous la pluie.",
-            "My grandmother had an Ondo. It sang in the rain.",
-            "Mi abuela tenía una Ondo. Cantaba bajo la lluvia.",
+            "Ma grand-mère avait une Orphéa. Elle chantait sous la pluie.",
+            "My grandmother had an Orphéa. It sang in the rain.",
+            "Mi abuela tenía una Orphéa. Cantaba bajo la lluvia.",
         ],
         [
             "Si tu es fatigué, il n'y a pas de honte à rentrer au campement.",

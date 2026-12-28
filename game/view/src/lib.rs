@@ -27,74 +27,40 @@ pub mod world;
 
 use koru_core::{PlaceId, SpeciesId};
 
-/// A species by its key (`fernu`…).
+/// A species by its key (`koruval`…).
 pub fn species(key: &str) -> Option<SpeciesId> {
     SpeciesId::ALL.into_iter().find(|s| s.key() == key)
 }
 
-/// The 2D drawing of any of the 150 species at a stage: the hand-drawn ones, or the
-/// shape of a built one; `class` is added to the `<svg>`.
-pub fn creature_svg(species: SpeciesId, stage: u8, class: &str) -> String {
-    match species {
-        _ if let Some(look) = koru_core::kin::look(species, stage) => {
-            koru_art::shape(&shape_of(species, look), usize::from(stage), class)
+/// A fingerprint of what draws the creatures (their register, their looks, their models):
+/// the website adds it to the addresses of their portraits, so that a browser never keeps
+/// an old one.
+pub const CREATURES_VERSION: u32 = {
+    let sources: [&[u8]; 6] = [
+        include_bytes!("../../core/content/especes.csv"),
+        include_bytes!("../../core/src/kin.rs"),
+        include_bytes!("model.rs"),
+        include_bytes!("kin_model.rs"),
+        include_bytes!("dread.rs"),
+        include_bytes!("render.rs"),
+    ];
+    let mut h: u32 = 0x811c_9dc5;
+    let mut s = 0;
+    while s < sources.len() {
+        let mut i = 0;
+        while i < sources[s].len() {
+            h = (h ^ sources[s][i] as u32).wrapping_mul(0x0100_0193);
+            i += 1;
         }
-        _ => {
-            let c = koru_art::CREATURES
-                .iter()
-                .find(|c| c.key == species.key())
-                .unwrap_or(&koru_art::CREATURES[0]);
-            koru_art::creature(c, usize::from(stage), class)
-        }
+        s += 1;
     }
-}
-
-/// The same drawing without its `<svg>`, in a 120 × 120 box.
-pub fn creature_svg_body(species: SpeciesId, stage: u8) -> String {
-    match species {
-        _ if let Some(look) = koru_core::kin::look(species, stage) => {
-            koru_art::shape_body(&shape_of(species, look), usize::from(stage))
-        }
-        _ => {
-            let c = koru_art::CREATURES
-                .iter()
-                .find(|c| c.key == species.key())
-                .unwrap_or(&koru_art::CREATURES[0]);
-            koru_art::creature_body(c, usize::from(stage))
-        }
-    }
-}
+    h
+};
 
 /// The colours of a species: body, belly, accent.
 pub fn creature_colors(species: SpeciesId) -> (&'static str, &'static str, &'static str) {
-    match species {
-        SpeciesId::Kin(i) => {
-            let c = koru_core::kin::kin(i).look.colors;
-            (c[0], c[1], c[2])
-        }
-        _ => koru_art::CREATURES
-            .iter()
-            .find(|c| c.key == species.key())
-            .map_or(koru_art::CREATURES[0].colors, |c| c.colors),
-    }
-}
-
-fn shape_of(species: SpeciesId, l: koru_core::kin::Look) -> koru_art::Shape<'static> {
-    koru_art::Shape {
-        body: l.body,
-        ears: l.ears,
-        tail: l.tail,
-        crest: l.crest,
-        wings: l.wings,
-        back: l.back,
-        pattern: l.pattern,
-        plan: l.plan as u8,
-        form: l.form,
-        colors: (l.colors[0], l.colors[1], l.colors[2]),
-        marks: l.marks,
-        element: l.element as u8,
-        key: species.key(),
-    }
+    let c = koru_core::kin::look(species, 0).colors;
+    (c[0], c[1], c[2])
 }
 
 /// A place by its name (`Meadow`…), as the game writes it.

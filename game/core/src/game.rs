@@ -669,8 +669,14 @@ impl std::fmt::Display for GameError {
 
 impl std::error::Error for GameError {}
 
-/// How many levels higher the opponents are in hard mode.
+/// How many levels higher the opponents are in hard mode, from level 8.
 pub const HARD_LEVELS: u16 = 3;
+
+/// How many levels hard mode adds to an opponent of this level: fewer at the start of the
+/// adventure, where a creature alone at level 4 would lose again and again.
+fn hard_levels(level: u16) -> u16 {
+    (level / 2).saturating_sub(1).min(HARD_LEVELS)
+}
 /// How many levels below Kaï's strongest creature the one in front can be for his duel
 /// to come first (see [`Game::actions`]).
 pub const DUEL_MARGIN: u16 = 3;
@@ -964,16 +970,16 @@ fn lake_near(p: world::Point) -> Option<world::Point> {
 }
 
 impl Game {
-    /// A new game: Fernu, a few berries and teas, at the camp.
+    /// A new game: Koruval, a few berries and teas, at the camp.
     pub fn new(seed: u64) -> Game {
         let mut journal = Journal::default();
         journal.visited.insert(PlaceId::Camp);
-        journal.seen.insert(SpeciesId::Fernu);
-        journal.befriended.insert(SpeciesId::Fernu);
+        journal.seen.insert(SpeciesId::KORUVAL);
+        journal.befriended.insert(SpeciesId::KORUVAL);
         let mut game = Game {
             rng: Rng::new(seed),
             place: PlaceId::Camp,
-            team: vec![Creature::new(SpeciesId::Fernu, 4)],
+            team: vec![Creature::new(SpeciesId::KORUVAL, 4)],
             refuge: Vec::new(),
             inventory: BTreeMap::from([(ItemId::SweetBerry, 3), (ItemId::Tea, 2)]),
             quests: Quests::default(),
@@ -1012,7 +1018,7 @@ impl Game {
             left: None,
         };
         let roll = game.rng.unit();
-        game.team[0].sex = Some(crate::creature::Sex::of(SpeciesId::Fernu, roll));
+        game.team[0].sex = Some(crate::creature::Sex::of(SpeciesId::KORUVAL, roll));
         game.populate();
         game
     }
@@ -1425,6 +1431,7 @@ impl Game {
         let rainbow = self.rainbow();
         let table: Vec<(SpeciesId, u32)> = SpeciesId::ALL
             .into_iter()
+            .filter(|s| *s != SpeciesId::COMPANION)
             .filter(|s| s.def().element == element || s.def().second == Some(element))
             .map(|s| {
                 let r = s.def().rarity;
@@ -3489,7 +3496,7 @@ impl Game {
         if self.settings.mode() != crate::settings::Mode::Hard {
             return c;
         }
-        let mut tough = Creature::new(c.species, c.level.saturating_add(HARD_LEVELS));
+        let mut tough = Creature::new(c.species, c.level.saturating_add(hard_levels(c.level)));
         tough.stage = c.stage;
         tough.sex = c.sex;
         tough.restore();
@@ -4557,13 +4564,15 @@ impl Game {
         }
         let mut game = file.game;
         game.settings = game.settings.sanitized();
-        // Older saves: every creature gets its sex.
+        // Older saves: every creature gets its sex; one whose species has changed (the first
+        // version had others) keeps no more energy than it can hold.
         let mut all: Vec<&mut Creature> =
             game.team.iter_mut().chain(game.refuge.iter_mut()).collect();
         if let Some(b) = game.battle.as_mut() {
             all.push(&mut b.wild);
         }
         for c in all {
+            c.hp = c.hp.min(c.max_hp());
             if c.sex.is_none() {
                 c.sex = Some(crate::creature::Sex::of(c.species, game.rng.unit()));
             }
@@ -4576,7 +4585,9 @@ impl Game {
     }
 }
 
-pub const SAVE_VERSION: u32 = 1;
+/// 2 since the 151 species: a game of the first version is brought to it when it is loaded
+/// (see [`SpeciesId`]).
+pub const SAVE_VERSION: u32 = 2;
 
 /// The longest walk of one command (decimetres).
 pub const STEP: i32 = 800;
@@ -4700,23 +4711,20 @@ pub struct Habitat {
     pub rarity: crate::data::Rarity,
 }
 
-/// Where `species` lives (see [`Habitat`]).
+/// Where `species` lives (see [`Habitat`]): nowhere for the companion, one of a kind.
 pub fn habitat(species: SpeciesId) -> Habitat {
     let d = species.def();
     let of = |e: crate::data::Element| d.element == e || d.second == Some(e);
-    let homes = match species {
-        SpeciesId::Kin(k) => crate::kin::kin(k).homes.to_vec(),
-        _ => Vec::new(),
-    };
+    let homes = &crate::kin::kin(species).homes;
     let places = crate::data::PLACES
         .iter()
         .filter(|p| !p.wild.is_empty())
-        .filter(|p| p.wild.iter().any(|w| w.0 == species) || homes.contains(&p.id))
+        .filter(|p| homes.contains(&p.id))
         .map(|p| p.id)
         .collect();
     let biomes = world::Biome::ALL
         .into_iter()
-        .filter(|b| b.elements().into_iter().any(of))
+        .filter(|b| species != SpeciesId::COMPANION && b.elements().into_iter().any(of))
         .collect();
     Habitat {
         places,
@@ -4772,8 +4780,8 @@ mod tests {
     #[test]
     fn the_bestiary_has_a_shelf_for_each_kind_of_species() {
         let mut game = Game::new(7);
-        let ondo = SpeciesId::ALL[3];
-        game.journal.seen.insert(ondo);
+        let nerion = SpeciesId::NERION;
+        game.journal.seen.insert(nerion);
         let entries = game.bestiary();
         let count = |s: Shelf| entries.iter().filter(|e| s.keeps(e)).count();
         // Each species on exactly one of the three shelves, all of them on the first.
@@ -4783,16 +4791,19 @@ mod tests {
             SpeciesId::ALL.len()
         );
         assert!(count(Shelf::Friends) >= 1, "the first friend");
-        let seen = entries.iter().find(|e| e.species == ondo).unwrap();
+        let seen = entries.iter().find(|e| e.species == nerion).unwrap();
         assert!(Shelf::Seen.keeps(seen) || Shelf::Friends.keeps(seen));
         assert!(!Shelf::Unknown.keeps(seen));
-        assert!(count(Shelf::Unknown) > 400);
+        assert!(count(Shelf::Unknown) > 140);
         // « 🔊 Écouter »: who it is and where it lives, without pictures; a silhouette
         // keeps its name to itself.
-        let fernu = entries.iter().find(|e| e.befriended).unwrap();
-        let said = crate::text::beast_spoken(fernu, crate::text::Lang::Fr);
-        assert!(said.starts_with("Fernu. Végétal."), "{said}");
-        assert!(said.contains("Où la trouver"), "{said}");
+        let koruval = entries.iter().find(|e| e.befriended).unwrap();
+        let said = crate::text::beast_spoken(koruval, crate::text::Lang::Fr);
+        assert!(said.starts_with("Koruval. Végétal"), "{said}");
+        assert!(said.contains("Compagnon unique"), "{said}");
+        let other = entries.iter().find(|e| e.species == nerion).unwrap();
+        let where_to = crate::text::beast_spoken(other, crate::text::Lang::Fr);
+        assert!(where_to.contains("Où la trouver"), "{where_to}");
         assert!(
             said.chars()
                 .all(|c| c.is_alphanumeric() || " .,;:!?'’«»()-–—…\u{a0}".contains(c)),
@@ -4810,7 +4821,7 @@ mod tests {
         assert!(said.starts_with("Baie douce, 3. "), "{said}");
         // The team too: its gauges in words.
         let said = crate::text::creature_spoken(&game.team[0], crate::text::Lang::Fr);
-        assert!(said.starts_with("Fernu, niveau "), "{said}");
+        assert!(said.starts_with("Koruval, niveau "), "{said}");
         assert!(
             said.contains("Énergie ") && said.contains(" sur 100."),
             "{said}"
@@ -4831,15 +4842,50 @@ mod tests {
     }
 
     #[test]
+    fn a_game_of_the_first_version_goes_on_with_the_species_of_today() {
+        // Written by the game when it had 493 species.
+        let old = include_str!("../tests/saves/v1.json");
+        let game = Game::load(old).expect("an old game loads");
+        let team: Vec<SpeciesId> = game.team.iter().map(|c| c.species).collect();
+        assert_eq!(team[0], SpeciesId::KORUVAL);
+        assert_eq!(team[2], SpeciesId::NERION);
+        // The levels and the moves are kept; the moves still suit their creature.
+        assert_eq!(
+            game.team.iter().map(|c| c.level).collect::<Vec<_>>(),
+            [4, 9, 12]
+        );
+        for c in game.team.iter().chain(&game.refuge) {
+            assert!(c.hp > 0 && c.hp <= c.max_hp(), "{c:?}");
+            assert!(
+                c.moves
+                    .iter()
+                    .filter_map(|m| move_def(*m).element)
+                    .all(|e| c.is(e)),
+                "{c:?}"
+            );
+        }
+        assert!(game.journal.befriended.contains(&SpeciesId::KORUVAL));
+        assert!(game.journal.befriended.len() > 30);
+        // Saved again, it is a game of today, the same when it comes back.
+        let again = game.save();
+        assert!(again.contains(r#""KOR-150""#) && !again.contains("Fernu"));
+        assert!(!again.contains(r#""Kin""#));
+        assert_eq!(Game::load(&again).unwrap(), game);
+        // A species that never was is an error, not a guess.
+        assert!(Game::load(&again.replace("KOR-150", "KOR-152")).is_err());
+        assert!(Game::load(&again.replace("KOR-150", "KOR-000")).is_err());
+    }
+
+    #[test]
     fn seeking_a_species_walks_to_where_it_lives() {
         use crate::text::{Lang, action, describe};
-        // Ondo lives by the river, in the cave and at the lake: the nearest of them.
+        // Nérion lives by the river and at the lake: the nearest of them.
         let mut game = Game::new(4);
         let seek = Command::Seek {
-            species: SpeciesId::Ondo,
+            species: SpeciesId::NERION,
         };
-        assert_eq!(action(&seek, &game, Lang::Fr), "📜 Chercher Ondo");
-        // Only a quest puts it among the buttons: « Le chant de la rivière » asks for Ondo.
+        assert_eq!(action(&seek, &game, Lang::Fr), "📜 Chercher Nérion");
+        // Only a quest puts it among the buttons: « Le chant de la rivière » asks for Nérion.
         assert!(!game.actions().contains(&seek));
         game.quests.done = crate::quest::QUESTS
             .iter()
@@ -4857,7 +4903,7 @@ mod tests {
         else {
             panic!("{events:?}");
         };
-        assert!(habitat(SpeciesId::Ondo).places.contains(&place));
+        assert!(habitat(SpeciesId::NERION).places.contains(&place));
         assert_eq!(world::region_at(game.position), place);
         assert!(!known);
         assert_eq!(
@@ -4880,23 +4926,37 @@ mod tests {
         ));
         assert_eq!(game.position, at);
         assert!(describe(&events[0], Lang::En).starts_with("🧭 You are there already"));
-        // Fernu, of the plains and the forest: out of the valley, into one of them.
+        // Originéa, legendary: out of the valley, very far, into a land of its elements.
         let mut game = Game::new(4);
-        game.journal.seen.insert(SpeciesId::Fernu);
+        game.journal.seen.insert(SpeciesId::ORIGINEA);
         let events = game
             .apply(Command::Seek {
-                species: SpeciesId::Fernu,
+                species: SpeciesId::ORIGINEA,
             })
             .unwrap();
         let biome = world::biome(game.position).expect("in the wild lands");
-        assert!(matches!(biome, world::Biome::Plains | world::Biome::Forest));
+        assert!(biome.elements().iter().any(|e| {
+            let d = SpeciesId::ORIGINEA.def();
+            d.element == *e || d.second == Some(*e)
+        }));
+        assert!(
+            world::distance(world::region(PlaceId::Camp).center, game.position)
+                > LEGEND_FAR - SEEK_STEP
+        );
         assert!(
             matches!(events[0], Event::Sought { known: true, biome: Some(b), .. } if b == biome)
         );
-        assert!(describe(&events[0], Lang::Es).contains("Fernu"));
+        assert!(describe(&events[0], Lang::Es).contains("Originéa"));
         assert!(
             world::distance(world::region(PlaceId::Camp).center, game.position)
                 < SEEK_RANGE + 10_000
+        );
+        // The companion lives nowhere else.
+        assert_eq!(
+            Game::new(4).apply(Command::Seek {
+                species: SpeciesId::COMPANION
+            }),
+            Err(GameError::NotNow)
         );
         // Not in a battle.
         let mut game = Game::new(4);
@@ -4905,7 +4965,7 @@ mod tests {
         if game.battle.is_some() {
             assert_eq!(
                 game.apply(Command::Seek {
-                    species: SpeciesId::Ondo
+                    species: SpeciesId::NERION
                 }),
                 Err(GameError::NotNow)
             );
@@ -4925,7 +4985,10 @@ mod tests {
             let h = habitat(s);
             // Somewhere to meet it, always; the lands only for the elements found there.
             assert!(
-                !h.places.is_empty() || !h.biomes.is_empty() || h.water,
+                s == SpeciesId::COMPANION
+                    || !h.places.is_empty()
+                    || !h.biomes.is_empty()
+                    || h.water,
                 "{s:?}"
             );
             for b in &h.biomes {
@@ -4947,24 +5010,34 @@ mod tests {
                 assert!(line.starts_with("🔎 ") && line.len() > 20, "{line}");
             }
         }
-        // Fernu, of the plants: the plains and the forest.
-        let fernu = habitat(SpeciesId::Fernu);
-        assert_eq!(fernu.biomes, [world::Biome::Plains, world::Biome::Forest]);
-        assert!(!fernu.water);
+        // Originéa, of the fairies and the plants, legendary: the lands of both, very far.
+        let first = habitat(SpeciesId::ORIGINEA);
+        assert!(first.places.is_empty() && !first.water);
+        assert!(first.biomes.contains(&world::Biome::Forest));
+        // Koruval is one of a kind.
+        assert!(habitat(SpeciesId::COMPANION).biomes.is_empty());
+        assert!(said(SpeciesId::COMPANION, Lang::Fr).contains("unique"));
+        let mut game = Game::new(3);
+        game.position = [LEGEND_FAR * 2, 0];
+        for e in [crate::data::Element::Plant, crate::data::Element::Light] {
+            for _ in 0..2000 {
+                assert_ne!(game.pick_species(e, true), Some(SpeciesId::COMPANION));
+            }
+        }
         assert_eq!(
-            said(SpeciesId::Fernu, Lang::Fr),
-            "🔎 Où la trouver\u{a0}: les plaines, la forêt."
+            said(SpeciesId::VIRDEL, Lang::Fr),
+            "🔎 Où la trouver\u{a0}: la rivière, la clairière\u{a0}; les plaines, la forêt."
         );
-        // Ondo, of the water: its places first, then the lakes, the water and the rain.
+        // Nérion, of the water: its places first, then the lakes, the water and the rain.
         assert_eq!(
-            said(SpeciesId::Ondo, Lang::Fr),
-            "🔎 Où la trouver\u{a0}: la rivière, la grotte, le lac aux lucioles\u{a0}; les lacs\u{a0}; au bord de l'eau, et partout sous la pluie."
+            said(SpeciesId::NERION, Lang::Fr),
+            "🔎 Où la trouver\u{a0}: la rivière, le lac aux lucioles\u{a0}; les lacs\u{a0}; au bord de l'eau, et partout sous la pluie."
         );
         // Those of the water: by the water and in the rain.
-        let ondo = said(SpeciesId::Ondo, Lang::En);
+        let nerion = said(SpeciesId::NERION, Lang::En);
         assert!(
-            ondo.contains("by the water, and anywhere in the rain"),
-            "{ondo}"
+            nerion.contains("by the water, and anywhere in the rain"),
+            "{nerion}"
         );
         // A rare one says the rainbow; a legendary one, how far.
         let rare = SpeciesId::ALL
@@ -6194,7 +6267,7 @@ mod tests {
         // Tama asks for a creature of water first.
         let events = talk(&mut game, Speaker::Tama);
         assert_eq!(said(&events), Some(Line::Ask(2)));
-        game.team.push(Creature::new(SpeciesId::Ondo, 5));
+        game.team.push(Creature::new(SpeciesId::NERION, 5));
         let events = talk(&mut game, Speaker::Tama);
         assert_eq!(said(&events), Some(Line::Thanks(2)));
         assert!(events.contains(&Event::StoryAdvanced { chapter: 3 }));
@@ -6211,14 +6284,14 @@ mod tests {
         beat_kai(&mut game);
         talk(&mut game, Speaker::Rongo);
         for s in [
-            SpeciesId::Braiso,
-            SpeciesId::Lumi,
-            SpeciesId::Plumo,
-            SpeciesId::Ondo,
-            SpeciesId::Fernu,
-            SpeciesId::Pebbo,
-            SpeciesId::Glimmi,
-            SpeciesId::Mousso,
+            SpeciesId::CENDRIL,
+            SpeciesId::LUMINELLE,
+            SpeciesId::PLUMAL,
+            SpeciesId::NERION,
+            SpeciesId::KORUVAL,
+            SpeciesId::LITHOR,
+            SpeciesId::HELIANE,
+            SpeciesId::TARGOL,
         ] {
             game.journal.befriended.insert(s);
         }
@@ -7300,7 +7373,7 @@ mod tests {
     #[test]
     fn the_bag_sorts_things_by_pocket_and_says_what_to_do_with_them() {
         let mut game = Game::new(5);
-        game.team.push(Creature::new(SpeciesId::Ondo, 6));
+        game.team.push(Creature::new(SpeciesId::NERION, 6));
         game.add_item(ItemId::AwakeningSeed, 1);
         game.add_item(ItemId::Tea, 2);
         let before = game.count(ItemId::SweetBerry);
@@ -7349,7 +7422,7 @@ mod tests {
     #[test]
     fn the_whole_team_can_play_together() {
         let mut game = Game::new(5);
-        for s in [SpeciesId::Ondo, SpeciesId::Braiso, SpeciesId::Plumo] {
+        for s in [SpeciesId::NERION, SpeciesId::CENDRIL, SpeciesId::PLUMAL] {
             game.team.push(Creature::new(s, 6));
         }
         game.add_item(ItemId::SpicyBerry, 1);
@@ -7359,7 +7432,7 @@ mod tests {
         game.apply(Command::Approach { id: wild }).unwrap();
         assert!(game.battle.as_ref().unwrap().together);
         assert!(game.actions().contains(&Command::Together { on: false }));
-        let lumi = Creature::new(SpeciesId::Lumi, 9);
+        let lumi = Creature::new(SpeciesId::LUMINELLE, 9);
         game.battle.as_mut().unwrap().wild = lumi.clone();
         // One command, every creature of the team attacks, each one in turn.
         let events = game.apply(Command::Fight { slot: 0 }).unwrap();
@@ -7373,7 +7446,7 @@ mod tests {
                     helper,
                     ..
                 } => {
-                    assert_eq!(*target, SpeciesId::Lumi);
+                    assert_eq!(*target, SpeciesId::LUMINELLE);
                     // The one in front attacks, the others lend a hand.
                     assert_eq!(*helper, *slot != 0);
                     Some(*slot)
@@ -7407,34 +7480,34 @@ mod tests {
             crate::text::describe(
                 &Event::Moved {
                     side: Side::Wild,
-                    species: SpeciesId::Lumi,
+                    species: SpeciesId::LUMINELLE,
                     stage: 0,
                     mv: lumi.moves[0],
                     damage: 3,
                     effect: Effect::Normal,
                     guarded: false,
                     slot: 1,
-                    target: SpeciesId::Ondo,
+                    target: SpeciesId::NERION,
                     target_stage: 0,
                     helper: false,
                 },
                 crate::text::Lang::Fr
             )
-            .contains("vise Ondo")
+            .contains("vise Nérion")
         );
         // The others of the team lend a hand.
         assert!(
             crate::text::describe(
                 &Event::Moved {
                     side: Side::Ally,
-                    species: SpeciesId::Ondo,
+                    species: SpeciesId::NERION,
                     stage: 0,
                     mv: lumi.moves[0],
                     damage: 3,
                     effect: Effect::Normal,
                     guarded: false,
                     slot: 1,
-                    target: SpeciesId::Lumi,
+                    target: SpeciesId::LUMINELLE,
                     target_stage: 0,
                     helper: true,
                 },
@@ -7456,7 +7529,7 @@ mod tests {
         )));
         // Until the wild creature rests: every creature that played learns from it.
         game.apply(Command::Together { on: true }).unwrap();
-        game.battle.as_mut().unwrap().wild = Creature::new(SpeciesId::Lumi, 4);
+        game.battle.as_mut().unwrap().wild = Creature::new(SpeciesId::LUMINELLE, 4);
         let xp_before: Vec<u32> = game.team.iter().map(|c| c.xp).collect();
         for _ in 0..40 {
             if game.battle.as_ref().is_none_or(|b| b.resting) {
@@ -7481,7 +7554,7 @@ mod tests {
         })
         .unwrap();
         game.battle = Some(Battle {
-            wild: Creature::new(SpeciesId::Braiso, 3),
+            wild: Creature::new(SpeciesId::CENDRIL, 3),
             trust: 0,
             resting: false,
             turn: 0,
@@ -7508,7 +7581,7 @@ mod tests {
         // « 🔊 Écouter » in a battle: the bars in words first, then the story.
         let said = crate::text::goals_spoken(&game, crate::text::Lang::Fr);
         assert!(
-            said.starts_with("Combat. Braiso, niveau 3. Énergie "),
+            said.starts_with("Combat. Cendril, niveau 3. Énergie "),
             "{said}"
         );
         assert!(said.contains(" Confiance 36 sur 100. "), "{said}");
@@ -7533,7 +7606,7 @@ mod tests {
         })
         .unwrap();
         game.battle = Some(Battle {
-            wild: Creature::new(SpeciesId::Braiso, 25),
+            wild: Creature::new(SpeciesId::CENDRIL, 25),
             trust: 0,
             resting: false,
             turn: 0,
@@ -7564,7 +7637,7 @@ mod tests {
         })
         .unwrap();
         game.battle = Some(Battle {
-            wild: Creature::new(SpeciesId::Braiso, 2),
+            wild: Creature::new(SpeciesId::CENDRIL, 2),
             trust: 0,
             resting: false,
             turn: 0,
@@ -7587,7 +7660,7 @@ mod tests {
             let mut game = Game::new(9);
             game.settings.set_mode(mode);
             game.battle = Some(Battle {
-                wild: Creature::new(SpeciesId::Braiso, 8),
+                wild: Creature::new(SpeciesId::CENDRIL, 8),
                 trust: 0,
                 resting: false,
                 turn: 0,
@@ -7607,7 +7680,7 @@ mod tests {
         assert!(hits(Mode::Normal) < hits(Mode::Hard));
         // Hard: the opponents are a few levels higher, and battles pay more.
         let mut game = Game::new(9);
-        let wild = Creature::new(SpeciesId::Braiso, 8);
+        let wild = Creature::new(SpeciesId::CENDRIL, 8);
         assert_eq!(game.toughen(wild.clone()), wild);
         game.settings.set_mode(Mode::Hard);
         let tough = game.toughen(wild.clone());
@@ -7674,7 +7747,7 @@ mod tests {
         assert_eq!(loaded, game);
         assert!(Game::load("{}").is_err());
         assert!(matches!(
-            Game::load(&json.replacen("\"version\":1", "\"version\":99", 1)),
+            Game::load(&json.replacen("\"version\":2", "\"version\":99", 1)),
             Err(LoadError::TooNew(99))
         ));
     }
@@ -7721,7 +7794,7 @@ mod tests {
     #[test]
     fn one_tap_wins_the_trust_of_a_resting_creature() {
         let mut game = Game::new(9);
-        let mut wild = Creature::new(SpeciesId::Braiso, 3);
+        let mut wild = Creature::new(SpeciesId::CENDRIL, 3);
         wild.hp = 0;
         let battle = Battle {
             wild,
@@ -7763,7 +7836,7 @@ mod tests {
         assert!(events.iter().any(|e| matches!(
             e,
             Event::Befriended {
-                species: SpeciesId::Braiso,
+                species: SpeciesId::CENDRIL,
                 ..
             }
         )));
@@ -7779,7 +7852,7 @@ mod tests {
         assert!(!game.actions().contains(&Command::FightOn));
         assert_eq!(game.apply(Command::FightOn), Err(GameError::NotNow));
         game.battle = Some(Battle {
-            wild: Creature::new(SpeciesId::Braiso, 2),
+            wild: Creature::new(SpeciesId::CENDRIL, 2),
             trust: 0,
             resting: false,
             turn: 0,
@@ -7884,7 +7957,7 @@ mod tests {
     #[test]
     fn the_bar_offers_one_evolution_and_one_tea_the_cards_the_rest() {
         let mut game = Game::new(5);
-        for s in [SpeciesId::Ondo, SpeciesId::Braiso, SpeciesId::Lumi] {
+        for s in [SpeciesId::NERION, SpeciesId::CENDRIL, SpeciesId::LUMINELLE] {
             game.team.push(Creature::new(s, 20));
         }
         for c in &mut game.team {
@@ -7930,7 +8003,7 @@ mod tests {
     #[test]
     fn in_a_battle_the_creatures_to_send_in_wait_behind_one_button() {
         let mut game = Game::new(5);
-        for s in [SpeciesId::Ondo, SpeciesId::Braiso, SpeciesId::Lumi] {
+        for s in [SpeciesId::NERION, SpeciesId::CENDRIL, SpeciesId::LUMINELLE] {
             game.team.push(Creature::new(s, 6));
         }
         // Outside a battle: no such menu.
@@ -7939,7 +8012,7 @@ mod tests {
             Err(GameError::NotNow)
         );
         game.battle = Some(Battle {
-            wild: Creature::new(SpeciesId::Braiso, 5),
+            wild: Creature::new(SpeciesId::CENDRIL, 5),
             trust: 0,
             resting: false,
             turn: 0,
@@ -8198,7 +8271,7 @@ mod tests {
         game.story.chapter = 2;
         assert_eq!(crate::story::CHAPTERS[2].need, Need::WaterFriend);
         assert!(
-            matches!(game.actions()[0], Command::Seek { species } if species == SpeciesId::Ondo)
+            matches!(game.actions()[0], Command::Seek { species } if species == SpeciesId::NERION)
         );
         assert_eq!(
             crate::text::action(&game.actions()[0], &game, crate::text::Lang::Fr),
@@ -8227,7 +8300,7 @@ mod tests {
         // Rongo wants a creature of level 12 in front: one that has it goes there.
         let mut game = Game::new(3);
         game.story.chapter = 5;
-        game.team.push(Creature::new(SpeciesId::Ondo, 14));
+        game.team.push(Creature::new(SpeciesId::NERION, 14));
         assert_eq!(game.actions()[0], Command::Reorder { from: 1, to: 0 });
         game.apply(Command::Reorder { from: 1, to: 0 }).unwrap();
         // The keeper wants an evolution: the creature that can evolve does it first.
@@ -8356,7 +8429,7 @@ mod tests {
     #[test]
     fn creatures_of_the_team_can_be_put_away_and_brought_out() {
         let mut game = Game::new(8);
-        game.team.push(Creature::new(SpeciesId::Ondo, 3));
+        game.team.push(Creature::new(SpeciesId::NERION, 3));
         let stow = Command::Stow {
             slot: 1,
             stowed: true,
@@ -8394,17 +8467,17 @@ mod tests {
     fn a_team_of_seven_in_any_order() {
         let mut game = Game::new(8);
         for s in [
-            SpeciesId::Ondo,
-            SpeciesId::Braiso,
-            SpeciesId::Lumi,
-            SpeciesId::Plumo,
-            SpeciesId::Pebbo,
-            SpeciesId::Ondo,
+            SpeciesId::NERION,
+            SpeciesId::CENDRIL,
+            SpeciesId::LUMINELLE,
+            SpeciesId::PLUMAL,
+            SpeciesId::LITHOR,
+            SpeciesId::NERION,
         ] {
             game.team.push(Creature::new(s, 3));
         }
         assert_eq!(game.team.len(), TEAM_SIZE);
-        game.refuge.push(Creature::new(SpeciesId::Fernu, 2));
+        game.refuge.push(Creature::new(SpeciesId::KORUVAL, 2));
         assert_eq!(
             game.apply(Command::FromRefuge { index: 0 }),
             Err(GameError::TeamFull)
@@ -8412,10 +8485,10 @@ mod tests {
         assert!(game.refuge_actions(0).is_empty());
         // Any creature can go anywhere in the order.
         game.apply(Command::Reorder { from: 6, to: 0 }).unwrap();
-        assert_eq!(game.team[0].species, SpeciesId::Ondo);
-        assert_eq!(game.team[1].species, SpeciesId::Fernu);
+        assert_eq!(game.team[0].species, SpeciesId::NERION);
+        assert_eq!(game.team[1].species, SpeciesId::KORUVAL);
         game.apply(Command::Reorder { from: 1, to: 6 }).unwrap();
-        assert_eq!(game.team[6].species, SpeciesId::Fernu);
+        assert_eq!(game.team[6].species, SpeciesId::KORUVAL);
         game.apply(Command::ToRefuge { slot: 6 }).unwrap();
         game.apply(Command::FromRefuge { index: 0 }).unwrap();
         assert_eq!(game.team.len(), 7);
@@ -8425,7 +8498,7 @@ mod tests {
 
         // In a battle: moving the ones behind is free, a new one in front is a switch.
         game.battle = Some(Battle {
-            wild: Creature::new(SpeciesId::Braiso, 3),
+            wild: Creature::new(SpeciesId::CENDRIL, 3),
             trust: 0,
             resting: false,
             turn: 0,
@@ -8509,7 +8582,7 @@ mod tests {
     fn every_team_action_is_playable() {
         for seed in 0..20 {
             let mut game = Game::new(seed);
-            for s in [SpeciesId::Ondo, SpeciesId::Braiso, SpeciesId::Lumi] {
+            for s in [SpeciesId::NERION, SpeciesId::CENDRIL, SpeciesId::LUMINELLE] {
                 game.team.push(Creature::new(s, 4));
             }
             let mut rng = Rng::new(seed);
@@ -8771,7 +8844,7 @@ mod tests {
         assert_eq!(meadow, 5);
         // Every sex shows up among many creatures of one species.
         let sexes: std::collections::BTreeSet<_> = (0..200)
-            .map(|i| crate::creature::Sex::of(SpeciesId::Lumi, f64::from(i) / 200.0))
+            .map(|i| crate::creature::Sex::of(SpeciesId::LUMINELLE, f64::from(i) / 200.0))
             .map(|s| s.symbol())
             .collect();
         assert_eq!(sexes.len(), 3);
@@ -8800,7 +8873,7 @@ mod tests {
 
     #[test]
     fn the_creature_a_quest_names_is_met_often_where_it_lives() {
-        // Among some 150 species of the lake, Lumi came once in thirty creatures: a game
+        // Among all the species of the lake, Luminelle came once in thirty creatures: a game
         // could wait there long. Asked by « Lumières de la nuit », one in four.
         let lumis = |quest: Option<QuestId>| {
             let mut found = 0;
@@ -8814,7 +8887,7 @@ mod tests {
                 found += game
                     .wilds
                     .iter()
-                    .filter(|w| w.place == PlaceId::Lake && w.species == SpeciesId::Lumi)
+                    .filter(|w| w.place == PlaceId::Lake && w.species == SpeciesId::LUMINELLE)
                     .count();
             }
             found
@@ -8835,14 +8908,14 @@ mod tests {
             !game
                 .wilds
                 .iter()
-                .any(|w| w.place == PlaceId::River && w.species == SpeciesId::Lumi)
+                .any(|w| w.place == PlaceId::River && w.species == SpeciesId::LUMINELLE)
         );
     }
 
     #[test]
     fn the_quest_names_the_place_its_button_leads_to() {
-        // « 📜 Chercher Lumi » walks to the nearest place where it lives: the quest says
-        // that place, not only a farther one (Lumi was asked « au lac aux lucioles » while
+        // « 📜 Chercher Luminelle » walks to the nearest place where it lives: the quest says
+        // that place, not only a farther one (it was asked « au lac aux lucioles » while
         // the button stopped in the meadow).
         for q in crate::quest::QUESTS {
             let crate::quest::Goal::Befriend(Some(species)) = q.goal else {
