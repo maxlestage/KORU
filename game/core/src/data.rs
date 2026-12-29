@@ -386,6 +386,16 @@ impl SpeciesId {
     pub const GLACERON: SpeciesId = SpeciesId(108);
     pub const RUPTEOR: SpeciesId = SpeciesId(143);
     pub const ARKHEON: SpeciesId = SpeciesId(147);
+    /// The guardians of the ten lands (with Originéa).
+    pub const MAGNOR: SpeciesId = SpeciesId(90);
+    pub const AURALION: SpeciesId = SpeciesId(131);
+    pub const THALASSOR: SpeciesId = SpeciesId(132);
+    pub const SYLVARQUE: SpeciesId = SpeciesId(133);
+    pub const CENDRAK: SpeciesId = SpeciesId(134);
+    pub const NIVELOR: SpeciesId = SpeciesId(135);
+    pub const OBSIDRAKE: SpeciesId = SpeciesId(136);
+    pub const ALTERIAN: SpeciesId = SpeciesId(137);
+    pub const UMBRYSS: SpeciesId = SpeciesId(139);
     pub const KORUVAL: SpeciesId = SpeciesId(149);
     pub const ORIGINEA: SpeciesId = SpeciesId(150);
     /// The companion of the start: one of a kind, never met in the wild.

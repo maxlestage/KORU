@@ -69,6 +69,29 @@ public struct KoruCreature: Decodable, Equatable, Sendable {
     public let actions: [KoruAction]?
 }
 
+/// A great land in the notebook of the ten lands.
+public struct KoruLand: Decodable, Equatable, Sendable {
+    public let key: String
+    public let name: String
+    public let seen: Bool
+    public let calmed: Bool
+    /// How far its investigation is: « Étape 2 / 5 », « En paix »…
+    public let state: String
+    public let story: String
+    /// All of it, for the voice.
+    public let spoken: String
+    /// Its colour, `#rrggbb`.
+    public let tint: String
+    /// The way there, when there is one: the words of the button, and its command.
+    public let goLabel: String?
+    public let goJson: String?
+
+    /// The command to send to go there.
+    public var go: JSONValue? {
+        goJson.flatMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) }
+    }
+}
+
 /// A species in the bestiary.
 public struct KoruBeast: Decodable, Equatable, Sendable {
     public let key: String
@@ -309,6 +332,8 @@ public struct KoruState: Decodable, Equatable, Sendable {
     /// The adventure at a glance, one line each: the story, the species befriended, the
     /// places, the quests, the favours, the duels, the badges.
     public let adventure: [String]?
+    /// The ten great lands, in order (`label("lands")`).
+    public let lands: [KoruLand]?
     /// The bag, pocket by pocket.
     public let bag: [KoruBagEntry]?
     public let quest: KoruQuest?

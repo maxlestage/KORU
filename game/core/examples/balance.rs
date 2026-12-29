@@ -107,6 +107,30 @@ fn choose(game: &Game, tap: usize) -> Command {
             }
         }
     }
+    // The great lands: what is done right here, then the next step of the quest.
+    if !tired && game.battle.is_none() {
+        let lands = matches!(
+            game.quests.active(),
+            Some(
+                QuestId::BeyondTheValley
+                    | QuestId::FirstGuardian
+                    | QuestId::TenLands
+                    | QuestId::FiveGuardians
+                    | QuestId::TenGuardians
+            )
+        );
+        let warden = |c: &Command| {
+            matches!(c, Command::Talk { id }
+                if game.nearby_people().iter().any(|n| n.id == *id && game.warden_waits(n)))
+        };
+        let step = actions
+            .iter()
+            .find(|c| matches!(c, Command::Observe { .. } | Command::Calm { .. }) || warden(c))
+            .or_else(|| actions.iter().find(|c| matches!(c, Command::Land { .. })));
+        if let Some(c) = step.filter(|_| lands) {
+            return c.clone();
+        }
+    }
     // What there is to do by the water, at the garden and by the fire, as a player
     // would once a quest shows it.
     let quest = game.quests.active();

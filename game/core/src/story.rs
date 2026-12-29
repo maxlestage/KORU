@@ -51,10 +51,19 @@ pub const PIERREFEU: u32 = 3;
 pub const ORAN_HUT: u32 = 4;
 /// The first arena, just east of the valley.
 pub const FIRST_ARENA: u32 = 5;
+/// The villages and the city of the other great lands (see [`crate::lands`]).
+pub const HAUTEPIERRE: u32 = 6;
+pub const LICHENELLE: u32 = 7;
+pub const FORGEVAL: u32 = 8;
+pub const NEVEA: u32 = 9;
+pub const TESSALINE: u32 = 10;
+pub const AZUREA: u32 = 11;
+pub const LUMEROCHE: u32 = 12;
+pub const AUBETOILE: u32 = 13;
 /// Settlements numbered from here on are houses alone in the wild lands.
 pub const FIRST_HOUSE: u32 = 16;
 
-const FIXED: [Settlement; 6] = [
+const FIXED: [Settlement; 14] = [
     Settlement {
         index: BRUMEVAL,
         kind: SettlementKind::Village,
@@ -91,6 +100,54 @@ const FIXED: [Settlement; 6] = [
         at: [950, 150],
         radius: 180,
     },
+    Settlement {
+        index: HAUTEPIERRE,
+        kind: SettlementKind::Village,
+        at: [1300, 5600],
+        radius: 260,
+    },
+    Settlement {
+        index: LICHENELLE,
+        kind: SettlementKind::Village,
+        at: [-3400, -3300],
+        radius: 260,
+    },
+    Settlement {
+        index: FORGEVAL,
+        kind: SettlementKind::Village,
+        at: [4900, 1500],
+        radius: 260,
+    },
+    Settlement {
+        index: NEVEA,
+        kind: SettlementKind::Village,
+        at: [-2900, 8300],
+        radius: 260,
+    },
+    Settlement {
+        index: TESSALINE,
+        kind: SettlementKind::Village,
+        at: [4500, -3200],
+        radius: 260,
+    },
+    Settlement {
+        index: AZUREA,
+        kind: SettlementKind::Town,
+        at: [600, -5500],
+        radius: 520,
+    },
+    Settlement {
+        index: LUMEROCHE,
+        kind: SettlementKind::Village,
+        at: [5900, 6600],
+        radius: 260,
+    },
+    Settlement {
+        index: AUBETOILE,
+        kind: SettlementKind::Village,
+        at: [2500, 13300],
+        radius: 260,
+    },
 ];
 
 /// Arenas of the wild lands are numbered from here on.
@@ -108,10 +165,9 @@ fn cell_arena(cx: i32, cz: i32) -> Option<Settlement> {
     if world::in_valley(at) || !world::inside(at) {
         return None;
     }
-    if !matches!(
-        world::biome(at),
-        Some(world::Biome::Plains | world::Biome::Forest | world::Biome::Hills)
-    ) {
+    // Neither high up nor in the wettest land (the land is flat around it anyway).
+    let [high, wet, _] = world::field(f64::from(at[0]) / 10.0, f64::from(at[1]) / 10.0);
+    if high > 0.6 || wet > 0.62 {
         return None;
     }
     if FIXED
@@ -481,6 +537,8 @@ impl Speaker {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Role {
     Story(Speaker),
+    /// The warden of a great land.
+    Warden(crate::lands::Land),
     /// Someone who lives there: a name (0 to 15) and something to say.
     Villager {
         name: u8,
@@ -563,6 +621,7 @@ pub fn residents(s: &Settlement) -> Vec<Npc> {
             };
             let person = match role {
                 Role::Story(sp) => sp.person(),
+                Role::Warden(land) => land.def().warden,
                 Role::Villager { .. } => (h(400 + i as u64) % 250) as u16,
             };
             Npc {
@@ -573,6 +632,12 @@ pub fn residents(s: &Settlement) -> Vec<Npc> {
                 home: Some(s.index),
             }
         })
+        .chain(
+            crate::lands::LANDS
+                .iter()
+                .filter(|d| d.village == s.index)
+                .map(|d| crate::lands::warden(d.land)),
+        )
         .collect()
 }
 
@@ -589,7 +654,7 @@ pub fn gives_favor(npc: &Npc) -> bool {
         // One house alone in two: far from the merchants, they need a hand too.
         Role::Villager { seed, .. } if lives_alone(npc) => seed % 2 == 0,
         Role::Villager { .. } => npc.home.is_some() && npc.id % 16 == 3,
-        Role::Story(_) => false,
+        Role::Story(_) | Role::Warden(_) => false,
     }
 }
 
@@ -620,7 +685,7 @@ pub fn favor_round(npc: &Npc, done: u16) -> (crate::data::ItemId, u16) {
     use crate::data::ItemId;
     let seed = match npc.role {
         Role::Villager { seed, .. } => seed,
-        Role::Story(_) => 0,
+        Role::Story(_) | Role::Warden(_) => 0,
     };
     let items = [
         ItemId::SweetBerry,
@@ -1300,6 +1365,14 @@ pub enum Line {
     DuelAsk(u8),
     /// Beaten in a duel.
     DuelWon(u8),
+    /// The warden of a land: what is wrong, then thanks, then when all is well; or, told
+    /// already, what is left to do.
+    LandAsk(crate::lands::Land),
+    LandThanks(crate::lands::Land),
+    LandAfter(crate::lands::Land),
+    LandNext(crate::lands::Land, crate::lands::Step),
+    /// The warden of the last land: how many guardians its own still waits for.
+    LandAsleep(u8),
     /// The champion of an arena, before the challengers are beaten: how many are left.
     ArenaLocked(u8),
     /// The champion, ready.
@@ -1546,7 +1619,8 @@ mod tests {
         // A town, villages, houses alone: and people in each.
         let port = settlement(PORT_KORU).unwrap();
         assert!(buildings(&port).len() > 20);
-        assert_eq!(residents(&port).len(), 8);
+        // (Eight, and the warden of the Nereids.)
+        assert_eq!(residents(&port).len(), 9);
         let village = settlement(BRUMEVAL).unwrap();
         assert!(buildings(&village).len() >= 8);
         for sp in [

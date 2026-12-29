@@ -33,6 +33,7 @@ const NAMES: [&str; 16] = [
 pub fn who(role: Role, lang: Lang) -> &'static str {
     match role {
         Role::Story(sp) => speaker(sp, lang),
+        Role::Warden(land) => crate::atlas::warden(land),
         Role::Villager { name, .. } => NAMES[usize::from(name) % NAMES.len()],
     }
 }
@@ -47,6 +48,14 @@ pub fn settlement(index: u32, kind: SettlementKind, lang: Lang) -> &'static str 
         ),
         crate::story::PORT_KORU => "Port-Koru",
         crate::story::PIERREFEU => "Pierrefeu",
+        crate::story::HAUTEPIERRE => "Hautepierre",
+        crate::story::LICHENELLE => "Lichenelle",
+        crate::story::FORGEVAL => "Forgeval",
+        crate::story::NEVEA => "Névéa",
+        crate::story::TESSALINE => "Tessaline",
+        crate::story::AZUREA => "Azuréa",
+        crate::story::LUMEROCHE => "Lumeroche",
+        crate::story::AUBETOILE => "Aubétoile",
         crate::story::ORAN_HUT => pick(
             lang,
             ["La cabane d'Oran", "Oran's hut", "La cabaña de Oran"],
@@ -286,6 +295,11 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
             ],
         )
         .into(),
+        Line::LandAsk(land) => crate::atlas::ask(land, lang).into(),
+        Line::LandThanks(land) => crate::atlas::thanks(land, lang).into(),
+        Line::LandAfter(land) => crate::atlas::after(land, lang).into(),
+        Line::LandNext(land, step) => crate::atlas::next(land, step, lang).into(),
+        Line::LandAsleep(left) => crate::atlas::asleep(left, lang).into(),
         Line::RematchWon => pick(
             lang,
             [

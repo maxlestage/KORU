@@ -37,6 +37,12 @@ pub enum QuestId {
     Journal100,
     Journal125,
     EveryFriend,
+    /// The great lands: three seen, then all ten; a guardian calmed, then five, then ten.
+    BeyondTheValley,
+    FirstGuardian,
+    TenLands,
+    FiveGuardians,
+    TenGuardians,
 }
 
 /// What a quest asks.
@@ -54,6 +60,10 @@ pub enum Goal {
     Duels(usize),
     /// Win this many arena badges.
     Badges(usize),
+    /// Set foot in this many great lands.
+    Lands(usize),
+    /// Calm the guardians of this many great lands.
+    Guardians(usize),
     /// Fish once.
     Fish,
     /// Pick berries grown in the garden.
@@ -68,7 +78,7 @@ pub struct QuestDef {
     pub reward: &'static [(ItemId, u16)],
 }
 
-pub const QUESTS: [QuestDef; 24] = [
+pub const QUESTS: [QuestDef; 29] = [
     QuestDef {
         id: QuestId::FirstSteps,
         goal: Goal::Visit(PlaceId::Meadow),
@@ -135,9 +145,19 @@ pub const QUESTS: [QuestDef; 24] = [
         reward: &[(ItemId::SpicyBerry, 3), (ItemId::Tea, 2)],
     },
     QuestDef {
+        id: QuestId::BeyondTheValley,
+        goal: Goal::Lands(3),
+        reward: &[(ItemId::AwakeningSeed, 1), (ItemId::GreatTea, 1)],
+    },
+    QuestDef {
         id: QuestId::Journal12,
         goal: Goal::Journal(12),
         reward: &[(ItemId::AwakeningSeed, 1), (ItemId::Tea, 3)],
+    },
+    QuestDef {
+        id: QuestId::FirstGuardian,
+        goal: Goal::Guardians(1),
+        reward: &[(ItemId::AwakeningSeed, 2), (ItemId::Tea, 3)],
     },
     QuestDef {
         id: QuestId::Journal25,
@@ -147,6 +167,11 @@ pub const QUESTS: [QuestDef; 24] = [
     QuestDef {
         id: QuestId::Journal50,
         goal: Goal::Journal(50),
+        reward: &[(ItemId::AwakeningSeed, 3), (ItemId::GreatTea, 3)],
+    },
+    QuestDef {
+        id: QuestId::TenLands,
+        goal: Goal::Lands(10),
         reward: &[(ItemId::AwakeningSeed, 3), (ItemId::GreatTea, 3)],
     },
     QuestDef {
@@ -163,6 +188,11 @@ pub const QUESTS: [QuestDef; 24] = [
         id: QuestId::FirstBadge,
         goal: Goal::Badges(1),
         reward: &[(ItemId::AwakeningSeed, 1), (ItemId::GreatTea, 2)],
+    },
+    QuestDef {
+        id: QuestId::FiveGuardians,
+        goal: Goal::Guardians(5),
+        reward: &[(ItemId::AwakeningSeed, 5), (ItemId::GreatTea, 4)],
     },
     QuestDef {
         id: QuestId::Journal100,
@@ -183,6 +213,11 @@ pub const QUESTS: [QuestDef; 24] = [
         id: QuestId::ArenaTour,
         goal: Goal::Badges(8),
         reward: &[(ItemId::AwakeningSeed, 6), (ItemId::GreatTea, 6)],
+    },
+    QuestDef {
+        id: QuestId::TenGuardians,
+        goal: Goal::Guardians(10),
+        reward: &[(ItemId::AwakeningSeed, 10), (ItemId::GreatTea, 8)],
     },
     QuestDef {
         id: QuestId::EveryFriend,
@@ -270,9 +305,39 @@ const ARENA_LIST: [QuestId; 21] = [
     QuestId::EveryFriend,
 ];
 
+/// The quests of the camp and the water, before those of the great lands: what `done`
+/// counted in the saves of list 3.
+const WATER_LIST: [QuestId; 24] = [
+    QuestId::FirstSteps,
+    QuestId::NewFriend,
+    QuestId::RiverSong,
+    QuestId::FirstCatch,
+    QuestId::GrowTogether,
+    QuestId::GreenThumb,
+    QuestId::DeepCave,
+    QuestId::NightLights,
+    QuestId::WindRider,
+    QuestId::FullJournal,
+    QuestId::HelpingHand,
+    QuestId::WarmCup,
+    QuestId::FirstDuel,
+    QuestId::Journal12,
+    QuestId::Journal25,
+    QuestId::Journal50,
+    QuestId::GoodNeighbour,
+    QuestId::Journal75,
+    QuestId::FirstBadge,
+    QuestId::Journal100,
+    QuestId::ArenaTrio,
+    QuestId::Journal125,
+    QuestId::ArenaTour,
+    QuestId::EveryFriend,
+];
+
 /// The list of quests `done` counts in: 1 since the quests of the villages, 2 since
-/// those of the arenas, 3 since those of the camp and the water.
-const LIST: u8 = 3;
+/// those of the arenas, 3 since those of the camp and the water, 4 since those of the
+/// great lands.
+const LIST: u8 = 4;
 
 /// Where the player is in the quests.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -310,7 +375,8 @@ impl From<QuestsSave> for Quests {
             let old: &[QuestId] = match save.list {
                 0 => &FIRST_LIST,
                 1 => &VILLAGE_LIST,
-                _ => &ARENA_LIST,
+                2 => &ARENA_LIST,
+                _ => &WATER_LIST,
             };
             let last = old[save.done.min(old.len()) - 1];
             QUESTS

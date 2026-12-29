@@ -49,6 +49,12 @@ pub enum Mark {
     /// to visit, the village with a favour or a duel, the arena (also at the edge, when
     /// further away).
     Quest,
+    /// A trace of the investigation of a great land, not observed yet.
+    Trace,
+    /// The domain of the guardian of a great land, still to calm.
+    Guardian,
+    /// The domain of a guardian at peace.
+    Peace,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -60,6 +66,8 @@ pub struct Spot {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct MiniMap {
+    /// The great land around: the map wears its colour.
+    pub land: koru_core::lands::Land,
     pub radius: f32,
     /// The size of a cell of water, in metres ([`WATER_CELL`] on the little map).
     pub cell: f32,
@@ -127,6 +135,21 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
                 },
                 at,
             });
+        }
+    }
+    // The sites of the investigations.
+    for s in koru_core::lands::sites_near(me, reach) {
+        use koru_core::lands::Site;
+        let at = rel(s.at());
+        let p = game.lands.get(&s.land()).copied().unwrap_or_default();
+        let mark = match s {
+            Site::Heart(_) if p.calmed => Mark::Peace,
+            Site::Heart(_) => Mark::Guardian,
+            Site::Trace(_, n) if !p.calmed && !p.traces[usize::from(n) % 2] => Mark::Trace,
+            Site::Trace(..) => continue,
+        };
+        if inside(at) {
+            spots.push(Spot { mark, at });
         }
     }
     for l in &game.loot {
@@ -279,6 +302,7 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
         }
     }
     MiniMap {
+        land: koru_core::lands::land_at(me),
         radius,
         cell: size,
         water,
@@ -329,13 +353,19 @@ fn way(east: f32, north: f32, lang: Lang) -> &'static str {
 /// first, then a wild creature, a known one, someone, something on the ground, a ride,
 /// a house. Places closer than 3 m are left out (already there).
 pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
-    let kinds: [(Mark, &str, [&str; 3]); 12] = [
+    let kinds: [(Mark, &str, [&str; 3]); 14] = [
         (
             Mark::Story,
             "⭐",
             ["L'histoire", "The story", "La historia"],
         ),
         (Mark::Quest, "📜", ["La quête", "The quest", "La misión"]),
+        (Mark::Trace, "👁", ["Une trace", "A trace", "Una huella"]),
+        (
+            Mark::Guardian,
+            "🌀",
+            ["Le gardien", "The guardian", "El guardián"],
+        ),
         (
             Mark::Garden,
             "🫐",
@@ -487,6 +517,23 @@ fn compass(turn: f32, lang: Lang) -> String {
     out
 }
 
+/// The colour of the ground of a great land on the map: dark, the marks stand out on it.
+fn ground(land: koru_core::lands::Land) -> &'static str {
+    use koru_core::lands::Land;
+    match land {
+        Land::Origins => "#1c4a34",
+        Land::Mists => "#3a4a58",
+        Land::Nereids => "#16505a",
+        Land::DarkWood => "#12352c",
+        Land::RedAsh => "#54262a",
+        Land::WhiteRealm => "#3a5a80",
+        Land::Obsidian => "#4a3244",
+        Land::Azure => "#2a4070",
+        Land::Abyss => "#1a1c44",
+        Land::Awakening => "#58386e",
+    }
+}
+
 /// The map as an SVG drawing (100 × 100), turned by `turn` degrees so that the way the
 /// camera looks is up: a round of land, the deep water, the marks, the cardinal points,
 /// the player as an arrow in the middle. The site shows it as it is; the phone apps get it
@@ -494,7 +541,8 @@ fn compass(turn: f32, lang: Lang) -> String {
 pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
     let k = 46.0 / map.radius;
     let mut out = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100" aria-hidden="true"><defs><clipPath id="gmap-clip"><circle r="47"/></clipPath></defs><circle r="47" fill="#1c4a34" fill-opacity="0.82"/><g clip-path="url(#gmap-clip)"><g class="gmap__turn" transform="rotate({turn:.1})">"##
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100" aria-hidden="true"><defs><clipPath id="gmap-clip"><circle r="47"/></clipPath></defs><circle r="47" fill="{}" fill-opacity="0.82"/><g clip-path="url(#gmap-clip)"><g class="gmap__turn" transform="rotate({turn:.1})">"##,
+        ground(map.land)
     );
     let c = map.cell * k;
     for w in &map.water {
@@ -507,7 +555,8 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
     }
     // The bigger marks last, on top.
     let order = |m: &Mark| match m {
-        Mark::Home | Mark::Arena => 0,
+        Mark::Home | Mark::Arena | Mark::Peace => 0,
+        Mark::Trace | Mark::Guardian => 4,
         Mark::Shop => 2,
         Mark::Item => 1,
         Mark::Person | Mark::Favor => 2,
@@ -533,6 +582,18 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
                 r##"<circle cx="{x:.1}" cy="{y:.1}" r="4.6" fill="#f2d36b" stroke="#7a3a10" stroke-width="1"/><circle cx="{x:.1}" cy="{y:.1}" r="2" fill="#e2603a"/>"##
             ),
             Mark::Item => dot(x, y, 1.6, "#ffe08a", "none"),
+            // An open eye.
+            Mark::Trace => format!(
+                r##"<path d="M{:.1} {y:.1}q4.6 -5.2 9.2 0q-4.6 5.2 -9.2 0z" fill="#ffffff" stroke="#1a2a50" stroke-width="0.9"/><circle cx="{x:.1}" cy="{y:.1}" r="1.5" fill="#1a2a50"/>"##,
+                x - 4.6
+            ),
+            // A ring of standing stones, lit at its heart once at peace.
+            Mark::Guardian => format!(
+                r##"<circle cx="{x:.1}" cy="{y:.1}" r="4.4" fill="#3a2a6a" stroke="#e0d0ff" stroke-width="1.2" stroke-dasharray="2 1.4"/><circle cx="{x:.1}" cy="{y:.1}" r="1.5" fill="#c0a0ff"/>"##
+            ),
+            Mark::Peace => format!(
+                r##"<circle cx="{x:.1}" cy="{y:.1}" r="3.6" fill="none" stroke="#fff4c0" stroke-width="1" stroke-dasharray="2 1.4"/><circle cx="{x:.1}" cy="{y:.1}" r="1.3" fill="#fff4c0"/>"##
+            ),
             Mark::Shop => dot(x, y, 2.4, "#ffd23f", "#5a3a00"),
             Mark::Person => dot(x, y, 2.2, "#ffffff", "#1b3a2c"),
             // A little gift: a box and its ribbon.
@@ -601,6 +662,36 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sites_of_a_land_show_on_its_map() {
+        use koru_core::lands::{Land, Progress};
+        let land = Land::Obsidian;
+        let mut game = Game::new(3);
+        game.position = land.def().center;
+        let marks = |game: &Game| {
+            let map = map_around(game, BIG_RADIUS);
+            assert_eq!(map.land, land);
+            assert!(svg(&map, 0.0, Lang::Fr).contains(ground(land)));
+            [Mark::Trace, Mark::Guardian, Mark::Peace]
+                .map(|m| map.spots.iter().filter(|s| s.mark == m).count())
+        };
+        assert_eq!(marks(&game), [2, 1, 0]);
+        let mut p = Progress::default();
+        p.traces[0] = true;
+        game.lands.insert(land, p);
+        assert_eq!(marks(&game), [1, 1, 0]);
+        // Offered as places to go, by their names.
+        let map = map_around(&game, BIG_RADIUS);
+        assert!(
+            places(&map, Lang::Fr)
+                .iter()
+                .any(|p| p.label.starts_with("👁 Une trace"))
+        );
+        p.calmed = true;
+        game.lands.insert(land, p);
+        assert_eq!(marks(&game), [0, 0, 1]);
+    }
 
     #[test]
     fn the_map_shows_what_is_around() {
@@ -865,6 +956,7 @@ mod tests {
     #[test]
     fn the_places_to_go_are_the_nearest_of_each_kind() {
         let map = MiniMap {
+            land: koru_core::lands::Land::Origins,
             radius: RADIUS,
             cell: WATER_CELL,
             water: Vec::new(),

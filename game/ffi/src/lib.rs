@@ -178,6 +178,14 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
         "badges": game.badges.len(),
         "badge_list": text::badges(game, g.lang),
         "adventure": text::adventure(game, g.lang),
+        // The notebook of the ten great lands (`labels.lands`): one tap walks to each.
+        "lands": text::land_cards(game, g.lang).into_iter().map(|c| serde_json::json!({
+            "key": c.land.key(), "name": c.name, "seen": c.seen, "calmed": c.calmed,
+            "state": c.state, "story": c.story, "spoken": c.spoken,
+            "tint": koru_view::realms::tint(c.land),
+            "go_label": c.go.as_ref().map(|(_, l)| l),
+            "go_json": c.go.as_ref().map(|(c, _)| serde_json::to_string(c).expect("commands serialize")),
+        })).collect::<Vec<_>>(),
         "favor_list": text::favors(game, g.lang),
         "inventory": game.inventory.iter().map(|(i, n)| serde_json::json!({
             "item": i, "name": text::item(*i, g.lang), "count": n,
@@ -557,7 +565,7 @@ mod tests {
             assert_eq!(state["favor_list"].as_array().map(Vec::len), Some(0));
             // The adventure at a glance: seven lines, the story first.
             let adventure = state["adventure"].as_array().unwrap();
-            assert_eq!(adventure.len(), 7);
+            assert_eq!(adventure.len(), 9);
             assert_eq!(adventure[0], "📖 Histoire\u{a0}: Acte I · Chapitre 1 / 21");
             assert!(
                 adventure[1]

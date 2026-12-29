@@ -50,8 +50,13 @@ final class KoruKitTests: XCTestCase {
         XCTAssertNil(game.speech)
         XCTAssertEqual(after.settings.readAloud, false)
         // The adventure at a glance, the story first.
-        XCTAssertEqual(after.adventure?.count, 7)
+        XCTAssertEqual(after.adventure?.count, 9)
         XCTAssertEqual(after.adventure?.first, "📖 Histoire\u{a0}: Acte I · Chapitre 1 / 21")
+        // The notebook of the ten lands: the first one seen from the start.
+        XCTAssertEqual(after.lands?.count, 10)
+        XCTAssertEqual(after.lands?.first?.name, "Le Val des Origines")
+        XCTAssertEqual(after.lands?.filter(\.seen).count, 1)
+        XCTAssertEqual(after.label("lands"), "Les dix régions")
         // Every tap plays, until "ignore repeated taps" is on.
         var settings = after.settings
         XCTAssertEqual(settings.repeatMs, 0)
