@@ -43,6 +43,7 @@ pub mod sign;
 pub mod story;
 pub mod tales;
 pub mod text;
+pub mod tidings;
 pub mod world;
 
 pub use creature::Creature;

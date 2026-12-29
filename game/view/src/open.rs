@@ -736,6 +736,8 @@ pub struct OpenStage {
     pub land: koru_core::lands::Land,
     /// The sites of the investigations in sight: which, where, and whether it is done.
     pub sites: Vec<(koru_core::lands::Site, V3, bool)>,
+    /// What happens in this land now, and where it stands when it is in sight.
+    pub news: Option<(koru_core::tidings::Kind, Option<V3>)>,
     pub player: V3,
     pub team: Vec<Walker>,
     /// The prologue: where Koruval lies wounded (it does not follow the player yet).
@@ -857,6 +859,10 @@ pub fn open_stage(game: &Game) -> OpenStage {
     });
     let land = koru_core::lands::land_at(game.position);
     OpenStage {
+        news: game.tidings.of(land).map(|t| {
+            let near = !t.done && koru_core::world::distance(t.at, game.position) < 1700;
+            (t.kind, near.then(|| on_ground(t.at)))
+        }),
         place: game.place,
         scene: if koru_core::world::in_valley(game.position) {
             Scene::Place(game.place)

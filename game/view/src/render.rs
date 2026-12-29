@@ -538,6 +538,12 @@ pub fn open_image(
     {
         owned.push((air, Place::at(s.player)));
     }
+    if let Some((kind, at)) = &s.news {
+        owned.extend(crate::realms::news_air(*kind).map(|m| (m, Place::at(s.player))));
+        if let Some(at) = at {
+            owned.extend(crate::realms::news_site(*kind).map(|m| (m, Place::at(*at))));
+        }
+    }
     let p = s.player;
     // The animals around.
     for c in crate::life::critters() {

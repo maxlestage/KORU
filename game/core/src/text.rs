@@ -762,6 +762,16 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "badges" => ["Badges d'arène", "Arena badges", "Insignias de arena"],
             "adventure" => ["Ton aventure", "Your adventure", "Tu aventura"],
             "lands" => ["Les dix régions", "The ten lands", "Las diez regiones"],
+            "news" => [
+                "Nouvelles du monde",
+                "News of the world",
+                "Noticias del mundo",
+            ],
+            "no_news" => [
+                "Tout est calme pour l'instant. Marche un peu, le monde bouge avec toi.",
+                "All is quiet for now. Walk a little, the world moves with you.",
+                "Todo está en calma por ahora. Camina un poco, el mundo se mueve contigo.",
+            ],
             "big_map_help" => [
                 "Touche un endroit\u{a0}: tu y vas tout seul.",
                 "Touch a place: you walk there on your own.",
@@ -1146,7 +1156,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 48] = [
+pub const UI_KEYS: [&str; 50] = [
     "story_paths",
     "story_recap",
     "coins",
@@ -1188,6 +1198,8 @@ pub const UI_KEYS: [&str; 48] = [
     "break_ok",
     "adventure",
     "lands",
+    "news",
+    "no_news",
     "seek",
     "shelf_all",
     "shelf_friends",
@@ -1716,6 +1728,45 @@ pub struct LandCard {
     pub go: Option<(Command, String)>,
     /// All of it, for the voice.
     pub spoken: String,
+}
+
+/// What happens in the world now, for the notebook: its name, where, what it means, and
+/// the way there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewsCard {
+    pub kind: crate::tidings::Kind,
+    pub land: crate::lands::Land,
+    pub title: String,
+    pub story: String,
+    pub go: Option<(Command, String)>,
+    /// All of it, for the voice.
+    pub spoken: String,
+}
+
+/// The news of the world, the nearest first.
+pub fn news(game: &Game, lang: Lang) -> Vec<NewsCard> {
+    let mut now: Vec<_> = game.tidings.now.iter().collect();
+    now.sort_by_key(|t| crate::world::distance(t.at, game.position));
+    now.into_iter()
+        .map(|t| {
+            let name = crate::tidings::title(t.kind, t.land, lang);
+            let land = crate::atlas::land(t.land, lang);
+            let story = crate::tidings::detail(t, lang);
+            let to = Command::News { land: t.land };
+            let far = crate::world::distance(t.at, game.position) > crate::world::REACH;
+            NewsCard {
+                kind: t.kind,
+                land: t.land,
+                title: format!("{} {name} · {land}", t.kind.icon()),
+                spoken: format!("{name}. {land}. {story}"),
+                story,
+                go: (far && !t.done && game.battle.is_none()).then(|| {
+                    let label = action(&to, game, lang);
+                    (to, label)
+                }),
+            }
+        })
+        .collect()
 }
 
 /// The notebook of the ten lands.
@@ -2800,6 +2851,17 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 }
             }
         }
+        Command::News { land } => {
+            let Some(t) = game.tidings.of(*land) else {
+                return "?".into();
+            };
+            format!(
+                "{} {} ({})",
+                t.kind.icon(),
+                crate::tidings::title(t.kind, *land, lang),
+                distance(game, t.at, lang)
+            )
+        }
         Command::Observe { land, trace } => {
             let name = crate::atlas::mid(crate::atlas::trace(*land, *trace, lang));
             match lang {
@@ -3421,6 +3483,27 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             }
             said
         }
+        Event::Happens { tiding: t } => {
+            let land = crate::atlas::land(t.land, lang);
+            let title = crate::tidings::title(t.kind, t.land, lang);
+            format!(
+                "{} {title} · {land}. {}",
+                t.kind.icon(),
+                crate::tidings::detail(t, lang)
+            )
+        }
+        Event::HappenedEnd { kind, .. } => {
+            format!("{} {}", kind.icon(), crate::tidings::ended(*kind, lang))
+        }
+        Event::CacheFound { .. } => pick(
+            lang,
+            [
+                "🏺 Une jarre des anciens, encore scellée\u{a0}! Elle s'ouvre toute seule entre tes mains.",
+                "🏺 A jar of the ancients, still sealed! It opens by itself in your hands.",
+                "🏺 ¡Una vasija de los antiguos, aún sellada! Se abre sola en tus manos.",
+            ],
+        )
+        .into(),
         Event::Observed { land, trace } => format!(
             "👁 {}. {}",
             crate::atlas::trace(*land, *trace, lang),

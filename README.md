@@ -710,6 +710,17 @@ créatures et son histoire :
   joueur et oublie ceux restés loin derrière.
 - **Les paysages** ([`realms.rs`](game/view/src/realms.rs)) : le relief, les couleurs, le
   ciel et le décor de chaque région, mêlés aux frontières sans aucune marche.
+- **Le monde bouge avec toi** ([`tidings.rs`](game/core/src/tidings.rs)). Tous les 500 m
+  parcourus, le directeur du monde regarde où tu es et peut faire arriver quelque chose :
+  une **migration** (une espèce venue d'ailleurs), la **saison des petits** (plus faciles à
+  apprivoiser), un **rassemblement**, les **eaux qui montent** après la pluie, une **grande
+  floraison** (deux fois plus de baies), un **vestige** à trouver, une **fête** au village
+  (services et duels payés double), une **pénurie** à soulager, un **frisson de la Trame**
+  (les créatures rares et légendaires sortent) ou, quand un gardien est apaisé, le
+  **renouveau** de sa région. Chacun a ses conditions, ses régions, son poids, sa durée et
+  son temps de repos ; le choix vient de la graine de la partie, sans réseau. Le temps est
+  le chemin parcouru, jamais une horloge : jeu fermé, rien ne se perd, et aucune quête
+  n'en dépend. Les « Nouvelles du monde », sous la grande carte, y mènent d'un appui.
 - **La 3D par parcelles** ([`chunk.rs`](game/view/src/chunk.rs)) : le terrain est découpé
   en parcelles de 32 m, construites à la demande. Le directeur dit quelles parcelles
   charger et lesquelles oublier selon la position et la distance de vue

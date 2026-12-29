@@ -57,6 +57,8 @@ final class KoruKitTests: XCTestCase {
         XCTAssertEqual(after.lands?.first?.name, "Le Val des Origines")
         XCTAssertEqual(after.lands?.filter(\.seen).count, 1)
         XCTAssertEqual(after.label("lands"), "Les dix régions")
+        // Nothing happens in the world before the first friend.
+        XCTAssertEqual(after.news?.count, 0)
         // Every tap plays, until "ignore repeated taps" is on.
         var settings = after.settings
         XCTAssertEqual(settings.repeatMs, 0)

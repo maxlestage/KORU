@@ -1373,6 +1373,15 @@ pub enum Line {
     LandNext(crate::lands::Land, crate::lands::Step),
     /// The warden of the last land: how many guardians its own still waits for.
     LandAsleep(u8),
+    /// The warden of a land whose village runs short: what is needed, then thanks.
+    ShortageAsk {
+        item: crate::data::ItemId,
+        count: u16,
+    },
+    ShortageThanks {
+        item: crate::data::ItemId,
+        count: u16,
+    },
     /// The champion of an arena, before the challengers are beaten: how many are left.
     ArenaLocked(u8),
     /// The champion, ready.
