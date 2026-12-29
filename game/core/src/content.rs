@@ -73,6 +73,8 @@ pub struct Row {
     /// Body, belly and accent.
     pub colors: [&'static str; 3],
     pub homes: Vec<PlaceId>,
+    /// The great lands where it is met (none for the companion alone).
+    pub lands: Vec<crate::lands::Land>,
     /// In French, English and Spanish.
     pub about: [&'static str; 3],
 }
@@ -126,7 +128,7 @@ impl std::fmt::Display for ContentError {
 
 impl std::error::Error for ContentError {}
 
-const COLUMNS: usize = 17;
+const COLUMNS: usize = 18;
 
 fn family(s: &str) -> Option<Family> {
     Some(match s {
@@ -327,7 +329,13 @@ fn read_row(line: usize, text: &'static str) -> Result<Row, ContentError> {
     if !fits {
         return Err(wrong("lieux", c[13]));
     }
-    for (column, text) in [("fr", c[14]), ("en", c[15]), ("es", c[16])] {
+    let lands: Vec<crate::lands::Land> = c[14]
+        .split_whitespace()
+        .map(crate::lands::Land::from_key)
+        .collect::<Option<_>>()
+        .filter(|l: &Vec<_>| l.is_empty() == (c[6] == "Compagne"))
+        .ok_or_else(|| wrong("regions", c[14]))?;
+    for (column, text) in [("fr", c[15]), ("en", c[16]), ("es", c[17])] {
         if !text.ends_with('.') {
             return Err(wrong(column, text));
         }
@@ -347,8 +355,9 @@ fn read_row(line: usize, text: &'static str) -> Result<Row, ContentError> {
         signs,
         colors,
         homes,
+        lands,
         // French keeps its colon on the line of the word before it.
-        about: [leak(c[14].replace(" :", "\u{a0}:")), c[15], c[16]],
+        about: [leak(c[15].replace(" :", "\u{a0}:")), c[16], c[17]],
     })
 }
 
@@ -512,6 +521,7 @@ mod tests {
         );
         assert_eq!(column(&with("#8fcf6a", "#8fcf6")), "couleurs");
         assert_eq!(column(&with("Meadow Grove", "Meadow Moon")), "lieux");
+        assert_eq!(column(&with("origins darkwood", "origins moon")), "regions");
         assert_eq!(column(&with(";Rongeur;", ";Dent;")), "tete");
         assert_eq!(column(&with("Trefle@tete", "Trefle@nez")), "signes");
         assert_eq!(column(&with(";1200", ";1900")), "traits");
@@ -525,7 +535,7 @@ mod tests {
         ));
         assert!(matches!(
             with(";Roceron;Terrestre;", ";Roceron;")[0],
-            ContentError::Columns { found: 16, .. }
+            ContentError::Columns { found: 17, .. }
         ));
         // One species less: told for the register and for its family.
         let less = with("KOR-151;", "# KOR-151;");

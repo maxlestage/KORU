@@ -365,6 +365,8 @@ pub struct Kin {
     pub about: [&'static str; 3],
     /// The places of the valley where it lives (none for the legendary ones).
     pub homes: Vec<PlaceId>,
+    /// The great lands where it is met.
+    pub lands: Vec<crate::lands::Land>,
     /// Which sentence tells its habits (0 to 3).
     pub habit: u8,
 }
@@ -859,6 +861,7 @@ fn build(i: u16, row: &Row) -> Kin {
         role: row.role,
         about: row.about,
         homes: row.homes.clone(),
+        lands: row.lands.clone(),
         habit: r(50, 4) as u8,
     }
 }

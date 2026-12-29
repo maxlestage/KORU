@@ -215,18 +215,18 @@ pub fn habitat(s: SpeciesId, lang: Lang) -> String {
                 .join(", "),
         );
     }
-    if !h.biomes.is_empty() {
+    if !h.lands.is_empty() {
         let lands = h
-            .biomes
+            .lands
             .iter()
-            .map(|b| lower(biome(*b, lang)))
+            .map(|b| lower(crate::atlas::land(*b, lang)))
             .collect::<Vec<_>>()
             .join(", ");
         parts.push(if legendary {
             match lang {
-                Lang::Fr => format!("{lands}, très loin du camp (plus de 2,5\u{a0}km)"),
-                Lang::En => format!("{lands}, very far from the camp (over 2.5\u{a0}km)"),
-                Lang::Es => format!("{lands}, muy lejos del campamento (más de 2,5\u{a0}km)"),
+                Lang::Fr => format!("{lands}, très loin du camp (plus de 2,5\u{a0}km), ou partout dans la région une fois son gardien apaisé"),
+                Lang::En => format!("{lands}, very far from the camp (over 2.5\u{a0}km), or anywhere in the land once its guardian is calm"),
+                Lang::Es => format!("{lands}, muy lejos del campamento (más de 2,5\u{a0}km), o por toda la región cuando su guardián esté en calma"),
             }
         } else {
             lands
@@ -761,6 +761,7 @@ pub fn ui(key: &str, lang: Lang) -> &'static str {
             "coins" => ["Pièces", "Coins", "Monedas"],
             "badges" => ["Badges d'arène", "Arena badges", "Insignias de arena"],
             "adventure" => ["Ton aventure", "Your adventure", "Tu aventura"],
+            "lands" => ["Les dix régions", "The ten lands", "Las diez regiones"],
             "big_map_help" => [
                 "Touche un endroit\u{a0}: tu y vas tout seul.",
                 "Touch a place: you walk there on your own.",
@@ -1145,7 +1146,7 @@ pub fn speech_lang(lang: Lang) -> &'static str {
 }
 
 /// The keys of [`ui`].
-pub const UI_KEYS: [&str; 47] = [
+pub const UI_KEYS: [&str; 48] = [
     "story_paths",
     "story_recap",
     "coins",
@@ -1186,6 +1187,7 @@ pub const UI_KEYS: [&str; 47] = [
     "break_time",
     "break_ok",
     "adventure",
+    "lands",
     "seek",
     "shelf_all",
     "shelf_friends",
@@ -1651,6 +1653,24 @@ pub fn adventure(game: &Game, lang: Lang) -> Vec<String> {
             ),
         ),
         line(
+            "🧭",
+            ["Grandes régions", "Great lands", "Grandes regiones"],
+            format!("{} / {}", game.lands.len(), crate::lands::Land::ALL.len()),
+        ),
+        line(
+            "✨",
+            [
+                "Gardiens apaisés",
+                "Guardians calmed",
+                "Guardianes calmados",
+            ],
+            format!(
+                "{} / {}",
+                game.guardians_calmed(),
+                crate::lands::Land::ALL.len()
+            ),
+        ),
+        line(
             "📜",
             ["Quêtes", "Quests", "Misiones"],
             format!("{} / {total_quests}", game.quests.done.min(total_quests)),
@@ -1680,6 +1700,76 @@ pub fn adventure(game: &Game, lang: Lang) -> Vec<String> {
         ));
     }
     lines
+}
+
+/// A great land in the notebook of the ten lands: its name, how far its investigation is,
+/// what is told of it, and the way there (none where nothing is left to walk to).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LandCard {
+    pub land: crate::lands::Land,
+    pub name: &'static str,
+    pub seen: bool,
+    pub calmed: bool,
+    /// How far: « 2 / 5 étapes », « En paix », « Pas encore vue ».
+    pub state: String,
+    pub story: &'static str,
+    pub go: Option<(Command, String)>,
+    /// All of it, for the voice.
+    pub spoken: String,
+}
+
+/// The notebook of the ten lands.
+pub fn land_cards(game: &Game, lang: Lang) -> Vec<LandCard> {
+    use crate::lands::{Land, STEPS};
+    Land::ALL
+        .into_iter()
+        .map(|land| {
+            let progress = game.lands.get(&land).copied();
+            let state = match progress {
+                None => pick(lang, ["Pas encore vue", "Not seen yet", "Aún no vista"]).to_owned(),
+                Some(p) if p.next().is_none() => {
+                    pick(lang, ["✨ En paix", "✨ At peace", "✨ En paz"]).to_owned()
+                }
+                Some(p) if game.guardian_asleep(land) && p.traces == [true; 2] && p.told => {
+                    let left = Land::ALL.len() - 1 - game.guardians_calmed();
+                    match lang {
+                        Lang::Fr => format!("Attend {left} gardiens"),
+                        Lang::En => format!("Waiting for {left} guardians"),
+                        Lang::Es => format!("Espera a {left} guardianes"),
+                    }
+                }
+                Some(p) => {
+                    let done = p.done();
+                    match lang {
+                        Lang::Fr => format!("Étape {done} / {STEPS}"),
+                        Lang::En => format!("Step {done} / {STEPS}"),
+                        Lang::Es => format!("Etapa {done} / {STEPS}"),
+                    }
+                }
+            };
+            let to = Command::Land { to: land };
+            let at = game.land_step(land).map_or(land.def().heart, |(_, at)| at);
+            let go = (game.battle.is_none()
+                && game.story.prologue == crate::story::Prologue::Done
+                && crate::world::distance(game.position, at) > crate::world::REACH)
+                .then(|| {
+                    let label = action(&to, game, lang);
+                    (to, label)
+                });
+            let name = crate::atlas::land(land, lang);
+            let story = crate::atlas::land_story(land, lang);
+            LandCard {
+                land,
+                name,
+                seen: progress.is_some(),
+                calmed: progress.is_some_and(|p| p.calmed),
+                spoken: format!("{name}. {}. {story}", state.trim_start_matches("✨ ")),
+                state,
+                story,
+                go,
+            }
+        })
+        .collect()
 }
 
 /// What grows in the garden of the camp: how many are ripe, and how far to walk before
@@ -1977,34 +2067,14 @@ pub fn bearing(s: Bearing, lang: Lang) -> &'static str {
     }
 }
 
-pub fn biome(b: crate::world::Biome, lang: Lang) -> &'static str {
-    use crate::world::Biome;
-    pick(
-        lang,
-        match b {
-            Biome::Plains => ["Les plaines", "The plains", "Las llanuras"],
-            Biome::Forest => ["La forêt", "The forest", "El bosque"],
-            Biome::Hills => ["Les collines", "The hills", "Las colinas"],
-            Biome::Lakes => ["Les lacs", "The lakes", "Los lagos"],
-            Biome::Mountains => ["Les montagnes", "The mountains", "Las montañas"],
-            Biome::Snow => ["Les neiges", "The snows", "Las nieves"],
-        },
-    )
-}
-
+/// Where the player is: the great land (or the part of the valley), the place, and a
+/// sentence about it.
 pub fn whereabouts(game: &Game, lang: Lang) -> (&'static str, &'static str, &'static str) {
-    use crate::world::Biome;
+    let land = crate::atlas::land(crate::lands::land_at(game.position), lang);
     // In a village, a town, at a house: its name.
     if let Some(s) = crate::story::settlement_at(game.position) {
         return (
-            pick(
-                lang,
-                [
-                    "Les Terres sauvages",
-                    "The Wild Lands",
-                    "Las Tierras salvajes",
-                ],
-            ),
+            land,
             crate::tales::settlement(s.index, s.kind, lang),
             crate::tales::settlement_kind(s.kind, lang),
         );
@@ -2016,50 +2086,9 @@ pub fn whereabouts(game: &Game, lang: Lang) -> (&'static str, &'static str, &'st
             place_story(game.place, lang),
         ),
         Some(b) => (
-            pick(
-                lang,
-                [
-                    "Les Terres sauvages",
-                    "The Wild Lands",
-                    "Las Tierras salvajes",
-                ],
-            ),
-            biome(b, lang),
-            pick(
-                lang,
-                match b {
-                    Biome::Plains => [
-                        "L'herbe ondule jusqu'à l'horizon.",
-                        "The grass ripples to the horizon.",
-                        "La hierba ondula hasta el horizonte.",
-                    ],
-                    Biome::Forest => [
-                        "Les arbres serrés murmurent au vent.",
-                        "Close-set trees whisper in the wind.",
-                        "Los árboles apretados susurran al viento.",
-                    ],
-                    Biome::Hills => [
-                        "Des collines rocheuses, des sentiers qui montent.",
-                        "Rocky hills and rising trails.",
-                        "Colinas rocosas y senderos que suben.",
-                    ],
-                    Biome::Lakes => [
-                        "L'eau brille entre les roseaux.",
-                        "Water shines between the reeds.",
-                        "El agua brilla entre los juncos.",
-                    ],
-                    Biome::Mountains => [
-                        "Les sommets se dressent, le vent fraîchit.",
-                        "Peaks rise, the wind turns cool.",
-                        "Las cumbres se alzan, el viento refresca.",
-                    ],
-                    Biome::Snow => [
-                        "Tout est blanc et silencieux.",
-                        "All is white and silent.",
-                        "Todo es blanco y silencioso.",
-                    ],
-                },
-            ),
+            land,
+            crate::atlas::biome(b, lang),
+            crate::atlas::biome_story(b, lang),
         ),
     }
 }
@@ -2114,6 +2143,15 @@ pub fn quest_title(q: QuestId, lang: Lang) -> &'static str {
             QuestId::FirstBadge => ["Le premier badge", "The first badge", "La primera insignia"],
             QuestId::GoodNeighbour => ["Le bon voisin", "The good neighbour", "El buen vecino"],
             QuestId::ArenaTrio => ["Trois badges", "Three badges", "Tres insignias"],
+            QuestId::BeyondTheValley => ["Au-delà du Val", "Beyond the Vale", "Más allá del Valle"],
+            QuestId::FirstGuardian => [
+                "Le premier gardien",
+                "The first guardian",
+                "El primer guardián",
+            ],
+            QuestId::TenLands => ["Les dix régions", "The ten lands", "Las diez regiones"],
+            QuestId::FiveGuardians => ["Cinq gardiens", "Five guardians", "Cinco guardianes"],
+            QuestId::TenGuardians => ["Le monde en paix", "The world at peace", "El mundo en paz"],
             QuestId::ArenaTour => [
                 "Le tour des arènes",
                 "The tour of the arenas",
@@ -2229,6 +2267,31 @@ pub fn quest_goal(q: QuestId, lang: Lang) -> &'static str {
                 "Do a favour in Brumeval, Port-Koru and Pierrefeu.",
                 "Haz un favor en Brumeval, Port-Koru y Pierrefeu.",
             ],
+            QuestId::BeyondTheValley => [
+                "Pose le pied dans trois grandes régions.",
+                "Set foot in three great lands.",
+                "Pisa tres grandes regiones.",
+            ],
+            QuestId::FirstGuardian => [
+                "Écoute qui veille sur une région, observe ses deux traces, puis apaise son gardien.",
+                "Listen to the warden of a land, observe its two traces, then calm its guardian.",
+                "Escucha a quien vela por una región, observa sus dos huellas y calma a su guardián.",
+            ],
+            QuestId::TenLands => [
+                "Pose le pied dans les dix régions du monde.",
+                "Set foot in the ten lands of the world.",
+                "Pisa las diez regiones del mundo.",
+            ],
+            QuestId::FiveGuardians => [
+                "Apaise les gardiens de cinq régions.",
+                "Calm the guardians of five lands.",
+                "Calma a los guardianes de cinco regiones.",
+            ],
+            QuestId::TenGuardians => [
+                "Apaise les dix gardiens. Celui des Terres de l'Éveil attend les neuf autres.",
+                "Calm the ten guardians. The one of the Lands of the Awakening waits for the nine others.",
+                "Calma a los diez guardianes. El de las Tierras del Despertar espera a los otros nueve.",
+            ],
             QuestId::ArenaTrio => [
                 "Gagne le badge de trois arènes\u{a0}: «\u{a0}🧭 Voyager\u{a0}» mène à la plus proche.",
                 "Win the badge of three arenas: “🧭 Travel” leads to the nearest one.",
@@ -2286,6 +2349,8 @@ pub fn quest_progress(game: &Game, q: QuestId) -> Option<String> {
         Goal::Calm(n) => (game.journal.calmed as usize, n as usize),
         Goal::Favors(n) if n > 1 => (game.helped.len(), n),
         Goal::Badges(n) if n > 1 => (game.badges.len(), n),
+        Goal::Lands(n) => (game.lands.len(), n),
+        Goal::Guardians(n) if n > 1 => (game.guardians_calmed(), n),
         _ => return None,
     };
     Some(format!("{} / {goal}", now.min(goal)))
@@ -2351,10 +2416,11 @@ pub fn quest_goal_now(game: &Game, q: QuestId, lang: Lang) -> String {
     goal
 }
 
-/// The villages and towns where nobody who asks a favour is helped yet, by their names.
+/// The first three villages and towns (those of the story) where nobody who asks a favour is helped yet, by their names.
 fn villages_to_help(game: &Game, lang: Lang) -> Vec<&'static str> {
     use crate::story::{gives_favor, residents, villages};
     villages()
+        .take(crate::story::VILLAGES.len())
         .filter(|s| {
             !residents(s)
                 .iter()
@@ -2514,18 +2580,24 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
                 ),
                 _ => Effect::Normal,
             };
+            // The ground helps it: said too, before choosing.
+            let name = if crate::game::favoured(*m, game.terrain()) > 1.0 {
+                format!("⛰\u{fe0f} {}", move_name(*m, lang))
+            } else {
+                move_name(*m, lang).to_owned()
+            };
             match effect {
                 Effect::Strong => format!(
                     "{} · {}",
-                    move_name(*m, lang),
+                    name,
                     pick(lang, ["très efficace", "very effective", "muy eficaz"])
                 ),
                 Effect::Weak => format!(
                     "{} · {}",
-                    move_name(*m, lang),
+                    name,
                     pick(lang, ["peu efficace", "not very effective", "poco eficaz"])
                 ),
-                Effect::Normal => move_name(*m, lang).to_owned(),
+                Effect::Normal => name,
             }
         }
         Command::Befriend { item: None } => {
@@ -2709,6 +2781,37 @@ pub fn action(command: &Command, game: &Game, lang: Lang) -> String {
             ],
         )
         .into(),
+        Command::Land { to } => {
+            let land = crate::atlas::land(*to, lang);
+            let (step, at) = match game.land_step(*to) {
+                Some((step, at)) => (Some(step), at),
+                None => (None, to.def().heart),
+            };
+            let far = distance(game, at, lang);
+            // Not seen yet: the land; else what comes next there.
+            if game.lands.contains_key(to) && step.is_some() {
+                format!("🧭 {} ({far})", crate::atlas::step(*to, step, lang))
+            } else {
+                let to = crate::atlas::mid(land);
+                match lang {
+                    Lang::Fr => format!("🧭 Voyager vers {to} ({far})"),
+                    Lang::En => format!("🧭 Travel to {to} ({far})"),
+                    Lang::Es => format!("🧭 Viajar a {to} ({far})").replace(" a el ", " al "),
+                }
+            }
+        }
+        Command::Observe { land, trace } => {
+            let name = crate::atlas::mid(crate::atlas::trace(*land, *trace, lang));
+            match lang {
+                Lang::Fr => format!("👁 Observer {name}"),
+                Lang::En => format!("👁 Observe {name}"),
+                Lang::Es => format!("👁 Observar {name}"),
+            }
+        }
+        Command::Calm { land } => format!(
+            "✨ {}",
+            crate::atlas::step(*land, Some(crate::lands::Step::Guardian), lang)
+        ),
         Command::Head { to } => {
             let Some(s) = game.heading().into_iter().find(|s| s.index == *to) else {
                 return "?".into();
@@ -3300,6 +3403,47 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             }
         }
         Event::Scene { scene } => crate::tales::scene(*scene, lang),
+        Event::LandEntered { land, first } => {
+            let name = crate::atlas::land(*land, lang);
+            let mut said = match (first, lang) {
+                (true, Lang::Fr) => format!("🧭 Nouvelle région\u{a0}: {name}. {}", crate::atlas::land_story(*land, lang)),
+                (true, Lang::En) => format!("🧭 A new land: {name}. {}", crate::atlas::land_story(*land, lang)),
+                (true, Lang::Es) => format!("🧭 Una nueva región: {name}. {}", crate::atlas::land_story(*land, lang)),
+                (false, _) => format!("🧭 {name}."),
+            };
+            if *first {
+                let e = element(land.def().terrain[0], lang);
+                said.push_str(&match lang {
+                    Lang::Fr => format!(" Ici, le terrain aide les attaques de type {e}."),
+                    Lang::En => format!(" Here, the ground helps {e} attacks."),
+                    Lang::Es => format!(" Aquí, el terreno ayuda a los ataques de tipo {e}."),
+                });
+            }
+            said
+        }
+        Event::Observed { land, trace } => format!(
+            "👁 {}. {}",
+            crate::atlas::trace(*land, *trace, lang),
+            crate::atlas::clue(*land, *trace, lang)
+        ),
+        Event::GuardianRises { land } => format!("⚡ {}", crate::atlas::rises(*land, lang)),
+        Event::GuardianCalmed { land, calmed } => {
+            let total = crate::lands::Land::ALL.len();
+            let said = crate::atlas::calmed(*land, lang);
+            match lang {
+                Lang::Fr => format!("✨ {said} Gardiens apaisés\u{a0}: {calmed} / {total}. Ses créatures légendaires sortent de nouveau."),
+                Lang::En => format!("✨ {said} Guardians calmed: {calmed} / {total}. Its legendary creatures come out again."),
+                Lang::Es => format!("✨ {said} Guardianes calmados: {calmed} / {total}. Sus criaturas legendarias vuelven a salir."),
+            }
+        }
+        Event::Terrain { element: e } => {
+            let e = element(*e, lang);
+            match lang {
+                Lang::Fr => format!("⛰\u{fe0f} Le terrain aide les attaques de type {e}, des deux côtés."),
+                Lang::En => format!("⛰\u{fe0f} The ground helps {e} attacks, on both sides."),
+                Lang::Es => format!("⛰\u{fe0f} El terreno ayuda a los ataques de tipo {e}, en ambos lados."),
+            }
+        }
         Event::FoundMount { mount } => {
             let what: T3 = match mount {
                 crate::data::Mount::Horse => ["un cheval", "a horse", "un caballo"],
@@ -3526,7 +3670,7 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             species: kind,
             known,
             place: p,
-            biome: b,
+            land: b,
         } => {
             let who = if *known {
                 species(*kind, 0).to_owned()
@@ -3549,7 +3693,7 @@ pub fn describe(event: &Event, lang: Lang) -> String {
             };
             let to = match (p, b) {
                 (Some(p), _) => Some(lower(place(*p, lang))),
-                (None, Some(b)) => Some(lower(biome(*b, lang))),
+                (None, Some(b)) => Some(lower(crate::atlas::land(*b, lang))),
                 _ => None,
             };
             match (to, lang) {
@@ -4344,6 +4488,7 @@ mod tests {
                 rival_total: 0,
                 duel: None,
                 foe: None,
+                guardian: None,
             });
             let lead = &game.team[game.lead().unwrap()];
             for (slot, m) in lead.moves.iter().enumerate() {
@@ -4354,7 +4499,7 @@ mod tests {
                     }
                     _ => Effect::Normal,
                 };
-                assert!(label.starts_with(move_name(*m, Lang::Fr)), "{label}");
+                assert!(label.contains(move_name(*m, Lang::Fr)), "{label}");
                 assert_eq!(label.ends_with("très efficace"), effect == Effect::Strong);
                 assert_eq!(label.ends_with("peu efficace"), effect == Effect::Weak);
                 strong += usize::from(effect == Effect::Strong);
@@ -4362,6 +4507,44 @@ mod tests {
             }
         }
         assert!(strong > 0 && weak > 0);
+    }
+
+    #[test]
+    fn the_notebook_tells_the_ten_lands_and_the_way_to_each() {
+        use crate::lands::{Land, Progress};
+        let mut game = Game::new(4);
+        let cards = land_cards(&game, Lang::Fr);
+        assert_eq!(cards.len(), 10);
+        assert!(cards[0].seen && cards[1..].iter().all(|c| !c.seen));
+        assert_eq!(cards[0].state, "Étape 0 / 5");
+        assert_eq!(cards[4].state, "Pas encore vue");
+        // Every way works.
+        for c in &cards {
+            let (go, label) = c.go.clone().expect("a way there");
+            assert!(label.starts_with("🧭 "), "{label}");
+            assert!(game.clone().apply(go).is_ok(), "{label}");
+        }
+        game.lands.insert(
+            Land::Azure,
+            Progress {
+                told: true,
+                traces: [true; 2],
+                calmed: true,
+                thanked: true,
+            },
+        );
+        game.lands.insert(
+            Land::Awakening,
+            Progress {
+                told: true,
+                traces: [true; 2],
+                ..Progress::default()
+            },
+        );
+        let cards = land_cards(&game, Lang::Fr);
+        assert_eq!(cards[Land::Azure as usize].state, "✨ En paix");
+        assert!(!cards[Land::Azure as usize].spoken.contains('✨'));
+        assert_eq!(cards[9].state, "Attend 8 gardiens");
     }
 
     #[test]

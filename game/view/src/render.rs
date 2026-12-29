@@ -432,7 +432,7 @@ pub fn open_image(
     let s = crate::open::open_stage(game);
     // Under a shower: a grey sky, a paler sun, the fog closer, and the drops falling.
     let shower = if s.rain { 1.0 } else { 0.0 };
-    let env = crate::open::rainy(crate::open::environment(s.place), shower);
+    let env = crate::open::rainy(crate::open::environment(s.scene), shower);
     let mut owned: Vec<(Model, Place)> = Vec::new();
     let facing = |from: crate::mesh::V3, to: crate::mesh::V3| {
         (-(to[0] - from[0])).atan2(-(to[2] - from[2])).to_degrees()
@@ -529,6 +529,15 @@ pub fn open_image(
             ));
         }
     }
+    // The sites of the great lands, and what floats in their air.
+    for (site, at, done) in &s.sites {
+        owned.push((crate::realms::site(*site, *done), Place::at(*at)));
+    }
+    if matches!(s.scene, crate::realms::Scene::Land(_))
+        && let Some(air) = crate::realms::air(s.land)
+    {
+        owned.push((air, Place::at(s.player)));
+    }
     let p = s.player;
     // The animals around.
     for c in crate::life::critters() {
@@ -575,7 +584,7 @@ pub fn open_image(
     };
     owned.push((grass, Place::at([0.0; 3])));
     let sky = crate::open::sky_at(
-        s.place,
+        s.scene,
         None,
         if s.rain { crate::open::RAIN_STEPS } else { 0 },
     );

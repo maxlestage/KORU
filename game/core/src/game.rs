@@ -11,6 +11,7 @@ use crate::data::{
     Effect, ItemId, MoveId, MoveKind, PLACES, PlaceId, SpeciesId, Zone, effectiveness_both,
     move_def, place,
 };
+use crate::lands::{Land, Progress, Step, land_at};
 use crate::quest::{Goal, QuestId, Quests};
 use crate::rng::Rng;
 use crate::settings::Settings;
@@ -93,16 +94,16 @@ pub const FIRE: Point = [18, 24];
 /// How near the fire (decimetres) the player can brew a tea.
 pub const FIRE_REACH: i32 = 60;
 /// Whether `species` lives at `p`: a place of the valley that holds it, or a land of its
-/// element beyond (a legendary one only far from the camp, never in a village).
-fn lives_at(species: SpeciesId, p: Point) -> bool {
+/// great lands beyond (a legendary one only where they come out, never in a village).
+fn lives_at(game: &Game, species: SpeciesId, p: Point) -> bool {
     let h = habitat(species);
     if world::in_valley(p) {
         h.places.contains(&world::region_at(p))
     } else {
-        world::biome(p).is_some_and(|b| h.biomes.contains(&b))
-            && (h.rarity != crate::data::Rarity::Legendary
-                || world::distance(p, world::region(PlaceId::Camp).center) > LEGEND_FAR)
+        let land = land_at(p);
+        h.lands.contains(&land)
             && crate::story::settlement_at(p).is_none()
+            && (h.rarity != crate::data::Rarity::Legendary || game.legends_at(p))
     }
 }
 
@@ -168,6 +169,20 @@ pub enum Command {
     /// stand out of reach (see [`Game::to_meet`]); then "Talk" is one tap away.
     Meet {
         id: u32,
+    },
+    /// Walk to the next step of the investigation of a great land (its warden, a trace,
+    /// its guardian), however far: the ten lands are one tap away.
+    Land {
+        to: Land,
+    },
+    /// Observe a trace of an investigation, right here.
+    Observe {
+        land: Land,
+        trace: u8,
+    },
+    /// Face the guardian of a land, at its heart, to calm it.
+    Calm {
+        land: Land,
     },
     /// Look around: a creature to meet, or something to find.
     Explore,
@@ -530,13 +545,36 @@ pub enum Event {
     Brewed {
         item: ItemId,
     },
-    /// On the way to where a species lives: a place of the valley, or a land of the wild
+    /// On the way to where a species lives: a place of the valley, or a great land
     /// (neither: the player is there already). `known`: seen before, so it is named.
     Sought {
         species: SpeciesId,
         known: bool,
         place: Option<PlaceId>,
-        biome: Option<world::Biome>,
+        land: Option<Land>,
+    },
+    /// The player sets foot in a great land.
+    LandEntered {
+        land: Land,
+        first: bool,
+    },
+    /// A trace observed: what it tells.
+    Observed {
+        land: Land,
+        trace: u8,
+    },
+    /// The guardian of a land rises.
+    GuardianRises {
+        land: Land,
+    },
+    /// The guardian of a land is calm again (how many are, now).
+    GuardianCalmed {
+        land: Land,
+        calmed: u8,
+    },
+    /// The ground favours the attacks of an element, on both sides.
+    Terrain {
+        element: crate::data::Element,
     },
     Fished {
         catch: Catch,
@@ -721,6 +759,10 @@ pub const DUEL_COINS: u32 = 60;
 /// Coins for a quest done.
 pub const QUEST_COINS: u32 = 30;
 
+/// What calming the guardian of a land earns, then what its warden gives.
+pub const GUARDIAN_COINS: u32 = 300;
+pub const LAND_COINS: u32 = 150;
+
 /// Coins for calming a wild creature of this level (twice that for a rival).
 pub fn battle_coins(level: u16) -> u32 {
     5 + u32::from(level)
@@ -778,6 +820,9 @@ pub struct Battle {
     /// Who the other side is in a battle of the story: [`Side::Foe`] or [`Side::Boss`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foe: Option<Side>,
+    /// The guardian of a great land.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guardian: Option<Land>,
 }
 
 impl Battle {
@@ -961,6 +1006,9 @@ pub struct Game {
     /// The badges: the arenas whose champion was beaten (their numbers).
     #[serde(default)]
     pub badges: BTreeSet<u32>,
+    /// The great lands the player set foot in, and how far each investigation is.
+    #[serde(default)]
+    pub lands: BTreeMap<Land, Progress>,
     /// The last sale, which can be undone while the player stays with that merchant and
     /// does nothing else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1045,6 +1093,7 @@ impl Game {
             asked: BTreeSet::new(),
             duels_won: BTreeSet::new(),
             badges: BTreeSet::new(),
+            lands: BTreeMap::from([(Land::Origins, Progress::default())]),
             last_sale: None,
             last_buy: None,
             unevolve: None,
@@ -1191,8 +1240,7 @@ impl Game {
         self.wilds.retain(|w| !far(w.at));
         self.loot.retain(|l| !far(l.at));
         let near = |p: Point| !world::in_valley(p) && world::distance(p, here) <= 450;
-        let from_home = f64::from(world::distance(here, world::REGIONS[0].center)) / 10.0;
-        let level = (3.0 + from_home / 40.0).min(f64::from(crate::data::MAX_LEVEL) - 2.0) as u32;
+        let level = u32::from(crate::lands::level_at(here));
         let mut tries = 0;
         while self.wilds.iter().filter(|w| near(w.at)).count() < 6 && tries < 30 {
             tries += 1;
@@ -1209,14 +1257,13 @@ impl Game {
             let Some(biome) = world::biome(at) else {
                 continue;
             };
-            let elements = biome.elements();
             // Under the rain, the creatures of the water come out.
-            let element = if self.raining() && self.rng.chance(0.4) {
-                crate::data::Element::Water
+            let picked = if self.raining() && self.rng.chance(0.4) {
+                self.pick_of_water(false)
             } else {
-                elements[usize::from(self.rng.chance(0.5))]
+                self.pick_species(at, biome.elements())
             };
-            let Some(species) = self.pick_species(element, false) else {
+            let Some(species) = picked else {
                 continue;
             };
             // Those of the water swim in a lake nearby, if there is one; the others keep
@@ -1294,8 +1341,15 @@ impl Game {
         self.walked = self
             .walked
             .saturating_add(world::distance(self.position, to).unsigned_abs());
+        let left = land_at(self.position);
         self.position = to;
         events.push(Event::Walked { x: to[0], z: to[1] });
+        let land = land_at(to);
+        if land != left && self.story.prologue == crate::story::Prologue::Done {
+            let first = !self.lands.contains_key(&land);
+            self.lands.entry(land).or_default();
+            events.push(Event::LandEntered { land, first });
+        }
         self.prologue_steps(events);
         // A shower comes, or goes (under the sky: the cave stays dry).
         if self.raining() != was_raining && !self.in_cave() {
@@ -1328,8 +1382,8 @@ impl Game {
         }
     }
 
-    /// Whether it rains: a shower for 300 m of every 1.5 km walked, out of the cave.
-    /// The creatures of the water come out more, and bite more at the line.
+    /// Whether it rains: a shower for 300 m of every 1.5 km walked, out of the cave and the
+    /// Abyss. The creatures of the water come out more, and bite more at the line.
     pub fn raining(&self) -> bool {
         (RAIN_FROM..RAIN_TO).contains(&(self.walked % RAIN_EVERY)) && !self.in_cave()
     }
@@ -1341,7 +1395,11 @@ impl Game {
     }
 
     fn in_cave(&self) -> bool {
-        world::in_valley(self.position) && self.place == PlaceId::Cave
+        if world::in_valley(self.position) {
+            self.place == PlaceId::Cave
+        } else {
+            land_at(self.position) == Land::Abyss
+        }
     }
 
     /// A point on the way to `target`, `gap` decimetres before it.
@@ -1462,6 +1520,7 @@ impl Game {
             rival_total: 0,
             duel: None,
             foe: None,
+            guardian: None,
         });
         events.push(Event::Encounter {
             species: w.species,
@@ -1471,16 +1530,56 @@ impl Game {
     }
 
     /// A species of this element for the wild lands; `deep`: one found by diving.
-    fn pick_species(&mut self, element: crate::data::Element, deep: bool) -> Option<SpeciesId> {
-        // Of that element (first or second), weighted by rarity; legendary ones only deep
-        // under the water, or very far from the camp.
-        let far = world::distance(self.position, world::region(PlaceId::Camp).center) > LEGEND_FAR;
+    fn pick_species(&mut self, at: Point, likes: [crate::data::Element; 2]) -> Option<SpeciesId> {
+        // Of the land, those of the elements of the sub-zone four times as often, weighted
+        // by rarity; the legendary ones only far away, or once the guardian is calm.
+        let land = land_at(at);
+        let legends = self.legends_at(at);
+        self.draw_species(legends, |s| {
+            if !land.is_home_of(s) {
+                return 0;
+            }
+            let d = s.def();
+            if likes.contains(&d.element) || d.second.is_some_and(|e| likes.contains(&e)) {
+                4
+            } else {
+                1
+            }
+        })
+    }
+
+    /// A creature of the water of the land around: those that bite, or come to see a diver
+    /// (`deep`: the legendary ones too).
+    fn pick_of_water(&mut self, deep: bool) -> Option<SpeciesId> {
+        let land = land_at(self.position);
+        let water = |s: SpeciesId| {
+            let d = s.def();
+            let e = crate::data::Element::Water;
+            d.element == e || d.second == Some(e)
+        };
+        let legends = deep || self.legends_at(self.position);
+        self.draw_species(legends, |s| u32::from(water(s) && land.is_home_of(s)))
+            .or_else(|| self.draw_species(legends, |s| u32::from(water(s))))
+    }
+
+    /// Whether the legendary creatures of the land at `p` come out there: very far from the
+    /// camp, or anywhere in the land once its guardian is calm.
+    fn legends_at(&self, p: Point) -> bool {
+        world::distance(p, world::region(PlaceId::Camp).center) > LEGEND_FAR
+            || self.lands.get(&land_at(p)).is_some_and(|l| l.calmed)
+    }
+
+    /// One species, by its rarity and by how much `often` says it shows itself.
+    fn draw_species(
+        &mut self,
+        legends: bool,
+        often: impl Fn(SpeciesId) -> u32,
+    ) -> Option<SpeciesId> {
         // Under a rainbow, the rare ones three times as often.
         let rainbow = self.rainbow();
         let table: Vec<(SpeciesId, u32)> = SpeciesId::ALL
             .into_iter()
             .filter(|s| *s != SpeciesId::COMPANION)
-            .filter(|s| s.def().element == element || s.def().second == Some(element))
             .map(|s| {
                 let r = s.def().rarity;
                 let boost = if rainbow && r == crate::data::Rarity::Rare {
@@ -1488,7 +1587,7 @@ impl Game {
                 } else {
                     1
                 };
-                (s, r.weight(deep || far) * boost)
+                (s, r.weight(legends) * boost * often(s))
             })
             .filter(|(_, w)| *w > 0)
             .collect();
@@ -1514,9 +1613,7 @@ impl Game {
         if self.lead().is_none() {
             return Err(GameError::Tired);
         }
-        let species = self
-            .pick_species(crate::data::Element::Water, true)
-            .ok_or(GameError::NotNow)?;
+        let species = self.pick_of_water(true).ok_or(GameError::NotNow)?;
         events.push(Event::Dived);
         self.water_encounter(species, 4.0, events);
         Ok(())
@@ -1577,20 +1674,21 @@ impl Game {
             return Err(GameError::NotNow);
         }
         let h = habitat(species);
-        let lives = |p: Point| lives_at(species, p);
+        let game = &*self;
+        let lives = |p: Point| lives_at(game, species, p);
         let known = self.journal.seen.contains(&species);
-        let sought = |place, biome| Event::Sought {
+        let sought = |place, land| Event::Sought {
             species,
             known,
             place,
-            biome,
+            land,
         };
         if lives(self.position) {
             events.push(sought(None, None));
             return Ok(());
         }
         // The places of the valley that hold it, a little inside each.
-        let mut best: Option<(i32, Point, Option<PlaceId>, Option<world::Biome>)> = h
+        let mut best: Option<(i32, Point, Option<PlaceId>, Option<Land>)> = h
             .places
             .iter()
             .map(|p| {
@@ -1616,14 +1714,14 @@ impl Game {
                 })
                 .find(|p| !world::in_valley(*p) && lives(*p));
             if let Some(p) = found {
-                best = Some((radius, p, None, world::biome(p)));
+                best = Some((radius, p, None, Some(land_at(p))));
                 break;
             }
         }
-        let Some((_, at, place, biome)) = best else {
+        let Some((_, at, place, land)) = best else {
             return Err(GameError::NotNow);
         };
-        events.push(sought(place, biome));
+        events.push(sought(place, land));
         self.walk_to(at, events);
         Ok(())
     }
@@ -1717,7 +1815,7 @@ impl Game {
         // Under the rain, they bite more.
         let bite_chance = if self.raining() { 0.45 } else { 0.3 };
         let bite = if roll < bite_chance {
-            self.pick_species(crate::data::Element::Water, false)
+            self.pick_of_water(false)
         } else {
             None
         };
@@ -1780,6 +1878,7 @@ impl Game {
             rival_total: 0,
             duel: None,
             foe: None,
+            guardian: None,
         });
         events.push(Event::Encounter { species, level });
     }
@@ -1850,7 +1949,7 @@ impl Game {
                         && d.second.is_none()
                         && d.rarity == crate::data::Rarity::Common
                 })
-                .filter(|s| !lives_at(*s, self.position))
+                .filter(|s| !lives_at(self, *s, self.position))
                 .map(|species| Command::Seek { species }),
             _ => None,
         }
@@ -2206,6 +2305,16 @@ impl Game {
         }
         let line = match npc.role {
             Role::Villager { seed, .. } => Line::Villager(seed.wrapping_add(chats as u8)),
+            Role::Warden(land) => {
+                let line = self.warden_line(land);
+                events.push(Event::Said {
+                    id,
+                    role: npc.role,
+                    line,
+                });
+                self.warden_told(land, line, events);
+                return Ok(());
+            }
             Role::Story(sp) => match self.story.current() {
                 Some(ch) if ch.speaker == sp => {
                     let chapter = self.story.chapter;
@@ -2282,6 +2391,151 @@ impl Game {
         Ok(())
     }
 
+    /// What the warden of a land says now.
+    fn warden_line(&self, land: Land) -> crate::story::Line {
+        use crate::story::Line;
+        let p = self.lands.get(&land).copied().unwrap_or_default();
+        match p.next() {
+            None => Line::LandAfter(land),
+            Some(Step::Warden) => Line::LandAsk(land),
+            Some(Step::Thanks) => Line::LandThanks(land),
+            Some(Step::Guardian) if self.guardian_asleep(land) => {
+                Line::LandAsleep((Land::ALL.len() - 1 - self.guardians_calmed()) as u8)
+            }
+            Some(step) => Line::LandNext(land, step),
+        }
+    }
+
+    /// The warden listened to: the investigation goes on, or ends with a gift.
+    fn warden_told(&mut self, land: Land, line: crate::story::Line, events: &mut Vec<Event>) {
+        use crate::story::Line;
+        let p = self.lands.entry(land).or_default();
+        match line {
+            Line::LandAsk(_) => p.told = true,
+            Line::LandThanks(_) => {
+                p.told = true;
+                p.thanked = true;
+                self.earn(LAND_COINS, events);
+                for (item, count) in [(ItemId::AwakeningSeed, 2), (ItemId::GreatTea, 2)] {
+                    self.add_item(item, count);
+                    events.push(Event::Gained { item, count });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether someone is a warden with something to say (or to hear) now.
+    pub fn warden_waits(&self, n: &crate::story::Npc) -> bool {
+        matches!(n.role, crate::story::Role::Warden(land)
+            if matches!(self.land_step(land), Some((Step::Warden | Step::Thanks, _))))
+    }
+
+    /// How many guardians are calm.
+    pub fn guardians_calmed(&self) -> usize {
+        self.lands.values().filter(|l| l.calmed).count()
+    }
+
+    /// The next step of the investigation of a land, and where it is done. The guardian of
+    /// the last land waits for the nine others: until then, its two traces are all there is.
+    pub fn land_step(&self, land: Land) -> Option<(Step, Point)> {
+        let step = self.lands.get(&land).copied().unwrap_or_default().next()?;
+        if step == Step::Guardian && !self.guardian_waits(land) {
+            return None;
+        }
+        Some((step, crate::lands::step_at(land, step)))
+    }
+
+    /// Whether the guardian of a land can be faced: the two traces observed, and for the
+    /// last one, the nine others calm.
+    fn guardian_waits(&self, land: Land) -> bool {
+        let p = self.lands.get(&land).copied().unwrap_or_default();
+        p.traces == [true; 2]
+            && !p.calmed
+            && (land != Land::Awakening || self.guardians_calmed() + 1 >= Land::ALL.len())
+    }
+
+    /// Whether the last guardian still waits for the others.
+    pub fn guardian_asleep(&self, land: Land) -> bool {
+        land == Land::Awakening
+            && !self.lands.get(&land).is_some_and(|p| p.calmed)
+            && self.guardians_calmed() + 1 < Land::ALL.len()
+    }
+
+    /// The great land the investigation button leads to: the one the player is in, when
+    /// something is left to do there, else the nearest already begun.
+    fn land_ahead(&self) -> Option<Land> {
+        let here = land_at(self.position);
+        let open = |l: Land| self.lands.contains_key(&l) && self.land_step(l).is_some();
+        if open(here) {
+            return Some(here);
+        }
+        Land::ALL
+            .into_iter()
+            .filter(|l| open(*l))
+            .min_by_key(|l| world::distance(self.position, l.def().center))
+    }
+
+    /// The great land the quest of the moment leads to: the nearest not seen yet, or the
+    /// nearest whose guardian is still to calm.
+    fn quest_land(&self) -> Option<Land> {
+        let nearest = |keep: &dyn Fn(Land) -> bool| {
+            Land::ALL
+                .into_iter()
+                .filter(|l| keep(*l))
+                .min_by_key(|l| world::distance(self.position, l.def().center))
+        };
+        match self.quests.active()?.def().goal {
+            Goal::Lands(_) => nearest(&|l| !self.lands.contains_key(&l)),
+            Goal::Guardians(_) => {
+                let left = |l: Land| {
+                    !self.lands.get(&l).is_some_and(|p| p.calmed) && self.land_step(l).is_some()
+                };
+                let here = land_at(self.position);
+                if left(here) {
+                    Some(here)
+                } else {
+                    nearest(&left)
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the next step of a land is out of reach: a button to walk there is of use.
+    fn land_far(&self, land: Land) -> bool {
+        self.land_step(land)
+            .is_some_and(|(_, at)| world::distance(self.position, at) > world::REACH)
+    }
+
+    /// What is done right here for the investigation of the land: a trace to observe, its
+    /// guardian to calm.
+    fn site_action(&self) -> Option<Command> {
+        crate::lands::sites_near(self.position, world::REACH).find_map(|s| match s {
+            crate::lands::Site::Trace(land, trace) => {
+                let seen = self
+                    .lands
+                    .get(&land)
+                    .is_some_and(|p| p.calmed || p.traces[usize::from(trace) % 2]);
+                (!seen).then_some(Command::Observe { land, trace })
+            }
+            crate::lands::Site::Heart(land) => (self.guardian_waits(land) && self.lead().is_some())
+                .then_some(Command::Calm { land }),
+        })
+    }
+
+    /// The element the ground favours here: that of the land in the wild lands (the second
+    /// one when a guardian has changed form); none in the valley.
+    pub fn terrain(&self) -> Option<crate::data::Element> {
+        let b = self.battle.as_ref()?;
+        if let Some(land) = b.guardian {
+            let left = b.rival.as_ref().map_or(0, Vec::len);
+            let form = usize::from(b.rival_total).saturating_sub(left + 1);
+            return Some(land.def().terrain[form % 2]);
+        }
+        (!world::in_valley(b.at)).then(|| land_at(b.at).def().terrain[0])
+    }
+
     /// The other side sends its first creature; the others follow when it is tired.
     fn rival_battle(
         &mut self,
@@ -2327,6 +2581,7 @@ impl Game {
             rival: Some(rest),
             duel,
             foe: duel.is_none().then_some(who),
+            guardian: None,
         });
     }
 
@@ -2452,6 +2707,22 @@ impl Game {
                 count: 1,
             });
         }
+    }
+
+    /// The guardian of a land is calm again: the land breathes, its warden waits for news.
+    fn guardian_calmed(&mut self, land: Land, events: &mut Vec<Event>) {
+        self.lands.entry(land).or_default().calmed = true;
+        self.journal.seen.insert(land.def().guardian);
+        events.push(Event::GuardianCalmed {
+            land,
+            calmed: self.guardians_calmed() as u8,
+        });
+        self.earn(GUARDIAN_COINS, events);
+        self.add_item(ItemId::AwakeningSeed, 2);
+        events.push(Event::Gained {
+            item: ItemId::AwakeningSeed,
+            count: 2,
+        });
     }
 
     /// The last creature of a battle of the story is tired: the chapter is won.
@@ -3224,6 +3495,44 @@ impl Game {
                 let to = self.before(npc.at, FOLLOW_STOP);
                 self.walk_to(to, events);
             }
+            Command::Land { to } => {
+                let at = match self.land_step(to) {
+                    Some((_, at)) => at,
+                    None => to.def().heart,
+                };
+                if self.battle.is_some() || world::distance(self.position, at) <= FOLLOW_STOP {
+                    return Err(GameError::NotNow);
+                }
+                let stop = self.before(at, FOLLOW_STOP);
+                self.walk_to(stop, events);
+            }
+            Command::Observe { land, trace } => {
+                if self.battle.is_some()
+                    || self.site_action() != Some(Command::Observe { land, trace })
+                {
+                    return Err(GameError::NotNow);
+                }
+                self.lands.entry(land).or_default().traces[usize::from(trace) % 2] = true;
+                events.push(Event::Observed { land, trace });
+            }
+            Command::Calm { land } => {
+                let Some(lead) = self.lead() else {
+                    return Err(GameError::Tired);
+                };
+                if self.battle.is_some() || self.site_action() != Some(Command::Calm { land }) {
+                    return Err(GameError::NotNow);
+                }
+                events.push(Event::GuardianRises { land });
+                let forms = crate::lands::guardian_forms(land, self.team[lead].level);
+                let forms = self.toughen_all(forms);
+                self.rival_battle(forms, land.def().heart, Side::Boss, None, events);
+                if let Some(b) = &mut self.battle {
+                    b.guardian = Some(land);
+                }
+                events.push(Event::Terrain {
+                    element: land.def().terrain[0],
+                });
+            }
             Command::Talk { id } => self.talk(id, events)?,
             Command::Dive => self.dive(events)?,
             Command::Fish => self.fish(events)?,
@@ -3575,6 +3884,7 @@ impl Game {
 
     fn play_turn_inner(&mut self, ally_move: Option<MoveId>, events: &mut Vec<Event>) {
         let Some(ally) = self.lead() else { return };
+        let terrain = self.terrain();
         let battle = self.battle.as_mut().expect("in battle");
         battle.turn += 1;
         // Who plays: the creature in front, and when the team plays together, every other
@@ -3663,7 +3973,8 @@ impl Game {
                     let guarded = guard[usize::from(other != Side::Ally)];
                     let effect =
                         effectiveness_both(move_def(mv).element, target.element(), target.second());
-                    let mut damage = damage(user, target, mv, power, effect, &mut self.rng);
+                    let mut damage = damage(user, target, mv, power, effect, &mut self.rng)
+                        * favoured(mv, terrain);
                     if guarded {
                         damage *= 0.5;
                     }
@@ -3726,7 +4037,9 @@ impl Game {
                     battle.wild.second(),
                 );
                 // Helpers play a little more softly than the creature in front.
-                let damage = damage(user, &battle.wild, mv, power, effect, &mut self.rng) * 0.7;
+                let damage = damage(user, &battle.wild, mv, power, effect, &mut self.rng)
+                    * favoured(mv, terrain)
+                    * 0.7;
                 let damage = (damage.round() as u16).max(1).min(battle.wild.hp);
                 battle.wild.hp -= damage;
                 events.push(Event::Moved {
@@ -3758,6 +4071,7 @@ impl Game {
         {
             let level = battle.wild.level;
             let duel = battle.duel;
+            let guardian = battle.guardian;
             let who = match (duel, battle.foe) {
                 (Some(_), _) => Side::Duel,
                 (None, foe) => foe.unwrap_or(Side::Foe(crate::story::Speaker::Mael)),
@@ -3774,6 +4088,9 @@ impl Game {
                     });
                     battle.wild = c;
                     battle.healed = false;
+                    if let (Some(_), Some(element)) = (guardian, self.terrain()) {
+                        events.push(Event::Terrain { element });
+                    }
                 }
                 None => {
                     self.battle = None;
@@ -3784,9 +4101,10 @@ impl Game {
                 self.reward(f, level, events);
             }
             if self.battle.is_none() {
-                match duel {
-                    Some(id) => self.duel_won(id, events),
-                    None => self.rival_beaten(events),
+                match (duel, guardian) {
+                    (Some(id), _) => self.duel_won(id, events),
+                    (None, Some(land)) => self.guardian_calmed(land, events),
+                    (None, None) => self.rival_beaten(events),
                 }
             }
             return;
@@ -3912,6 +4230,13 @@ impl Game {
                     .into_iter()
                     .map(|s| Command::Head { to: s.index }),
             )
+            // The investigation of a great land, once one is begun.
+            .chain(
+                self.land_ahead()
+                    .filter(|l| *l != Land::Origins || self.lands.len() > 1)
+                    .filter(|l| self.land_far(*l))
+                    .map(|to| Command::Land { to }),
+            )
             // Berries ripe in the garden, far from it: one tap back.
             .chain((self.garden_ripe() && !self.at_garden()).then_some(Command::ToGarden))
             .chain(
@@ -3948,6 +4273,9 @@ impl Game {
                 .find(|s| s.index == to)
                 .map(|s| s.at),
             Command::Go { to } => Some(world::region(to).center),
+            Command::Land { to } => self.land_step(to).map(|(_, at)| at),
+            Command::Observe { land, trace } => Some(crate::lands::Site::Trace(land, trace).at()),
+            Command::Calm { land } => Some(land.def().heart),
             Command::Shelter => self.shelter().map(|s| s.at()),
             Command::ToQuest => self.quest_spot(),
             Command::Meet { id } => self.to_meet().filter(|n| n.id == id).map(|n| n.at),
@@ -4003,6 +4331,10 @@ impl Game {
                 .or_else(|| self.heading().into_iter().find(|s| !arena(s)).map(|s| s.at)),
             // A badge: the nearest arena not won yet.
             Goal::Badges(_) => self.heading().into_iter().find(arena).map(|s| s.at),
+            Goal::Lands(_) | Goal::Guardians(_) => self
+                .quest_land()
+                .and_then(|l| self.land_step(l))
+                .map(|(_, at)| at),
             _ => None,
         }
     }
@@ -4255,6 +4587,8 @@ impl Game {
                 Goal::Favors(n) => self.helped.len() >= n,
                 Goal::Duels(n) => self.duels_won.len() >= n,
                 Goal::Badges(n) => self.badges.len() >= n,
+                Goal::Lands(n) => self.lands.len() >= n,
+                Goal::Guardians(n) => self.guardians_calmed() >= n,
                 Goal::Fish => self.journal.fished > 0,
                 Goal::Harvest => self.journal.harvested > 0,
                 Goal::Brew => self.journal.brewed > 0,
@@ -4474,8 +4808,10 @@ impl Game {
                 let user = &self.team[ally];
                 let mut slots: Vec<usize> = (0..user.moves.len()).collect();
                 slots.sort_by(|a, b| {
-                    let strength =
-                        |slot: usize| move_strength(user, &battle.wild, user.moves[slot]);
+                    let strength = |slot: usize| {
+                        move_strength(user, &battle.wild, user.moves[slot])
+                            * favoured(user.moves[slot], self.terrain())
+                    };
                     strength(*b).total_cmp(&strength(*a))
                 });
                 out.extend(slots.into_iter().map(|slot| Command::Fight { slot }));
@@ -4638,6 +4974,8 @@ impl Game {
         if !ready {
             out.extend(story);
         }
+        // An investigation: what is done right here (a trace, the guardian).
+        out.extend(self.site_action());
         // The quest of the moment is done somewhere else: one tap leads there.
         if self.quest_spot().is_some() {
             out.push(Command::ToQuest);
@@ -4652,7 +4990,7 @@ impl Game {
             // A species to befriend: look for it where it lives.
             Some(Goal::Befriend(Some(species)))
                 if self.lead().is_some()
-                    && !lives_at(species, self.position)
+                    && !lives_at(self, species, self.position)
                     && !out.contains(&Command::Seek { species }) =>
             {
                 out.push(Command::Seek { species });
@@ -4666,6 +5004,13 @@ impl Game {
             && !out.contains(way)
         {
             out.push(way.clone());
+        }
+        // The quest of the lands: one tap leads to the next one.
+        if let Some(to) = self.quest_land() {
+            let go = Command::Land { to };
+            if self.land_far(to) && !out.contains(&go) {
+                out.push(go);
+            }
         }
         // Several places to walk to: behind one button.
         if goes.len() >= TRAVEL_MENU {
@@ -4726,6 +5071,7 @@ impl Game {
         // favour or a duel for the player always have their button (three at most), then
         // the nearest, two buttons at least.
         let mut people = self.nearby_people();
+        people.retain(|n| !self.warden_waits(n));
         people.sort_by_key(|n| {
             !(matches!(n.role, crate::story::Role::Story(_)) || self.has_a_task(n))
         });
@@ -4747,6 +5093,12 @@ impl Game {
         for n in people
             .into_iter()
             .take(wanted.clamp(2, 3).saturating_sub(placed))
+        {
+            out.push(Command::Talk { id: n.id });
+        }
+        // The warden of the land, when they have something to say.
+        if let Some(n) = self.nearby_people().iter().find(|n| self.warden_waits(n))
+            && !out.contains(&Command::Talk { id: n.id })
         {
             out.push(Command::Talk { id: n.id });
         }
@@ -4840,6 +5192,13 @@ impl Game {
                 true
             }
             (Goal::Befriend(Some(species)), Command::Seek { species: s }) => species == *s,
+            (Goal::Lands(_), Command::Land { to }) => self.quest_land() == Some(*to),
+            (Goal::Guardians(_), Command::Land { to }) => self.quest_land() == Some(*to),
+            (Goal::Guardians(_), Command::Observe { .. } | Command::Calm { .. }) => true,
+            (Goal::Guardians(_), Command::Talk { id }) => self
+                .nearby_people()
+                .iter()
+                .any(|n| n.id == *id && self.warden_waits(n)),
             // What a favour asked for, sold right here, and the bag is short of it: before,
             // the merchant waited down the bar while the first button went exploring and
             // coming back to the village for ever.
@@ -4940,6 +5299,10 @@ impl Game {
             }
         }
         game.story = game.story.upgraded();
+        // The great lands: the first one, and the one the player stands in.
+        game.lands.entry(Land::Origins).or_default();
+        let here = land_at(game.position);
+        game.lands.entry(here).or_default();
         if game.team.is_empty() {
             return Err(LoadError::Invalid("no creature in the team".into()));
         }
@@ -4990,6 +5353,15 @@ impl std::fmt::Display for LoadError {
 }
 
 impl std::error::Error for LoadError {}
+
+/// How much the ground helps a move.
+pub fn favoured(mv: MoveId, terrain: Option<crate::data::Element>) -> f64 {
+    if terrain.is_some() && move_def(mv).element == terrain {
+        crate::lands::TERRAIN
+    } else {
+        1.0
+    }
+}
 
 /// The energy a move takes away, before guarding.
 fn damage(
@@ -5063,15 +5435,14 @@ fn choose_move(wild: &Creature, target: &Creature, healed: bool, rng: &mut Rng) 
         .expect("a creature has moves")
 }
 
-/// Where a species can be met, as the wild comes out: the places that hold it (with
-/// the creatures of their own), the lands of its element (`world::Biome::elements`), the
-/// water when it is of the water (fishing, diving, the rain), and how rare it is (rare
-/// ones come out more under a rainbow, legendary ones only very far from the camp or
-/// deep under the water).
+/// Where a species can be met, as the wild comes out: the places of the valley that hold
+/// it, its great lands, the water when it is of the water (fishing, diving, the rain), and
+/// how rare it is (rare ones come out more under a rainbow, legendary ones only very far
+/// from the camp, deep under the water, or once the guardian of their land is calm).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Habitat {
     pub places: Vec<PlaceId>,
-    pub biomes: Vec<world::Biome>,
+    pub lands: Vec<Land>,
     pub water: bool,
     pub rarity: crate::data::Rarity,
 }
@@ -5080,20 +5451,16 @@ pub struct Habitat {
 pub fn habitat(species: SpeciesId) -> Habitat {
     let d = species.def();
     let of = |e: crate::data::Element| d.element == e || d.second == Some(e);
-    let homes = &crate::kin::kin(species).homes;
+    let kin = crate::kin::kin(species);
     let places = crate::data::PLACES
         .iter()
         .filter(|p| !p.wild.is_empty())
-        .filter(|p| homes.contains(&p.id))
+        .filter(|p| kin.homes.contains(&p.id))
         .map(|p| p.id)
-        .collect();
-    let biomes = world::Biome::ALL
-        .into_iter()
-        .filter(|b| species != SpeciesId::COMPANION && b.elements().into_iter().any(of))
         .collect();
     Habitat {
         places,
-        biomes,
+        lands: kin.lands.clone(),
         water: of(crate::data::Element::Water),
         rarity: d.rarity,
     }
@@ -5285,7 +5652,7 @@ mod tests {
             events[..],
             [Event::Sought {
                 place: None,
-                biome: None,
+                land: None,
                 ..
             }]
         ));
@@ -5299,18 +5666,13 @@ mod tests {
                 species: SpeciesId::ORIGINEA,
             })
             .unwrap();
-        let biome = world::biome(game.position).expect("in the wild lands");
-        assert!(biome.elements().iter().any(|e| {
-            let d = SpeciesId::ORIGINEA.def();
-            d.element == *e || d.second == Some(*e)
-        }));
+        let land = land_at(game.position);
+        assert!(land.is_home_of(SpeciesId::ORIGINEA));
         assert!(
             world::distance(world::region(PlaceId::Camp).center, game.position)
                 > LEGEND_FAR - SEEK_STEP
         );
-        assert!(
-            matches!(events[0], Event::Sought { known: true, biome: Some(b), .. } if b == biome)
-        );
+        assert!(matches!(events[0], Event::Sought { known: true, land: Some(l), .. } if l == land));
         assert!(describe(&events[0], Lang::Es).contains("Originéa"));
         assert!(
             world::distance(world::region(PlaceId::Camp).center, game.position)
@@ -5350,19 +5712,9 @@ mod tests {
             let h = habitat(s);
             // Somewhere to meet it, always; the lands only for the elements found there.
             assert!(
-                s == SpeciesId::COMPANION
-                    || !h.places.is_empty()
-                    || !h.biomes.is_empty()
-                    || h.water,
+                s == SpeciesId::COMPANION || !h.places.is_empty() || !h.lands.is_empty() || h.water,
                 "{s:?}"
             );
-            for b in &h.biomes {
-                assert!(
-                    b.elements()
-                        .iter()
-                        .any(|e| s.def().element == *e || s.def().second == Some(*e))
-                );
-            }
             // The places are where the regional tables hold it.
             for p in &h.places {
                 assert!(
@@ -5378,25 +5730,27 @@ mod tests {
         // Originéa, of the fairies and the plants, legendary: the lands of both, very far.
         let first = habitat(SpeciesId::ORIGINEA);
         assert!(first.places.is_empty() && !first.water);
-        assert!(first.biomes.contains(&world::Biome::Forest));
+        assert_eq!(first.lands, [Land::Awakening]);
         // Koruval is one of a kind.
-        assert!(habitat(SpeciesId::COMPANION).biomes.is_empty());
+        assert!(habitat(SpeciesId::COMPANION).lands.is_empty());
         assert!(said(SpeciesId::COMPANION, Lang::Fr).contains("unique"));
         let mut game = Game::new(3);
         game.position = [LEGEND_FAR * 2, 0];
         for e in [crate::data::Element::Plant, crate::data::Element::Light] {
             for _ in 0..2000 {
-                assert_ne!(game.pick_species(e, true), Some(SpeciesId::COMPANION));
+                let picked = game.pick_species(game.position, [e, e]).unwrap();
+                assert_ne!(picked, SpeciesId::COMPANION);
+                assert!(land_at(game.position).is_home_of(picked), "{picked:?}");
             }
         }
         assert_eq!(
             said(SpeciesId::VIRDEL, Lang::Fr),
-            "🔎 Où la trouver\u{a0}: la rivière, la clairière\u{a0}; les plaines, la forêt."
+            "🔎 Où la trouver\u{a0}: la rivière, la clairière\u{a0}; la Sylve Noire, le Val des Origines."
         );
         // Nérion, of the water: its places first, then the lakes, the water and the rain.
         assert_eq!(
             said(SpeciesId::NERION, Lang::Fr),
-            "🔎 Où la trouver\u{a0}: la rivière, le lac aux lucioles\u{a0}; les lacs\u{a0}; au bord de l'eau, et partout sous la pluie."
+            "🔎 Où la trouver\u{a0}: la rivière, le lac aux lucioles\u{a0}; le Val des Origines, les Hautes Brumes\u{a0}; au bord de l'eau, et partout sous la pluie."
         );
         // Those of the water: by the water and in the rain.
         let nerion = said(SpeciesId::NERION, Lang::En);
@@ -5415,6 +5769,201 @@ mod tests {
             .find(|s| s.def().rarity == Rarity::Legendary)
             .unwrap();
         assert!(said(legend, Lang::Es).contains("2,5\u{a0}km"));
+    }
+
+    #[test]
+    fn the_investigation_of_a_land_ends_with_its_guardian_calm() {
+        use crate::story::Line;
+        use crate::text::{Lang, action, describe, whereabouts};
+        let mut game = Game::new(11);
+        game.team[0].level = 60;
+        game.team[0].restore();
+        let land = Land::RedAsh;
+        assert!(!game.lands.contains_key(&land));
+        // One tap, and the player is there, however far: before the warden.
+        let go = Command::Land { to: land };
+        assert!(action(&go, &game, Lang::Fr).starts_with("🧭 Voyager vers les Cendres Rouges ("));
+        let events = game.apply(go.clone()).unwrap();
+        assert!(events.contains(&Event::LandEntered { land, first: true }));
+        assert_eq!(land_at(game.position), land);
+        assert_eq!(whereabouts(&game, Lang::Fr).0, "Les Cendres Rouges");
+        let warden = crate::lands::warden(land);
+        assert!(game.warden_waits(&warden));
+        // Nothing to observe nor to calm from there.
+        assert_eq!(
+            game.apply(Command::Observe { land, trace: 0 }),
+            Err(GameError::NotNow)
+        );
+        assert_eq!(game.apply(Command::Calm { land }), Err(GameError::NotNow));
+        let talk = Command::Talk { id: warden.id };
+        assert!(game.actions().contains(&talk), "{:?}", game.actions());
+        let said = |events: &[Event]| {
+            events.iter().find_map(|e| match e {
+                Event::Said { line, .. } => Some(*line),
+                _ => None,
+            })
+        };
+        let events = game.apply(talk.clone()).unwrap();
+        assert_eq!(said(&events), Some(Line::LandAsk(land)));
+        assert!(describe(&events[0], Lang::Fr).starts_with("Brann\u{a0}: «"));
+        for trace in 0..2u8 {
+            game.apply(go.clone()).unwrap();
+            game.battle = None;
+            let see = Command::Observe { land, trace };
+            assert!(game.actions().contains(&see), "{:?}", game.actions());
+            let events = game.apply(see.clone()).unwrap();
+            assert!(events.contains(&Event::Observed { land, trace }));
+            // Once is enough.
+            assert_eq!(game.apply(see), Err(GameError::NotNow));
+        }
+        game.apply(go.clone()).unwrap();
+        game.battle = None;
+        let calm = Command::Calm { land };
+        assert!(game.actions().contains(&calm), "{:?}", game.actions());
+        let events = game.apply(calm).unwrap();
+        assert!(events.contains(&Event::GuardianRises { land }));
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.side(), Side::Boss);
+        assert_eq!(battle.wild.species, SpeciesId::CENDRAK);
+        assert_eq!(game.terrain(), Some(crate::data::Element::Fire));
+        // Its forms, one after the other, and the ground that changes with them.
+        let mut all = Vec::new();
+        while game.battle.is_some() {
+            let wild = &mut game.battle.as_mut().unwrap().wild;
+            wild.hp = wild.hp.min(1);
+            game.team[0].restore();
+            all.extend(game.apply(Command::Fight { slot: 0 }).unwrap());
+        }
+        let grounds: Vec<_> = all
+            .iter()
+            .filter_map(|e| match e {
+                Event::Terrain { element } => Some(*element),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            grounds,
+            [crate::data::Element::Stone, crate::data::Element::Fire]
+        );
+        assert!(all.contains(&Event::GuardianCalmed { land, calmed: 1 }));
+        // Then its warden thanks, once.
+        assert_eq!(game.lands[&land].done(), 4);
+        game.apply(go).unwrap();
+        game.battle = None;
+        let coins = game.coins;
+        let events = game.apply(talk.clone()).unwrap();
+        assert_eq!(said(&events), Some(Line::LandThanks(land)));
+        assert!(game.coins > coins);
+        let events = game.apply(talk).unwrap();
+        assert_eq!(said(&events), Some(Line::LandAfter(land)));
+        assert_eq!(game.lands[&land].next(), None);
+        // Its legendary creatures come out in all the land now, and only there.
+        assert!(game.legends_at(land.def().center));
+        assert!(!game.legends_at(Land::Mists.def().center));
+        assert_eq!(Game::load(&game.save()).unwrap(), game);
+    }
+
+    #[test]
+    fn the_last_guardian_waits_for_the_nine_others() {
+        use crate::story::Line;
+        let last = Land::Awakening;
+        let mut game = Game::new(5);
+        let seen = Progress {
+            told: true,
+            traces: [true; 2],
+            ..Progress::default()
+        };
+        game.lands.insert(last, seen);
+        game.position = last.def().heart;
+        assert!(game.guardian_asleep(last));
+        assert_eq!(game.land_step(last), None);
+        assert_eq!(
+            game.apply(Command::Calm { land: last }),
+            Err(GameError::NotNow)
+        );
+        assert_eq!(game.warden_line(last), Line::LandAsleep(9));
+        for l in Land::ALL.into_iter().filter(|l| *l != last) {
+            game.lands.insert(
+                l,
+                Progress {
+                    calmed: true,
+                    ..seen
+                },
+            );
+        }
+        assert!(!game.guardian_asleep(last));
+        assert!(game.apply(Command::Calm { land: last }).is_ok());
+        assert_eq!(
+            game.battle.as_ref().unwrap().wild.species,
+            SpeciesId::ORIGINEA
+        );
+    }
+
+    #[test]
+    fn the_quests_of_the_lands_lead_there_one_tap_at_a_time() {
+        let mut game = Game::new(8);
+        let at = |id: QuestId| {
+            crate::quest::QUESTS
+                .iter()
+                .position(|q| q.id == id)
+                .unwrap()
+        };
+        game.quests.done = at(QuestId::BeyondTheValley);
+        for _ in 0..2 {
+            assert!(game.quest_target().is_some());
+            let go = game
+                .actions()
+                .into_iter()
+                .find(|c| matches!(c, Command::Land { .. }))
+                .expect("the way to the next land");
+            game.apply(go).unwrap();
+            game.battle = None;
+        }
+        assert_eq!(game.lands.len(), 3);
+        assert_eq!(game.quests.done, at(QuestId::BeyondTheValley) + 1);
+    }
+
+    #[test]
+    fn it_never_rains_under_the_ground() {
+        let mut game = Game::new(2);
+        game.walked = RAIN_FROM + 10;
+        game.position = Land::Mists.def().center;
+        assert!(game.raining());
+        game.position = Land::Abyss.def().center;
+        assert!(!game.raining());
+    }
+
+    #[test]
+    fn an_older_save_wakes_up_in_its_great_land() {
+        let mut game = Game::new(2);
+        game.position = Land::Nereids.def().center;
+        game.lands.clear();
+        let mut save: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
+        save["game"].as_object_mut().unwrap().remove("lands");
+        let game = Game::load(&save.to_string()).unwrap();
+        assert_eq!(
+            game.lands.keys().copied().collect::<Vec<_>>(),
+            [Land::Origins, Land::Nereids]
+        );
+    }
+
+    #[test]
+    fn the_wild_creatures_of_a_land_are_its_own() {
+        for land in Land::ALL {
+            let mut game = Game::new(9);
+            let at = land.def().heart;
+            game.position = at;
+            game.wander();
+            let near: Vec<_> = game
+                .wilds
+                .iter()
+                .filter(|w| !world::in_valley(w.at))
+                .collect();
+            assert!(near.len() >= 3, "{land:?}: {}", near.len());
+            for w in near {
+                assert!(land_at(w.at).is_home_of(w.species), "{land:?} {w:?}");
+            }
+        }
     }
 
     #[test]
@@ -6210,10 +6759,11 @@ mod tests {
             .filter(|a| matches!(a, Command::Talk { .. }))
             .collect();
         // The one who asks a favour first, for the quest of good neighbours; then Tama of
-        // the story (1), the one who challenges to a duel (4), the merchant (2).
+        // the story (1), the one who challenges to a duel (4), the warden of the
+        // Vale (13), the merchant (2).
         assert_eq!(
             talks,
-            [3, 1, 4, 2].map(|id| Command::Talk { id }),
+            [3, 1, 4, 13, 2].map(|id| Command::Talk { id }),
             "{near:?}"
         );
         // Nothing more to ask: the nearest instead.
@@ -6367,7 +6917,7 @@ mod tests {
         assert_eq!(game.quests.active(), Some(QuestId::FirstDuel));
         game.duels_won.insert(36);
         game.apply(Command::Rest).unwrap();
-        assert_eq!(game.quests.active(), Some(QuestId::Journal12));
+        assert_eq!(game.quests.active(), Some(QuestId::BeyondTheValley));
         // A favour in every village: how far the player is, and where it is still to do.
         game.quests.done = at(QuestId::GoodNeighbour);
         let goal =
@@ -6393,10 +6943,7 @@ mod tests {
         assert_eq!(read(r#"{"done":0}"#).active(), Some(QuestId::FirstSteps));
         assert_eq!(read(r#"{"done":8}"#).active(), Some(QuestId::HelpingHand));
         assert_eq!(read(r#"{"done":10}"#).active(), Some(QuestId::Journal50));
-        assert_eq!(
-            read(r#"{"done":11}"#).active(),
-            Some(QuestId::GoodNeighbour)
-        );
+        assert_eq!(read(r#"{"done":11}"#).active(), Some(QuestId::TenLands));
         assert_eq!(read(r#"{"done":15}"#).active(), None);
         let now = read(r#"{"done":10}"#);
         assert_eq!(read(&serde_json::to_string(&now).unwrap()), now);
@@ -6441,6 +6988,10 @@ mod tests {
         // The quests of the villages in between: three favours done, a badge won.
         game.badges.insert(0);
         game.helped.extend([3, 35, 51]);
+        // And those of the lands: all ten seen, their guardians calm.
+        for l in Land::ALL {
+            game.lands.entry(l).or_default().calmed = true;
+        }
         // Any command of the game checks the quests: resting at the camp.
         let same = Command::Rest;
         let events = game.apply(same.clone()).unwrap();
@@ -6476,7 +7027,7 @@ mod tests {
         assert_eq!(game.quests.active(), None);
         assert_eq!(
             game.count(ItemId::AwakeningSeed),
-            seeds + 3 + 1 + 4 + 1 + 5 + 3 + 6 + 6 + 10
+            seeds + 3 + 3 + 1 + 4 + 1 + 5 + 5 + 3 + 6 + 6 + 10 + 10
         );
     }
 
@@ -7191,7 +7742,7 @@ mod tests {
             for seed in 0..30 {
                 let mut g = Game::new(seed);
                 g.walked = if rain { RAIN_FROM + 10 } else { 0 };
-                g.position = [9000, 9000];
+                g.position = [-3300, 9000];
                 g.wander();
                 count += g
                     .wilds
@@ -7479,7 +8030,7 @@ mod tests {
             for seed in 0..60 {
                 let mut g = Game::new(seed);
                 g.walked = if rainbow { RAIN_TO + 10 } else { 0 };
-                g.position = [9000, 9000];
+                g.position = [-3300, 9000];
                 g.wander();
                 count += g
                     .wilds
@@ -8076,6 +8627,7 @@ mod tests {
             rival_total: 0,
             duel: None,
             foe: None,
+            guardian: None,
         });
         game.add_item(ItemId::SpicyBerry, 1);
         let events = game
@@ -8129,6 +8681,7 @@ mod tests {
             rival_total: 0,
             duel: None,
             foe: None,
+            guardian: None,
         });
         let items = game.inventory.clone();
         let mut tired = false;
@@ -8161,6 +8714,7 @@ mod tests {
             rival_total: 0,
             duel: None,
             foe: None,
+            guardian: None,
         });
         assert_eq!(game.apply(Command::Leave).unwrap(), vec![Event::Left]);
         assert!(game.battle.is_none());
@@ -8185,6 +8739,7 @@ mod tests {
                 rival_total: 0,
                 duel: None,
                 foe: None,
+                guardian: None,
             });
             let before = game.team[0].hp;
             game.apply(Command::Befriend { item: None }).unwrap();
@@ -8284,6 +8839,7 @@ mod tests {
                 rival_total: 0,
                 duel: None,
                 foe: None,
+                guardian: None,
             });
             let lead = &game.team[game.lead().unwrap()];
             let wild = &game.battle.as_ref().unwrap().wild;
@@ -8324,6 +8880,7 @@ mod tests {
             rival_total: 0,
             duel: None,
             foe: None,
+            guardian: None,
         };
         // Still playing: one reach at a time.
         game.battle = Some(battle.clone());
@@ -8380,6 +8937,7 @@ mod tests {
             rival_total: 0,
             duel: None,
             foe: None,
+            guardian: None,
         });
         let actions = game.actions();
         let at = actions.iter().position(|c| *c == Command::FightOn).unwrap();
@@ -8541,6 +9099,7 @@ mod tests {
             rival_total: 0,
             duel: None,
             foe: None,
+            guardian: None,
         });
         game.add_item(ItemId::Tea, 2);
         game.add_item(ItemId::GreatTea, 2);
@@ -9037,6 +9596,7 @@ mod tests {
             rival_total: 0,
             duel: None,
             foe: None,
+            guardian: None,
         });
         let events = game.apply(Command::Reorder { from: 5, to: 2 }).unwrap();
         assert_eq!(events.len(), 1, "{events:?}");
@@ -9066,6 +9626,8 @@ mod tests {
         while game.actions().contains(&Command::Follow) {
             let before = world::distance(game.position, tama);
             game.apply(Command::Follow).unwrap();
+            // (Whoever is bumped into on the way does not count.)
+            game.battle = None;
             assert!(world::distance(game.position, tama) < before);
             taps += 1;
             assert!(taps < 20, "it gets there");

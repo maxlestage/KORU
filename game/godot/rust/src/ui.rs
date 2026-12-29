@@ -891,6 +891,18 @@ impl Koru {
                     let b = self.button(&p.label, Act::HeadFor(p.east, p.north), false);
                     list.add_child(&b);
                 }
+                // The notebook of the ten lands: one tap walks to each.
+                list.add_child(&label(text::ui("lands", lang), "Title"));
+                for c in text::land_cards(&self.game, lang) {
+                    let mut card = vbox((4.0 * scale) as i32);
+                    card.add_child(&label(&format!("{} · {}", c.name, c.state), "Accent"));
+                    card.add_child(&label(c.story, "Small"));
+                    if let Some((command, words)) = c.go {
+                        let b = self.button(&words, Act::Play(command), false);
+                        card.add_child(&b);
+                    }
+                    list.add_child(&card);
+                }
             }
             Sheet::Settings => {
                 let mut group = None;

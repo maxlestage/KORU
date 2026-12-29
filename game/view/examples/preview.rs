@@ -127,6 +127,43 @@ fn main() {
         "open-camp.png\nopen-meadow.png\nopen-stream.png\nopen-rain.png\nopen-rainbow.png\nopen-garden.png"
     );
 
+    // The ten great lands, two of their faces each: their heart, and a trace.
+    let empty = model::Model {
+        parts: Vec::new(),
+        environment: None,
+    };
+    let (w, h) = (360u32, 300u32);
+    let mut lands = vec![0u8; (w * 5 * h * 4 * 4) as usize];
+    for (n, d) in koru_core::lands::LANDS.iter().enumerate() {
+        for (k, at) in [
+            [d.heart[0], d.heart[1] - 230],
+            [d.traces[0][0], d.traces[0][1] - 160],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut game = Game::new(5);
+            game.wilds.clear();
+            game.loot.clear();
+            game.position = at;
+            let img = koru_view::render::open_image(&game, &empty, w, h, 1.0);
+            let (cx, cy) = ((n % 5) as u32, (n / 5 * 2 + k) as u32);
+            for y in 0..h {
+                let from = (y * w * 4) as usize;
+                let to = (((cy * h + y) * w * 5 + cx * w) * 4) as usize;
+                let row = (w * 4) as usize;
+                lands[to..to + row].copy_from_slice(&img.rgba[from..from + row]);
+            }
+        }
+    }
+    let lands = koru_view::texture::Image {
+        width: w * 5,
+        height: h * 4,
+        rgba: lands,
+    };
+    std::fs::write(dir.join("lands.png"), lands.to_png()).unwrap();
+    println!("lands.png");
+
     // Every creature at every stage, on a plain stage.
     let env = world::place(PlaceId::Meadow).environment.unwrap();
     // A little far back: the last forms stand tall.

@@ -663,6 +663,12 @@ html.calm .gstage:has(.gworld.is-live) .ghint,.game.is-calm .gstage:has(.gworld.
 .gbigmap__map svg{width:100%;height:100%;display:block}
 .gbigmap__go{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));gap:.4rem}
 .gbigmap__go .gmini{justify-content:flex-start;text-align:left;white-space:normal}
+.glands{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));gap:.5rem}
+.gland{display:grid;gap:.35rem;padding:.6rem .7rem;border-radius:.9rem;border:2px solid rgba(255,255,255,.14);border-left:.45rem solid var(--tint);background:rgba(8,30,28,.55)}
+.gland:not(.is-seen){border-left-style:dashed}
+.gland .gname{display:flex;flex-wrap:wrap;gap:.2rem .6rem;justify-content:space-between;align-items:baseline}
+.gland__state{font-size:.85rem;opacity:.9}
+.gland .gmini{justify-content:flex-start;text-align:left;white-space:normal}
 .gcruise{display:none}
 .gstage:has(.gworld.is-live) .gcruise{display:grid;place-items:center;position:absolute;right:calc(1.4rem + var(--gstick));bottom:calc(.8rem + var(--gbtn) * 2 + 1rem);width:var(--gbtn);height:var(--gbtn);padding:0;border-radius:1rem;border:2px solid rgba(201,247,201,.55);background:rgba(6,25,26,.62);color:#e9fff0;cursor:pointer;z-index:3;box-shadow:0 .3rem .9rem rgba(0,0,0,.3)}
 .game[data-hand=left] .gstage:has(.gworld.is-live) .gcruise{right:auto;left:calc(1.4rem + var(--gstick))}

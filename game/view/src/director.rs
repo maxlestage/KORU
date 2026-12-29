@@ -82,7 +82,7 @@ pub fn style(name: &str, creature: bool) -> Style {
             detail: 1.0,
             ..Style::MATT
         },
-        "props" | "buildings" => style(0.0, 1.0, 0.03, 5.0),
+        "props" | "buildings" | "koru" => style(0.0, 1.0, 0.03, 5.0),
         "far" => style(0.0, 0.45, 0.0, 0.0),
         "water" => Style {
             detail: 2.0,
@@ -146,7 +146,7 @@ pub fn model(key: &str) -> Option<Model> {
             }
             None => (part, None, 0),
         };
-        let sky = crate::open::sky_at(crate::place_id(place)?, step, rain);
+        let sky = crate::open::sky_at(crate::realms::Scene::from_key(place)?, step, rain);
         let (name, mesh) = match part {
             "dome" => ("dome", sky.dome),
             "sun" => ("sun", sky.sun),
@@ -157,6 +157,23 @@ pub fn model(key: &str) -> Option<Model> {
             parts: vec![Part::fixed(name, mesh)],
             environment: None,
         });
+    }
+    // `site:redash:0:done`: a trace of a land (0, 1) or its heart (2), observed or not.
+    if let Some(rest) = key.strip_prefix("site:") {
+        use koru_core::lands::{Land, Site};
+        let mut words = rest.split(':');
+        let land = Land::from_key(words.next()?)?;
+        let which = match words.next()? {
+            "0" => Site::Trace(land, 0),
+            "1" => Site::Trace(land, 1),
+            "2" => Site::Heart(land),
+            _ => return None,
+        };
+        return Some(crate::realms::site(which, words.next() == Some("done")));
+    }
+    // `air:redash`: what floats in the air of a land.
+    if let Some(land) = key.strip_prefix("air:") {
+        return crate::realms::air(koru_core::lands::Land::from_key(land)?);
     }
     // `garden:bed`, or a berry growing there: `garden:2:0` (how far grown, which berry).
     if let Some(rest) = key.strip_prefix("garden:") {
@@ -193,7 +210,9 @@ fn cues(game: &Game, people: &[koru_core::story::Npc]) -> BTreeMap<u32, &'static
     people
         .iter()
         .filter_map(|n| {
-            let cue = if gives_favor(n) && game.favor_open(n.id) {
+            let cue = if game.warden_waits(n) {
+                "talk"
+            } else if gives_favor(n) && game.favor_open(n.id) {
                 "gift"
             } else if (is_duelist(n) || arena_rank(n).is_some()) && !game.duels_won.contains(&n.id)
             {
@@ -755,7 +774,7 @@ impl Director {
         self.day = ((t / DAY_MINUTE) as u64 + u64::from(DAY_START))
             .rem_euclid(u64::from(crate::open::DAY_STEPS)) as u8;
         // A shower when the game says so: it comes and goes gently (the cave stays dry).
-        let wet = if stage.rain && stage.place != PlaceId::Cave {
+        let wet = if stage.rain && !stage.scene.underground() {
             1.0
         } else {
             0.0
@@ -763,7 +782,7 @@ impl Director {
         let edge = dt / crate::open::SHOWER_EDGE;
         self.rain += (wet - self.rain).clamp(-edge, edge);
         let target = crate::open::rainy(
-            crate::open::environment_at(stage.place, self.day),
+            crate::open::environment_at(stage.scene, self.day),
             self.rain,
         );
         let k = (dt * 1.5).min(1.0);
@@ -1263,7 +1282,7 @@ impl Director {
         };
         // The sky of the region, around the camera.
         let eye = self.camera.0;
-        let place = format!("{:?}", stage.place);
+        let place = stage.scene.key();
         let mut far = |key: String, at: V3, euler: V3, scale: f32| {
             let mut d = draw(key, at, euler, scale, tf);
             d.far = true;
@@ -1315,6 +1334,33 @@ impl Director {
         // The rain falls around the player (not in calm mode: it would only flicker).
         if self.rain > 0.25 && !self.calm {
             out.push(draw("rain".to_owned(), self.avatar.at, [0.0; 3], 1.0, tf));
+        }
+        // What floats in the air of the great land around.
+        if !self.calm
+            && matches!(stage.scene, crate::realms::Scene::Land(l) if l != koru_core::lands::Land::Origins)
+        {
+            out.push(draw(
+                format!("air:{}", stage.land.key()),
+                self.avatar.at,
+                [0.0; 3],
+                1.0,
+                tf,
+            ));
+        }
+        // The sites of the investigations around.
+        for (s, at, done) in &stage.sites {
+            let which = match s {
+                koru_core::lands::Site::Trace(_, n) => *n,
+                koru_core::lands::Site::Heart(_) => 2,
+            };
+            let state = if *done { "done" } else { "todo" };
+            out.push(draw(
+                format!("site:{}:{which}:{state}", s.land().key()),
+                *at,
+                [0.0; 3],
+                1.0,
+                tf,
+            ));
         }
         // The creatures. In the water they swim: their back at the surface, bobbing and
         // rocking, rings of ripples around them (they wade where it is shallow); those that

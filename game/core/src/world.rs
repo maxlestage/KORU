@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::data::{ItemId, PlaceId, SpeciesId};
+use crate::lands::{self, Land};
 
 /// A point of the world, in decimetres.
 pub type Point = [i32; 2];
@@ -94,28 +95,106 @@ pub fn in_valley(p: Point) -> bool {
     p[0] >= MIN[0] && p[0] <= MAX[0] && p[1] >= MIN[1] && p[1] <= MAX[1]
 }
 
-/// The lands beyond the valley.
+/// The sub-zones of the ten lands (see [`crate::lands::Land`]), each with its ground, its
+/// vegetation and its creatures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Biome {
+    // Origins
     Plains,
     Forest,
     Hills,
     Lakes,
-    Mountains,
+    // Mists
+    Pines,
+    Moor,
+    Ridges,
+    // Nereids
+    Reef,
+    Isles,
+    Depths,
+    // DarkWood
+    Canopy,
+    Spores,
+    Glade,
+    // RedAsh
+    Ashes,
+    Lava,
+    Vents,
+    // WhiteRealm
     Snow,
+    Glacier,
+    FrozenLake,
+    // Obsidian
+    Dunes,
+    Canyon,
+    Oasis,
+    // Azure
+    Quays,
+    Gardens,
+    Works,
+    // Abyss
+    Galleries,
+    Crystals,
+    BlackLake,
+    // Awakening
+    Drift,
+    Bloom,
+    Rift,
 }
 
 impl Biome {
-    pub const ALL: [Biome; 6] = [
+    pub const ALL: [Biome; 31] = [
         Biome::Plains,
         Biome::Forest,
         Biome::Hills,
         Biome::Lakes,
-        Biome::Mountains,
+        Biome::Pines,
+        Biome::Moor,
+        Biome::Ridges,
+        Biome::Reef,
+        Biome::Isles,
+        Biome::Depths,
+        Biome::Canopy,
+        Biome::Spores,
+        Biome::Glade,
+        Biome::Ashes,
+        Biome::Lava,
+        Biome::Vents,
         Biome::Snow,
+        Biome::Glacier,
+        Biome::FrozenLake,
+        Biome::Dunes,
+        Biome::Canyon,
+        Biome::Oasis,
+        Biome::Quays,
+        Biome::Gardens,
+        Biome::Works,
+        Biome::Galleries,
+        Biome::Crystals,
+        Biome::BlackLake,
+        Biome::Drift,
+        Biome::Bloom,
+        Biome::Rift,
     ];
 
-    /// The elements of the creatures that live there.
+    /// The land it is in.
+    pub fn land(self) -> Land {
+        use Biome::*;
+        match self {
+            Plains | Forest | Hills | Lakes => Land::Origins,
+            Pines | Moor | Ridges => Land::Mists,
+            Reef | Isles | Depths => Land::Nereids,
+            Canopy | Spores | Glade => Land::DarkWood,
+            Ashes | Lava | Vents => Land::RedAsh,
+            Snow | Glacier | FrozenLake => Land::WhiteRealm,
+            Dunes | Canyon | Oasis => Land::Obsidian,
+            Quays | Gardens | Works => Land::Azure,
+            Galleries | Crystals | BlackLake => Land::Abyss,
+            Drift | Bloom | Rift => Land::Awakening,
+        }
+    }
+
+    /// The elements of the creatures that come out most there.
     pub fn elements(self) -> [crate::data::Element; 2] {
         use crate::data::Element::*;
         match self {
@@ -123,8 +202,33 @@ impl Biome {
             Biome::Forest => [Plant, Fairy],
             Biome::Hills => [Stone, Fire],
             Biome::Lakes => [Water, Light],
-            Biome::Mountains => [Stone, Air],
+            Biome::Pines => [Plant, Air],
+            Biome::Moor => [Air, Fairy],
+            Biome::Ridges => [Stone, Air],
+            Biome::Reef => [Water, Fairy],
+            Biome::Isles => [Water, Plant],
+            Biome::Depths => [Water, Light],
+            Biome::Canopy => [Plant, Fairy],
+            Biome::Spores => [Plant, Light],
+            Biome::Glade => [Plant, Fairy],
+            Biome::Ashes => [Fire, Stone],
+            Biome::Lava => [Fire, Stone],
+            Biome::Vents => [Fire, Air],
             Biome::Snow => [Ice, Light],
+            Biome::Glacier => [Ice, Stone],
+            Biome::FrozenLake => [Ice, Water],
+            Biome::Dunes => [Stone, Fire],
+            Biome::Canyon => [Stone, Fire],
+            Biome::Oasis => [Plant, Water],
+            Biome::Quays => [Water, Light],
+            Biome::Gardens => [Plant, Air],
+            Biome::Works => [Stone, Fire],
+            Biome::Galleries => [Stone, Fairy],
+            Biome::Crystals => [Stone, Light],
+            Biome::BlackLake => [Water, Fairy],
+            Biome::Drift => [Fairy, Air],
+            Biome::Bloom => [Fairy, Plant],
+            Biome::Rift => [Light, Stone],
         }
     }
 }
@@ -158,24 +262,98 @@ pub fn field(x: f64, z: f64) -> [f64; 3] {
     [elevation, wet, woods]
 }
 
-/// Whether `p` is in the deep water of a lake of the wild lands: where one swims, and can
-/// dive.
+fn smooth(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// How far apart the canals of the city are, and how wide they are (metres).
+pub const CANAL: (f64, f64) = (64.0, 8.0);
+
+/// How far `(x, z)` (metres) is from the middle of the nearest canal of the city that runs
+/// north, and of the nearest one that runs east.
+pub fn canals(x: f64, z: f64) -> [f64; 2] {
+    [x, z].map(|v| ((v + CANAL.0 / 2.0).rem_euclid(CANAL.0) - CANAL.0 / 2.0).abs())
+}
+
+/// How much `(x, z)` (metres) is under water in a land: 0 on dry land, 1 in the middle of
+/// a lake.
+fn lake_of(land: Land, x: f64, z: f64) -> f64 {
+    let blobs = |size: f64, seed: u64| {
+        noise(x / size, z / size, seed) * 0.72
+            + noise(x / size * 3.1, z / size * 3.1, seed + 1) * 0.28
+    };
+    match land {
+        Land::Origins => {
+            let [e, w, _] = field(x, z);
+            smooth(0.58, 0.68, w) * (1.0 - smooth(0.55, 0.65, e))
+        }
+        Land::Mists => {
+            let [e, w, _] = field(x, z);
+            smooth(0.66, 0.74, w) * (1.0 - smooth(0.45, 0.55, e))
+        }
+        // The sea, and its islands.
+        Land::Nereids => 1.0 - smooth(0.47, 0.58, blobs(70.0, 51)),
+        Land::DarkWood => smooth(0.7, 0.77, blobs(48.0, 53)),
+        // No water there, or under the ice.
+        Land::RedAsh | Land::WhiteRealm => 0.0,
+        Land::Obsidian => smooth(0.76, 0.82, blobs(60.0, 55)),
+        // Straight canals, crossed by bridges in the middle of every block.
+        Land::Azure => {
+            let [a, b] = canals(x, z);
+            let half = CANAL.1 / 2.0;
+            let bridge = |along: f64| 1.0 - smooth(2.2, 3.2, (along - CANAL.0 / 2.0).abs());
+            let canal = |d: f64, along: f64| {
+                (1.0 - smooth(half - 1.0, half + 0.4, d)) * (1.0 - bridge(along))
+            };
+            canal(a, b).max(canal(b, a))
+        }
+        Land::Abyss => smooth(0.64, 0.71, blobs(62.0, 57)),
+        Land::Awakening => smooth(0.68, 0.75, blobs(55.0, 59)),
+    }
+}
+
+/// How much `(x, z)` (metres) is under water: 0 on dry land, 1 in the middle of a lake or
+/// of the sea. The lands blend at their borders; the sites of the investigations stay dry.
+pub fn lake(x: f64, z: f64) -> f64 {
+    lake_in(&lands::weights(x, z), x, z)
+}
+
+/// The same, the weights of the lands known already ([`lands::weights`]).
+pub fn lake_in(weights: &[f32; 10], x: f64, z: f64) -> f64 {
+    let wet: f64 = weights
+        .iter()
+        .copied()
+        .zip(Land::ALL)
+        .filter(|(w, _)| *w > 0.0)
+        .map(|(w, land)| f64::from(w) * lake_of(land, x, z))
+        .sum();
+    if wet <= 0.0 {
+        return 0.0;
+    }
+    let p = [(x * 10.0).round() as i32, (z * 10.0).round() as i32];
+    let dry = lands::sites_near(p, 400)
+        .map(|s| {
+            let d = f64::from(distance(p, s.at()));
+            1.0 - smooth(f64::from(lands::SITE_RADIUS), 380.0, d)
+        })
+        .fold(0.0, f64::max);
+    wet * (1.0 - dry)
+}
+
+/// Whether `p` is in the deep water of the wild lands (a lake, the sea, a canal): where one
+/// swims, and can dive.
 pub fn deep_water(p: Point) -> bool {
     // Away from the valley (its land blends in over 20 m) and from the villages (flat).
     let outside = (MIN[0] - p[0])
         .max(p[0] - MAX[0])
         .max(MIN[1] - p[1])
         .max(p[1] - MAX[1]);
-    if outside < 250 || !crate::story::settlements_near(p, 320).is_empty() {
+    if outside < 250 {
         return false;
     }
-    let [e, w, _] = field(f64::from(p[0]) / 10.0, f64::from(p[1]) / 10.0);
-    let smooth = |a: f64, b: f64, x: f64| {
-        let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-        t * t * (3.0 - 2.0 * t)
-    };
-    let lake = smooth(0.58, 0.68, w) * (1.0 - smooth(0.55, 0.65, e));
-    lake > 0.68
+    lake(f64::from(p[0]) / 10.0, f64::from(p[1]) / 10.0) > 0.68
+        && crate::story::settlements_near(p, 320).is_empty()
 }
 
 /// The stream of the east, from upstream to downstream (metres): from a spring under the
@@ -258,10 +436,6 @@ pub fn by_water(p: Point) -> bool {
     if in_valley(p) {
         return stream_distance(p) <= BANK || pond_distance(p) <= POND.1 + 4.0;
     }
-    // Only where the land is wet: no lake can be near otherwise.
-    if field(f64::from(p[0]) / 10.0, f64::from(p[1]) / 10.0)[1] < 0.5 {
-        return false;
-    }
     if deep_water(p) {
         return false;
     }
@@ -277,25 +451,125 @@ pub fn by_water(p: Point) -> bool {
     })
 }
 
-/// The biome of a point of the wild lands (none in the valley).
+/// The sub-zone of a point of the wild lands (none in the valley).
 pub fn biome(p: Point) -> Option<Biome> {
     if in_valley(p) {
         return None;
     }
-    let [e, w, t] = field(f64::from(p[0]) / 10.0, f64::from(p[1]) / 10.0);
-    Some(if e > 0.7 {
-        Biome::Snow
-    } else if e > 0.6 {
-        Biome::Mountains
-    } else if w > 0.62 {
-        Biome::Lakes
-    } else if t > 0.55 {
-        Biome::Forest
-    } else if e > 0.5 {
-        Biome::Hills
-    } else {
-        Biome::Plains
-    })
+    Some(biome_of(
+        lands::land_at(p),
+        f64::from(p[0]) / 10.0,
+        f64::from(p[1]) / 10.0,
+    ))
+}
+
+/// The sub-zone `(x, z)` (metres) is in, seen from a land: at a border, each of the lands
+/// that blend there has its own.
+pub fn biome_of(land: Land, x: f64, z: f64) -> Biome {
+    let [e, w, t] = field(x, z);
+    match land {
+        Land::Origins => {
+            if w > 0.62 {
+                Biome::Lakes
+            } else if t > 0.55 {
+                Biome::Forest
+            } else if e > 0.5 {
+                Biome::Hills
+            } else {
+                Biome::Plains
+            }
+        }
+        Land::Mists => {
+            if e > 0.54 {
+                Biome::Ridges
+            } else if t > 0.47 {
+                Biome::Pines
+            } else {
+                Biome::Moor
+            }
+        }
+        Land::Nereids => {
+            if lake_of(land, x, z) < 0.5 {
+                Biome::Isles
+            } else if e > 0.5 {
+                Biome::Reef
+            } else {
+                Biome::Depths
+            }
+        }
+        Land::DarkWood => {
+            if w > 0.56 {
+                Biome::Spores
+            } else if t < 0.42 {
+                Biome::Glade
+            } else {
+                Biome::Canopy
+            }
+        }
+        Land::RedAsh => {
+            if lava(x, z) > 0.0 || w > 0.58 {
+                Biome::Lava
+            } else if e > 0.52 {
+                Biome::Vents
+            } else {
+                Biome::Ashes
+            }
+        }
+        Land::WhiteRealm => {
+            if w > 0.61 {
+                Biome::FrozenLake
+            } else if e > 0.52 {
+                Biome::Glacier
+            } else {
+                Biome::Snow
+            }
+        }
+        Land::Obsidian => {
+            if lake_of(Land::Obsidian, x + 7.0, z).max(lake_of(Land::Obsidian, x - 7.0, z)) > 0.0
+                || w > 0.66
+            {
+                Biome::Oasis
+            } else if e > 0.52 {
+                Biome::Canyon
+            } else {
+                Biome::Dunes
+            }
+        }
+        Land::Azure => {
+            // District by district.
+            let block = |v: f64| (v / CANAL.0).floor() * CANAL.0;
+            match (noise(block(x) / 97.0, block(z) / 97.0, 61) * 100.0) as i32 {
+                0..=42 => Biome::Quays,
+                43..=58 => Biome::Gardens,
+                _ => Biome::Works,
+            }
+        }
+        Land::Abyss => {
+            if lake_of(land, x, z) > 0.2 || w > 0.6 {
+                Biome::BlackLake
+            } else if t > 0.52 {
+                Biome::Crystals
+            } else {
+                Biome::Galleries
+            }
+        }
+        Land::Awakening => {
+            if e > 0.55 {
+                Biome::Rift
+            } else if t > 0.5 {
+                Biome::Bloom
+            } else {
+                Biome::Drift
+            }
+        }
+    }
+}
+
+/// How much `(x, z)` (metres) is on a flow of lava of the Red Ash: 0 off it, 1 in its
+/// middle. It is crusted over: warm to walk on, nothing worse.
+pub fn lava(x: f64, z: f64) -> f64 {
+    let n = noise(x / 46.0, z / 46.0, 63) * 0.75 + noise(x / 15.0, z / 15.0, 64) * 0.25;
+    1.0 - smooth(0.012, 0.045, (n - 0.5).abs())
 }
 
 /// The region a point belongs to: the nearest one, measured against its size.
@@ -339,9 +613,9 @@ mod tests {
         assert!(inside([150_000, -90_000]) && !in_valley([150_000, -90_000]));
         assert_eq!(biome(REGIONS[0].center), None);
         let mut seen = std::collections::BTreeSet::new();
-        for i in -60..60 {
-            for j in -60..60 {
-                if let Some(b) = biome([i * 400, j * 400]) {
+        for i in -90..90 {
+            for j in -90..140 {
+                if let Some(b) = biome([i * 130, j * 130]) {
                     seen.insert(format!("{b:?}"));
                 }
             }

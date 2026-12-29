@@ -289,12 +289,14 @@ fn command_icon(command: &Command) -> &'static str {
         | Command::Follow
         | Command::Bring { .. }
         | Command::Head { .. }
+        | Command::Land { .. }
         | Command::Meet { .. }
         | Command::ToQuest => "right",
         Command::Explore => "compass",
         Command::Rest | Command::Shelter => "home",
         Command::Pet { .. } => "heart",
-        Command::Evolve { .. } => "sparkles",
+        Command::Observe { .. } => "compass",
+        Command::Evolve { .. } | Command::Calm { .. } => "sparkles",
         Command::UseItem { .. } => "leaf",
         Command::Fish => "fish",
         Command::Plant { .. } | Command::Harvest | Command::ToGarden | Command::Brew { .. } => {
@@ -1196,6 +1198,37 @@ pub fn play(props: &str) -> Node {
                                         })
                                         .text(place.label)
                                         .into()
+                                })
+                                .collect()
+                        }))
+                        // The notebook of the ten great lands: how far each is, one tap to go.
+                        .child(h3().class("gbagpanel__pocket").text(text::ui("lands", gl)))
+                        .child(ul().class("glands").children_dyn(move || {
+                            if !big_map.get() {
+                                return Vec::new();
+                            }
+                            game.with(|g| text::land_cards(g, gl))
+                                .into_iter()
+                                .map(|c| {
+                                    let mut card = li()
+                                        .class(if c.seen { "gland is-seen" } else { "gland" })
+                                        .attr("style", format!("--tint:{}", koru_view::realms::tint(c.land)))
+                                        .child(p().class("gname").child(strong().text(c.name)).child(span().class("gland__state").text(c.state)))
+                                        .child(p().class("gsmall").text(c.story));
+                                    if let Some((command, label)) = c.go {
+                                        card = card.child(
+                                            button()
+                                                .class("gmini")
+                                                .attr("type", "button")
+                                                .on_click(move |_e| {
+                                                    if tap(command.clone()) {
+                                                        big_map.set(false);
+                                                    }
+                                                })
+                                                .text(label),
+                                        );
+                                    }
+                                    card.into()
                                 })
                                 .collect()
                         })),

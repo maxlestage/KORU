@@ -12,8 +12,8 @@ use koru_core::world::{Biome, REGIONS, region};
 use crate::mesh::{Mesh, Place, V3, hex, mix, normalize};
 use crate::model::{Model, Part};
 use crate::open::{
-    STREAM_HALF, WATER, bare, biome_grass, centre, decimetres, ground_height, land, metres,
-    path_distance, stream, stream_at, stream_water,
+    STREAM_HALF, WATER, bare, centre, decimetres, ground_height, land, metres, path_distance,
+    stream, stream_at, stream_water,
 };
 use crate::world::{Noise, decorate, look};
 
@@ -367,44 +367,68 @@ fn wild_cell(px: f32, pz: f32, h: f32, biome: Biome, n: &mut Noise, out: &mut Ou
     let at = [px, h - 0.02, pz];
     let spin = Place::at(at).rot([0.0, n.range(0.0, 360.0), 0.0]);
     let size = n.range(0.85, 1.2);
-    // Under the water of a lake: lilies; on its shore: reeds.
-    if h < WATER - 0.05 {
-        if h > WATER - 0.9 && n.rand() < 0.05 {
-            out.props.add(
-                &lily(n),
-                Place::at([px, WATER + 0.01, pz]).rot([0.0, n.range(0.0, 360.0), 0.0]),
-            );
-        }
-        return;
-    }
+    // Under the water of a lake: lilies; on its shore: reeds. By the sea, coral and shells;
+    // nothing on the quays of the city.
     if h < WATER + 0.35 {
-        if n.rand() < 0.4 {
-            reeds(&mut out.props, at, n);
+        use crate::realms::Kit as Far;
+        use koru_core::lands::Land;
+        let deep = h < WATER - 0.05;
+        let roll = n.rand();
+        match biome.land() {
+            Land::Nereids | Land::Awakening => {
+                let (k, many) = if deep {
+                    (Far::Coral, 0.05)
+                } else {
+                    (Far::Shell, 0.06)
+                };
+                if roll < many && h > WATER - 1.1 {
+                    let mesh = crate::realms::kit(k, n.rand());
+                    out.props.add(mesh, spin.uniform(size * 1.5));
+                }
+            }
+            Land::Abyss => {
+                if !deep && roll < 0.1 {
+                    let mesh = crate::realms::kit(Far::Glowcap, n.rand());
+                    out.props.add(mesh, spin.uniform(0.4));
+                }
+            }
+            Land::Azure | Land::RedAsh | Land::WhiteRealm => {}
+            _ if deep => {
+                if h > WATER - 0.9 && roll < 0.05 {
+                    out.props.add(
+                        &lily(n),
+                        Place::at([px, WATER + 0.01, pz]).rot([0.0, n.range(0.0, 360.0), 0.0]),
+                    );
+                }
+            }
+            _ => {
+                if roll < 0.4 {
+                    reeds(&mut out.props, at, n);
+                }
+            }
         }
         return;
     }
     let woods = Noise(58).at(px * 0.05, pz * 0.05);
     let blooms = Noise(92).at(px * 0.07, pz * 0.07);
-    let (low, high) = biome_grass(biome);
     let high_up = h > 16.0;
-    let grassy = match biome {
-        Biome::Plains => 0.75,
-        Biome::Forest => 0.45,
-        Biome::Hills => 0.5,
-        Biome::Lakes => 0.65,
-        Biome::Mountains => {
-            if high_up {
-                0.08
-            } else {
-                0.35
-            }
-        }
-        Biome::Snow => 0.0,
-    };
-    if n.rand() < grassy {
-        let base = mix(low, hex("#1d5a2a"), 0.45);
-        let tip = mix(high, hex("#b8e86a"), 0.3);
+    // Not on the floor of a site.
+    if koru_core::lands::sites_near(decimetres(px, pz), 125)
+        .next()
+        .is_some()
+    {
+        return;
+    }
+    if let Some((grassy, base, tip)) = crate::realms::blades(biome)
+        && n.rand() < if high_up { grassy * 0.2 } else { grassy }
+    {
         grass(&mut out.grass, at, n.range(0.28, 0.5), base, tip, n);
+    }
+    // What the far lands alone have.
+    if let Some((k, big)) = crate::realms::growth(biome, n) {
+        out.props
+            .add(crate::realms::kit(k, n.rand()), spin.uniform(big));
+        return;
     }
     let roll = n.rand();
     match biome {
@@ -486,13 +510,13 @@ fn wild_cell(px: f32, pz: f32, h: f32, biome: Biome, n: &mut Noise, out: &mut Ou
                 small_flowers(&mut out.props, at, hex("#ffffff"), n);
             }
         }
-        Biome::Mountains => {
+        Biome::Ridges | Biome::Pines => {
             if roll < 0.07 {
                 out.props
                     .add(&mossy_rock(n.range(0.4, 1.6), hex("#8a8a8e")), spin);
-            } else if roll < 0.11 && !high_up {
+            } else if roll < if biome == Biome::Pines { 0.17 } else { 0.1 } && !high_up {
                 out.props.add(kit(Kit::Pine, n.rand()), spin.uniform(size));
-            } else if roll < 0.13 && high_up {
+            } else if roll < 0.12 && high_up {
                 out.props
                     .add(kit(Kit::SnowPine, n.rand()), spin.uniform(size * 0.8));
             }
@@ -512,6 +536,57 @@ fn wild_cell(px: f32, pz: f32, h: f32, biome: Biome, n: &mut Noise, out: &mut Ou
                 out.props.add(&rock, spin);
             }
         }
+        Biome::Glade => {
+            if roll < 0.05 {
+                out.props.add(kit(Kit::Fern, n.rand()), spin);
+            } else if roll < 0.3 && blooms > 0.5 {
+                small_flowers(&mut out.props, at, hex("#f4f0ff"), n);
+            } else if roll < 0.31 {
+                butterfly_at(at, n, out);
+            }
+        }
+        Biome::Canopy => {
+            if roll < 0.05 {
+                out.props.add(kit(Kit::Fern, n.rand()), spin.uniform(1.4));
+            } else if roll < 0.07 {
+                out.props
+                    .add(kit(Kit::DarkTree, n.rand()), spin.uniform(size * 1.3));
+            }
+        }
+        Biome::Isles | Biome::Oasis => {
+            if roll < 0.03 {
+                out.props.add(kit(Kit::Fern, n.rand()), spin);
+            } else if roll < 0.12 && blooms > 0.55 {
+                small_flowers(
+                    &mut out.props,
+                    at,
+                    hex(PETALS[(blooms * 41.0) as usize % 6]),
+                    n,
+                );
+            }
+        }
+        Biome::Gardens | Biome::Bloom => {
+            if roll < 0.2 && blooms > 0.42 {
+                small_flowers(
+                    &mut out.props,
+                    at,
+                    hex(PETALS[(blooms * 61.0) as usize % 6]),
+                    n,
+                );
+            } else if roll < 0.215 {
+                butterfly_at(at, n, out);
+            }
+        }
+        Biome::Ashes | Biome::Galleries | Biome::Canyon if roll < 0.03 => {
+            let c = match biome {
+                Biome::Ashes => "#5a484a",
+                Biome::Canyon => "#b8704a",
+                _ => "#4c5274",
+            };
+            let rock = Mesh::ellipsoid([0.5, 0.34, 0.42], hex(c), 7).faceted();
+            out.props.add(&rock, spin.uniform(size));
+        }
+        _ => {}
     }
 }
 
@@ -680,7 +755,7 @@ pub fn chunk(ix: i32, iz: i32) -> Model {
                 c[0] * (1.0 - s),
                 c[1] * (1.0 - s * 0.9),
                 c[2] * (1.0 - s * 0.6),
-                1.0,
+                c[3],
             ];
             land_mesh.positions.push([x, h, z]);
             land_mesh.normals.push(normal);
@@ -712,6 +787,12 @@ pub fn chunk(ix: i32, iz: i32) -> Model {
             );
         }
     }
+    for ([bx, bz], yaw, mesh) in crate::realms::city(x0, z0, CHUNK) {
+        built.add(
+            &mesh,
+            Place::at([bx, ground_height(bx, bz) - 0.05, bz]).rot([0.0, yaw, 0.0]),
+        );
+    }
     let mut parts = vec![Part::fixed("land", land_mesh)];
     if !built.positions.is_empty() {
         parts.push(Part::fixed("buildings", built.faceted()));
@@ -734,7 +815,7 @@ pub fn chunk(ix: i32, iz: i32) -> Model {
     if low < WATER && !in_valley {
         // In tiles of 8 metres, a little lighter where the land is near.
         let mut water = Mesh::default();
-        let (deep, edge) = (hex("#2f86c8"), hex("#7fd0ec"));
+        let (deep, edge) = crate::realms::water(koru_core::lands::land_at(middle));
         let tiles = 4u32;
         let step = CHUNK / tiles as f32;
         for i in 0..=tiles {

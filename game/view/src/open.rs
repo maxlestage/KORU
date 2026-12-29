@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::mesh::{Mesh, Place, Rgba, V3, hex, mix, normalize};
 use crate::model::{Environment, Model, Part};
+use crate::realms::Scene;
 use crate::world::{Noise, look};
 
 /// Decimetres of the game to metres of the scene.
@@ -300,23 +301,20 @@ pub fn wild_height(x: f32, z: f32) -> f32 {
         let k = 1.0 - smoothstep(r, r + 30.0, d);
         h += (flat - h) * k;
     }
+    // The sites of the investigations too.
+    for s in koru_core::lands::sites_near(p, 420) {
+        let [cx, cz] = metres(s.at());
+        let flat = raw_wild_height(cx, cz).max(WATER + 0.9);
+        let d = (x - cx).hypot(z - cz);
+        let r = koru_core::lands::SITE_RADIUS as f32 / 10.0;
+        h += (flat - h) * (1.0 - smoothstep(r, r + 22.0, d));
+    }
     h
 }
 
 /// The land of the wild lands, before the villages flatten it.
 fn raw_wild_height(x: f32, z: f32) -> f32 {
-    let [e, w, _] = koru_core::world::field(f64::from(x), f64::from(z));
-    let (e, w) = (e as f32, w as f32);
-    let noise = Noise(4243);
-    let n1 = noise.at(x * 0.05, z * 0.05);
-    let n2 = noise.at(x * 0.17, z * 0.17);
-    let mut h = 1.3 + (n1 - 0.5) * 2.6 + (n2 - 0.5) * 0.8;
-    h += smoothstep(0.42, 0.62, e) * 5.0 * (0.6 + n1);
-    let peaks = smoothstep(0.55, 0.85, e);
-    h += peaks * peaks * 34.0 * (0.7 + n2 * 0.6);
-    let lake = smoothstep(0.58, 0.68, w) * (1.0 - smoothstep(0.55, 0.65, e));
-    // Lakes: wading at the shore, swimming in the middle.
-    h + (-2.4 - h) * lake
+    crate::realms::height(x, z)
 }
 
 /// The colour of the land anywhere: the valley's, the wild lands', blended between.
@@ -333,23 +331,10 @@ pub(crate) fn land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
     }
 }
 
-/// The grass of each biome: low, high, and the tips of its blades.
-pub(crate) fn biome_grass(b: koru_core::world::Biome) -> (Rgba, Rgba) {
-    use koru_core::world::Biome::*;
-    match b {
-        Plains => (hex("#4fae58"), hex("#a8d86a")),
-        Forest => (hex("#2f7a4a"), hex("#5fae5a")),
-        Hills => (hex("#6a9a4a"), hex("#b8b878")),
-        Lakes => (hex("#3f9a5a"), hex("#8fd07a")),
-        Mountains => (hex("#5a8a5a"), hex("#9aa88a")),
-        Snow => (hex("#cfd8e0"), hex("#ffffff")),
-    }
-}
-
 /// The colour of the wild lands: the grass of the biome in patches, sand by the water,
 /// rock on the slopes and the heights, snow on the peaks.
 fn wild_land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
-    let c = wild_ground(x, z, h, slope);
+    let c = crate::realms::soil(x, z, h, slope);
     // The beaten earth of the villages, the paved square of the town.
     match koru_core::story::settlement_at(decimetres(x, z)) {
         Some(s) => {
@@ -365,42 +350,6 @@ fn wild_land(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
         }
         None => c,
     }
-}
-
-fn wild_ground(x: f32, z: f32, h: f32, slope: f32) -> Rgba {
-    let b = koru_core::world::biome(decimetres(x, z)).unwrap_or(koru_core::world::Biome::Plains);
-    let patches = Noise(8);
-    let p = patches.at(x * 0.15, z * 0.15) * 0.65 + patches.at(x * 0.55, z * 0.55) * 0.35;
-    let (low, high) = biome_grass(b);
-    let mut c = mix(low, high, p * 0.7);
-    c = mix(c, mix(c, hex("#e8ff9a"), 0.3), smoothstep(0.65, 0.82, p));
-    // Sand on the shores, dark mud deep under the water.
-    c = mix(
-        c,
-        mix(hex("#d8c89a"), hex("#b8a070"), p),
-        1.0 - smoothstep(WATER + 0.2, WATER + 0.7, h),
-    );
-    c = mix(
-        c,
-        mix(hex("#3f6a6a"), hex("#557a70"), p),
-        1.0 - smoothstep(WATER - 0.9, WATER - 0.2, h),
-    );
-    // Rock on steep slopes and high up, snow on the peaks.
-    let rock = smoothstep(0.3, 0.55, slope).max(smoothstep(14.0, 22.0, h));
-    c = mix(c, mix(hex("#8a8a8e"), hex("#b4b0aa"), p), rock);
-    let snow =
-        smoothstep(20.0, 26.0, h + (p - 0.5) * 4.0).max(if b == koru_core::world::Biome::Snow {
-            0.85
-        } else {
-            0.0
-        });
-    c = mix(
-        c,
-        mix(hex("#f4f8ff"), hex("#ffffff"), p),
-        snow * (1.0 - smoothstep(0.55, 0.8, slope) * 0.5),
-    );
-    c[3] = 1.0;
-    c
 }
 
 /// The colour of the valley: the regions' grass in patches, dirt on the paths, rock on the
@@ -498,21 +447,20 @@ pub fn grass_around(x: f32, z: f32, radius: f32, clear: &[[f32; 2]]) -> Mesh {
             let spot = decimetres(px, pz);
             let wild = koru_core::world::biome(spot);
             let place = koru_core::world::region_at(spot);
-            if (wild.is_none() && place == PlaceId::Cave)
-                || wild == Some(koru_core::world::Biome::Snow)
-            {
+            let own = wild.map(crate::realms::blades);
+            if (wild.is_none() && place == PlaceId::Cave) || own == Some(None) {
                 continue;
             }
+            let own = own.flatten();
             let h = ground_height(px, pz);
-            let rocky = match wild {
+            let rocky = match own {
                 None => matches!(place, PlaceId::Cliffs | PlaceId::Summit),
-                Some(b) => {
-                    matches!(
-                        b,
-                        koru_core::world::Biome::Mountains | koru_core::world::Biome::Hills
-                    ) || h > 15.0
-                }
+                Some((many, ..)) => many < 0.55 || h > 15.0,
             };
+            // Bare land, a few blades here and there.
+            if own.is_some_and(|(many, ..)| noise.rand() > many * 3.0) {
+                continue;
+            }
             let path = if wild.is_none() {
                 path_distance(px, pz)
             } else {
@@ -535,21 +483,19 @@ pub fn grass_around(x: f32, z: f32, radius: f32, clear: &[[f32; 2]]) -> Mesh {
                 .map(|c| ((px - c[0]).powi(2) + (pz - c[1]).powi(2)).sqrt())
                 .fold(f32::MAX, f32::min);
             let low = 0.3 + 0.7 * smoothstep(0.9, 2.2, open);
-            let (low_c, high_c) = match wild {
-                Some(b) => biome_grass(b),
-                None => {
-                    let l = look(place);
-                    (l.low, l.high)
-                }
-            };
             let edge = 1.0 - smoothstep(radius * 0.7, radius, d);
             let tall = if path < 1.4 { 0.5 } else { 1.0 };
-            let base = mix(low_c, hex("#1d5a2a"), 0.5);
-            let tip = mix(
-                mix(high_c, hex("#b8e86a"), 0.35),
-                hex("#e0f080"),
-                noise.range(0.0, 0.35),
-            );
+            let light = noise.range(0.0, 0.35);
+            let (base, tip) = match own {
+                Some((_, base, tip)) => (base, mix(tip, hex("#ffffff"), light * 0.5)),
+                None => {
+                    let l = look(place);
+                    (
+                        mix(l.low, hex("#1d5a2a"), 0.5),
+                        mix(mix(l.high, hex("#b8e86a"), 0.35), hex("#e0f080"), light),
+                    )
+                }
+            };
             crate::nature::grass(
                 &mut m,
                 [px, h - 0.03, pz],
@@ -572,7 +518,7 @@ pub struct Sky {
     pub clouds: Mesh,
 }
 
-pub fn sky(place: PlaceId) -> Sky {
+pub fn sky(place: impl Into<Scene>) -> Sky {
     sky_at(place, None, 0)
 }
 
@@ -613,20 +559,21 @@ pub fn evening(step: u8) -> f32 {
 
 /// The sky of a region at a step of the day (None: the region's own, untouched).
 /// The sky at a step of the day, under `rain` (0 to [`RAIN_STEPS`]).
-pub fn sky_at(place: PlaceId, step: Option<u8>, rain: u8) -> Sky {
-    let l = look(place);
+pub fn sky_at(place: impl Into<Scene>, step: Option<u8>, rain: u8) -> Sky {
+    let place = place.into();
+    let l = place.look();
     let env = match step {
         Some(s) => environment_at(place, s),
         None => environment(place),
     };
-    let env = if place == PlaceId::Cave {
+    let env = if place.underground() {
         env
     } else {
         rainy(env, f32::from(rain.min(RAIN_STEPS)) / f32::from(RAIN_STEPS))
     };
     let mut noise = Noise(l.seed * 31 + 7);
     let mut clouds = Mesh::default();
-    let count = if place == PlaceId::Cave { 4 } else { 14 };
+    let count = if place.underground() { 4 } else { 14 };
     for i in 0..count {
         let a = i as f32 / count as f32 * std::f32::consts::TAU + noise.range(-0.2, 0.2);
         let r = noise.range(110.0, 150.0);
@@ -647,10 +594,11 @@ pub fn sky_at(place: PlaceId, step: Option<u8>, rain: u8) -> Sky {
 /// The light of a region at a step of the day: in the evening, a peach horizon, a
 /// lavender sky, a warm and lower sun, a light just a little softer. Under the ground
 /// (the cave), the same at every hour.
-pub fn environment_at(place: PlaceId, step: u8) -> Environment {
+pub fn environment_at(place: impl Into<Scene>, step: u8) -> Environment {
+    let place = place.into();
     let mut env = environment(place);
     let e = evening(step);
-    if place == PlaceId::Cave || e <= 0.0 {
+    if place.underground() || e <= 0.0 {
         return env;
     }
     env.sky_horizon = mix(env.sky_horizon, hex("#ffb27a"), 0.55 * e);
@@ -669,14 +617,16 @@ pub fn environment_at(place: PlaceId, step: u8) -> Environment {
 pub use crate::chunk::{open_world, valley};
 
 /// The light of a region: sky, fog, sun and ambient.
-pub fn environment(place: PlaceId) -> Environment {
-    let l = look(place);
+pub fn environment(place: impl Into<Scene>) -> Environment {
+    let place = place.into();
+    let l = place.look();
+    let (fog_start, fog_end) = place.fog();
     Environment {
         sky_top: hex(l.sky_top),
         sky_horizon: hex(l.sky_horizon),
         fog: mix(hex(l.sky_horizon), hex(l.sky_top), 0.25),
-        fog_start: 32.0,
-        fog_end: if place == PlaceId::Cave { 60.0 } else { 130.0 },
+        fog_start,
+        fog_end,
         sun_direction: normalize(l.sun_direction),
         sun: hex(l.sun),
         ambient: hex(l.ambient),
@@ -780,6 +730,12 @@ pub struct Thing {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct OpenStage {
     pub place: PlaceId,
+    /// Whose sky and light: the place of the valley, or the great land around.
+    pub scene: Scene,
+    /// The great land the player is in.
+    pub land: koru_core::lands::Land,
+    /// The sites of the investigations in sight: which, where, and whether it is done.
+    pub sites: Vec<(koru_core::lands::Site, V3, bool)>,
     pub player: V3,
     pub team: Vec<Walker>,
     /// The prologue: where Koruval lies wounded (it does not follow the player yet).
@@ -899,8 +855,23 @@ pub fn open_stage(game: &Game) -> OpenStage {
             target: [at[0] + ux * 1.1, middle + 0.62, at[2] + uz * 1.1],
         }
     });
+    let land = koru_core::lands::land_at(game.position);
     OpenStage {
         place: game.place,
+        scene: if koru_core::world::in_valley(game.position) {
+            Scene::Place(game.place)
+        } else {
+            Scene::Land(land)
+        },
+        land,
+        sites: koru_core::lands::sites_near(game.position, 1700)
+            .map(|s| {
+                let p = game.lands.get(&s.land()).copied().unwrap_or_default();
+                let done = p.calmed
+                    || matches!(s, koru_core::lands::Site::Trace(_, n) if p.traces[usize::from(n) % 2]);
+                (s, on_ground(s.at()), done)
+            })
+            .collect(),
         player,
         team,
         wounded,
