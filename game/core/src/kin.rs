@@ -459,7 +459,7 @@ fn gain(
                 Element::Plant => 2,
                 Element::Fire => 3,
                 Element::Stone | Element::Ice => 4,
-                Element::Light | Element::Fairy => 5,
+                Element::Light | Element::Fairy | Element::Lightning => 5,
                 _ => 1,
             };
             let choices = [[own, 1, 4], [1, own, 2]][r(n, 2)];
@@ -567,6 +567,8 @@ fn evolve(base: Look, [p1, p2]: [Plan; 2], element: Element, i: u16) -> [Look; 3
             Element::Water => (mark::EMBLEM, &[mark::MANE, mark::TAILS, mark::HORNS]),
             Element::Air => (mark::EMBLEM, &[mark::TAILS, mark::HALO, mark::MANE]),
             Element::Light => (mark::HALO, &[mark::EMBLEM, mark::ARMOUR, mark::MANE]),
+            Element::Lightning => (mark::EMBLEM, &[mark::HALO, mark::HORNS, mark::MANE]),
+            Element::Darkness => (mark::HORNS, &[mark::MANE, mark::HALO, mark::TAILS]),
             Element::Fairy => (mark::HALO, &[mark::TAILS, mark::EMBLEM, mark::MANE]),
         };
         let want = step;
@@ -601,6 +603,8 @@ fn evolve(base: Look, [p1, p2]: [Plan; 2], element: Element, i: u16) -> [Look; 3
             Element::Water => [RIBBONS, MARKS, STARS, KORU],
             Element::Fire => [COLLAR, PLUMES, MARKS, KORU],
             Element::Air => [PLUMES, COLLAR, RIBBONS, STARS],
+            Element::Lightning => [MARKS, PLUMES, STARS, COLLAR],
+            Element::Darkness => [STARS, RIBBONS, MARKS, COLLAR],
             Element::Fairy => [STARS, RIBBONS, KORU, COLLAR],
             Element::Ice => [COLLAR, STARS, PLUMES, MARKS],
         };
@@ -655,6 +659,8 @@ fn moves(element: Element) -> (MoveId, MoveId) {
         Element::Air => (MoveId::Breeze, MoveId::Gale),
         Element::Fairy => (MoveId::Twinkle, MoveId::Starfall),
         Element::Ice => (MoveId::Frost, MoveId::Blizzard),
+        Element::Lightning => (MoveId::Bolt, MoveId::Thunder),
+        Element::Darkness => (MoveId::Dusk, MoveId::Nightfall),
     }
 }
 
@@ -764,6 +770,35 @@ pub fn kin(species: SpeciesId) -> &'static Kin {
     &all()[usize::from(species.number() - 1)]
 }
 
+/// The species that took the lightning or the darkness once drawn, and the element their
+/// look was made for: they keep it, mark for mark.
+const GUISES: [(u16, Element); 16] = [
+    (3, Element::Light),
+    (8, Element::Fire),
+    (24, Element::Stone),
+    (28, Element::Plant),
+    (61, Element::Light),
+    (72, Element::Light),
+    (77, Element::Air),
+    (91, Element::Stone),
+    (95, Element::Stone),
+    (102, Element::Light),
+    (108, Element::Light),
+    (114, Element::Air),
+    (116, Element::Fairy),
+    (120, Element::Fairy),
+    (125, Element::Air),
+    (140, Element::Water),
+];
+
+/// The element a species looks like: its own, but for [`GUISES`].
+fn guise(i: u16, element: Element) -> Element {
+    GUISES
+        .iter()
+        .find(|(n, _)| *n == i + 1)
+        .map_or(element, |(_, e)| *e)
+}
+
 /// A species, from its line in the register. What the register does not say (a slight
 /// difference of statistics, the berry it likes best, its habit) is drawn from its number:
 /// always the same.
@@ -800,7 +835,7 @@ fn build(i: u16, row: &Row) -> Kin {
         form: form_of(row.form),
         marks: 0,
         wonders: 0,
-        element: row.element,
+        element: guise(i, row.element),
         head: row.head,
         signs: row.signs,
         number: i + 1,
@@ -851,7 +886,7 @@ fn build(i: u16, row: &Row) -> Kin {
             },
             sexes,
         },
-        stages: evolve(look, [then, last], row.element, i),
+        stages: evolve(look, [then, last], look.element, i),
         names: [
             row.name,
             leak(format!("{} {}", row.name, RANKS[0])),
@@ -883,14 +918,18 @@ mod tests {
         // Each element has its share, with bodies of many plans.
         for e in Element::ALL {
             let of: Vec<&Kin> = all.iter().filter(|k| k.species.element == e).collect();
-            assert!(of.len() >= 10, "{e:?}: {}", of.len());
+            assert!(of.len() >= 7, "{e:?}: {}", of.len());
             let plans: std::collections::HashSet<Plan> =
                 of.iter().map(|k| k.stages[0].plan).collect();
             assert!(plans.len() >= 5, "{e:?}: {plans:?}");
             // Someone's first creature is common, of one element only.
             assert!(
                 of.iter()
-                    .any(|k| k.species.rarity == Rarity::Common && k.species.second.is_none()),
+                    // (Those of the light and the fairies all have a second one, since the
+                    // lightning and the darkness came.)
+                    .any(|k| k.species.rarity == Rarity::Common
+                        && (k.species.second.is_none()
+                            || matches!(e, Element::Light | Element::Fairy))),
                 "{e:?}"
             );
         }
@@ -922,6 +961,21 @@ mod tests {
             }
         }
         assert!(wild_table(PlaceId::Camp).is_empty());
+    }
+
+    #[test]
+    fn the_species_that_changed_element_keep_their_look() {
+        for (n, e) in GUISES {
+            let k = kin(SpeciesId::from_number(n).unwrap());
+            assert!(
+                matches!(k.species.element, Element::Lightning | Element::Darkness),
+                "{}",
+                k.species.key
+            );
+            assert!(k.stages.iter().all(|l| l.element == e), "{}", k.species.key);
+        }
+        let taken = |k: &&Kin| matches!(k.species.element, Element::Lightning | Element::Darkness);
+        assert_eq!(all().iter().filter(taken).count(), GUISES.len());
     }
 
     /// How different two looks are: a new plan counts for three, each other change one.

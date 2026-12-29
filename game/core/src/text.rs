@@ -59,6 +59,8 @@ pub fn element(e: Element, lang: Lang) -> &'static str {
             Element::Air => ["Air", "Air", "Aire"],
             Element::Fairy => ["Fée", "Fairy", "Hada"],
             Element::Ice => ["Glace", "Ice", "Hielo"],
+            Element::Lightning => ["Foudre", "Lightning", "Rayo"],
+            Element::Darkness => ["Ténèbres", "Darkness", "Tinieblas"],
         },
     )
 }
@@ -102,6 +104,10 @@ pub fn move_name(m: MoveId, lang: Lang) -> &'static str {
             MoveId::Starfall => ["Pluie d'étoiles", "Starfall", "Lluvia de estrellas"],
             MoveId::Frost => ["Givre", "Frost", "Escarcha"],
             MoveId::Blizzard => ["Blizzard", "Blizzard", "Ventisca"],
+            MoveId::Bolt => ["Éclair", "Bolt", "Relámpago"],
+            MoveId::Thunder => ["Coup de tonnerre", "Thunderclap", "Trueno"],
+            MoveId::Dusk => ["Pénombre", "Dusk", "Penumbra"],
+            MoveId::Nightfall => ["Nuit étoilée", "Starry night", "Noche estrellada"],
         },
     )
 }
@@ -414,6 +420,16 @@ fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
             "rays on its back",
             "rayos en el lomo",
         ],
+        Element::Lightning => [
+            "un grand éclair sur le dos",
+            "a great bolt on its back",
+            "un gran relámpago en el lomo",
+        ],
+        Element::Darkness => [
+            "des plumes de nuit sur le dos",
+            "plumes of night on its back",
+            "plumas de noche en el lomo",
+        ],
         Element::Fairy => [
             "des pétales roses sur le dos",
             "pink petals on its back",
@@ -453,6 +469,16 @@ fn marks_sentence(look: &crate::kin::Look) -> [String; 3] {
                     "une crinière de rayons",
                     "a mane of rays",
                     "una melena de rayos",
+                ],
+                Element::Lightning => [
+                    "une crinière d'éclairs",
+                    "a mane of lightning",
+                    "una melena de relámpagos",
+                ],
+                Element::Darkness => [
+                    "une crinière de nuit étoilée",
+                    "a mane of starry night",
+                    "una melena de noche estrellada",
                 ],
                 Element::Fairy => [
                     "une crinière de pétales",
@@ -4042,6 +4068,50 @@ pub fn species_story(s: SpeciesId, lang: Lang) -> &'static str {
 "Vole les ombres de ceux qui s'endorment dehors.",
 "Steals the shadows of those who fall asleep outside.",
 "Roba las sombras de quienes se duermen a la intemperie.",
+],
+                    ],
+                    Element::Lightning => [
+[
+"Son poil crépite quand on le caresse, et il adore ça.",
+"Its coat crackles when you pet it, and it loves that.",
+"Su pelo chisporrotea cuando lo acaricias, y le encanta.",
+],
+[
+"Compte tout haut entre l'éclair et le tonnerre.",
+"Counts out loud between the lightning and the thunder.",
+"Cuenta en voz alta entre el relámpago y el trueno.",
+],
+[
+"Les soirs d'orage, il allume les lampes du village.",
+"On stormy evenings, it lights the lamps of the village.",
+"Las tardes de tormenta, enciende las lámparas del pueblo.",
+],
+[
+"Ne dort que d'un œil, l'autre lance des étincelles.",
+"Sleeps with one eye open, the other one throws sparks.",
+"Duerme con un ojo abierto, el otro suelta chispas.",
+],
+                    ],
+                    Element::Darkness => [
+[
+"Replie la nuit sur les petits pour qu'ils dorment mieux.",
+"Folds the night over the little ones so that they sleep better.",
+"Pliega la noche sobre los pequeños para que duerman mejor.",
+],
+[
+"Collectionne les étoiles filantes dans son pelage.",
+"Collects shooting stars in its coat.",
+"Colecciona estrellas fugaces en su pelaje.",
+],
+[
+"Marche sans bruit, et salue chaque réverbère.",
+"Walks without a sound, and greets every street lamp.",
+"Camina sin ruido, y saluda a cada farola.",
+],
+[
+"Son ombre s'amuse toute seule quand il a le dos tourné.",
+"Its shadow plays on its own when its back is turned.",
+"Su sombra juega sola cuando le da la espalda.",
 ],
                     ],
                     Element::Ice => [

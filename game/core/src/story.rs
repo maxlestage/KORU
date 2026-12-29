@@ -191,7 +191,15 @@ pub fn arena_element(index: u32) -> crate::data::Element {
     if index == FIRST_ARENA {
         return Element::Fire;
     }
-    Element::ALL[(hash(i64::from(index), 0, 13) % Element::ALL.len() as u64) as usize]
+    // The first eight elements; since the two last came, one arena of light in two is of
+    // lightning, and one of the fairies in two is of darkness.
+    let e = Element::ALL[(hash(i64::from(index), 0, 13) % 8) as usize];
+    let turned = hash(i64::from(index), 1, 17).is_multiple_of(2);
+    match e {
+        Element::Light if turned => Element::Lightning,
+        Element::Fairy if turned => Element::Darkness,
+        e => e,
+    }
 }
 
 /// The rank of someone of an arena: 0 to 2 for the challengers, [`ARENA_CHAMPION`] for
@@ -1060,7 +1068,7 @@ pub fn rival_team(n: u8, lead: crate::data::Element) -> Vec<crate::Creature> {
         }
         1 => vec![
             (SpeciesId::CENDRIL, 9),
-            (pick(Element::Fairy, None, Rarity::Common, 1), 10),
+            (pick(Element::Fairy, None, Rarity::Common, 0), 10),
         ],
         2 => vec![
             (pick(Element::Ice, None, Rarity::Uncommon, 0), 15),

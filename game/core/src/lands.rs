@@ -84,7 +84,7 @@ pub const LANDS: [LandDef; 10] = [
         warden: 140,
         guardian: SpeciesId::ALTERIAN,
         forms: &[0, 1],
-        terrain: [Element::Air, Element::Stone],
+        terrain: [Element::Air, Element::Lightning],
     },
     LandDef {
         land: Land::Nereids,
@@ -106,7 +106,7 @@ pub const LANDS: [LandDef; 10] = [
         warden: 23,
         guardian: SpeciesId::SYLVARQUE,
         forms: &[0, 1],
-        terrain: [Element::Plant, Element::Fairy],
+        terrain: [Element::Plant, Element::Darkness],
     },
     LandDef {
         land: Land::RedAsh,
@@ -150,7 +150,7 @@ pub const LANDS: [LandDef; 10] = [
         warden: 112,
         guardian: SpeciesId::MAGNOR,
         forms: &[1, 2],
-        terrain: [Element::Light, Element::Stone],
+        terrain: [Element::Lightning, Element::Stone],
     },
     LandDef {
         land: Land::Abyss,
@@ -161,7 +161,7 @@ pub const LANDS: [LandDef; 10] = [
         warden: 158,
         guardian: SpeciesId::UMBRYSS,
         forms: &[0, 1, 2],
-        terrain: [Element::Stone, Element::Water],
+        terrain: [Element::Darkness, Element::Water],
     },
     LandDef {
         land: Land::Awakening,

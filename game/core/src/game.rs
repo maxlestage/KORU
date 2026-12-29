@@ -5485,6 +5485,7 @@ impl Game {
         }
         for c in all {
             c.hp = c.hp.min(c.max_hp());
+            c.refit();
             if c.sex.is_none() {
                 c.sex = Some(crate::creature::Sex::of(c.species, game.rng.unit()));
             }
@@ -6239,6 +6240,23 @@ mod tests {
         // Then the warden goes on with the land.
         let line = said(game.apply(talk).unwrap());
         assert_eq!(line, Some(Line::LandAsk(Land::Mists)));
+    }
+
+    #[test]
+    fn a_creature_whose_species_changed_element_gets_its_new_moves() {
+        let voltane = SpeciesId::from_number(102).unwrap();
+        assert_eq!(voltane.def().element, crate::data::Element::Lightning);
+        let mut game = Game::new(2);
+        let mut c = Creature::new(voltane, 14);
+        let today = c.moves.clone();
+        assert!(today.contains(&MoveId::Thunder));
+        // As it was saved when it was of the light.
+        c.moves = vec![MoveId::Bump, MoveId::Glow, MoveId::Cheer, MoveId::Prism];
+        game.team.push(c);
+        let own = game.team[0].moves.clone();
+        let back = Game::load(&game.save()).unwrap();
+        assert_eq!(back.team[1].moves, today);
+        assert_eq!(back.team[0].moves, own, "the others keep theirs");
     }
 
     #[test]

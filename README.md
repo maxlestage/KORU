@@ -676,16 +676,16 @@ créatures et son histoire :
 
 | Région | On y trouve | Gardien | Le terrain aide |
 |---|---|---|---|
-| **Le Val des Origines** | plaines, forêts, collines, lacs | Auralion | Végétal |
-| **Les Hautes Brumes** | crêtes, pinède, lande aux vents | Altérian | Air |
-| **Les Néréides** | îles, récif, grand bleu | Thalassor | Eau |
-| **La Sylve Noire** | haute futaie, bois aux spores, clairières | Sylvarque | Végétal |
-| **Les Cendres Rouges** | plaine de cendres, coulées, fumerolles, un volcan | Cendrak | Feu |
-| **Le Royaume Blanc** | neiges, glacier, lac gelé | Nivélor | Glace |
-| **Les Sables d'Obsidienne** | dunes noires, canyon, oasis | Obsidrake | Pierre |
-| **Les Villes d'Azur** | quais et canaux, jardins suspendus, ateliers | Magnor | Lumière |
-| **Les Abysses** | galeries, salle des cristaux, lac noir | Umbryss | Pierre |
-| **Les Terres de l'Éveil** | dérive, grande floraison, faille | Originéa | Féerie |
+| **Le Val des Origines** | plaines, forêts, collines, lacs | Auralion | Végétal, puis Lumière |
+| **Les Hautes Brumes** | crêtes, pinède, lande aux vents | Altérian | Air, puis Foudre |
+| **Les Néréides** | îles, récif, grand bleu | Thalassor | Eau, puis Glace |
+| **La Sylve Noire** | haute futaie, bois aux spores, clairières | Sylvarque | Végétal, puis Ténèbres |
+| **Les Cendres Rouges** | plaine de cendres, coulées, fumerolles, un volcan | Cendrak | Feu, puis Pierre |
+| **Le Royaume Blanc** | neiges, glacier, lac gelé | Nivélor | Glace, puis Lumière |
+| **Les Sables d'Obsidienne** | dunes noires, canyon, oasis | Obsidrake | Pierre, puis Feu |
+| **Les Villes d'Azur** | quais et canaux, jardins suspendus, ateliers | Magnor | Foudre, puis Pierre |
+| **Les Abysses** | galeries, salle des cristaux, lac noir | Umbryss | Ténèbres, puis Eau |
+| **Les Terres de l'Éveil** | dérive, grande floraison, faille | Originéa | Fée, puis Lumière |
 
 ![Les dix régions : le domaine du gardien, puis une trace](game/view/previews/lands.png)
 
@@ -1086,9 +1086,14 @@ Swift (`KoruBeast.seek`).
   Confiance 20 sur 100. Koruval, niveau 4. Énergie 30 sur 36. » (contre Maël ou en duel, combien
   de créatures il reste en face plutôt que la confiance). La page
   Accessibilité le dit dans la carte « Tout s'écoute ».
-- **Huit éléments** : végétal, pierre, lumière, eau, feu, air, **fée** et **glace**,
-  chacun fort contre certains et faible contre d'autres. **Près d'une espèce sur deux a
-  deux éléments** (végétal et fée, eau et glace…) : une attaque compte contre les deux.
+- **Dix éléments** : végétal, pierre, lumière, eau, feu, air, fée, glace, et maintenant
+  **foudre** et **ténèbres**. Chacun a ses forces et ses faiblesses (`STRONG` dans
+  [`data.rs`](game/core/src/data.rs)) : la foudre court dans l'eau et dans l'air, la pierre
+  et les racines la boivent ; les ténèbres couvrent les plantes et les fées, la lumière et
+  le feu les chassent. Une espèce peut en avoir deux. Celles qui sont passées à la foudre
+  ou aux ténèbres (Voltane, Fulgor, Umbrel, Noctéa…) ont gardé leur aspect, et les parties
+  commencées avant leur donnent leurs nouvelles attaques. **Deux espèces sur trois ont
+  deux éléments** : une attaque compte contre les deux.
 - **La rareté** : la plupart sont communes, certaines peu communes ou rares (et plus
   fortes) ; les **légendaires** ne se rencontrent qu'en plongeant ou très loin du
   campement.

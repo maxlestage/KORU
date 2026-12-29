@@ -1817,7 +1817,7 @@ fn trace(land: Land, second: bool) -> Mesh {
 
 /// The domain of a guardian: a floor of stone, standing stones in the colour of the land,
 /// and in the middle the koru of the Weave, dull until the guardian is calm.
-fn heart(land: Land, calm: bool) -> (Mesh, Mesh) {
+fn heart(land: Land, calm: bool) -> [Mesh; 3] {
     let c = hex(tint(land));
     let rock = match land {
         Land::RedAsh => hex("#5a464a"),
@@ -1829,12 +1829,13 @@ fn heart(land: Land, calm: bool) -> (Mesh, Mesh) {
         Land::DarkWood => hex("#4f5a4c"),
         _ => hex("#a0a49c"),
     };
-    let mut still = Mesh::default();
-    still.add(
+    // Its floor apart: it never fades in front of the camera, as walls and stones do.
+    let mut floor = Mesh::default();
+    floor.add(
         &Mesh::frustum(9.2, 8.8, 0.3, rock, mix(rock, hex("#ffffff"), 0.18), 32),
         Place::at([0.0, -0.18, 0.0]),
     );
-    still.add(
+    floor.add(
         &Mesh::disc(8.8, mix(rock, hex("#ffffff"), 0.18), 32),
         Place::at([0.0, 0.12, 0.0]),
     );
@@ -1850,11 +1851,12 @@ fn heart(land: Land, calm: bool) -> (Mesh, Mesh) {
                 [a.cos() * r, 0.14, a.sin() * r]
             })
             .collect();
-        still.add(
+        floor.add(
             &Mesh::tube(&ring, |_| 0.09, |_| line, 4),
             Place::at([0.0; 3]),
         );
     }
+    let mut still = Mesh::default();
     for k in 0..9 {
         let a = (k as f32 + 0.5) / 9.0 * TAU;
         let h = 2.6 + ((k * 5) % 4) as f32 * 0.55;
@@ -1893,7 +1895,7 @@ fn heart(land: Land, calm: bool) -> (Mesh, Mesh) {
         &Mesh::tube(&path, |t| 0.24 - 0.1 * t, |_| line, 6),
         Place::at([0.0, 2.2, 0.0]),
     );
-    (still, koru)
+    [floor, still, koru]
 }
 
 /// A mesh moved to where its part turns or floats (a moving part is given in place).
@@ -1951,7 +1953,8 @@ pub fn site(s: Site, done: bool) -> Model {
             if !done {
                 beacon(6.4);
             }
-            let (still, koru) = heart(land, done);
+            let [floor, still, koru] = heart(land, done);
+            parts.push(Part::fixed("floor", floor));
             parts.push(Part::fixed("buildings", still));
             parts.push(Part::moving("koru", [0.0; 3], koru, Anim::Spin, 0.0, 0.5));
             if done {

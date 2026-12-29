@@ -74,6 +74,15 @@ pub struct Growth {
 }
 
 impl Creature {
+    /// Gives it the moves of its species again, when it knows one that is not of it: its
+    /// species took another element since the game was saved (lightning, darkness).
+    pub fn refit(&mut self) {
+        let own = self.species.def().learnset;
+        if self.moves.iter().any(|m| own.iter().all(|(_, o)| o != m)) {
+            self.moves = Creature::new(self.species, self.level).moves;
+        }
+    }
+
     pub fn new(species: SpeciesId, level: u16) -> Creature {
         let level = level.clamp(1, MAX_LEVEL);
         let mut moves: Vec<MoveId> = species
