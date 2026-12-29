@@ -424,6 +424,40 @@ fn projectile(kind: &str) -> Option<Mesh> {
                 Place::at([0.0; 3]),
             );
         }
+        // Lightning: a small bolt.
+        "bolt" => {
+            m.add(
+                &Mesh::plate(
+                    &[
+                        [-0.05, -0.14],
+                        [0.0, -0.01],
+                        [-0.06, -0.02],
+                        [0.03, 0.15],
+                        [0.02, 0.03],
+                        [0.08, 0.04],
+                    ],
+                    0.035,
+                    glow(hex("#ffe83a")),
+                    glow(hex("#fffbd8")),
+                ),
+                Place::at([0.0; 3]),
+            );
+        }
+        // Darkness: a crescent of night, a star in its hollow.
+        "night" => {
+            for k in 0..9 {
+                let a = (k as f32 / 8.0 - 0.5) * 3.4 + std::f32::consts::PI;
+                let r = 0.045 * (1.0 - ((k as f32 - 4.0) / 5.0).powi(2)).max(0.2);
+                m.add(
+                    &Mesh::sphere(r, glow(hex("#9a78ff")), 6),
+                    Place::at([a.cos() * 0.1, a.sin() * 0.1, 0.0]),
+                );
+            }
+            m.add(
+                &Mesh::sphere(0.03, glow(hex("#fff4c0")), 6),
+                Place::at([0.02, 0.0, 0.0]),
+            );
+        }
         // Ice: a snowflake of six branches.
         "flake" => {
             let ice = glow(hex("#c8f0ff"));
@@ -504,6 +538,8 @@ pub fn projectile_of(element: Option<koru_core::Element>) -> &'static str {
         Some(Air) => "gust",
         Some(Fairy) => "fairy",
         Some(Ice) => "flake",
+        Some(Lightning) => "bolt",
+        Some(Darkness) => "night",
         None => "star",
     }
 }

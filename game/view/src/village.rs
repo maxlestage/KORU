@@ -334,7 +334,8 @@ fn tower() -> Mesh {
 fn arena(colour: u8) -> Mesh {
     let flag = hex([
         "#5fae4e", "#9a8a6a", "#f2d36b", "#4f86c6", "#e2603a", "#a8d8ea", "#e88ac6", "#bfe6f5",
-    ][usize::from(colour) % 8]);
+        "#ffe23a", "#6a52c0",
+    ][usize::from(colour) % 10]);
     let sand = hex("#dcc89e");
     let stone = hex("#b9b2a5");
     let mut m = Mesh::default();

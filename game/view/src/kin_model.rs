@@ -103,6 +103,8 @@ fn light_of(element: Element) -> Rgba {
         Element::Air => "#ff4433",
         Element::Fairy => "#ff4fd0",
         Element::Ice => "#8feaff",
+        Element::Lightning => "#fff03a",
+        Element::Darkness => "#b48aff",
     }))
 }
 
@@ -2817,6 +2819,31 @@ fn piece(element: Element, c: Colors, length: f32) -> (Mesh, Anim) {
                 6,
             ),
             Anim::Twinkle,
+        ),
+        // A bolt, in three strokes.
+        Element::Lightning => (
+            Mesh::plate(
+                &[
+                    [-w * 0.5, 0.0],
+                    [w * 0.05, length * 0.42],
+                    [-w * 0.6, length * 0.4],
+                    [w * 0.25, length],
+                    [w * 0.1, length * 0.58],
+                    [w * 0.7, length * 0.6],
+                ],
+                w * 0.3,
+                glow(hex("#ffe83a")),
+                glow(hex("#fffbd0")),
+            ),
+            Anim::Flicker,
+        ),
+        // A petal of night, a star at its tip.
+        Element::Darkness => (
+            petal(length, w, mix(c.accent, hex("#4a3a9a"), 0.6)).with(
+                &Mesh::sphere(w * 0.2, glow(hex("#fff0b8")), 6),
+                Place::at([0.0, length * 0.86, 0.0]),
+            ),
+            Anim::Sway,
         ),
         Element::Fairy => (
             petal(length, w, mix(c.accent, hex("#ff9ad0"), 0.45)),

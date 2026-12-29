@@ -154,6 +154,8 @@ fn element(s: &str) -> Option<Element> {
         "Air" => Element::Air,
         "Fee" => Element::Fairy,
         "Glace" => Element::Ice,
+        "Foudre" => Element::Lightning,
+        "Tenebres" => Element::Darkness,
         _ => return None,
     })
 }
@@ -548,7 +550,13 @@ mod tests {
             let s = former(i).expect("one of the 151");
             // Those of the first version took the elements in turn.
             if i >= 10 {
-                assert_eq!(s.def().element, Element::ALL[(i - 10) % 8], "{i}");
+                // (Some have become of the lightning or of the darkness since.)
+                let of = s.def().element;
+                assert!(
+                    of == Element::ALL[(i - 10) % 8]
+                        || matches!(of, Element::Lightning | Element::Darkness),
+                    "{i}"
+                );
                 assert_ne!(s, SpeciesId::KORUVAL, "the companion is one of a kind");
             }
         }

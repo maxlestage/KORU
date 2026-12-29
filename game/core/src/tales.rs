@@ -101,6 +101,16 @@ fn arena(e: crate::data::Element, lang: Lang) -> &'static str {
                 "The Fairy Arena",
                 "La arena de las Hadas",
             ],
+            Element::Lightning => [
+                "L'arène de la Foudre",
+                "The Lightning Arena",
+                "La arena del Rayo",
+            ],
+            Element::Darkness => [
+                "L'arène des Ténèbres",
+                "The Darkness Arena",
+                "La arena de las Tinieblas",
+            ],
             Element::Ice => ["L'arène de la Glace", "The Ice Arena", "La arena del Hielo"],
         },
     )

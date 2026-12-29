@@ -535,9 +535,9 @@ const PAGES: [Page; 10] = [
                     "La sala de los nombres",
                 ],
                 [
-                    "Les noms de ceux qui ont construit la Trame. Le dernier est effacé, et dessous\u{a0}: «\u{a0}Pardon.\u{a0}» Des racines ont fendu le mur, et le gardien n'est jamais revenu par là\u{a0}: il craint les plantes.",
-                    "The names of those who built the Weave. The last is rubbed out, and below: “Forgive us.” Roots have split the wall, and the guardian never came back this way: it fears plants.",
-                    "Los nombres de quienes construyeron la Trama. El último está borrado, y debajo: «Perdón». Las raíces han partido el muro, y el guardián nunca volvió por aquí: teme a las plantas.",
+                    "Les noms de ceux qui ont construit la Trame. Le dernier est effacé, et dessous\u{a0}: «\u{a0}Pardon.\u{a0}» Une lampe brûle encore au fond, et le gardien n'est jamais revenu par là\u{a0}: il craint la lumière.",
+                    "The names of those who built the Weave. The last is rubbed out, and below: “Forgive us.” A lamp still burns at the back, and the guardian never came back this way: it fears the light.",
+                    "Los nombres de quienes construyeron la Trama. El último está borrado, y debajo: «Perdón». Una lámpara arde aún al fondo, y el guardián nunca volvió por aquí: teme a la luz.",
                 ],
             ),
         ],
@@ -1118,7 +1118,7 @@ mod tests {
             (Land::WhiteRealm, vec![Element::Fire]),
             (Land::Obsidian, vec![Element::Water]),
             (Land::Azure, vec![Element::Plant]),
-            (Land::Abyss, vec![Element::Plant]),
+            (Land::Abyss, vec![Element::Light]),
             (Land::Awakening, vec![Element::Air]),
         ];
         for (land, elements) in fears {

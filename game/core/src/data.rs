@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::quest::QuestId;
 
-/// The eight elements. Each one is strong against some others (see [`effectiveness`]);
+/// The ten elements. Each one is strong against some others (see [`effectiveness`]);
 /// a species can have two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Element {
@@ -17,10 +17,12 @@ pub enum Element {
     Air,
     Fairy,
     Ice,
+    Lightning,
+    Darkness,
 }
 
 impl Element {
-    pub const ALL: [Element; 8] = [
+    pub const ALL: [Element; 10] = [
         Element::Plant,
         Element::Stone,
         Element::Light,
@@ -29,6 +31,8 @@ impl Element {
         Element::Air,
         Element::Fairy,
         Element::Ice,
+        Element::Lightning,
+        Element::Darkness,
     ];
 }
 
@@ -53,7 +57,7 @@ impl Effect {
 /// Who beats whom: a circle (plant → water → fire → plant) and a second one
 /// (stone → fire, air → plant, light → air, stone → light…). A pair that is strong one
 /// way is weak the other way.
-const STRONG: [(Element, Element); 16] = [
+const STRONG: [(Element, Element); 24] = [
     (Element::Fairy, Element::Stone),
     (Element::Fairy, Element::Fire),
     (Element::Light, Element::Fairy),
@@ -70,6 +74,16 @@ const STRONG: [(Element, Element); 16] = [
     (Element::Light, Element::Air),
     (Element::Air, Element::Plant),
     (Element::Fire, Element::Air),
+    // The lightning runs through water and the sky, the ground and the roots drink it.
+    (Element::Lightning, Element::Water),
+    (Element::Lightning, Element::Air),
+    (Element::Stone, Element::Lightning),
+    (Element::Plant, Element::Lightning),
+    // The night covers the flowers and the fairies; any light drives it away.
+    (Element::Darkness, Element::Plant),
+    (Element::Darkness, Element::Fairy),
+    (Element::Light, Element::Darkness),
+    (Element::Fire, Element::Darkness),
 ];
 
 /// How well a move works against a creature of one or two elements: both count (strong
@@ -138,6 +152,10 @@ pub enum MoveId {
     Starfall,
     Frost,
     Blizzard,
+    Bolt,
+    Thunder,
+    Dusk,
+    Nightfall,
 }
 
 /// What a move does.
@@ -157,7 +175,27 @@ pub struct MoveDef {
     pub kind: MoveKind,
 }
 
-pub const MOVES: [MoveDef; 19] = [
+pub const MOVES: [MoveDef; 23] = [
+    MoveDef {
+        id: MoveId::Bolt,
+        element: Some(Element::Lightning),
+        kind: MoveKind::Damage { power: 45 },
+    },
+    MoveDef {
+        id: MoveId::Thunder,
+        element: Some(Element::Lightning),
+        kind: MoveKind::Damage { power: 75 },
+    },
+    MoveDef {
+        id: MoveId::Dusk,
+        element: Some(Element::Darkness),
+        kind: MoveKind::Damage { power: 45 },
+    },
+    MoveDef {
+        id: MoveId::Nightfall,
+        element: Some(Element::Darkness),
+        kind: MoveKind::Damage { power: 75 },
+    },
     MoveDef {
         id: MoveId::Twinkle,
         element: Some(Element::Fairy),
