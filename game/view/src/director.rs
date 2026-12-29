@@ -171,6 +171,19 @@ pub fn model(key: &str) -> Option<Model> {
         };
         return Some(crate::realms::site(which, words.next() == Some("done")));
     }
+    // `news:Festival`: what stands where something happens; `news_air:Bloom`: in the air.
+    let news = |name: &str| {
+        koru_core::tidings::TIDINGS
+            .iter()
+            .map(|d| d.kind)
+            .find(|k| format!("{k:?}") == name)
+    };
+    if let Some(kind) = key.strip_prefix("news:") {
+        return crate::realms::news_site(news(kind)?);
+    }
+    if let Some(kind) = key.strip_prefix("news_air:") {
+        return crate::realms::news_air(news(kind)?);
+    }
     // `air:redash`: what floats in the air of a land.
     if let Some(land) = key.strip_prefix("air:") {
         return crate::realms::air(koru_core::lands::Land::from_key(land)?);
@@ -1346,6 +1359,21 @@ impl Director {
                 1.0,
                 tf,
             ));
+        }
+        // What happens in this land: in the air, and where it is.
+        if let Some((kind, at)) = &stage.news {
+            if !self.calm && crate::realms::news_air(*kind).is_some() {
+                let key = format!("news_air:{kind:?}");
+                out.push(draw(key, self.avatar.at, [0.0; 3], 1.0, tf));
+            }
+            if let Some(at) = at
+                && matches!(
+                    kind,
+                    koru_core::tidings::Kind::Festival | koru_core::tidings::Kind::Cache
+                )
+            {
+                out.push(draw(format!("news:{kind:?}"), *at, [0.0; 3], 1.0, tf));
+            }
         }
         // The sites of the investigations around.
         for (s, at, done) in &stage.sites {

@@ -300,6 +300,24 @@ pub fn line(role: Role, line: Line, lang: Lang) -> String {
         Line::LandAfter(land) => crate::atlas::after(land, lang).into(),
         Line::LandNext(land, step) => crate::atlas::next(land, step, lang).into(),
         Line::LandAsleep(left) => crate::atlas::asleep(left, lang).into(),
+        Line::ShortageAsk { item, count } => {
+            let what = crate::text::item(item, lang).to_lowercase();
+            match lang {
+                Lang::Fr => format!("Le village manque de tout. Si tu trouves {count} × {what}, nous tiendrons jusqu'à la prochaine caravane."),
+                Lang::En => format!("The village is short of everything. If you find {count} × {what}, we will hold on until the next caravan."),
+                Lang::Es => format!("Al pueblo le falta de todo. Si encuentras {count} × {what}, aguantaremos hasta la próxima caravana."),
+            }
+            .into()
+        }
+        Line::ShortageThanks { item, count } => {
+            let what = crate::text::item(item, lang).to_lowercase();
+            match lang {
+                Lang::Fr => format!("{count} × {what}\u{a0}! Tu ne sais pas ce que ça change, ici. Prends ceci, de la part de tout le village."),
+                Lang::En => format!("{count} × {what}! You don't know what a difference it makes here. Take this, from the whole village."),
+                Lang::Es => format!("¡{count} × {what}! No sabes lo que eso cambia aquí. Toma esto, de parte de todo el pueblo."),
+            }
+            .into()
+        }
         Line::RematchWon => pick(
             lang,
             [

@@ -290,6 +290,7 @@ fn command_icon(command: &Command) -> &'static str {
         | Command::Bring { .. }
         | Command::Head { .. }
         | Command::Land { .. }
+        | Command::News { .. }
         | Command::Meet { .. }
         | Command::ToQuest => "right",
         Command::Explore => "compass",
@@ -1198,6 +1199,40 @@ pub fn play(props: &str) -> Node {
                                         })
                                         .text(place.label)
                                         .into()
+                                })
+                                .collect()
+                        }))
+                        // What happens in the world now.
+                        .child(h3().class("gbagpanel__pocket").text(text::ui("news", gl)))
+                        .child(ul().class("glands").children_dyn(move || {
+                            if !big_map.get() {
+                                return Vec::new();
+                            }
+                            let news = game.with(|g| text::news(g, gl));
+                            if news.is_empty() {
+                                return vec![li().class("gsmall").text(text::ui("no_news", gl)).into()];
+                            }
+                            news.into_iter()
+                                .map(|c| {
+                                    let mut card = li()
+                                        .class("gland is-seen")
+                                        .attr("style", format!("--tint:{}", koru_view::realms::tint(c.land)))
+                                        .child(p().class("gname").child(strong().text(c.title)))
+                                        .child(p().class("gsmall").text(c.story));
+                                    if let Some((command, label)) = c.go {
+                                        card = card.child(
+                                            button()
+                                                .class("gmini")
+                                                .attr("type", "button")
+                                                .on_click(move |_e| {
+                                                    if tap(command.clone()) {
+                                                        big_map.set(false);
+                                                    }
+                                                })
+                                                .text(label),
+                                        );
+                                    }
+                                    card.into()
                                 })
                                 .collect()
                         }))

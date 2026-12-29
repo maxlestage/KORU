@@ -178,6 +178,12 @@ fn snapshot(g: &KoruGame) -> serde_json::Value {
         "badges": game.badges.len(),
         "badge_list": text::badges(game, g.lang),
         "adventure": text::adventure(game, g.lang),
+        // What happens in the world now (`labels.news`), the nearest first.
+        "news": text::news(game, g.lang).into_iter().map(|c| serde_json::json!({
+            "land": c.land.key(), "title": c.title, "story": c.story, "spoken": c.spoken,
+            "go_label": c.go.as_ref().map(|(_, l)| l),
+            "go_json": c.go.as_ref().map(|(c, _)| serde_json::to_string(c).expect("commands serialize")),
+        })).collect::<Vec<_>>(),
         // The notebook of the ten great lands (`labels.lands`): one tap walks to each.
         "lands": text::land_cards(game, g.lang).into_iter().map(|c| serde_json::json!({
             "key": c.land.key(), "name": c.name, "seen": c.seen, "calmed": c.calmed,

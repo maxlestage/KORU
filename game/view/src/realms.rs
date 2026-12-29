@@ -1980,7 +1980,9 @@ pub fn site(s: Site, done: bool) -> Model {
 /// What falls or floats in the air of a land, around the player: ash, snow, spores, sand,
 /// petals. Slow, sparse, and stopped in calm mode.
 pub fn air(land: Land) -> Option<Model> {
-    // Colours, size, how far it drifts, how many.
+    let falls = matches!(land, Land::WhiteRealm | Land::RedAsh);
+    let lit = |k: usize| !matches!(land, Land::RedAsh) || k % 3 == 1;
+    // Colours, size, how many.
     let (colors, size, count): (&[&str], f32, usize) = match land {
         Land::Origins => return None,
         Land::Mists => (&["#f4f8fc"], 0.035, 26),
@@ -1993,12 +1995,50 @@ pub fn air(land: Land) -> Option<Model> {
         Land::Abyss => (&["#8ad8ff", "#b8a0ff"], 0.035, 34),
         Land::Awakening => (&["#ffc0e0", "#fff0a8", "#b8e8ff"], 0.045, 44),
     };
-    let falls = matches!(land, Land::WhiteRealm | Land::RedAsh);
-    let mut n = Noise(1200 + land as u64);
+    Some(floating(
+        colors,
+        size,
+        count,
+        1200 + land as u64,
+        falls,
+        &lit,
+    ))
+}
+
+/// What happens in the land shows in its air: petals, confetti, sparks of the Weave.
+pub fn news_air(kind: koru_core::tidings::Kind) -> Option<Model> {
+    use koru_core::tidings::Kind;
+    let (colors, size, count): (&[&str], f32, usize) = match kind {
+        Kind::Bloom | Kind::Renewal => (&["#ffb0d0", "#fff0f6", "#ffd45c"], 0.05, 60),
+        Kind::Surge => (&["#fff0a8", "#c8a0ff", "#a0f0ff"], 0.055, 70),
+        Kind::Festival => (&["#ff6a7a", "#ffd45c", "#5fc8ff", "#7fe08a"], 0.045, 50),
+        _ => return None,
+    };
+    let lit = |k: usize| kind == Kind::Surge || k % 2 == 0;
+    Some(floating(
+        colors,
+        size,
+        count,
+        1300 + kind as u64,
+        true,
+        &lit,
+    ))
+}
+
+/// Small things afloat around the player.
+fn floating(
+    colors: &[&str],
+    size: f32,
+    count: usize,
+    seed: u64,
+    falls: bool,
+    lit: &dyn Fn(usize) -> bool,
+) -> Model {
+    let mut n = Noise(seed);
     let parts = (0..count)
         .map(|k| {
             let c = hex(colors[k % colors.len()]);
-            let lit = !matches!(land, Land::RedAsh) || k % 3 == 1;
+            let lit = lit(k);
             let a = n.range(0.0, TAU);
             let r = n.range(1.5, 13.0);
             let at = [a.cos() * r, n.range(0.4, 6.5), a.sin() * r];
@@ -2015,6 +2055,95 @@ pub fn air(land: Land) -> Option<Model> {
             )
         })
         .collect();
+    Model {
+        parts,
+        environment: None,
+    }
+}
+
+/// What stands where something happens: the lanterns of a festival over the square, the
+/// jar of the ancients in the ground.
+pub fn news_site(kind: koru_core::tidings::Kind) -> Option<Model> {
+    use koru_core::tidings::Kind;
+    let mut still = Mesh::default();
+    let mut parts = Vec::new();
+    match kind {
+        Kind::Festival => {
+            let colors = ["#ff6a7a", "#ffd45c", "#5fc8ff", "#7fe08a", "#c89aff"];
+            for k in 0..6 {
+                let a = k as f32 / 6.0 * TAU;
+                let (x, z) = (a.cos() * 8.5, a.sin() * 8.5);
+                still.add(
+                    &Mesh::frustum(0.1, 0.07, 4.2, hex("#8a5a3a"), hex("#b88a5a"), 6),
+                    Place::at([x, 0.0, z]),
+                );
+                // A string of lanterns from post to post, sagging.
+                let b = (k + 1) as f32 / 6.0 * TAU;
+                let (x2, z2) = (b.cos() * 8.5, b.sin() * 8.5);
+                let rope: Vec<V3> = (0..=8)
+                    .map(|i| {
+                        let t = i as f32 / 8.0;
+                        let sag = (t * std::f32::consts::PI).sin() * 0.9;
+                        [x + (x2 - x) * t, 4.1 - sag, z + (z2 - z) * t]
+                    })
+                    .collect();
+                still.add(
+                    &Mesh::tube(&rope, |_| 0.025, |_| hex("#6a4a3a"), 3),
+                    Place::at([0.0; 3]),
+                );
+                for i in [1usize, 3, 5, 7] {
+                    let c = hex(colors[(k + i) % colors.len()]);
+                    let p = rope[i];
+                    still.add(
+                        &Mesh::ellipsoid([0.2, 0.26, 0.2], glow(c), 8),
+                        Place::at([p[0], p[1] - 0.28, p[2]]),
+                    );
+                }
+            }
+            for k in 0..3 {
+                let a = k as f32 * 2.1 + 0.5;
+                let at = [a.cos() * 5.2, 0.0, a.sin() * 5.2];
+                still.add(
+                    &cuboid(2.2, 0.75, 1.0, hex("#f4e8d4")),
+                    Place::at(at).rot([0.0, a.to_degrees(), 0.0]),
+                );
+                for (i, c) in ["#ffb05a", "#ff7a9a", "#9adf7a"].into_iter().enumerate() {
+                    still.add(
+                        &Mesh::sphere(0.17, hex(c), 7),
+                        Place::at([at[0] - 0.5 + i as f32 * 0.5, 0.9, at[2]]),
+                    );
+                }
+            }
+        }
+        Kind::Cache => {
+            for k in 0..8 {
+                let a = k as f32 / 8.0 * TAU;
+                still.add(
+                    &crate::nature::mossy_rock(0.3, hex("#a89a80")),
+                    Place::at([a.cos() * 1.2, 0.02, a.sin() * 1.2]),
+                );
+            }
+            let clay = hex("#c87a50");
+            still.add(
+                &Mesh::ellipsoid([0.55, 0.62, 0.55], clay, 12),
+                Place::at([0.0, 0.45, 0.0]).rot([14.0, 0.0, 10.0]),
+            );
+            still.add(
+                &Mesh::frustum(0.26, 0.34, 0.34, clay, hex("#e8a878"), 10),
+                Place::at([0.0, 0.95, 0.0]).rot([14.0, 0.0, 10.0]),
+            );
+            parts.push(Part::moving(
+                "beacon",
+                [0.0, 2.4, 0.0],
+                lifted(Mesh::sphere(0.2, glow(hex("#fff0a8")), 9), [0.0, 2.4, 0.0]),
+                Anim::Float,
+                0.0,
+                3.0,
+            ));
+        }
+        _ => return None,
+    }
+    parts.push(Part::fixed("buildings", still));
     Some(Model {
         parts,
         environment: None,
@@ -2059,6 +2188,19 @@ mod tests {
                 assert!((60..26_000).contains(&count), "{s:?}: {count}");
             }
             assert_ne!(before.parts.len(), after.parts.len(), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn what_happens_shows_in_the_air_and_on_the_ground() {
+        use koru_core::tidings::{Kind, TIDINGS};
+        let shown = |f: &dyn Fn(Kind) -> bool| TIDINGS.iter().filter(|d| f(d.kind)).count();
+        assert_eq!(shown(&|k| news_air(k).is_some()), 4);
+        assert_eq!(shown(&|k| news_site(k).is_some()), 2);
+        for d in &TIDINGS {
+            for m in news_air(d.kind).into_iter().chain(news_site(d.kind)) {
+                assert!((60..16_000).contains(&m.vertex_count()), "{:?}", d.kind);
+            }
         }
     }
 

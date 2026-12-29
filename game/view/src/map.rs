@@ -55,6 +55,8 @@ pub enum Mark {
     Guardian,
     /// The domain of a guardian at peace.
     Peace,
+    /// Where something happens now: a festival, a relic, a herd…
+    News,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -150,6 +152,16 @@ pub fn map_around(game: &Game, radius: f32) -> MiniMap {
         };
         if inside(at) {
             spots.push(Spot { mark, at });
+        }
+    }
+    // What happens now.
+    for t in game.tidings.now.iter().filter(|t| !t.done) {
+        let at = rel(t.at);
+        if inside(at) {
+            spots.push(Spot {
+                mark: Mark::News,
+                at,
+            });
         }
     }
     for l in &game.loot {
@@ -353,7 +365,7 @@ fn way(east: f32, north: f32, lang: Lang) -> &'static str {
 /// first, then a wild creature, a known one, someone, something on the ground, a ride,
 /// a house. Places closer than 3 m are left out (already there).
 pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
-    let kinds: [(Mark, &str, [&str; 3]); 14] = [
+    let kinds: [(Mark, &str, [&str; 3]); 15] = [
         (
             Mark::Story,
             "⭐",
@@ -361,6 +373,11 @@ pub fn places(map: &MiniMap, lang: Lang) -> Vec<Place> {
         ),
         (Mark::Quest, "📜", ["La quête", "The quest", "La misión"]),
         (Mark::Trace, "👁", ["Une trace", "A trace", "Una huella"]),
+        (
+            Mark::News,
+            "📣",
+            ["Une nouvelle", "Some news", "Una noticia"],
+        ),
         (
             Mark::Guardian,
             "🌀",
@@ -556,7 +573,7 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
     // The bigger marks last, on top.
     let order = |m: &Mark| match m {
         Mark::Home | Mark::Arena | Mark::Peace => 0,
-        Mark::Trace | Mark::Guardian => 4,
+        Mark::Trace | Mark::Guardian | Mark::News => 4,
         Mark::Shop => 2,
         Mark::Item => 1,
         Mark::Person | Mark::Favor => 2,
@@ -582,6 +599,12 @@ pub fn svg(map: &MiniMap, turn: f32, lang: Lang) -> String {
                 r##"<circle cx="{x:.1}" cy="{y:.1}" r="4.6" fill="#f2d36b" stroke="#7a3a10" stroke-width="1"/><circle cx="{x:.1}" cy="{y:.1}" r="2" fill="#e2603a"/>"##
             ),
             Mark::Item => dot(x, y, 1.6, "#ffe08a", "none"),
+            // Something new: a bright drop with an exclamation.
+            Mark::News => format!(
+                r##"<circle cx="{x:.1}" cy="{y:.1}" r="4.2" fill="#ff9a3c" stroke="#4a2000" stroke-width="0.9"/><path d="M{x:.1} {:.1}v3" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/><circle cx="{x:.1}" cy="{:.1}" r="0.8" fill="#ffffff"/>"##,
+                y - 2.4,
+                y + 2.3
+            ),
             // An open eye.
             Mark::Trace => format!(
                 r##"<path d="M{:.1} {y:.1}q4.6 -5.2 9.2 0q-4.6 5.2 -9.2 0z" fill="#ffffff" stroke="#1a2a50" stroke-width="0.9"/><circle cx="{x:.1}" cy="{y:.1}" r="1.5" fill="#1a2a50"/>"##,
